@@ -131,7 +131,9 @@ async def chats_list(args: argparse.Namespace) -> None:
             )
             state = "excluded" if link.is_excluded else ("member" if link.is_member else "left")
             slow = f"slow={chat.slowmode_seconds}s" if chat.slowmode_seconds else ""
-            print(f"{chat.id:<5} {flags} {state:<9} {chat.title[:40]:<40} {chat.members_count or '-':>7} {slow}")
+            kind = {"channel": "channel", "supergroup": "group", "group": "group"}[chat.type.value]
+            title = chat.title[:34]
+            print(f"{chat.id:<5} {kind:<8} {flags} {state:<9} {title:<34} {chat.members_count or '-':>7} {slow}")
         print("flags: A=admin T=text M=media L=links")
 
 

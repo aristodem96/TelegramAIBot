@@ -34,6 +34,7 @@ class GroupInfo:
     default_banned_rights: dict[str, bool] | None
     rights: dict[str, bool]
     access_hash: int | None = None
+    linked_chat_id: int | None = None  # CHANNEL: marked id of the discussion group
 
 
 @dataclass
@@ -56,8 +57,44 @@ async def _slowmode_seconds(client: TelegramClient, entity: Channel) -> int:
     return full.full_chat.slowmode_seconds or 0
 
 
+async def _channel_with_comments(client: TelegramClient, channel: Channel) -> GroupInfo | None:
+    """Channel info for commenting. Send rights/slow mode come from the discussion group,
+    admin status from the channel itself (we only post where the account is a channel admin)."""
+    if not channel.has_link:
+        return None
+    full = await client(GetFullChannelRequest(channel))
+    await asyncio.sleep(FULL_CHANNEL_DELAY)
+    linked_id = full.full_chat.linked_chat_id
+    discussion = next((c for c in full.chats if isinstance(c, Channel) and c.id == linked_id), None)
+    if discussion is None:
+        return None
+
+    rights = effective_rights(
+        is_creator=bool(discussion.creator),
+        admin_rights=discussion.admin_rights,
+        default_banned=discussion.default_banned_rights,
+        user_banned=discussion.banned_rights,
+    )
+    slowmode = 0 if rights["is_admin"] else await _slowmode_seconds(client, discussion)
+    rights["is_admin"] = bool(channel.creator or channel.admin_rights)
+    rights["comments_enabled"] = True
+    rights["join_required"] = bool(getattr(discussion, "join_to_send", False) and discussion.left)
+    return GroupInfo(
+        tg_chat_id=utils.get_peer_id(channel),
+        access_hash=channel.access_hash,
+        linked_chat_id=utils.get_peer_id(discussion),
+        type=ChatType.CHANNEL,
+        title=channel.title,
+        username=channel.username,
+        members_count=full.full_chat.participants_count,
+        slowmode_seconds=slowmode,
+        default_banned_rights=banned_rights_to_dict(discussion.default_banned_rights),
+        rights=rights,
+    )
+
+
 async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:
-    """All groups/supergroups the account is currently a member of. Channels are skipped."""
+    """Groups/supergroups the account is in, plus channels with comments (linked discussion group)."""
     groups: list[GroupInfo] = []
     async for dialog in client.iter_dialogs():
         entity = dialog.entity
@@ -73,6 +110,13 @@ async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:
                 await _slowmode_seconds(client, entity),
                 entity.banned_rights,
             )
+        elif isinstance(entity, Channel) and entity.broadcast:
+            if entity.left:
+                continue
+            channel_info = await _channel_with_comments(client, entity)
+            if channel_info is not None:
+                groups.append(channel_info)
+            continue
         else:
             continue
 
@@ -120,6 +164,7 @@ async def _store(db: AsyncSession, account: TgAccount, groups: list[GroupInfo]) 
             chat.members_count = g.members_count
         chat.slowmode_seconds = g.slowmode_seconds
         chat.default_banned_rights = g.default_banned_rights
+        chat.linked_chat_id = g.linked_chat_id
         await db.flush()
         seen_chat_ids.add(chat.id)
 

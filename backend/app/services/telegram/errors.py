@@ -94,6 +94,9 @@ CATALOG: dict[str, ErrorInfo] = {
     "ChannelInvalidError": _e("CHAT_INVALID", C.CHAT_GONE, "The group no longer exists", "Re-sync the account groups"),
     "ChatIdInvalidError": _e("CHAT_INVALID", C.CHAT_GONE, "The group no longer exists", "Re-sync the account groups"),
     "PeerIdInvalidError": _e("CHAT_INVALID", C.CHAT_GONE, "The group is not accessible", "Re-sync the account groups"),
+    "MsgIdInvalidError": _e(
+        "CHANNEL_POST_GONE", C.RETRY, "The channel post was deleted before commenting", "Retried with a fresh post"
+    ),
     "MessageTooLongError": _e("TEXT_TOO_LONG", C.CONTENT, "Text is too long", "Shorten the post"),
     "MediaCaptionTooLongError": _e("CAPTION_TOO_LONG", C.CONTENT, "Caption is too long", "Shorten the caption"),
     "EntitiesTooLongError": _e("ENTITIES_TOO_LONG", C.CONTENT, "Too much formatting", "Simplify formatting"),

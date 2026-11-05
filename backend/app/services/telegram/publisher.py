@@ -12,12 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon.tl.types import InputPeerChannel, InputPeerChat, PeerChannel, PeerChat, TypeInputPeer
 
-from app.models import AccountChat, Campaign, Chat, Post, Publication, TgAccount
+from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
 from app.services.events import account_event
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, preflight, validate_post
 from app.services.telegram.client import client_for_account
+from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
 
 log = logging.getLogger(__name__)
@@ -158,6 +159,30 @@ class Publisher:
         except Exception as exc:  # noqa: BLE001 - pin is optional
             log.info("Could not pin message %s: %s", message_id, exc)
 
+    # ---- channel comments ----
+
+    async def _comment_offset(self, campaign: Campaign | None, chat_id: int) -> int:
+        if campaign is None:
+            return 1
+        target = await self.db.scalar(
+            select(CampaignTarget).where(CampaignTarget.campaign_id == campaign.id, CampaignTarget.chat_id == chat_id)
+        )
+        if target is not None and target.comment_post_offset:
+            return target.comment_post_offset
+        return campaign.comment_post_offset or 1
+
+    async def _already_commented(self, pub: Publication, post_id: int) -> bool:
+        existing = await self.db.scalar(
+            select(Publication.id).where(
+                Publication.account_id == pub.account_id,
+                Publication.chat_id == pub.chat_id,
+                Publication.reply_to_post_id == post_id,
+                Publication.status == PublicationStatus.SENT,
+                Publication.id != pub.id,
+            )
+        )
+        return existing is not None
+
     # ---- main ----
 
     async def publish(self, publication_id: int, client: TelegramClient | None = None) -> PublishOutcome:
@@ -175,11 +200,8 @@ class Publisher:
                 pub,
                 PublishOutcome(PublicationStatus.FAILED, "NOT_MEMBER", "Account is not in the group", fallback=True),
             )
-        if chat.type == ChatType.CHANNEL:
-            return await self._finish(
-                pub, PublishOutcome(PublicationStatus.FAILED, "COMMENTS_NOT_READY", "Channel comments are in progress")
-            )
         campaign = await self.db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
+        is_comment = chat.type == ChatType.CHANNEL
         if post.media:
             return await self._finish(
                 pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_NOT_SUPPORTED", "Media posts arrive in phase 2")
@@ -201,7 +223,26 @@ class Publisher:
             if own_client:
                 await client.connect()
             peer = input_peer(chat, link)
-            if campaign and campaign.delete_previous:
+            reply_to: int | None = None
+            if is_comment:
+                reply_to = await find_comment_post(client, peer, await self._comment_offset(campaign, chat.id))
+                if reply_to is None:
+                    return await self._finish(
+                        pub,
+                        PublishOutcome(
+                            PublicationStatus.FAILED, "NO_CHANNEL_POST", "No post with comments at the position"
+                        ),
+                    )
+                if (campaign is None or campaign.skip_already_commented) and await self._already_commented(
+                    pub, reply_to
+                ):
+                    return await self._finish(
+                        pub,
+                        PublishOutcome(
+                            PublicationStatus.SKIPPED, "ALREADY_COMMENTED", "Account already commented this post"
+                        ),
+                    )
+            elif campaign and campaign.delete_previous:
                 await self._delete_previous(client, peer, pub)
             message = await client.send_message(
                 peer,
@@ -209,8 +250,10 @@ class Publisher:
                 formatting_entities=entities_to_tl(content.entities),
                 link_preview=True,
                 silent=bool(campaign and campaign.silent),
+                comment_to=reply_to,
             )
-            if campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
+            pub.reply_to_post_id = reply_to
+            if not is_comment and campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
                 await self._pin(client, peer, message.id)
         except LookupError as exc:
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "NO_ACCESS_HASH", str(exc)))

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from app.core import tg_limits
 from app.models import AccountChat, Chat, TgAccount
-from app.models.enums import AccountStatus
+from app.models.enums import AccountStatus, ChatType
 from app.services.posting.formatting import Entity, utf16_len, without_custom_emoji
 
 MediaType = Literal["photo", "video", "document", "audio", "animation"]
@@ -168,6 +168,11 @@ def preflight(
         result.error("EXCLUDED", "Group is excluded from sending for this account")
 
     rights = link.rights or {}
+    if chat.type == ChatType.CHANNEL:
+        if not chat.linked_chat_id or not rights.get("comments_enabled"):
+            result.error("COMMENTS_DISABLED", "Comments are disabled in this channel")
+        if rights.get("join_required"):
+            result.error("JOIN_REQUIRED", "Account must join the discussion group to comment")
     if media:
         for type_ in {m.get("type") for m in media}:
             right = _MEDIA_RIGHT.get(type_ or "")
