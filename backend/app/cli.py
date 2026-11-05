@@ -16,6 +16,7 @@ Usage (from backend/):
     uv run python -m app.cli join check 1 https://t.me/addlist/xxxx
     uv run python -m app.cli join start --user 1 --accounts 1 2 --links https://t.me/+xxxx @group
     uv run python -m app.cli join status 1
+    uv run python -m app.cli activity run 1 --seconds 40 --scope channels
 """
 
 import argparse
@@ -31,13 +32,14 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
 from app.models import AccountChat, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
-from app.models.enums import ChatType, PostSource, UserRole
+from app.models.enums import ActivityScope, ChatType, PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
+from app.services.telegram.activity import ActivityOptions, ActivityRunner
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig, client_for_account
 from app.services.telegram.join_links import LinkError, parse_link
@@ -232,6 +234,23 @@ async def post_send(args: argparse.Namespace) -> None:
         print(f"Publication #{pub.id}: {outcome.status.value} {outcome.code or ''} {outcome.message or ''}")
         if outcome.retry_at:
             print(f"Retry at {outcome.retry_at:%Y-%m-%d %H:%M:%S} UTC")
+
+
+async def activity_run(args: argparse.Namespace) -> None:
+    """One idle-activity session of an account (manual check on a live account, real delays)."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+    if account is None:
+        sys.exit("Account not found")
+    options = ActivityOptions(scope=ActivityScope(args.scope), chat_ids=frozenset(args.chats or ()))
+    client = client_for_account(account)
+    await client.connect()
+    try:
+        stats = await ActivityRunner()(client, account, args.seconds, options)
+    finally:
+        await client.disconnect()
+    print(f"chats={stats.chats} read={stats.read} views={stats.views} reactions={stats.reactions} "
+          f"seconds={stats.seconds} stopped_by={stats.stopped_by or '-'} chat_ids={stats.chat_ids}")  # fmt: skip
 
 
 async def saved_list(args: argparse.Namespace) -> None:
@@ -495,6 +514,14 @@ def main() -> None:
         p = join.add_parser(name)
         p.add_argument("task", type=int)
         p.set_defaults(func=func)
+
+    activity = sub.add_parser("activity", help="idle-time account activity").add_subparsers(required=True)
+    p = activity.add_parser("run", help="one activity session: read chats, view channel posts")
+    p.add_argument("account", type=int)
+    p.add_argument("--seconds", type=float, default=40, help="time budget of the session")
+    p.add_argument("--scope", default=ActivityScope.BOTH.value, choices=[s.value for s in ActivityScope])
+    p.add_argument("--chats", type=int, nargs="+", help="chat ids from `chats list` for --scope selected")
+    p.set_defaults(func=activity_run)
 
     args = parser.parse_args()
     try:

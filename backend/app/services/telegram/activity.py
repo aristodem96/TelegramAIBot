@@ -1,0 +1,271 @@
+"""Idle-time account activity (ADR-018): in the pause between two sends the account behaves like a person —
+goes online, opens chats and channels, scrolls history, reads it piece by piece and views channel posts.
+
+Runs as the ClientPool idle hook with a hard time budget: every request and every "reading" pause is started
+only when it still fits before the deadline. Randomness and the clock are injected so tests are deterministic.
+"""
+
+import asyncio
+import logging
+import random
+import time
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from telethon import TelegramClient, utils
+from telethon import errors as tg_errors
+from telethon.tl.functions.account import UpdateStatusRequest
+from telethon.tl.functions.channels import ReadHistoryRequest as ChannelReadHistoryRequest
+from telethon.tl.functions.messages import (
+    GetHistoryRequest,
+    GetMessagesViewsRequest,
+    GetPeerDialogsRequest,
+    ReadHistoryRequest,
+)
+from telethon.tl.types import (
+    InputChannel,
+    InputDialogPeer,
+    InputPeerChannel,
+    InputPeerChat,
+    Message,
+    PeerChannel,
+    PeerChat,
+    TypeInputPeer,
+)
+
+from app.core.config import get_settings
+from app.db.session import SessionFactory
+from app.models import AccountChat, Chat, TgAccount
+from app.models.enums import AccountStatus, ActivityScope, ChatType
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS
+
+log = logging.getLogger(__name__)
+
+CHATS_CACHE_TTL = 300.0  # seconds: the account's chat list is re-read from the DB this often
+SAFETY_MARGIN = 1.0  # the session ends this long before the budget, so the send is never delayed
+PEEK_CHATS = 10  # chats checked for unread messages with one GetPeerDialogs request
+MAX_CHATS_PER_SESSION = 4
+
+
+class _OutOfTime(Exception):
+    """The next step does not fit into the budget: end the session."""
+
+
+@dataclass(frozen=True)
+class ActivityOptions:
+    """Per-campaign settings of the activity (stage 4 fills them from the Campaign)."""
+
+    scope: ActivityScope = ActivityScope.BOTH
+    chat_ids: frozenset[int] = frozenset()  # Chat.id for scope=SELECTED
+    exclude_chat_ids: frozenset[int] = frozenset()  # Chat.id: chats the campaign is writing to
+    reaction_chance: int = 15  # % (stage 3)
+
+
+@dataclass(frozen=True)
+class ActivityChat:
+    chat_id: int  # Chat.id
+    tg_chat_id: int  # marked peer id
+    type: ChatType
+    access_hash: int | None
+
+    @property
+    def is_broadcast(self) -> bool:
+        return self.type == ChatType.CHANNEL
+
+    def input_peer(self) -> TypeInputPeer:
+        real_id, peer_type = utils.resolve_id(self.tg_chat_id)
+        if peer_type is PeerChat:
+            return InputPeerChat(chat_id=real_id)
+        if peer_type is PeerChannel and self.access_hash is not None:
+            return InputPeerChannel(channel_id=real_id, access_hash=self.access_hash)
+        raise LookupError(f"Cannot build a peer for chat {self.tg_chat_id}")
+
+
+@dataclass
+class ActivityStats:
+    chats: int = 0
+    read: int = 0
+    views: int = 0
+    reactions: int = 0
+    seconds: float = 0.0
+    stopped_by: str | None = None  # error that ended the session early (e.g. FloodWaitError)
+    chat_ids: list[int] = field(default_factory=list)
+
+
+def in_scope(chat: ActivityChat, options: ActivityOptions) -> bool:
+    if chat.chat_id in options.exclude_chat_ids:
+        return False
+    if options.scope == ActivityScope.SELECTED:
+        return chat.chat_id in options.chat_ids
+    if options.scope == ActivityScope.CHANNELS:
+        return chat.is_broadcast
+    if options.scope == ActivityScope.GROUPS:
+        return not chat.is_broadcast
+    return True
+
+
+def reading_seconds(messages: Sequence[Message]) -> float:
+    """How long a person looks at these messages: ~30 chars/s, media adds a bit, clamped to 1–8 s."""
+    total = sum(0.4 + len(m.message or "") / 30 + (1.5 if m.media else 0) for m in messages)
+    return min(max(total, 1.0), 8.0)
+
+
+ChatsLoader = Callable[[int], Awaitable[list[ActivityChat]]]
+
+
+async def load_account_chats(account_id: int) -> list[ActivityChat]:
+    async with SessionFactory() as db:
+        rows = await db.execute(
+            select(Chat.id, Chat.tg_chat_id, Chat.type, AccountChat.access_hash)
+            .join(AccountChat, AccountChat.chat_id == Chat.id)
+            .where(AccountChat.account_id == account_id, AccountChat.is_member.is_(True))
+        )
+        return [ActivityChat(*row) for row in rows]
+
+
+class ActivityRunner:
+    def __init__(
+        self,
+        chats_loader: ChatsLoader = load_account_chats,
+        rng: random.Random | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._load = chats_loader
+        self._rng = rng or random.Random()
+        self._clock = clock
+        self._sleep = sleep
+        self._cache: dict[int, tuple[float, list[ActivityChat]]] = {}
+
+    async def __call__(
+        self, client: TelegramClient, account: TgAccount, budget: float, options: ActivityOptions
+    ) -> ActivityStats:
+        return await self.run(client, account, budget, options)
+
+    async def _chats(self, account_id: int) -> list[ActivityChat]:
+        cached = self._cache.get(account_id)
+        if cached and cached[0] > self._clock():
+            return cached[1]
+        chats = await self._load(account_id)
+        self._cache[account_id] = (self._clock() + CHATS_CACHE_TTL, chats)
+        return chats
+
+    async def run(
+        self, client: TelegramClient, account: TgAccount, budget: float, options: ActivityOptions
+    ) -> ActivityStats:
+        start = self._clock()
+        session = _Session(self, client, start + budget - SAFETY_MARGIN)
+        stats = session.stats
+        if account.status != AccountStatus.ACTIVE:
+            return stats
+        chats = [c for c in await self._chats(account.id) if in_scope(c, options)]
+        chats = [c for c in chats if c.type == ChatType.GROUP or c.access_hash]  # peer needs the access hash
+        if not chats:
+            return stats
+        try:
+            await session.request(UpdateStatusRequest(offline=False))
+            for chat, dialog in await session.pick_chats(chats):
+                try:
+                    await session.visit(chat, dialog)
+                except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+                    raise
+                except tg_errors.RPCError as exc:  # no access anymore, private channel, ...: go to another chat
+                    log.info("Activity of account %s in chat %s: %s", account.id, chat.tg_chat_id, type(exc).__name__)
+        except _OutOfTime:
+            pass
+        except tg_errors.FloodWaitError as exc:
+            stats.stopped_by = f"FloodWaitError:{exc.seconds}"
+            log.warning("FloodWait %s s in idle activity of account %s", exc.seconds, account.id)
+        stats.seconds = round(self._clock() - start, 1)
+        log.info("Idle activity of account %s: %s", account.id, stats)
+        return stats
+
+
+@dataclass
+class _Dialog:
+    unread_count: int = 0
+    read_inbox_max_id: int = 0
+
+
+class _Session:
+    """One activity session of one account; all requests go through `request` (pacing + budget)."""
+
+    def __init__(self, runner: ActivityRunner, client: TelegramClient, deadline: float) -> None:
+        self.r = runner
+        self.client = client
+        self.deadline = deadline
+        self.stats = ActivityStats()
+        self.settings = get_settings()
+        self._last_request = -1e9
+
+    def remaining(self) -> float:
+        return self.deadline - self.r._clock()
+
+    async def pause(self, seconds: float) -> None:
+        if seconds > self.remaining():
+            raise _OutOfTime
+        await self.r._sleep(seconds)
+
+    async def request(self, request):  # type: ignore[no-untyped-def]
+        """Send with a human-like random gap after the previous request; never past the deadline."""
+        gap = self.r._rng.uniform(self.settings.activity_step_delay_min, self.settings.activity_step_delay_max)
+        wait = max(0.0, self._last_request + gap - self.r._clock())
+        if wait + 0.5 > self.remaining():  # ~0.5 s for the request itself
+            raise _OutOfTime
+        if wait:
+            await self.r._sleep(wait)
+        try:
+            return await self.client(request)
+        finally:
+            self._last_request = self.r._clock()
+
+    async def pick_chats(self, chats: list[ActivityChat]) -> list[tuple[ActivityChat, _Dialog]]:
+        """A few random chats, those with unread messages first (one GetPeerDialogs for all of them)."""
+        sample = self.r._rng.sample(chats, min(len(chats), PEEK_CHATS))
+        dialogs: dict[int, _Dialog] = {}
+        try:
+            result = await self.request(GetPeerDialogsRequest([InputDialogPeer(c.input_peer()) for c in sample]))
+        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+            raise
+        except tg_errors.RPCError as exc:  # one inaccessible chat fails the whole request: go without unread info
+            log.info("Activity: GetPeerDialogs failed: %s", type(exc).__name__)
+        else:
+            for d in result.dialogs:
+                dialogs[utils.get_peer_id(d.peer)] = _Dialog(d.unread_count, d.read_inbox_max_id)
+        unread = [c for c in sample if dialogs.get(c.tg_chat_id, _Dialog()).unread_count > 0]
+        rest = [c for c in sample if c not in unread]
+        count = self.r._rng.randint(1, MAX_CHATS_PER_SESSION)
+        return [(c, dialogs.get(c.tg_chat_id, _Dialog())) for c in (unread + rest)[:count]]
+
+    async def visit(self, chat: ActivityChat, dialog: _Dialog) -> None:
+        """Open the chat, scroll the latest messages and read them in small portions, viewing channel posts."""
+        peer = chat.input_peer()
+        limit = self.r._rng.randint(self.settings.activity_history_min, self.settings.activity_history_max)
+        history = await self.request(
+            GetHistoryRequest(
+                peer=peer, offset_id=0, offset_date=None, add_offset=0, limit=limit, max_id=0, min_id=0, hash=0
+            )
+        )
+        self.stats.chats += 1
+        self.stats.chat_ids.append(chat.chat_id)
+        messages = sorted((m for m in history.messages if isinstance(m, Message)), key=lambda m: m.id)
+        unread = [m for m in messages if m.id > dialog.read_inbox_max_id] if dialog.unread_count else []
+        # With nothing new the account just looks at the last few messages.
+        portion_source = unread or messages[-self.r._rng.randint(1, 3) :]
+        while portion_source:
+            size = self.r._rng.randint(2, 5)
+            portion, portion_source = portion_source[:size], portion_source[size:]
+            if chat.is_broadcast:
+                await self.request(GetMessagesViewsRequest(peer=peer, id=[m.id for m in portion], increment=True))
+                self.stats.views += len(portion)
+            await self.pause(reading_seconds(portion))
+            if unread:
+                max_id = portion[-1].id
+                if chat.type == ChatType.GROUP:
+                    await self.request(ReadHistoryRequest(peer=peer, max_id=max_id))
+                else:
+                    await self.request(
+                        ChannelReadHistoryRequest(InputChannel(peer.channel_id, peer.access_hash), max_id)
+                    )
+                self.stats.read += len(portion)

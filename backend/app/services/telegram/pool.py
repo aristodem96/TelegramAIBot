@@ -24,6 +24,7 @@ from telethon import TelegramClient
 
 from app.core.config import get_settings
 from app.models import TgAccount
+from app.services.telegram.activity import ActivityOptions
 from app.services.telegram.client import client_for_account
 
 log = logging.getLogger(__name__)
@@ -32,8 +33,9 @@ OWNER_TTL = 60  # seconds; renewed by heartbeat every OWNER_TTL / 3
 IDLE_TIMEOUT = 600  # disconnect clients unused for this long
 
 
-# Fills the pause before a send: (connected client, account, budget seconds). Must return within the budget.
-IdleHook = Callable[[TelegramClient, TgAccount, float], Awaitable[None]]
+# Fills the pause before a send: (connected client, account, budget seconds, campaign options).
+# Must return within the budget (ActivityRunner).
+IdleHook = Callable[[TelegramClient, TgAccount, float, ActivityOptions], Awaitable[object]]
 
 
 class AccountBusy(Exception):
@@ -138,14 +140,19 @@ class ClientPool:
 
     # ---- public API ----
 
-    async def _wait(self, entry: _Entry, account: TgAccount, wait: float, activity: bool) -> None:
+    async def _wait(self, entry: _Entry, account: TgAccount, wait: float, activity: ActivityOptions | None) -> None:
         """Sleep `wait` seconds, filling the pause with the idle hook when allowed. Never longer than `wait`."""
         deadline = time.monotonic() + wait
         settings = get_settings()
-        if activity and self._idle_hook and settings.activity_enabled and wait >= settings.activity_min_budget:
+        if (
+            activity is not None
+            and self._idle_hook
+            and settings.activity_enabled
+            and wait >= settings.activity_min_budget
+        ):
             try:
                 async with asyncio.timeout(wait):
-                    await self._idle_hook(entry.client, account, wait)
+                    await self._idle_hook(entry.client, account, wait, activity)
             except TimeoutError:
                 log.warning("Idle activity of account %s overran its budget of %.1f s", account.id, wait)
             except Exception:
@@ -157,10 +164,10 @@ class ClientPool:
 
     @contextlib.asynccontextmanager
     async def client(
-        self, account: TgAccount, *, send: bool = False, activity: bool = False
+        self, account: TgAccount, *, send: bool = False, activity: ActivityOptions | None = None
     ) -> AsyncIterator[TelegramClient]:
         """Exclusive use of the account's client. With send=True waits for the account's send interval;
-        with activity=True the wait is filled by the idle hook (reading, views, reactions)."""
+        with `activity` options the wait is filled by the idle hook (reading, views, reactions)."""
         entry = await self._open(account)
         async with entry.lock:
             if send and self._min_interval:

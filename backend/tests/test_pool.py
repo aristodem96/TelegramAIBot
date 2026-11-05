@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 
 from app.models import TgAccount
 from app.services.telegram import pool as pool_mod
+from app.services.telegram.activity import ActivityOptions
 from app.services.telegram.pool import AccountBusy, ClientPool
 
 REDIS_URL = "redis://localhost:6379/15"
@@ -102,11 +103,14 @@ async def test_idle_clients_are_reaped(redis: Redis, monkeypatch: pytest.MonkeyP
     assert await redis.get("tg:account_owner:3") is None
 
 
+OPTIONS = ActivityOptions()
+
+
 def make_hook_pool(redis: Redis, hook, interval: float = 0.3) -> ClientPool:
     return ClientPool(redis, "w1", lambda account: FakeClient(), min_send_interval=interval, idle_hook=hook)  # type: ignore[arg-type]
 
 
-async def send_twice(pool: ClientPool, acc: TgAccount, activity: bool = True) -> float:
+async def send_twice(pool: ClientPool, acc: TgAccount, activity: ActivityOptions | None = OPTIONS) -> float:
     async with pool.client(acc, send=True, activity=activity):
         pass
     first = time.monotonic()
@@ -119,7 +123,7 @@ async def test_idle_hook_fills_the_pause(redis: Redis, monkeypatch: pytest.Monke
     monkeypatch.setattr(pool_mod.get_settings(), "activity_min_budget", 0.1)
     calls: list[tuple[int, float]] = []
 
-    async def hook(client, account, budget):
+    async def hook(client, account, budget, options):
         calls.append((account.id, budget))
         await asyncio.sleep(0.05)  # finishes early: the rest of the pause is slept
 
@@ -133,10 +137,10 @@ async def test_idle_hook_fills_the_pause(redis: Redis, monkeypatch: pytest.Monke
 async def test_idle_hook_errors_and_overruns_do_not_delay_send(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pool_mod.get_settings(), "activity_min_budget", 0.1)
 
-    async def failing(client, account, budget):
+    async def failing(client, account, budget, options):
         raise RuntimeError("boom")
 
-    async def slow(client, account, budget):
+    async def slow(client, account, budget, options):
         await asyncio.sleep(5)
 
     for hook in (failing, slow):
@@ -151,11 +155,11 @@ async def test_idle_hook_only_when_enabled(redis: Redis, monkeypatch: pytest.Mon
     monkeypatch.setattr(settings, "activity_min_budget", 0.1)
     calls: list[float] = []
 
-    async def hook(client, account, budget):
+    async def hook(client, account, budget, options):
         calls.append(budget)
 
     pool = make_hook_pool(redis, hook)
-    await send_twice(pool, TgAccount(id=3), activity=False)  # campaign without activity
+    await send_twice(pool, TgAccount(id=3), activity=None)  # campaign without activity
     monkeypatch.setattr(settings, "activity_enabled", False)
     await send_twice(pool, TgAccount(id=4))  # global switch off
     monkeypatch.setattr(settings, "activity_enabled", True)

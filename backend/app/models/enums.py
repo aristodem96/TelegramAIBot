@@ -32,6 +32,15 @@ class ChatType(StrEnum):
     SUPERGROUP = "supergroup"
 
 
+class ActivityScope(StrEnum):
+    """Where an account shows idle-time activity (ADR-018)."""
+
+    CHANNELS = "channels"
+    GROUPS = "groups"
+    BOTH = "both"
+    SELECTED = "selected"  # only the campaign's chosen chats
+
+
 class AccountEventType(StrEnum):
     CONNECTED = "connected"
     DISCONNECTED = "disconnected"

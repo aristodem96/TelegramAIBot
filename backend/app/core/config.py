@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # Idle-time account activity (ADR-018): global switch and the shortest pause worth filling with activity, seconds.
     activity_enabled: bool = True
     activity_min_budget: float = Field(default=5.0, ge=0)
+    # Random gap between two activity requests and the history page size per opened chat. VERIFY on live accounts.
+    activity_step_delay_min: float = Field(default=1.0, ge=0)
+    activity_step_delay_max: float = Field(default=2.5, ge=0)
+    activity_history_min: int = Field(default=5, ge=1, le=100)
+    activity_history_max: int = Field(default=20, ge=1, le=100)
 
 
 @lru_cache

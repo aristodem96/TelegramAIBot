@@ -30,7 +30,7 @@ publish job → pool.client(account, send=True)
 
 | Дія | Telethon / API | Примітки |
 |---|---|---|
-| Статус «онлайн» | `account.UpdateStatusRequest(offline=False)` на початку, `offline=True` в кінці | як у реального клієнта |
+| Статус «онлайн» | `account.UpdateStatusRequest(offline=False)` на початку | `offline=True` в кінці не шлемо: одразу після паузи йде відправка, офлайн Telegram ставить сам |
 | Відкрити чат, підтягнути історію | `messages.GetHistoryRequest(peer, limit=N)` | N = 5–20, пачками |
 | Прочитати повідомлення | `messages.ReadHistoryRequest` (групи/basic), `channels.ReadHistoryRequest` (канали/супергрупи) | `max_id` росте поступово, не одразу до кінця |
 | Зарахувати перегляд поста каналу | `messages.GetMessagesViewsRequest(peer, ids, increment=True)` | тільки пости каналів |
@@ -106,7 +106,18 @@ services/telegram/pool.py         # idle_hook замість sleep у client(sen
    `GetFullChannel`. Планувальник пропускає такі цілі з причиною `COMMENTS_DISABLED`; у `cli chats list` — тип `readonly`.
 1. ✅ **Каркас без Telegram**: `idle_hook` у `ClientPool`, бюджет часу, `asyncio.timeout`, ізоляція помилок; тест у `test_pool.py`
    (хук викликається з правильним бюджетом, помилка хука не ламає відправку, без хука — стара поведінка).
-2. **Читання та перегляди**: вибір чатів, `GetHistory`, `ReadHistory`, `GetMessagesViews`, статус онлайн/офлайн, затримки «читання».
+2. ✅ **Читання та перегляди**: вибір чатів, `GetHistory`, `ReadHistory`, `GetMessagesViews`, статус онлайн, затримки «читання».
+   Реалізація (`services/telegram/activity.py`):
+   - Хук отримує `ActivityOptions` (область, вибрані чати, чати-винятки, шанс реакції) — `pool.client(..., activity=options)`;
+     `ActivityRunner` підключено в `tg_worker.startup`, але запускається лише коли публікація передає опції (етап 4).
+   - Сесія: онлайн → `GetPeerDialogs` для ≤ 10 випадкових чатів (непрочитане першим) → 1–4 чати: `GetHistory` (5–20 повідомлень),
+     читання порціями по 2–5 повідомлень (перегляди для каналів, пауза «читання» 1–8 с, `ReadHistory` до кінця порції).
+     Якщо непрочитаного немає — лише дивиться 1–3 останні пости (перегляди), нічого не позначає прочитаним.
+   - Кожен запит — через спільний метод: випадковий інтервал `activity_step_delay_min/max` (1–2,5 с) після попереднього
+     і перевірка бюджету; сесія закінчується за `SAFETY_MARGIN` = 1 с до відправки.
+   - Помилка одного чату (`ChannelPrivate` тощо) → наступний чат; `FloodWait` → кінець сесії (`stopped_by`);
+     помилки мертвої сесії пробрасуються (їх ловить пул). Чати без `access_hash` (крім звичайних груп) пропускаються.
+   - Ручна перевірка: `uv run python -m app.cli activity run <account> --seconds 40 --scope channels|groups|both|selected [--chats ...]`.
 3. **Реакції**: кеш `available_reactions` у `Chat` (+ міграція), вибір емодзі, ліміти в Redis, обробка помилок.
 4. **Налаштування кампанії**: нові поля `Campaign` + міграція, пауза між відправками з діапазону, підключення в `Publisher`/воркер.
 5. **Безпека й моніторинг**: вимкнення активності при FloodWait, `AccountEvent.ACTIVITY`, ліміти на годину/добу.

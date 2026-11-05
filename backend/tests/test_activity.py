@@ -1,0 +1,230 @@
+import random
+from datetime import UTC, datetime
+
+import pytest
+from telethon import errors as tg_errors
+from telethon.tl import types as tl
+from telethon.tl.functions.account import UpdateStatusRequest
+from telethon.tl.functions.channels import ReadHistoryRequest as ChannelReadHistoryRequest
+from telethon.tl.functions.messages import (
+    GetHistoryRequest,
+    GetMessagesViewsRequest,
+    GetPeerDialogsRequest,
+    ReadHistoryRequest,
+)
+
+from app.core.config import get_settings
+from app.models import TgAccount
+from app.models.enums import AccountStatus, ActivityScope, ChatType
+from app.services.telegram.activity import (
+    SAFETY_MARGIN,
+    ActivityChat,
+    ActivityOptions,
+    ActivityRunner,
+    in_scope,
+    reading_seconds,
+)
+
+NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
+CHANNEL = ActivityChat(chat_id=1, tg_chat_id=-1000000000101, type=ChatType.CHANNEL, access_hash=11)
+SUPERGROUP = ActivityChat(chat_id=2, tg_chat_id=-1000000000102, type=ChatType.SUPERGROUP, access_hash=22)
+GROUP = ActivityChat(chat_id=3, tg_chat_id=-103, type=ChatType.GROUP, access_hash=None)
+NO_HASH = ActivityChat(chat_id=4, tg_chat_id=-1000000000104, type=ChatType.SUPERGROUP, access_hash=None)
+
+
+class MaxRandom(random.Random):
+    """Deterministic: ranges give their upper bound, gaps their lower bound, samples keep the order."""
+
+    def randint(self, a, b):
+        return b
+
+    def uniform(self, a, b):
+        return a
+
+    def sample(self, population, k, **kwargs):
+        return list(population)[:k]
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+    async def sleep(self, seconds: float) -> None:
+        self.t += seconds
+
+
+def msg(id_, peer, text="hello there", media=None):
+    return tl.Message(id=id_, peer_id=peer, date=NOW, message=text, media=media)
+
+
+def peer_of(chat: ActivityChat):
+    return tl.PeerChat(-chat.tg_chat_id) if chat.type == ChatType.GROUP else tl.PeerChannel(-chat.tg_chat_id - 10**12)
+
+
+def dialog(chat: ActivityChat, unread: int, read_max: int):
+    return tl.Dialog(peer=peer_of(chat), top_message=0, read_inbox_max_id=read_max, read_outbox_max_id=0,
+                     unread_count=unread, unread_mentions_count=0, unread_reactions_count=0, unread_poll_votes_count=0,
+                     notify_settings=tl.PeerNotifySettings())  # fmt: skip
+
+
+class FakeClient:
+    def __init__(self, clock: Clock, history: dict, dialogs: list, errors: dict | None = None) -> None:
+        self.clock = clock
+        self.history = history  # tg_chat_id -> list[Message] | exception
+        self.dialogs = dialogs
+        self.errors = errors or {}  # request type -> exception
+        self.requests: list[tuple[float, object]] = []
+
+    async def __call__(self, request):
+        self.requests.append((self.clock.t, request))
+        self.clock.t += 0.2
+        if type(request) in self.errors:
+            raise self.errors[type(request)]
+        if isinstance(request, GetPeerDialogsRequest):
+            return tl.messages.PeerDialogs(dialogs=self.dialogs, messages=[], chats=[], users=[], state=None)
+        if isinstance(request, GetHistoryRequest):
+            peer = request.peer
+            key = -peer.chat_id if isinstance(peer, tl.InputPeerChat) else -(10**12) - peer.channel_id
+            value = self.history[key]
+            if isinstance(value, BaseException):
+                raise value
+            return tl.messages.Messages(messages=list(reversed(value)), topics=[], chats=[], users=[])
+        return True
+
+    def sent(self, type_):
+        return [r for _, r in self.requests if isinstance(r, type_)]
+
+
+def runner(chats, clock):
+    async def loader(account_id):
+        return chats
+
+    return ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep)
+
+
+ACCOUNT = TgAccount(id=1, status=AccountStatus.ACTIVE)
+
+
+def test_scope_filters() -> None:
+    both = ActivityOptions()
+    assert all(in_scope(c, both) for c in (CHANNEL, SUPERGROUP, GROUP))
+    assert [in_scope(c, ActivityOptions(scope=ActivityScope.CHANNELS)) for c in (CHANNEL, GROUP)] == [True, False]
+    assert [in_scope(c, ActivityOptions(scope=ActivityScope.GROUPS)) for c in (CHANNEL, GROUP)] == [False, True]
+    selected = ActivityOptions(scope=ActivityScope.SELECTED, chat_ids=frozenset({2}))
+    assert [in_scope(c, selected) for c in (CHANNEL, SUPERGROUP)] == [False, True]
+    assert not in_scope(CHANNEL, ActivityOptions(exclude_chat_ids=frozenset({1})))
+
+
+def test_reading_time_is_clamped() -> None:
+    peer = tl.PeerChannel(1)
+    assert reading_seconds([msg(1, peer, "")]) == 1.0
+    assert reading_seconds([msg(i, peer, "x" * 300) for i in range(5)]) == 8.0
+    assert 2.0 < reading_seconds([msg(1, peer, "x" * 60, media=tl.MessageMediaPhoto())]) < 4.0
+
+
+async def test_reads_unread_channel_posts_with_views() -> None:
+    clock = Clock()
+    peer = peer_of(CHANNEL)
+    posts = [msg(i, peer) for i in range(1, 11)]  # ids 1..10, read up to 4
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: posts}, [dialog(CHANNEL, 6, 4)])
+    stats = await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
+
+    assert isinstance(client.requests[0][1], UpdateStatusRequest) and client.requests[0][1].offline is False
+    views = client.sent(GetMessagesViewsRequest)
+    assert [v.id for v in views] == [[5, 6, 7, 8, 9], [10]] and all(v.increment for v in views)
+    reads = client.sent(ChannelReadHistoryRequest)
+    assert [r.max_id for r in reads] == [9, 10]  # read gradually, portion by portion
+    assert stats.chats == 1 and stats.read == 6 and stats.views == 6 and stats.stopped_by is None
+    gaps = [b - a for (a, _), (b, _) in zip(client.requests, client.requests[1:], strict=False)]
+    assert min(gaps) >= get_settings().activity_step_delay_min  # never faster than the step delay
+
+
+async def test_nothing_unread_only_looks_without_marking_read() -> None:
+    clock = Clock()
+    peer = peer_of(GROUP)
+    client = FakeClient(clock, {GROUP.tg_chat_id: [msg(i, peer) for i in range(1, 6)]}, [dialog(GROUP, 0, 5)])
+    stats = await runner([GROUP], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    assert stats.chats == 1 and stats.read == 0 and stats.views == 0
+    assert not client.sent(ReadHistoryRequest) and not client.sent(GetMessagesViewsRequest)
+
+
+async def test_basic_group_uses_messages_read_history() -> None:
+    clock = Clock()
+    peer = peer_of(GROUP)
+    client = FakeClient(clock, {GROUP.tg_chat_id: [msg(i, peer) for i in range(1, 4)]}, [dialog(GROUP, 2, 1)])
+    stats = await runner([GROUP], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    assert [r.max_id for r in client.sent(ReadHistoryRequest)] == [3] and stats.read == 2
+
+
+@pytest.mark.parametrize("budget", [3, 6, 10, 25])
+async def test_session_fits_into_budget(budget: float) -> None:
+    clock = Clock()
+    history = {c.tg_chat_id: [msg(i, peer_of(c), "x" * 120) for i in range(1, 21)] for c in (CHANNEL, SUPERGROUP)}
+    client = FakeClient(clock, history, [dialog(CHANNEL, 20, 0), dialog(SUPERGROUP, 20, 0)])
+    await runner([CHANNEL, SUPERGROUP], clock).run(client, ACCOUNT, budget, ActivityOptions())
+    assert clock.t <= budget - SAFETY_MARGIN + 0.2  # the last request may take its own ~0.2 s
+
+
+async def test_chat_error_moves_to_next_chat_and_skips_chats_without_hash() -> None:
+    clock = Clock()
+    history = {
+        CHANNEL.tg_chat_id: tg_errors.ChannelPrivateError(None),
+        SUPERGROUP.tg_chat_id: [msg(1, peer_of(SUPERGROUP))],
+    }
+    client = FakeClient(clock, history, [dialog(SUPERGROUP, 1, 0)])
+    stats = await runner([NO_HASH, CHANNEL, SUPERGROUP], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    assert stats.chats == 1 and stats.chat_ids == [SUPERGROUP.chat_id] and stats.read == 1
+    assert len(client.sent(GetPeerDialogsRequest)[0].peers) == 2  # NO_HASH was not even considered
+
+
+async def test_flood_wait_stops_the_session() -> None:
+    clock = Clock()
+    flood = tg_errors.FloodWaitError(None, capture=30)
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: []}, [], errors={GetHistoryRequest: flood})
+    stats = await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    assert stats.stopped_by == "FloodWaitError:30" and len(client.sent(GetHistoryRequest)) == 1
+
+
+async def test_dead_session_error_propagates() -> None:
+    clock = Clock()
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: tg_errors.AuthKeyUnregisteredError(None)}, [])
+    with pytest.raises(tg_errors.AuthKeyUnregisteredError):
+        await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
+
+
+async def test_inactive_account_or_no_chats_does_nothing() -> None:
+    clock = Clock()
+    client = FakeClient(clock, {}, [])
+    paused = TgAccount(id=2, status=AccountStatus.PAUSED)
+    await runner([CHANNEL], clock).run(client, paused, 60, ActivityOptions())
+    await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions(scope=ActivityScope.GROUPS))
+    assert client.requests == []
+
+
+async def test_chat_list_is_cached() -> None:
+    clock = Clock()
+    loads = []
+
+    async def loader(account_id):
+        loads.append(account_id)
+        return []
+
+    r = ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep)
+    client = FakeClient(clock, {}, [])
+    await r.run(client, ACCOUNT, 60, ActivityOptions())
+    await r.run(client, ACCOUNT, 60, ActivityOptions())
+    clock.t += 301
+    await r.run(client, ACCOUNT, 60, ActivityOptions())
+    assert loads == [1, 1]
+
+
+async def test_peer_dialogs_error_falls_back_to_looking() -> None:
+    clock = Clock()
+    peer = peer_of(CHANNEL)
+    errors = {GetPeerDialogsRequest: tg_errors.ChannelPrivateError(None)}
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: [msg(i, peer) for i in range(1, 6)]}, [], errors=errors)
+    stats = await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    assert stats.chats == 1 and stats.read == 0 and stats.views == 3  # no unread info: only views the last posts

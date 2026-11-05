@@ -24,6 +24,7 @@ from app.models import JoinItem, Publication, TgAccount
 from app.models.enums import AccountStatus, PublicationStatus
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign
 from app.services.telegram.accounts import AccountError
+from app.services.telegram.activity import ActivityRunner
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.pool import AccountBusy, ClientPool
@@ -155,7 +156,8 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
 async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
-    ctx["pool"] = ClientPool(ctx["redis"], worker_id)
+    # Idle activity runs only for sends with activity options (campaigns with idle_activity, ADR-018).
+    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=ActivityRunner())
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
 
