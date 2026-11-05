@@ -146,3 +146,16 @@ async def test_non_admin_accounts_are_not_senders(db) -> None:
         link.is_admin = False
     r = await plan_campaign(db, camp, NOW)
     assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}
+
+
+async def test_interval_counts_from_scheduled_time_and_respects_end(db) -> None:
+    camp, *_ = await seed(db)
+    camp.next_run_at = NOW
+    await plan_campaign(db, camp, NOW + timedelta(seconds=0.7))  # tick came slightly late
+    assert camp.next_run_at == NOW + timedelta(hours=1)  # no drift
+    camp.ends_at = NOW + timedelta(hours=1, seconds=30)
+    r = await plan_campaign(db, camp, NOW + timedelta(hours=1, minutes=1))  # picked up after ends_at, planned before
+    assert r.created == 1 and camp.status == CampaignStatus.FINISHED  # runs, then finishes (next run > ends_at)
+    camp.status, camp.next_run_at, camp.ends_at = CampaignStatus.ACTIVE, NOW + timedelta(hours=3), NOW
+    r = await plan_campaign(db, camp, NOW + timedelta(hours=3))  # planned after ends_at
+    assert r.created == 0 and camp.status == CampaignStatus.FINISHED

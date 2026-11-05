@@ -3,7 +3,7 @@
 import logging
 import random
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +21,8 @@ from app.models.enums import (
 from app.services.posting.schedule import ScheduleError, next_run
 
 log = logging.getLogger(__name__)
+
+DUE_TOLERANCE = timedelta(seconds=2)  # a run due a moment after the tick is taken by this tick
 
 
 @dataclass
@@ -127,6 +129,12 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
     """Create Publications for one run of the campaign and move its schedule forward. Caller commits."""
     now = now or _now()
     result = PlanResult(campaign.id)
+    # Next run is counted from the scheduled time, not the actual one, so ticks never drift.
+    scheduled = campaign.next_run_at or now
+    if campaign.ends_at and scheduled > campaign.ends_at:  # run planned after the campaign end: no run
+        campaign.next_run_at = None
+        campaign.status = CampaignStatus.FINISHED
+        return result
     posts, accounts, chats, links = await _campaign_context(db, campaign)
     post = pick_post(campaign, posts)
 
@@ -175,7 +183,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
             timezone=campaign.timezone,
             starts_at=campaign.starts_at,
             ends_at=campaign.ends_at,
-            last_run_at=now,
+            last_run_at=scheduled,
         )
     except ScheduleError as exc:
         log.warning("Campaign %s has invalid schedule: %s", campaign.id, exc)
@@ -189,7 +197,7 @@ async def due_campaigns(db: AsyncSession, now: datetime, limit: int = 50) -> lis
     """Active campaigns whose time has come. Rows are locked so parallel ticks never plan the same run twice."""
     stmt = (
         select(Campaign)
-        .where(Campaign.status == CampaignStatus.ACTIVE, Campaign.next_run_at <= now)
+        .where(Campaign.status == CampaignStatus.ACTIVE, Campaign.next_run_at <= now + DUE_TOLERANCE)
         .order_by(Campaign.next_run_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
