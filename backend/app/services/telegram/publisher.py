@@ -233,7 +233,14 @@ class Publisher:
         return await self._finish(pub, PublishOutcome(PublicationStatus.SENT))
 
 
-PREFLIGHT_FALLBACK_CODES = {"NOT_MEMBER", "TEXT_FORBIDDEN", "MEDIA_FORBIDDEN", "LINKS_FORBIDDEN", "ACCOUNT_DEAD"}
+PREFLIGHT_FALLBACK_CODES = {
+    "NOT_MEMBER",
+    "NOT_ADMIN",
+    "TEXT_FORBIDDEN",
+    "MEDIA_FORBIDDEN",
+    "LINKS_FORBIDDEN",
+    "ACCOUNT_DEAD",
+}
 
 
 async def create_and_publish(

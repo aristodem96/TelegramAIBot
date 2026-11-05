@@ -65,7 +65,11 @@ async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode
     await db.flush()
     for acc in (a1, a2):
         for chat in (g, ch):
-            db.add(AccountChat(account_id=acc.id, chat_id=chat.id, is_member=True, rights={"send_text": True}))
+            db.add(
+                AccountChat(
+                    account_id=acc.id, chat_id=chat.id, is_member=True, is_admin=True, rights={"send_text": True}
+                )
+            )
     camp = Campaign(
         user_id=user.id,
         name="c",
@@ -134,3 +138,11 @@ async def test_fallback_uses_another_account(db) -> None:
     assert replacement is not None and replacement.account_id == a2.id and replacement.chat_id == g.id
     await db.commit()
     assert await fallback_publication(db, replacement, NOW) is None  # both accounts tried
+
+
+async def test_non_admin_accounts_are_not_senders(db) -> None:
+    camp, (a1, a2), _, _ = await seed(db)
+    for link in await db.scalars(select(AccountChat)):
+        link.is_admin = False
+    r = await plan_campaign(db, camp, NOW)
+    assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}

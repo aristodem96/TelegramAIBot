@@ -94,6 +94,7 @@ def make(rights=None, slowmode=0, last_sent=None, status=AccountStatus.ACTIVE, p
     link = AccountChat(
         rights=ALL_RIGHTS if rights is None else rights,
         is_member=link_kw.get("is_member", True),
+        is_admin=link_kw.get("is_admin", True),
         is_excluded=link_kw.get("is_excluded", False),
         last_sent_at=last_sent,
     )
@@ -130,3 +131,7 @@ def test_preflight_account_state() -> None:
     assert "ACCOUNT_DEAD" in codes(preflight(*make(status=AccountStatus.DEAD), "hi", [], now=NOW))
     r = preflight(*make(paused_until=NOW + timedelta(seconds=30)), "hi", [], now=NOW)
     assert next(i for i in r.issues if i.code == "ACCOUNT_PAUSED").params["retry_after"] == 31
+
+
+def test_preflight_requires_admin() -> None:
+    assert "NOT_ADMIN" in codes(preflight(*make(is_admin=False), "hi", [], now=NOW))

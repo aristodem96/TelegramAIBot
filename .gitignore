@@ -9,3 +9,5 @@ node_modules/
 dist/
 .ruff_cache/
 .pytest_cache/
+test_accounts/
+.DS_Store
