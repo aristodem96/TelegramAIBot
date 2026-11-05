@@ -59,7 +59,7 @@ async def _slowmode_seconds(client: TelegramClient, entity: Channel) -> int:
 
 async def _channel_with_comments(client: TelegramClient, channel: Channel) -> GroupInfo | None:
     """Channel info for commenting. Send rights/slow mode come from the discussion group,
-    admin status from the channel itself (we only post where the account is a channel admin)."""
+    admin status (informational) from the channel itself."""
     if not channel.has_link:
         return None
     full = await client(GetFullChannelRequest(channel))

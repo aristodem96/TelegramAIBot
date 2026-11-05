@@ -140,12 +140,12 @@ async def test_fallback_uses_another_account(db) -> None:
     assert await fallback_publication(db, replacement, NOW) is None  # both accounts tried
 
 
-async def test_non_admin_accounts_are_not_senders(db) -> None:
+async def test_non_admin_accounts_are_senders(db) -> None:
     camp, (a1, a2), _, _ = await seed(db)
     for link in await db.scalars(select(AccountChat)):
         link.is_admin = False
     r = await plan_campaign(db, camp, NOW)
-    assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}
+    assert r.created > 0 and "NO_AVAILABLE_ACCOUNT" not in {reason for _, reason in r.skipped}
 
 
 async def test_interval_counts_from_scheduled_time_and_respects_end(db) -> None:

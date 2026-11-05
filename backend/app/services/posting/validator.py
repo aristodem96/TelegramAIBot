@@ -164,8 +164,6 @@ def preflight(
 
     if not link.is_member:
         result.error("NOT_MEMBER", "Account is not a member of the group anymore")
-    if link.is_member and not link.is_admin:
-        result.error("NOT_ADMIN", "Account is not an owner/admin of this chat")
     if link.is_excluded:
         result.error("EXCLUDED", "Group is excluded from sending for this account")
 

@@ -133,5 +133,5 @@ def test_preflight_account_state() -> None:
     assert next(i for i in r.issues if i.code == "ACCOUNT_PAUSED").params["retry_after"] == 31
 
 
-def test_preflight_requires_admin() -> None:
-    assert "NOT_ADMIN" in codes(preflight(*make(is_admin=False), "hi", [], now=NOW))
+def test_preflight_allows_non_admin() -> None:
+    assert preflight(*make(is_admin=False), "hi", [], now=NOW).ok

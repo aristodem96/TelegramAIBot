@@ -117,7 +117,6 @@ def candidate_accounts(
             account_id not in exclude
             and link is not None
             and link.is_member
-            and link.is_admin
             and not link.is_excluded
             and account_available(accounts[account_id], now)
         ):
