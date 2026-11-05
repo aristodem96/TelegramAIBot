@@ -33,7 +33,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
-per-file-ignores = { "app/cli.py" = ["ASYNC"], "migrations/*" = ["E402"], "migrations/versions/*" = ["UP", "I001"] }
+per-file-ignores = { "app/cli.py" = ["ASYNC"], "migrations/*" = ["E402"], "migrations/versions/*" = ["UP", "I001", "E501"] }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

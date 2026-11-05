@@ -40,6 +40,8 @@ class Publication(TimestampMixin, Base):
     account_id: Mapped[int] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"))
     chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), index=True)
+    reply_to_post_id: Mapped[int | None] = mapped_column(BigInteger)  # channel post id for comments
 
     status: Mapped[PublicationStatus] = mapped_column(str_enum(PublicationStatus), default=PublicationStatus.PENDING)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -27,6 +27,7 @@ class AccountStatus(StrEnum):
 
 
 class ChatType(StrEnum):
+    CHANNEL = "channel"  # broadcast channel with comments (linked discussion group)
     GROUP = "group"
     SUPERGROUP = "supergroup"
 
@@ -53,3 +54,33 @@ class PublicationStatus(StrEnum):
     FAILED = "failed"
     SKIPPED = "skipped"
     RETRY = "retry"
+
+
+class CampaignStatus(StrEnum):
+    DRAFT = "draft"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    FINISHED = "finished"
+
+
+class TargetMode(StrEnum):
+    GROUPS = "groups"  # only messages to groups
+    CHANNELS = "channels"  # only comments under channel posts
+    MIXED = "mixed"
+
+
+class SenderMode(StrEnum):
+    FIXED = "fixed"  # target's own account (CampaignTarget.account_id)
+    ANY = "any"  # first available campaign account that is in the chat
+    ROUND_ROBIN = "round_robin"  # rotate campaign accounts that are in the chat
+
+
+class ScheduleType(StrEnum):
+    ONCE = "once"
+    INTERVAL = "interval"
+    CRON = "cron"
+
+
+class PostRotation(StrEnum):
+    SEQUENTIAL = "sequential"
+    RANDOM = "random"

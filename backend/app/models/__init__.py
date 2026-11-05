@@ -1,6 +1,20 @@
 from app.models.audit import AuditLog
+from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
 from app.models.posting import Post, Publication
 from app.models.telegram import AccountChat, AccountEvent, Chat, TgAccount
 from app.models.user import User
 
-__all__ = ["AccountChat", "AccountEvent", "AuditLog", "Chat", "Post", "Publication", "TgAccount", "User"]
+__all__ = [
+    "Campaign",
+    "CampaignAccount",
+    "CampaignPost",
+    "CampaignTarget",
+    "AccountChat",
+    "AccountEvent",
+    "AuditLog",
+    "Chat",
+    "Post",
+    "Publication",
+    "TgAccount",
+    "User",
+]

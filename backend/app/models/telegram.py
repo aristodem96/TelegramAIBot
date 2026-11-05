@@ -65,6 +65,8 @@ class Chat(TimestampMixin, Base):
     members_count: Mapped[int | None] = mapped_column(Integer)
     slowmode_seconds: Mapped[int] = mapped_column(Integer, default=0)
     default_banned_rights: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # For CHANNEL: marked id of the linked discussion group where comments go.
+    linked_chat_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class AccountChat(TimestampMixin, Base):

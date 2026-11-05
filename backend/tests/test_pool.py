@@ -1,0 +1,102 @@
+"""ClientPool tests against the local Redis (docker compose). Skipped when Redis is not reachable."""
+
+import asyncio
+import time
+
+import pytest
+from redis.asyncio import Redis
+
+from app.models import TgAccount
+from app.services.telegram import pool as pool_mod
+from app.services.telegram.pool import AccountBusy, ClientPool
+
+REDIS_URL = "redis://localhost:6379/15"
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.connected = False
+        self.connects = 0
+
+    async def connect(self) -> None:
+        self.connected = True
+        self.connects += 1
+
+    async def disconnect(self) -> None:
+        self.connected = False
+
+
+@pytest.fixture
+async def redis():
+    client = Redis.from_url(REDIS_URL)
+    try:
+        await client.ping()
+    except Exception:
+        pytest.skip("Redis is not running")
+    await client.flushdb()
+    yield client
+    await client.flushdb()
+    await client.aclose()
+
+
+def make_pool(redis: Redis, worker: str, interval: float = 0.0) -> tuple[ClientPool, list[FakeClient]]:
+    created: list[FakeClient] = []
+
+    def factory(account: TgAccount) -> FakeClient:
+        created.append(FakeClient())
+        return created[-1]
+
+    return ClientPool(redis, worker, factory, min_send_interval=interval), created  # type: ignore[arg-type]
+
+
+async def test_reuses_one_connection_per_account(redis: Redis) -> None:
+    pool, created = make_pool(redis, "w1")
+    acc = TgAccount(id=1)
+    async with pool.client(acc):
+        pass
+    async with pool.client(acc):
+        pass
+    assert len(created) == 1 and created[0].connects == 1
+    await pool.close()
+    assert not created[0].connected
+
+
+async def test_second_worker_cannot_take_owned_account(redis: Redis) -> None:
+    p1, _ = make_pool(redis, "w1")
+    p2, _ = make_pool(redis, "w2")
+    acc = TgAccount(id=7)
+    async with p1.client(acc):
+        pass
+    with pytest.raises(AccountBusy):
+        async with p2.client(acc):
+            pass
+    await p1.close()  # releases ownership
+    async with p2.client(acc):
+        pass
+    await p2.close()
+
+
+async def test_send_interval_per_account_and_parallel_accounts(redis: Redis) -> None:
+    pool, _ = make_pool(redis, "w1", interval=0.3)
+    a, b = TgAccount(id=1), TgAccount(id=2)
+
+    async def send(acc: TgAccount) -> float:
+        async with pool.client(acc, send=True):
+            return time.monotonic()
+
+    start = time.monotonic()
+    t_a1, t_b1 = await asyncio.gather(send(a), send(b))
+    t_a2 = await send(a)
+    assert t_a1 - start < 0.1 and t_b1 - start < 0.1  # different accounts are not throttled by each other
+    assert t_a2 - t_a1 >= 0.29  # same account waits for its interval
+    await pool.close()
+
+
+async def test_idle_clients_are_reaped(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    pool, created = make_pool(redis, "w1")
+    async with pool.client(TgAccount(id=3)):
+        pass
+    monkeypatch.setattr(pool_mod, "IDLE_TIMEOUT", -1)
+    await pool.renew_and_reap()
+    assert pool.connected_accounts == [] and not created[0].connected
+    assert await redis.get("tg:account_owner:3") is None

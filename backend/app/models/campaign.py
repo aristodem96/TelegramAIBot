@@ -1,0 +1,85 @@
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin
+from app.models.enums import CampaignStatus, PostRotation, ScheduleType, SenderMode, TargetMode, str_enum
+
+
+class Campaign(TimestampMixin, Base):
+    """What to post (posts), where (targets), from whom (accounts) and when (schedule). See docs/modules/posting.md."""
+
+    __tablename__ = "campaigns"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    status: Mapped[CampaignStatus] = mapped_column(str_enum(CampaignStatus), default=CampaignStatus.DRAFT, index=True)
+
+    target_mode: Mapped[TargetMode] = mapped_column(str_enum(TargetMode), default=TargetMode.GROUPS)
+    sender_mode: Mapped[SenderMode] = mapped_column(str_enum(SenderMode), default=SenderMode.ANY)
+    allow_fallback: Mapped[bool] = mapped_column(Boolean, default=True)  # try another account if the chosen fails
+    post_rotation: Mapped[PostRotation] = mapped_column(str_enum(PostRotation), default=PostRotation.SEQUENTIAL)
+
+    # Schedule (times in UTC; `timezone` is used to interpret cron and for display)
+    schedule_type: Mapped[ScheduleType] = mapped_column(str_enum(ScheduleType), default=ScheduleType.ONCE)
+    run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # ONCE
+    interval_minutes: Mapped[int | None] = mapped_column(Integer)  # INTERVAL
+    cron: Mapped[str | None] = mapped_column(String(64))  # CRON, e.g. "0 9,18 * * 1-5"
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Channel comments
+    comment_post_offset: Mapped[int] = mapped_column(Integer, default=1)  # 1 = latest post, 2 = previous...
+    skip_already_commented: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    # Message options
+    pin: Mapped[bool] = mapped_column(Boolean, default=False)
+    silent: Mapped[bool] = mapped_column(Boolean, default=False)
+    delete_previous: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    rotation_cursor: Mapped[int] = mapped_column(Integer, default=0)  # next post index for SEQUENTIAL
+
+    posts: Mapped[list["CampaignPost"]] = relationship(
+        cascade="all, delete-orphan", order_by="CampaignPost.position", lazy="selectin"
+    )
+    accounts: Mapped[list["CampaignAccount"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+    targets: Mapped[list["CampaignTarget"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class CampaignPost(Base):
+    __tablename__ = "campaign_posts"
+    __table_args__ = (UniqueConstraint("campaign_id", "post_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class CampaignAccount(Base):
+    __tablename__ = "campaign_accounts"
+    __table_args__ = (UniqueConstraint("campaign_id", "account_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"), index=True)
+
+
+class CampaignTarget(Base):
+    """A group or a channel (comments) the campaign sends to, with optional per-target overrides."""
+
+    __tablename__ = "campaign_targets"
+    __table_args__ = (UniqueConstraint("campaign_id", "chat_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="SET NULL"))  # FIXED mode
+    comment_post_offset: Mapped[int | None] = mapped_column(Integer)  # overrides campaign value for this channel
+    last_account_id: Mapped[int | None] = mapped_column(Integer)  # ROUND_ROBIN cursor
