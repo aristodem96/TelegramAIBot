@@ -188,10 +188,13 @@ async def _store(db: AsyncSession, account: TgAccount, groups: list[GroupInfo]) 
     return result
 
 
-async def sync_account_chats(db: AsyncSession, account: TgAccount) -> SyncResult:
-    client = client_for_account(account)
+async def sync_account_chats(db: AsyncSession, account: TgAccount, client: TelegramClient | None = None) -> SyncResult:
+    """Sync with a connected client (worker pool) or with a temporary connection (CLI)."""
+    own_client = client is None
+    client = client or client_for_account(account)
     try:
-        await client.connect()
+        if own_client:
+            await client.connect()
         if not await client.is_user_authorized():
             raise tg_errors.AuthKeyUnregisteredError(request=None)
         me = await client.get_me()
@@ -209,7 +212,8 @@ async def sync_account_chats(db: AsyncSession, account: TgAccount) -> SyncResult
         await db.commit()
         raise AccountError(f"Session is dead: {type(exc).__name__}") from exc
     finally:
-        await client.disconnect()
+        if own_client:
+            await client.disconnect()
 
     if bool(me.premium) != account.is_premium:
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=bool(me.premium))

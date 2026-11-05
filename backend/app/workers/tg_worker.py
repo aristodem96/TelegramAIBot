@@ -4,6 +4,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 
 - tick (every minute, one run across all workers): plan due campaigns, enqueue due publications.
 - publish(publication_id): send through the shared ClientPool, schedule retries and fallbacks.
+- join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
+- sync_chats(account_id): re-sync the account's chats after it joined new ones.
 """
 
 import logging
@@ -18,9 +20,12 @@ from sqlalchemy import or_, select
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import Publication, TgAccount
-from app.models.enums import PublicationStatus
+from app.models import JoinItem, Publication, TgAccount
+from app.models.enums import AccountStatus, PublicationStatus
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign
+from app.services.telegram.accounts import AccountError
+from app.services.telegram.chats import sync_account_chats
+from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
 
@@ -68,9 +73,46 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         return f"{outcome.status.value} {outcome.code or ''}".strip()
 
 
+async def join(ctx: dict[str, Any], item_id: int) -> str:
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        item = await db.get(JoinItem, item_id)
+        if item is None:
+            return "noop"
+        account = await db.get(TgAccount, item.account_id)
+        if account is None:
+            return "no account"
+        try:
+            async with pool.client(account) as client:
+                run = await run_join_item(db, item_id, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        if account.status == AccountStatus.DEAD:
+            await pool.forget(account.id)
+        if run.sync_account:
+            await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=f"sync_chats:{account.id}:{item.task_id}")
+        return f"{run.result} {item.error_code or ''}".strip()
+
+
+async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None:
+            return "no account"
+        try:
+            async with pool.client(account) as client:
+                result = await sync_account_chats(db, account, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except AccountError as exc:
+            return f"error: {exc}"
+        return f"added={result.added} left={result.left}"
+
+
 async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     now = _now()
-    planned = enqueued = 0
+    planned = enqueued = joins = 0
     async with SessionFactory() as db:
         for campaign in await due_campaigns(db, now):
             result = await plan_campaign(db, campaign, now)
@@ -99,7 +141,15 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                 job = await ctx["redis"].enqueue_job("publish", pub.id, _job_id=publication_job_id(pub))
             enqueued += job is not None
         await db.commit()
-    return {"planned": planned, "enqueued": enqueued}
+
+        for item in await due_join_items(db, now, ENQUEUE_BATCH):
+            job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
+            if job is None and item.updated_at < now - REENQUEUE_AFTER:
+                item.scheduled_at = now
+                job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
+            joins += job is not None
+        await db.commit()
+    return {"planned": planned, "enqueued": enqueued, "joins": joins}
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -115,7 +165,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [publish]
+    functions = [publish, join, sync_chats]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown

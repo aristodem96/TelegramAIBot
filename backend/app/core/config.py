@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Suggest excluding a chat from an account's sending pool after this many errors in a row.
     exclusion_suggest_threshold: int = Field(default=3, ge=1)
 
+    # Minimal pause between two joins (group / folder) of the same account, seconds. VERIFY on live accounts.
+    tg_join_interval: float = Field(default=120.0, ge=0)
+
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 

@@ -48,6 +48,7 @@ class TgAccount(TimestampMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     last_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chats_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_join_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # pacing of group joins
 
     chat_links: Mapped[list["AccountChat"]] = relationship(back_populates="account", cascade="all, delete-orphan")
 

@@ -84,3 +84,27 @@ class ScheduleType(StrEnum):
 class PostRotation(StrEnum):
     SEQUENTIAL = "sequential"
     RANDOM = "random"
+
+
+class JoinTaskStatus(StrEnum):
+    ACTIVE = "active"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
+class JoinItemStatus(StrEnum):
+    PENDING = "pending"
+    JOINED = "joined"
+    ALREADY = "already"  # already a member
+    REQUESTED = "requested"  # join request sent, waits for admin approval
+    FAILED = "failed"
+    SKIPPED = "skipped"  # task cancelled
+
+
+JOIN_ITEM_FINAL = {
+    JoinItemStatus.JOINED,
+    JoinItemStatus.ALREADY,
+    JoinItemStatus.REQUESTED,
+    JoinItemStatus.FAILED,
+    JoinItemStatus.SKIPPED,
+}

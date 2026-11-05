@@ -13,6 +13,9 @@ Usage (from backend/):
     uv run python -m app.cli post send 1 --account 1 --chat 5
     uv run python -m app.cli ai generate --user 1 --task "..." --variants 3 [--media] [--save]
     uv run python -m app.cli ai usage --user 1
+    uv run python -m app.cli join check 1 https://t.me/addlist/xxxx
+    uv run python -m app.cli join start --user 1 --accounts 1 2 --links https://t.me/+xxxx @group
+    uv run python -m app.cli join status 1
 """
 
 import argparse
@@ -27,7 +30,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import AccountChat, Chat, MediaFile, Post, TgAccount, User
+from app.models import AccountChat, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
 from app.models.enums import PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
 from app.services.media.storage import post_media_item, save_media
@@ -37,7 +40,16 @@ from app.services.posting.validator import ValidationResult, preflight, validate
 from app.services.telegram import accounts as acc
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig, client_for_account
+from app.services.telegram.join_links import LinkError, parse_link
+from app.services.telegram.joiner import (
+    JoinTaskError,
+    cancel_join_task,
+    classify_join_error,
+    create_join_task,
+    preview_link,
+)
 from app.services.telegram.login_store import LoginStore
+from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import create_and_publish
 from app.services.telegram.saved_import import import_saved_message, list_saved
 
@@ -284,6 +296,60 @@ async def ai_usage(args: argparse.Namespace) -> None:
         print(f"User #{args.user}: {await tokens_used(db, args.user)} tokens total")
 
 
+async def join_check(args: argparse.Namespace) -> None:
+    link = parse_link(args.link)
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+        if account is None:
+            sys.exit(f"Account #{args.account} not found")
+    # Through the pool: refuses if a worker holds the account (two connections kill the session).
+    pool = ClientPool(Redis.from_url(get_settings().redis_url), "cli")
+    try:
+        async with pool.client(account) as client:
+            p = await preview_link(client, link)
+    except AccountBusy:
+        sys.exit("The account is in use by the worker right now, try again in a minute")
+    except Exception as exc:
+        info = classify_join_error(exc)
+        sys.exit(f"{info.code}: {info.message}. {info.hint}")
+    finally:
+        await pool.close()
+    flags = [f for f, on in (("already a member", p.already), ("join request needed", p.request_needed)) if on]
+    print(f"{link.kind.value}: {p.title or '-'}  members={p.members_count or '-'}  {', '.join(flags)}")
+    for c in p.chats:
+        print(f"  {'✓' if c.is_member else ' '} {c.tg_chat_id:<16} {c.title}")
+
+
+async def join_start(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        task = await create_join_task(
+            db, args.user, args.accounts, args.links, chat_filter=args.chats, interval_seconds=args.interval
+        )
+        await db.commit()
+        last = max(i.scheduled_at for i in task.items)
+        print(f"Join task #{task.id}: {len(task.items)} joins, interval {task.interval_seconds}s, "
+              f"last planned at {last:%H:%M:%S} UTC. The worker runs it; check `join status {task.id}`.")  # fmt: skip
+
+
+async def join_status(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        task = await db.get(JoinTask, args.task)
+        if task is None:
+            sys.exit(f"Join task #{args.task} not found")
+        items = await db.scalars(select(JoinItem).where(JoinItem.task_id == task.id).order_by(JoinItem.id))
+        print(f"Join task #{task.id}: {task.status.value}")
+        for i in items:
+            when = i.done_at or i.scheduled_at
+            extra = f"+{i.joined_count}" if i.joined_count else ""
+            print(f"  acc#{i.account_id:<4} {i.status.value:<9} {extra:<4} {when:%H:%M:%S} {i.link}  {i.title or ''}"
+                  f"{'  ' + i.error_code + ': ' + (i.error_text or '') if i.error_code else ''}")  # fmt: skip
+
+
+async def join_cancel(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        print(f"Cancelled, {await cancel_join_task(db, args.task)} pending joins skipped")
+
+
 async def chats_exclude(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         account = await db.get(TgAccount, args.account)
@@ -411,6 +477,23 @@ def main() -> None:
     p.add_argument("--user", type=int, required=True)
     p.set_defaults(func=ai_usage)
 
+    join = sub.add_parser("join", help="join groups, channels and chat folders").add_subparsers(required=True)
+    p = join.add_parser("check", help="preview a link with one account (no joining)")
+    p.add_argument("account", type=int)
+    p.add_argument("link")
+    p.set_defaults(func=join_check)
+    p = join.add_parser("start", help="create a join task (executed by the worker)")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--accounts", type=int, nargs="+", required=True)
+    p.add_argument("--links", nargs="+", required=True)
+    p.add_argument("--chats", type=int, nargs="+", help="chat folders: join only these tg chat ids")
+    p.add_argument("--interval", type=int, help="seconds between joins of one account")
+    p.set_defaults(func=join_start)
+    for name, func in (("status", join_status), ("cancel", join_cancel)):
+        p = join.add_parser(name)
+        p.add_argument("task", type=int)
+        p.set_defaults(func=func)
+
     args = parser.parse_args()
     try:
         asyncio.run(args.func(args))
@@ -418,6 +501,8 @@ def main() -> None:
         sys.exit(f"Error: {exc}")
     except AiError as exc:
         sys.exit(f"AI error {exc.code}: {exc}")
+    except (LinkError, JoinTaskError) as exc:
+        sys.exit(f"Error: {exc}")
 
 
 if __name__ == "__main__":

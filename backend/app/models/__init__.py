@@ -1,6 +1,7 @@
 from app.models.ai import AiUsage
 from app.models.audit import AuditLog
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
+from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
 from app.models.posting import Post, Publication
 from app.models.telegram import AccountChat, AccountEvent, Chat, TgAccount
@@ -16,6 +17,8 @@ __all__ = [
     "AccountEvent",
     "AuditLog",
     "Chat",
+    "JoinItem",
+    "JoinTask",
     "MediaFile",
     "MediaUploadCache",
     "Post",
