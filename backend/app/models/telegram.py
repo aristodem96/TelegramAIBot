@@ -39,6 +39,9 @@ class TgAccount(TimestampMixin, Base):
     api_hash_enc: Mapped[str | None] = mapped_column(Text)
     session_enc: Mapped[str] = mapped_column(Text)
     proxy_enc: Mapped[str | None] = mapped_column(Text)  # JSON: {type, host, port, username, password, secret}
+    # Client identity sent on connect: {device_model, system_version, app_version, lang_code, system_lang_code}.
+    # Taken from the session's .json when imported with it; NULL -> Telethon defaults.
+    device: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     status: Mapped[AccountStatus] = mapped_column(str_enum(AccountStatus), default=AccountStatus.ACTIVE, index=True)
     paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

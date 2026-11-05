@@ -64,10 +64,14 @@ async def user_create(args: argparse.Namespace) -> None:
 
 
 async def account_import(args: argparse.Namespace) -> None:
-    data = Path(args.path).read_bytes()
+    path = Path(args.path)
+    data = path.read_bytes()
+    json_path = Path(args.json) if args.json else path.with_suffix(".json")
+    json_data = json_path.read_bytes() if json_path.exists() else None
+    print(f"Importing {path.name}" + (f" with {json_path.name}" if json_data else " without .json (service defaults)"))
     async with SessionFactory() as db:
         account = await acc.connect_session_file(
-            db, args.user, data, args.api_id, args.api_hash, _proxy_from_args(args)
+            db, args.user, data, args.api_id, args.api_hash, _proxy_from_args(args), json_data
         )
         _print_account(account)
 
@@ -210,8 +214,9 @@ def main() -> None:
         p.add_argument("--api-hash")
         p.add_argument("--proxy", help="socks5://user:pass@host:port | http://host:port | mtproto://secret@host:port")
 
-    p = account.add_parser("import")
+    p = account.add_parser("import", help="import .session (+ .json next to it, if present)")
     p.add_argument("path")
+    p.add_argument("--json", help="path to .json with app_id/app_hash/device (default: <session>.json)")
     tg_opts(p)
     p.set_defaults(func=account_import)
 

@@ -1,10 +1,15 @@
 """Conversion of Telethon `.session` (SQLite) files to StringSession. Pure, no network."""
 
+import json
 import sqlite3
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from telethon.sessions import SQLiteSession, StringSession
+
+from app.services.telegram.client import DeviceInfo
 
 
 class InvalidSessionFile(Exception):
@@ -32,6 +37,54 @@ def session_file_to_string(data: bytes) -> str:
             return StringSession.save(session)
         finally:
             session.close()
+
+
+@dataclass
+class SessionMeta:
+    """Data from the .json that often accompanies a .session file (app credentials and device identity)."""
+
+    api_id: int | None = None
+    api_hash: str | None = None
+    phone: str | None = None
+    device: DeviceInfo | None = None
+
+
+# Our field -> accepted keys in .json files from different tools.
+_JSON_KEYS: dict[str, tuple[str, ...]] = {
+    "api_id": ("app_id", "api_id"),
+    "api_hash": ("app_hash", "api_hash"),
+    "phone": ("phone",),
+    "device_model": ("device", "device_model"),
+    "system_version": ("sdk", "system_version"),
+    "app_version": ("app_version",),
+    "lang_code": ("lang_pack", "lang_code"),
+    "system_lang_code": ("system_lang_pack", "system_lang_code"),
+}
+
+
+def parse_session_json(data: bytes) -> SessionMeta:
+    try:
+        raw = json.loads(data)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise InvalidSessionFile(f"Invalid .json file: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise InvalidSessionFile("Invalid .json file: expected an object")
+
+    def pick(field: str) -> Any:
+        return next((raw[k] for k in _JSON_KEYS[field] if raw.get(k) not in (None, "")), None)
+
+    api_id = pick("api_id")
+    try:
+        api_id = int(api_id) if api_id is not None else None
+    except (TypeError, ValueError) as exc:
+        raise InvalidSessionFile("Invalid app_id in .json") from exc
+    device = DeviceInfo(**{f: str(v) for f in DeviceInfo.model_fields if (v := pick(f)) is not None})
+    return SessionMeta(
+        api_id=api_id,
+        api_hash=str(pick("api_hash")) if pick("api_hash") else None,
+        phone=str(pick("phone")) if pick("phone") else None,
+        device=device if device.client_kwargs() else None,
+    )
 
 
 def string_to_session(value: str) -> StringSession:

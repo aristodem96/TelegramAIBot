@@ -49,3 +49,45 @@ def test_proxy_roundtrip_and_kwargs() -> None:
 
     mt = ProxyConfig(type="mtproto", host="h", port=443, secret="ee00")
     assert mt.client_kwargs()["proxy"] == ("h", 443, "ee00")
+
+
+def test_parse_session_json_common_format() -> None:
+    import json
+
+    from app.services.telegram.sessions import parse_session_json
+
+    meta = parse_session_json(
+        json.dumps(
+            {
+                "app_id": "2040",
+                "app_hash": "b18441a1ff607e10a989891a5462e627",
+                "device": "Desktop",
+                "sdk": "Windows 10",
+                "app_version": "5.6.3 x64",
+                "lang_pack": "en",
+                "system_lang_pack": "en-US",
+                "phone": "380000000000",
+                "twoFA": "secret-not-stored",
+            }
+        ).encode()
+    )
+    assert meta.api_id == 2040 and meta.api_hash.startswith("b184")
+    assert meta.device is not None
+    assert meta.device.client_kwargs() == {
+        "device_model": "Desktop",
+        "system_version": "Windows 10",
+        "app_version": "5.6.3 x64",
+        "lang_code": "en",
+        "system_lang_code": "en-US",
+    }
+
+
+def test_parse_session_json_partial_and_invalid() -> None:
+    from app.services.telegram.sessions import parse_session_json
+
+    meta = parse_session_json(b'{"api_id": 123}')
+    assert meta.api_id == 123 and meta.api_hash is None and meta.device is None
+    with pytest.raises(InvalidSessionFile):
+        parse_session_json(b"not json")
+    with pytest.raises(InvalidSessionFile):
+        parse_session_json(b'{"app_id": "abc"}')

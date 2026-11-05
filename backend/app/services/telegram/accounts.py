@@ -13,6 +13,7 @@ from app.models import TgAccount
 from app.models.enums import AccountEventType, AccountStatus
 from app.services.events import account_event, audit
 from app.services.telegram.client import (
+    DeviceInfo,
     ProxyConfig,
     build_client,
     client_for_account,
@@ -20,7 +21,7 @@ from app.services.telegram.client import (
     encrypt_proxy,
 )
 from app.services.telegram.login_store import LoginStore, PendingLogin
-from app.services.telegram.sessions import session_file_to_string
+from app.services.telegram.sessions import parse_session_json, session_file_to_string
 
 
 class AccountError(Exception):
@@ -65,6 +66,7 @@ async def _save_account(
     api_hash: str | None,
     proxy: ProxyConfig | None,
     source: str,
+    device: DeviceInfo | None = None,
 ) -> TgAccount:
     account = await db.scalar(select(TgAccount).where(TgAccount.user_id == user_id, TgAccount.tg_user_id == me.id))
     is_new = account is None
@@ -82,6 +84,7 @@ async def _save_account(
     account.api_hash_enc = crypto.encrypt(api_hash) if api_hash else None
     account.session_enc = crypto.encrypt(session)
     account.proxy_enc = encrypt_proxy(proxy)
+    account.device = device.model_dump(exclude_none=True) if device else None
     account.status = AccountStatus.ACTIVE
     account.paused_until = None
     account.last_error = None
@@ -103,9 +106,19 @@ async def connect_session_file(
     api_id: int | None = None,
     api_hash: str | None = None,
     proxy: ProxyConfig | None = None,
+    json_data: bytes | None = None,
 ) -> TgAccount:
+    """Import a Telethon .session, optionally with its .json (app_id/app_hash + device identity).
+
+    Credentials priority: explicit arguments > .json > service defaults.
+    """
     session = session_file_to_string(data)
-    client = build_client(session, api_id, api_hash, proxy)
+    meta = parse_session_json(json_data) if json_data else None
+    if meta:
+        api_id = api_id or meta.api_id
+        api_hash = api_hash or meta.api_hash
+    device = meta.device if meta else None
+    client = build_client(session, api_id, api_hash, proxy, device)
     try:
         await client.connect()
         me = await _fetch_me(client)
@@ -114,7 +127,8 @@ async def connect_session_file(
         raise AccountError(f"Session is dead: {type(exc).__name__}") from exc
     finally:
         await client.disconnect()
-    return await _save_account(db, user_id, me, session, api_id, api_hash, proxy, source="session_file")
+    source = "session_file+json" if meta else "session_file"
+    return await _save_account(db, user_id, me, session, api_id, api_hash, proxy, source, device)
 
 
 async def start_login(
