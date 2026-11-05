@@ -33,6 +33,7 @@ class GroupInfo:
     slowmode_seconds: int
     default_banned_rights: dict[str, bool] | None
     rights: dict[str, bool]
+    access_hash: int | None = None
 
 
 @dataclass
@@ -78,6 +79,7 @@ async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:
         groups.append(
             GroupInfo(
                 tg_chat_id=utils.get_peer_id(entity),
+                access_hash=getattr(entity, "access_hash", None),
                 type=chat_type,
                 title=entity.title,
                 username=getattr(entity, "username", None),
@@ -131,6 +133,7 @@ async def _store(db: AsyncSession, account: TgAccount, groups: list[GroupInfo]) 
         # is_excluded is a user decision: sync never changes it.
         link.is_member = True
         link.is_admin = bool(g.rights["is_admin"])
+        link.access_hash = g.access_hash
         link.rights = g.rights
 
     for chat_id, link in links.items():

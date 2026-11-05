@@ -76,6 +76,8 @@ class AccountChat(TimestampMixin, Base):
 
     is_member: Mapped[bool] = mapped_column(Boolean, default=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Per-account access hash of a supergroup (needed to build InputPeerChannel); NULL for basic groups.
+    access_hash: Mapped[int | None] = mapped_column(BigInteger)
     # Effective send rights for this account: {"send_messages": bool, "send_media": bool, ...}
     rights: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 

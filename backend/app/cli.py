@@ -8,6 +8,9 @@ Usage (from backend/):
     uv run python -m app.cli account refresh 1
     uv run python -m app.cli account sync 1
     uv run python -m app.cli chats list 1
+    uv run python -m app.cli post create --user 1 --file post.html
+    uv run python -m app.cli post check 1 --account 1 --chat 5
+    uv run python -m app.cli post send 1 --account 1 --chat 5
 """
 
 import argparse
@@ -22,12 +25,15 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import AccountChat, Chat, TgAccount, User
+from app.models import AccountChat, Chat, Post, TgAccount, User
 from app.models.enums import UserRole
+from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
+from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig
 from app.services.telegram.login_store import LoginStore
+from app.services.telegram.publisher import create_and_publish
 
 
 def _proxy_from_args(args: argparse.Namespace) -> ProxyConfig | None:
@@ -125,6 +131,67 @@ async def chats_list(args: argparse.Namespace) -> None:
         print("flags: A=admin T=text M=media L=links")
 
 
+def _print_issues(title: str, result: ValidationResult) -> None:
+    print(f"{title}: {'OK' if result.ok else 'ERRORS'}")
+    for i in result.issues:
+        print(f"  [{i.level}] {i.code}: {i.message} {i.params or ''}")
+
+
+async def post_create(args: argparse.Namespace) -> None:
+    source = Path(args.file).read_text() if args.file else args.html
+    try:
+        parsed = parse_html(source)
+    except FormatError as exc:
+        sys.exit("Format errors:\n  " + "\n  ".join(exc.errors))
+    _print_issues("Regular account", validate_post(parsed.text, parsed.entities, is_premium=False,
+                                                   premium_fallback=args.premium_fallback))  # fmt: skip
+    _print_issues("Premium account", validate_post(parsed.text, parsed.entities, is_premium=True))
+    async with SessionFactory() as db:
+        post = Post(
+            user_id=args.user,
+            title=args.title,
+            text=parsed.text,
+            entities=parsed.entities,
+            media=[],
+            has_premium_content=has_custom_emoji(parsed.entities),
+            premium_fallback=args.premium_fallback,
+        )
+        db.add(post)
+        await db.commit()
+        print(f"Created post #{post.id}")
+
+
+async def post_check(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        post, account, chat = (
+            await db.get(Post, args.id),
+            await db.get(TgAccount, args.account),
+            await db.get(Chat, args.chat),
+        )
+        if not (post and account and chat):
+            sys.exit("Post, account or chat not found")
+        link = await db.scalar(
+            select(AccountChat).where(AccountChat.account_id == account.id, AccountChat.chat_id == chat.id)
+        )
+        if link is None:
+            sys.exit("Account is not linked to this chat (run account sync)")
+        content = validate_post(post.text, post.entities, post.media, is_premium=account.is_premium,
+                                premium_fallback=post.premium_fallback)  # fmt: skip
+        _print_issues("Content", content)
+        _print_issues("Preflight", preflight(account, link, chat, post.text, content.entities, post.media))
+
+
+async def post_send(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        post = await db.get(Post, args.id)
+        if post is None:
+            sys.exit("Post not found")
+        pub, outcome = await create_and_publish(db, post.user_id, args.account, args.chat, post.id)
+        print(f"Publication #{pub.id}: {outcome.status.value} {outcome.code or ''} {outcome.message or ''}")
+        if outcome.retry_at:
+            print(f"Retry at {outcome.retry_at:%Y-%m-%d %H:%M:%S} UTC")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(required=True)
@@ -162,6 +229,23 @@ def main() -> None:
     p = account.add_parser("sync", help="sync groups of the account")
     p.add_argument("id", type=int)
     p.set_defaults(func=account_sync)
+
+    post = sub.add_parser("post").add_subparsers(required=True)
+    p = post.add_parser("create", help="create a post from Telegram-HTML and validate it")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--title")
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--html")
+    src.add_argument("--file")
+    p.add_argument("--premium-fallback", action="store_true", help="send custom emoji as regular on non-Premium")
+    p.set_defaults(func=post_create)
+
+    for name, func, help_ in (("check", post_check, "dry run: validate + preflight"), ("send", post_send, "send now")):
+        p = post.add_parser(name, help=help_)
+        p.add_argument("id", type=int)
+        p.add_argument("--account", type=int, required=True)
+        p.add_argument("--chat", type=int, required=True, help="chat id from `chats list`")
+        p.set_defaults(func=func)
 
     chats = sub.add_parser("chats").add_subparsers(required=True)
     p = chats.add_parser("list")
