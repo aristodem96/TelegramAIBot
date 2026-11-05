@@ -25,8 +25,9 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import AccountChat, Chat, Post, TgAccount, User
+from app.models import AccountChat, Chat, MediaFile, Post, TgAccount, User
 from app.models.enums import UserRole
+from app.services.media.storage import post_media_item, save_media
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
@@ -143,22 +144,38 @@ def _print_issues(title: str, result: ValidationResult) -> None:
         print(f"  [{i.level}] {i.code}: {i.message} {i.params or ''}")
 
 
+async def media_add(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        for path in args.paths:
+            media = await save_media(db, args.user, Path(path).name, Path(path).read_bytes(), args.as_document)
+            print(f"media #{media.id}: {media.kind} {media.filename} {media.size} bytes")
+        await db.commit()
+
+
 async def post_create(args: argparse.Namespace) -> None:
-    source = Path(args.file).read_text() if args.file else args.html
+    source = Path(args.file).read_text() if args.file else (args.html or "")
     try:
         parsed = parse_html(source)
     except FormatError as exc:
         sys.exit("Format errors:\n  " + "\n  ".join(exc.errors))
-    _print_issues("Regular account", validate_post(parsed.text, parsed.entities, is_premium=False,
+    media: list[dict] = []
+    if args.media:
+        async with SessionFactory() as db:
+            for media_id in args.media:
+                m = await db.get(MediaFile, media_id)
+                if m is None or m.user_id != args.user:
+                    sys.exit(f"Media #{media_id} not found")
+                media.append(post_media_item(m))
+    _print_issues("Regular account", validate_post(parsed.text, parsed.entities, media, is_premium=False,
                                                    premium_fallback=args.premium_fallback))  # fmt: skip
-    _print_issues("Premium account", validate_post(parsed.text, parsed.entities, is_premium=True))
+    _print_issues("Premium account", validate_post(parsed.text, parsed.entities, media, is_premium=True))
     async with SessionFactory() as db:
         post = Post(
             user_id=args.user,
             title=args.title,
             text=parsed.text,
             entities=parsed.entities,
-            media=[],
+            media=media,
             has_premium_content=has_custom_emoji(parsed.entities),
             premium_fallback=args.premium_fallback,
         )
@@ -241,7 +258,8 @@ def main() -> None:
     p = post.add_parser("create", help="create a post from Telegram-HTML and validate it")
     p.add_argument("--user", type=int, required=True)
     p.add_argument("--title")
-    src = p.add_mutually_exclusive_group(required=True)
+    p.add_argument("--media", type=int, nargs="+", help="media ids from `media add` (2-10 = album)")
+    src = p.add_mutually_exclusive_group()
     src.add_argument("--html")
     src.add_argument("--file")
     p.add_argument("--premium-fallback", action="store_true", help="send custom emoji as regular on non-Premium")
@@ -253,6 +271,13 @@ def main() -> None:
         p.add_argument("--account", type=int, required=True)
         p.add_argument("--chat", type=int, required=True, help="chat id from `chats list`")
         p.set_defaults(func=func)
+
+    media = sub.add_parser("media").add_subparsers(required=True)
+    p = media.add_parser("add", help="upload files to media storage")
+    p.add_argument("paths", nargs="+")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--as-document", action="store_true")
+    p.set_defaults(func=media_add)
 
     chats = sub.add_parser("chats").add_subparsers(required=True)
     p = chats.add_parser("list")

@@ -25,6 +25,7 @@ PREMIUM = MessageLimits(
     custom_emoji_allowed=True,
 )
 
+PHOTO_MAX_BYTES = 10 * 1024**2  # larger images must be sent as documents
 ALBUM_MIN_ITEMS = 2
 ALBUM_MAX_ITEMS = 10
 MAX_ENTITIES = 100  # VERIFY

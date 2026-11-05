@@ -20,6 +20,7 @@ from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, pr
 from app.services.telegram.client import client_for_account
 from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
+from app.services.telegram.media_sender import MediaMissing, MediaSender
 
 log = logging.getLogger(__name__)
 
@@ -202,10 +203,6 @@ class Publisher:
             )
         campaign = await self.db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
         is_comment = chat.type == ChatType.CHANNEL
-        if post.media:
-            return await self._finish(
-                pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_NOT_SUPPORTED", "Media posts arrive in phase 2")
-            )
 
         content = validate_post(post.text, post.entities, post.media, is_premium=account.is_premium,
                                 premium_fallback=post.premium_fallback)  # fmt: skip
@@ -244,19 +241,29 @@ class Publisher:
                     )
             elif campaign and campaign.delete_previous:
                 await self._delete_previous(client, peer, pub)
-            message = await client.send_message(
-                peer,
-                post.text,
-                formatting_entities=entities_to_tl(content.entities),
-                link_preview=True,
-                silent=bool(campaign and campaign.silent),
-                comment_to=reply_to,
-            )
+            silent = bool(campaign and campaign.silent)
+            tl_entities = entities_to_tl(content.entities)
+            if post.media:
+                sender = MediaSender(self.db, client, account.id)
+                message = await sender.send(
+                    peer, post.media, post.text, tl_entities, silent=silent, comment_to=reply_to
+                )
+            else:
+                message = await client.send_message(
+                    peer,
+                    post.text,
+                    formatting_entities=tl_entities,
+                    link_preview=True,
+                    silent=silent,
+                    comment_to=reply_to,
+                )
             pub.reply_to_post_id = reply_to
             if not is_comment and campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
                 await self._pin(client, peer, message.id)
         except LookupError as exc:
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "NO_ACCESS_HASH", str(exc)))
+        except MediaMissing as exc:
+            return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_MISSING", str(exc)))
         except Exception as exc:  # noqa: BLE001 - every Telegram/network error is classified and recorded
             info = classify(exc)
             return await self._finish(pub, self._apply_error(exc, info, pub, account, link))

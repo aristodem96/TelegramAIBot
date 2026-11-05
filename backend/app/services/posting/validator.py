@@ -83,6 +83,8 @@ def _validate_media(result: ValidationResult, media: list[Media], limits: tg_lim
             result.error("MEDIA_TYPE_INVALID", "Unsupported media type", index=i, type=type_)
             continue
         size = int(m.get("size") or 0)
+        if type_ == "photo" and size > tg_limits.PHOTO_MAX_BYTES:
+            result.error("PHOTO_TOO_LARGE", "Photo is larger than 10 MB, send it as a document", index=i, size=size)
         if size > limits.file_size_bytes:
             result.error("MEDIA_TOO_LARGE", "File is too large", index=i, size=size, max=limits.file_size_bytes)
     if len(media) > 1:

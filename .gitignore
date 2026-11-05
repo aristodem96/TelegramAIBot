@@ -11,3 +11,4 @@ dist/
 .pytest_cache/
 test_accounts/
 .DS_Store
+backend/data/
