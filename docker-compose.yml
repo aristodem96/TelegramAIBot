@@ -33,5 +33,19 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
 
+  worker:
+    build:
+      context: ./backend
+      args:
+        UV_SYNC_ARGS: ""
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tgaibot:tgaibot@postgres:5432/tgaibot
+      REDIS_URL: redis://redis:6379/0
+    command: arq --watch app app.workers.tg_worker.WorkerSettings
+    volumes: ["./backend:/app"]
+    depends_on:
+      api: { condition: service_started }  # api runs migrations
+
 volumes:
   pgdata:

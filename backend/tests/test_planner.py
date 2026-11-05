@@ -1,0 +1,136 @@
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+
+from app.models import (
+    AccountChat,
+    Campaign,
+    CampaignAccount,
+    CampaignPost,
+    CampaignTarget,
+    Chat,
+    Post,
+    Publication,
+    TgAccount,
+    User,
+)
+from app.models.enums import (
+    AccountStatus,
+    CampaignStatus,
+    ChatType,
+    ScheduleType,
+    SenderMode,
+    TargetMode,
+)
+from app.services.posting.planner import choose_sender, fallback_publication, plan_campaign, target_allowed
+
+NOW = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
+
+
+# ---- pure ----
+
+
+def test_choose_sender_modes() -> None:
+    assert choose_sender(SenderMode.ANY, [3, 5]) == 3
+    assert choose_sender(SenderMode.ROUND_ROBIN, [3, 5, 7], last=5) == 7
+    assert choose_sender(SenderMode.ROUND_ROBIN, [3, 5, 7], last=7) == 3
+    assert choose_sender(SenderMode.FIXED, [3, 5], fixed=5) == 5
+    assert choose_sender(SenderMode.FIXED, [3], fixed=5) == 3
+    assert choose_sender(SenderMode.FIXED, [3], fixed=5, allow_fallback=False) is None
+    assert choose_sender(SenderMode.ANY, []) is None
+
+
+def test_target_mode_filter() -> None:
+    assert target_allowed(TargetMode.GROUPS, ChatType.SUPERGROUP)
+    assert not target_allowed(TargetMode.GROUPS, ChatType.CHANNEL)
+    assert target_allowed(TargetMode.CHANNELS, ChatType.CHANNEL)
+    assert not target_allowed(TargetMode.CHANNELS, ChatType.GROUP)
+    assert target_allowed(TargetMode.MIXED, ChatType.CHANNEL) and target_allowed(TargetMode.MIXED, ChatType.GROUP)
+
+
+# ---- with database ----
+
+
+async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode.GROUPS):
+    user = User(email="u@x.io")
+    db.add(user)
+    await db.flush()
+    a1 = TgAccount(user_id=user.id, tg_user_id=1, session_enc="x", status=AccountStatus.ACTIVE)
+    a2 = TgAccount(user_id=user.id, tg_user_id=2, session_enc="x", status=AccountStatus.ACTIVE)
+    g = Chat(tg_chat_id=-1001, type=ChatType.SUPERGROUP, title="G")
+    ch = Chat(tg_chat_id=-1002, type=ChatType.CHANNEL, title="C")
+    p1 = Post(user_id=user.id, text="one", entities=[], media=[])
+    p2 = Post(user_id=user.id, text="two", entities=[], media=[])
+    db.add_all([a1, a2, g, ch, p1, p2])
+    await db.flush()
+    for acc in (a1, a2):
+        for chat in (g, ch):
+            db.add(AccountChat(account_id=acc.id, chat_id=chat.id, is_member=True, rights={"send_text": True}))
+    camp = Campaign(
+        user_id=user.id,
+        name="c",
+        status=CampaignStatus.ACTIVE,
+        sender_mode=sender_mode,
+        target_mode=target_mode,
+        schedule_type=ScheduleType.INTERVAL,
+        interval_minutes=60,
+        next_run_at=NOW,
+    )
+    db.add(camp)
+    await db.flush()
+    db.add_all(
+        [
+            CampaignPost(campaign_id=camp.id, post_id=p1.id, position=0),
+            CampaignPost(campaign_id=camp.id, post_id=p2.id, position=1),
+            CampaignAccount(campaign_id=camp.id, account_id=a1.id),
+            CampaignAccount(campaign_id=camp.id, account_id=a2.id),
+            CampaignTarget(campaign_id=camp.id, chat_id=g.id),
+            CampaignTarget(campaign_id=camp.id, chat_id=ch.id),
+        ]
+    )
+    await db.commit()
+    await db.refresh(camp, ["posts", "accounts", "targets"])
+    return camp, (a1, a2), (g, ch), (p1, p2)
+
+
+async def test_plan_rotates_posts_and_senders(db) -> None:
+    camp, (a1, a2), (g, _), (p1, p2) = await seed(db)
+    r1 = await plan_campaign(db, camp, NOW)
+    r2 = await plan_campaign(db, camp, NOW + timedelta(hours=1))
+    await db.commit()
+    assert r1.created == 1 and r2.created == 1  # channel filtered out by target_mode=groups
+    pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
+    assert [p.post_id for p in pubs] == [p1.id, p2.id]
+    assert [p.account_id for p in pubs] == [a1.id, a2.id]
+    assert all(p.chat_id == g.id for p in pubs)
+    assert camp.next_run_at == NOW + timedelta(hours=2)
+
+
+async def test_plan_mixed_and_skips_unavailable(db) -> None:
+    camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.MIXED)
+    a1.status = AccountStatus.DEAD
+    a2.paused_until = NOW + timedelta(minutes=5)
+    r = await plan_campaign(db, camp, NOW)
+    assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}
+    a2.paused_until = None
+    r = await plan_campaign(db, camp, NOW + timedelta(hours=1))
+    assert r.created == 2  # group + channel, both from a2
+
+
+async def test_once_campaign_finishes(db) -> None:
+    camp, *_ = await seed(db)
+    camp.schedule_type = ScheduleType.ONCE
+    camp.run_at = NOW
+    await plan_campaign(db, camp, NOW)
+    assert camp.status == CampaignStatus.FINISHED and camp.next_run_at is None
+
+
+async def test_fallback_uses_another_account(db) -> None:
+    camp, (a1, a2), (g, _), _ = await seed(db)
+    await plan_campaign(db, camp, NOW)
+    await db.commit()
+    failed = await db.scalar(select(Publication))
+    replacement = await fallback_publication(db, failed, NOW)
+    assert replacement is not None and replacement.account_id == a2.id and replacement.chat_id == g.id
+    await db.commit()
+    assert await fallback_publication(db, replacement, NOW) is None  # both accounts tried

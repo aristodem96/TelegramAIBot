@@ -3,6 +3,7 @@
 Phase 1: text posts, one client per call. Phase 2 adds the client pool, media and the scheduler on top of this.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -11,13 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon.tl.types import InputPeerChannel, InputPeerChat, PeerChannel, PeerChat, TypeInputPeer
 
-from app.models import AccountChat, Chat, Post, Publication, TgAccount
+from app.models import AccountChat, Campaign, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
 from app.services.events import account_event
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, preflight, validate_post
 from app.services.telegram.client import client_for_account
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
+
+log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
 PEER_FLOOD_PAUSE = timedelta(hours=24)
@@ -31,6 +34,9 @@ class PublishOutcome:
     code: str | None = None
     message: str | None = None
     retry_at: datetime | None = None
+    # Failure is tied to this account/chat pair: another account of the campaign may succeed.
+    fallback: bool = False
+    account_dead: bool = False
 
 
 def _now() -> datetime:
@@ -114,14 +120,43 @@ class Publisher:
             account_event(self.db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
             account.status = AccountStatus.DEAD
             account.last_error = info.code
-            return PublishOutcome(PublicationStatus.FAILED, info.code, text)
+            return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=True, account_dead=True)
 
         if info.category == ErrorCategory.RETRY and pub.attempts < MAX_ATTEMPTS:
             delay = (wait_seconds(exc) or NETWORK_RETRY_DELAY) + 1
             return PublishOutcome(PublicationStatus.RETRY, info.code, text, now + timedelta(seconds=delay))
 
         account_event(self.db, account.id, AccountEventType.ERROR, code=info.code, chat_id=link.chat_id)
-        return PublishOutcome(PublicationStatus.FAILED, info.code, text)
+        chat_level = info.category in (ErrorCategory.CHAT_FORBIDDEN, ErrorCategory.CHAT_GONE)
+        return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=chat_level)
+
+    # ---- campaign options ----
+
+    async def _delete_previous(self, client: TelegramClient, peer: TypeInputPeer, pub: Publication) -> None:
+        previous = await self.db.scalar(
+            select(Publication)
+            .where(
+                Publication.campaign_id == pub.campaign_id,
+                Publication.chat_id == pub.chat_id,
+                Publication.account_id == pub.account_id,
+                Publication.status == PublicationStatus.SENT,
+                Publication.tg_message_id.is_not(None),
+            )
+            .order_by(Publication.sent_at.desc())
+            .limit(1)
+        )
+        if previous is None:
+            return
+        try:
+            await client.delete_messages(peer, [previous.tg_message_id])
+        except Exception as exc:  # noqa: BLE001 - optional step must not block the new post
+            log.info("Could not delete previous message %s: %s", previous.tg_message_id, exc)
+
+    async def _pin(self, client: TelegramClient, peer: TypeInputPeer, message_id: int) -> None:
+        try:
+            await client.pin_message(peer, message_id, notify=False)
+        except Exception as exc:  # noqa: BLE001 - pin is optional
+            log.info("Could not pin message %s: %s", message_id, exc)
 
     # ---- main ----
 
@@ -137,8 +172,14 @@ class Publisher:
             )
         if link is None:
             return await self._finish(
-                pub, PublishOutcome(PublicationStatus.FAILED, "NOT_MEMBER", "Account is not in the group")
+                pub,
+                PublishOutcome(PublicationStatus.FAILED, "NOT_MEMBER", "Account is not in the group", fallback=True),
             )
+        if chat.type == ChatType.CHANNEL:
+            return await self._finish(
+                pub, PublishOutcome(PublicationStatus.FAILED, "COMMENTS_NOT_READY", "Channel comments are in progress")
+            )
+        campaign = await self.db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
         if post.media:
             return await self._finish(
                 pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_NOT_SUPPORTED", "Media posts arrive in phase 2")
@@ -150,19 +191,27 @@ class Publisher:
             return await self._finish(pub, self._from_validation(content))
         check = preflight(account, link, chat, post.text, content.entities, post.media)
         if not check.ok:
-            return await self._finish(pub, self._from_validation(check))
+            outcome = self._from_validation(check)
+            outcome.fallback = outcome.status == PublicationStatus.FAILED and outcome.code in PREFLIGHT_FALLBACK_CODES
+            return await self._finish(pub, outcome)
 
         own_client = client is None
         client = client or client_for_account(account)
         try:
             if own_client:
                 await client.connect()
+            peer = input_peer(chat, link)
+            if campaign and campaign.delete_previous:
+                await self._delete_previous(client, peer, pub)
             message = await client.send_message(
-                input_peer(chat, link),
+                peer,
                 post.text,
                 formatting_entities=entities_to_tl(content.entities),
                 link_preview=True,
+                silent=bool(campaign and campaign.silent),
             )
+            if campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
+                await self._pin(client, peer, message.id)
         except LookupError as exc:
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "NO_ACCESS_HASH", str(exc)))
         except Exception as exc:  # noqa: BLE001 - every Telegram/network error is classified and recorded
@@ -182,6 +231,9 @@ class Publisher:
             account.status = AccountStatus.ACTIVE
             account.paused_until = None
         return await self._finish(pub, PublishOutcome(PublicationStatus.SENT))
+
+
+PREFLIGHT_FALLBACK_CODES = {"NOT_MEMBER", "TEXT_FORBIDDEN", "MEDIA_FORBIDDEN", "LINKS_FORBIDDEN", "ACCOUNT_DEAD"}
 
 
 async def create_and_publish(

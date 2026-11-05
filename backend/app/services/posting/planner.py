@@ -1,0 +1,236 @@
+"""Turns due campaigns into Publications: picks the post and the sending account for every target."""
+
+import logging
+import random
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
+from app.models.enums import (
+    AccountStatus,
+    CampaignStatus,
+    ChatType,
+    PostRotation,
+    PublicationStatus,
+    SenderMode,
+    TargetMode,
+)
+from app.services.posting.schedule import ScheduleError, next_run
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class PlanResult:
+    campaign_id: int
+    created: int = 0
+    skipped: list[tuple[int, str]] = field(default_factory=list)  # (chat_id, reason)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
+    is_channel = chat_type == ChatType.CHANNEL
+    return mode == TargetMode.MIXED or (mode == TargetMode.CHANNELS) == is_channel
+
+
+def account_available(account: TgAccount, now: datetime) -> bool:
+    if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        return False
+    return not (account.paused_until and account.paused_until > now)
+
+
+def choose_sender(
+    mode: SenderMode,
+    candidates: list[int],
+    *,
+    fixed: int | None = None,
+    last: int | None = None,
+    allow_fallback: bool = True,
+) -> int | None:
+    """Pick an account id from `candidates` (available campaign accounts that are in the chat, stable order)."""
+    if not candidates:
+        return None
+    if mode == SenderMode.FIXED:
+        if fixed in candidates:
+            return fixed
+        return candidates[0] if allow_fallback else None
+    if mode == SenderMode.ROUND_ROBIN and last in candidates:
+        return candidates[(candidates.index(last) + 1) % len(candidates)]
+    return candidates[0]
+
+
+def pick_post(campaign: Campaign, posts: list[Post]) -> Post | None:
+    if not posts:
+        return None
+    if campaign.post_rotation == PostRotation.RANDOM:
+        return random.choice(posts)
+    post = posts[campaign.rotation_cursor % len(posts)]
+    campaign.rotation_cursor = (campaign.rotation_cursor + 1) % len(posts)
+    return post
+
+
+async def _campaign_context(
+    db: AsyncSession, campaign: Campaign
+) -> tuple[list[Post], dict[int, TgAccount], dict[int, Chat], dict[tuple[int, int], AccountChat]]:
+    post_ids = [cp.post_id for cp in campaign.posts]
+    posts_by_id = {p.id: p for p in await db.scalars(select(Post).where(Post.id.in_(post_ids)))}
+    posts = [posts_by_id[i] for i in post_ids if i in posts_by_id and not posts_by_id[i].is_blocked]
+
+    account_ids = [ca.account_id for ca in campaign.accounts]
+    accounts = {
+        a.id: a
+        for a in await db.scalars(
+            select(TgAccount).where(TgAccount.id.in_(account_ids), TgAccount.user_id == campaign.user_id)
+        )
+    }
+    chat_ids = [t.chat_id for t in campaign.targets]
+    chats = {c.id: c for c in await db.scalars(select(Chat).where(Chat.id.in_(chat_ids)))}
+    links = {
+        (link.account_id, link.chat_id): link
+        for link in await db.scalars(
+            select(AccountChat).where(AccountChat.account_id.in_(account_ids), AccountChat.chat_id.in_(chat_ids))
+        )
+    }
+    return posts, accounts, chats, links
+
+
+def candidate_accounts(
+    target: CampaignTarget,
+    accounts: dict[int, TgAccount],
+    links: dict[tuple[int, int], AccountChat],
+    now: datetime,
+    exclude: set[int] | None = None,
+) -> list[int]:
+    exclude = exclude or set()
+    result = []
+    for account_id in sorted(accounts):
+        link = links.get((account_id, target.chat_id))
+        if (
+            account_id not in exclude
+            and link is not None
+            and link.is_member
+            and not link.is_excluded
+            and account_available(accounts[account_id], now)
+        ):
+            result.append(account_id)
+    return result
+
+
+async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | None = None) -> PlanResult:
+    """Create Publications for one run of the campaign and move its schedule forward. Caller commits."""
+    now = now or _now()
+    result = PlanResult(campaign.id)
+    posts, accounts, chats, links = await _campaign_context(db, campaign)
+    post = pick_post(campaign, posts)
+
+    if post is None:
+        result.skipped.append((0, "NO_POSTS"))
+    else:
+        for target in campaign.targets:
+            chat = chats.get(target.chat_id)
+            if not target.enabled or chat is None:
+                continue
+            if not target_allowed(campaign.target_mode, chat.type):
+                continue
+            candidates = candidate_accounts(target, accounts, links, now)
+            sender = choose_sender(
+                campaign.sender_mode,
+                candidates,
+                fixed=target.account_id,
+                last=target.last_account_id,
+                allow_fallback=campaign.allow_fallback,
+            )
+            if sender is None:
+                result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
+                continue
+            target.last_account_id = sender
+            db.add(
+                Publication(
+                    user_id=campaign.user_id,
+                    campaign_id=campaign.id,
+                    account_id=sender,
+                    chat_id=target.chat_id,
+                    post_id=post.id,
+                    scheduled_at=now,
+                    status=PublicationStatus.PENDING,
+                )
+            )
+            result.created += 1
+
+    campaign.last_run_at = now
+    try:
+        campaign.next_run_at = next_run(
+            campaign.schedule_type,
+            now,
+            run_at=campaign.run_at,
+            interval_minutes=campaign.interval_minutes,
+            cron=campaign.cron,
+            timezone=campaign.timezone,
+            starts_at=campaign.starts_at,
+            ends_at=campaign.ends_at,
+            last_run_at=now,
+        )
+    except ScheduleError as exc:
+        log.warning("Campaign %s has invalid schedule: %s", campaign.id, exc)
+        campaign.next_run_at = None
+    if campaign.next_run_at is None:
+        campaign.status = CampaignStatus.FINISHED
+    return result
+
+
+async def due_campaigns(db: AsyncSession, now: datetime, limit: int = 50) -> list[Campaign]:
+    """Active campaigns whose time has come. Rows are locked so parallel ticks never plan the same run twice."""
+    stmt = (
+        select(Campaign)
+        .where(Campaign.status == CampaignStatus.ACTIVE, Campaign.next_run_at <= now)
+        .order_by(Campaign.next_run_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    return list(await db.scalars(stmt))
+
+
+async def fallback_publication(
+    db: AsyncSession, failed: Publication, now: datetime | None = None
+) -> Publication | None:
+    """After a chat/account-level failure, retry the same post in the same chat from another campaign account."""
+    if failed.campaign_id is None:
+        return None
+    campaign = await db.get(Campaign, failed.campaign_id)
+    if campaign is None or not campaign.allow_fallback or campaign.status != CampaignStatus.ACTIVE:
+        return None
+    target = next((t for t in campaign.targets if t.chat_id == failed.chat_id), None)
+    if target is None:
+        return None
+    now = now or _now()
+    tried = set(
+        await db.scalars(
+            select(Publication.account_id).where(
+                Publication.campaign_id == campaign.id,
+                Publication.chat_id == failed.chat_id,
+                Publication.post_id == failed.post_id,
+                Publication.created_at >= (campaign.last_run_at or failed.created_at),
+            )
+        )
+    )
+    _, accounts, _, links = await _campaign_context(db, campaign)
+    candidates = candidate_accounts(target, accounts, links, now, exclude=tried | {failed.account_id})
+    if not candidates:
+        return None
+    pub = Publication(
+        user_id=failed.user_id,
+        campaign_id=campaign.id,
+        account_id=candidates[0],
+        chat_id=failed.chat_id,
+        post_id=failed.post_id,
+        scheduled_at=now,
+        status=PublicationStatus.PENDING,
+    )
+    db.add(pub)
+    return pub
