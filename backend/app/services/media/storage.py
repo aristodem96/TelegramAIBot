@@ -1,7 +1,9 @@
 """Media storage (local directory). Files are content-addressed per user, so re-uploading a file is free."""
 
+import asyncio
 import hashlib
 import mimetypes
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -47,31 +49,62 @@ def _write(path: Path, data: bytes) -> None:
     tmp.replace(path)
 
 
-async def save_media(
-    db: AsyncSession, user_id: int, filename: str, data: bytes, as_document: bool = False
+def _hash_file(src: Path) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    with src.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return src.stat().st_size, digest.hexdigest()
+
+
+async def _register(
+    db: AsyncSession, user_id: int, filename: str, sha: str, size: int, mime: str | None, as_document: bool, place
 ) -> MediaFile:
-    if not data:
-        raise MediaError("Empty file")
-    sha = hashlib.sha256(data).hexdigest()
     existing = await db.scalar(select(MediaFile).where(MediaFile.user_id == user_id, MediaFile.sha256 == sha))
     if existing is not None:
         return existing
-
-    mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-    ext = Path(filename).suffix.lower()[:10]
+    mime = mime or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    ext = Path(filename).suffix.lower()[:10] or (mimetypes.guess_extension(mime) or "")
     key = f"{user_id}/{sha[:2]}/{sha}{ext}"
-    _write(root() / key, data)
+    place(root() / key)
     media = MediaFile(
         user_id=user_id,
         kind="document" if as_document else detect_kind(filename, mime),
         filename=Path(filename).name[:255],
         mime_type=mime,
-        size=len(data),
+        size=size,
         sha256=sha,
         storage_key=key,
     )
     db.add(media)
     await db.flush()
+    return media
+
+
+async def save_media(
+    db: AsyncSession, user_id: int, filename: str, data: bytes, as_document: bool = False, mime: str | None = None
+) -> MediaFile:
+    if not data:
+        raise MediaError("Empty file")
+    sha = hashlib.sha256(data).hexdigest()
+    return await _register(db, user_id, filename, sha, len(data), mime, as_document, lambda dst: _write(dst, data))
+
+
+async def save_media_path(
+    db: AsyncSession, user_id: int, filename: str, src: Path, as_document: bool = False, mime: str | None = None
+) -> MediaFile:
+    """Store a file that is already on disk (e.g. downloaded from Telegram) without loading it into memory.
+    The source file is moved into storage (or deleted if the same content already exists)."""
+    size, sha = await asyncio.to_thread(_hash_file, src)
+    if size == 0:
+        raise MediaError("Empty file")
+
+    def place(dst: Path) -> None:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), dst)
+
+    media = await _register(db, user_id, filename, sha, size, mime, as_document, place)
+    await asyncio.to_thread(src.unlink, missing_ok=True)
     return media
 
 

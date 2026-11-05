@@ -32,9 +32,10 @@ from app.services.posting.formatting import FormatError, has_custom_emoji, parse
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
 from app.services.telegram.chats import sync_account_chats
-from app.services.telegram.client import ProxyConfig
+from app.services.telegram.client import ProxyConfig, client_for_account
 from app.services.telegram.login_store import LoginStore
 from app.services.telegram.publisher import create_and_publish
+from app.services.telegram.saved_import import import_saved_message, list_saved
 
 
 def _proxy_from_args(args: argparse.Namespace) -> ProxyConfig | None:
@@ -215,6 +216,39 @@ async def post_send(args: argparse.Namespace) -> None:
             print(f"Retry at {outcome.retry_at:%Y-%m-%d %H:%M:%S} UTC")
 
 
+async def saved_list(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+    if account is None:
+        sys.exit("Account not found")
+    client = client_for_account(account)
+    await client.connect()
+    try:
+        for item in await list_saved(client, args.limit):
+            media = ",".join(item.media) or "-"
+            print(f"{item.message_id:<7} {item.date:%Y-%m-%d %H:%M} {media:<16} {item.preview!r}")
+    finally:
+        await client.disconnect()
+
+
+async def saved_import(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+        if account is None:
+            sys.exit("Account not found")
+        client = client_for_account(account)
+        await client.connect()
+        try:
+            post = await import_saved_message(db, client, account.user_id, args.message_id, args.title)
+        finally:
+            await client.disconnect()
+        await db.commit()
+        kinds = ",".join(m["type"] for m in post.media) or "no media"
+        print(f"Imported post #{post.id}: {len(post.text)} chars, {len(post.entities)} entities, {kinds}")
+        _print_issues("Regular account", validate_post(post.text, post.entities, post.media, is_premium=False))
+        _print_issues("Premium account", validate_post(post.text, post.entities, post.media, is_premium=True))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(required=True)
@@ -278,6 +312,17 @@ def main() -> None:
     p.add_argument("--user", type=int, required=True)
     p.add_argument("--as-document", action="store_true")
     p.set_defaults(func=media_add)
+
+    saved = sub.add_parser("saved", help="posts from the account's Saved Messages").add_subparsers(required=True)
+    p = saved.add_parser("list")
+    p.add_argument("account", type=int)
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=saved_list)
+    p = saved.add_parser("import")
+    p.add_argument("account", type=int)
+    p.add_argument("message_id", type=int)
+    p.add_argument("--title")
+    p.set_defaults(func=saved_import)
 
     chats = sub.add_parser("chats").add_subparsers(required=True)
     p = chats.add_parser("list")

@@ -12,3 +12,4 @@ dist/
 test_accounts/
 .DS_Store
 backend/data/
+*.local.md
