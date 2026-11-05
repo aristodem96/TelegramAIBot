@@ -49,8 +49,10 @@ publish job → pool.client(account, send=True)
   розширюємо синхронізацію на всі канали акаунта (див. «Рішення власника», п. 1); це окремий перший етап.
 
 ## Реакції (лайки)
-- Доступні реакції чату: `GetFullChannelRequest(...).full_chat.available_reactions` (`ChatReactionsAll / Some / None`).
-  Результат кешуємо в `Chat` (нове поле `available_reactions` JSON + `reactions_checked_at`), оновлюємо при синхронізації.
+- Доступні реакції чату: `GetFullChannelRequest(...)` / `GetFullChatRequest(...)` → `full_chat.available_reactions`
+  (`ChatReactionsAll / Some / None`). Результат кешуємо в `Chat` (`available_reactions` JSON + `reactions_checked_at`).
+  Оновлюємо **ліниво** з активності — лише коли акаунт збирається реагувати в чаті, а кеш старший за 24 год
+  (масовий `GetFull*` під час синхронізації сотень чатів ризикує FloodWait).
 - Якщо реакції вимкнені (`ChatReactionsNone`) — не ставимо; якщо `Some` — обираємо з переліку; кастомні емодзі лише для Premium-акаунта
   і тільки якщо дозволено чатом.
 - Емодзі: зважений вибір із коротким списком (👍 ❤️ 🔥 😁 🎉 …), у кожного акаунта свої стабільні «вподобання» (seed = `account.id`),
@@ -118,7 +120,17 @@ services/telegram/pool.py         # idle_hook замість sleep у client(sen
    - Помилка одного чату (`ChannelPrivate` тощо) → наступний чат; `FloodWait` → кінець сесії (`stopped_by`);
      помилки мертвої сесії пробрасуються (їх ловить пул). Чати без `access_hash` (крім звичайних груп) пропускаються.
    - Ручна перевірка: `uv run python -m app.cli activity run <account> --seconds 40 --scope channels|groups|both|selected [--chats ...]`.
-3. **Реакції**: кеш `available_reactions` у `Chat` (+ міграція), вибір емодзі, ліміти в Redis, обробка помилок.
+3. ✅ **Реакції**: кеш `available_reactions` у `Chat` (+ міграція), вибір емодзі, ліміти в Redis, обробка помилок.
+   Реалізація (`services/telegram/reactions.py`, `ActivityRunner.maybe_react`):
+   - Реакція ставиться після «читання» порції, до `ReadHistory`: шанс `reaction_chance` на кожне повідомлення,
+     ніколи на два повідомлення поспіль, не на власні, не повторно (`chosen_order`), не старші за 3 дні.
+   - Вибір: з імовірністю 60 % — одна з реакцій, які вже стоять на повідомленні (зважено за кількістю),
+     інакше — зі звичного набору 👍 ❤ 🔥 😁 🎉 👏 🤩 з «смаком» акаунта (ваги, стабільні за `account.id`).
+     Якщо чат дозволяє лише інші емодзі — з його переліку. Кастомні — тільки Premium і тільки дозволені чатом; платні — ніколи.
+   - Ліміти: `ReactionLimiter` (Redis `tg:activity:{account_id}:h:{YYYYMMDDHH}` / `:d:{YYYYMMDD}`); вичерпано — до кінця сесії лише читання.
+   - `ReactionInvalid` / `ChatAdminRequired` на звичайному емодзі → кеш чату `{"type": "none"}` (повтор після TTL);
+     інші помилки реакції → пропустити повідомлення.
+   - CLI: `activity run <account> --reaction-chance 15` (дефолт 0 — без реакцій).
 4. **Налаштування кампанії**: нові поля `Campaign` + міграція, пауза між відправками з діапазону, підключення в `Publisher`/воркер.
 5. **Безпека й моніторинг**: вимкнення активності при FloodWait, `AccountEvent.ACTIVITY`, ліміти на годину/добу.
 6. **Перевірка на живих акаунтах**: частота запитів, чи не виникає FloodWait, поведінка у великих чатах і каналах з вимкненими реакціями;

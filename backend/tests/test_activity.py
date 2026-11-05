@@ -5,12 +5,15 @@ import pytest
 from telethon import errors as tg_errors
 from telethon.tl import types as tl
 from telethon.tl.functions.account import UpdateStatusRequest
+from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.functions.channels import ReadHistoryRequest as ChannelReadHistoryRequest
 from telethon.tl.functions.messages import (
+    GetFullChatRequest,
     GetHistoryRequest,
     GetMessagesViewsRequest,
     GetPeerDialogsRequest,
     ReadHistoryRequest,
+    SendReactionRequest,
 )
 
 from app.core.config import get_settings
@@ -33,7 +36,11 @@ NO_HASH = ActivityChat(chat_id=4, tg_chat_id=-1000000000104, type=ChatType.SUPER
 
 
 class MaxRandom(random.Random):
-    """Deterministic: ranges give their upper bound, gaps their lower bound, samples keep the order."""
+    """Deterministic: ranges give their upper bound, gaps their lower bound, samples keep the order,
+    random() gives 0 (every chance succeeds, the first weighted choice wins)."""
+
+    def random(self):
+        return 0.0
 
     def randint(self, a, b):
         return b
@@ -71,7 +78,8 @@ def dialog(chat: ActivityChat, unread: int, read_max: int):
 
 
 class FakeClient:
-    def __init__(self, clock: Clock, history: dict, dialogs: list, errors: dict | None = None) -> None:
+    def __init__(self, clock: Clock, history: dict, dialogs: list, errors: dict | None = None, full=None) -> None:
+        self.full = full
         self.clock = clock
         self.history = history  # tg_chat_id -> list[Message] | exception
         self.dialogs = dialogs
@@ -92,17 +100,36 @@ class FakeClient:
             if isinstance(value, BaseException):
                 raise value
             return tl.messages.Messages(messages=list(reversed(value)), topics=[], chats=[], users=[])
+        if isinstance(request, GetFullChannelRequest | GetFullChatRequest):
+            return tl.messages.ChatFull(full_chat=self.full, chats=[], users=[])
         return True
 
     def sent(self, type_):
         return [r for _, r in self.requests if isinstance(r, type_)]
 
 
-def runner(chats, clock):
+def runner(chats, clock, limiter=None, saved=None):
     async def loader(account_id):
         return chats
 
-    return ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep)
+    async def saver(chat_id, value, checked_at):
+        if saved is not None:
+            saved.append((chat_id, value))
+
+    return ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep, limiter=limiter,
+                          reactions_saver=saver, now=lambda: NOW)  # fmt: skip
+
+
+class FakeLimiter:
+    def __init__(self, limit=100):
+        self.limit = limit
+        self.used = 0
+
+    async def allow(self, account_id):
+        return self.used < self.limit
+
+    async def add(self, account_id):
+        self.used += 1
 
 
 ACCOUNT = TgAccount(id=1, status=AccountStatus.ACTIVE)
@@ -228,3 +255,59 @@ async def test_peer_dialogs_error_falls_back_to_looking() -> None:
     client = FakeClient(clock, {CHANNEL.tg_chat_id: [msg(i, peer) for i in range(1, 6)]}, [], errors=errors)
     stats = await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
     assert stats.chats == 1 and stats.read == 0 and stats.views == 3  # no unread info: only views the last posts
+
+
+def channel_full(reactions):
+    return tl.ChannelFull(
+        id=101, about="", read_inbox_max_id=0, read_outbox_max_id=0, unread_count=0, chat_photo=tl.PhotoEmpty(id=0),
+        notify_settings=tl.PeerNotifySettings(), exported_invite=None, bot_info=[], pts=0,
+        available_reactions=reactions,
+    )  # fmt: skip
+
+
+def reacting_setup(cached=None, full_reactions=None, errors=None, limit=100):
+    clock = Clock()
+    peer = peer_of(CHANNEL)
+    chat = ActivityChat(CHANNEL.chat_id, CHANNEL.tg_chat_id, CHANNEL.type, CHANNEL.access_hash,
+                        available_reactions=cached, reactions_checked_at=NOW if cached else None)  # fmt: skip
+    posts = [msg(i, peer) for i in range(1, 7)]
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: posts}, [dialog(CHANNEL, 6, 0)], errors=errors,
+                        full=channel_full(full_reactions))  # fmt: skip
+    saved: list = []
+    limiter = FakeLimiter(limit)
+    return runner([chat], clock, limiter, saved), client, saved, limiter
+
+
+async def test_reactions_never_in_a_row_and_counted() -> None:
+    r, client, saved, limiter = reacting_setup(cached={"type": "all", "custom": False})
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    sent = client.sent(SendReactionRequest)
+    assert [s.msg_id for s in sent] == [1, 3, 5]  # portions [1..5], [6]: never two messages in a row
+    assert all(isinstance(s.reaction[0], tl.ReactionEmoji) for s in sent)
+    assert stats.reactions == 3 and limiter.used == 3
+    assert not client.sent(GetFullChannelRequest) and saved == []  # fresh cache: no extra request
+
+
+async def test_stale_cache_fetches_and_stores_chat_reactions() -> None:
+    r, client, saved, _ = reacting_setup(full_reactions=tl.ChatReactionsNone())
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    assert len(client.sent(GetFullChannelRequest)) == 1  # fetched once, then cached in the runner
+    assert saved == [(CHANNEL.chat_id, {"type": "none"})]
+    assert stats.reactions == 0 and not client.sent(SendReactionRequest)
+
+
+async def test_rejected_reaction_disables_reactions_in_chat() -> None:
+    errors = {SendReactionRequest: tg_errors.ReactionInvalidError(None)}
+    r, client, saved, _ = reacting_setup(cached={"type": "all", "custom": False}, errors=errors)
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    assert len(client.sent(SendReactionRequest)) == 1 and stats.reactions == 0
+    assert saved == [(CHANNEL.chat_id, {"type": "none"})] and stats.read == 6  # reading goes on
+
+
+async def test_reaction_limit_and_chance() -> None:
+    r, client, _, limiter = reacting_setup(cached={"type": "all", "custom": False}, limit=1)
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    assert stats.reactions == 1 and limiter.used == 1
+    r, client, _, _ = reacting_setup(cached={"type": "all", "custom": False})
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=0))
+    assert stats.reactions == 0 and not client.sent(SendReactionRequest)

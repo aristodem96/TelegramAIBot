@@ -69,6 +69,9 @@ class Chat(TimestampMixin, Base):
     # For CHANNEL: marked id of the linked discussion group where comments go; NULL = no comments
     # (channel is used only for idle-time activity, never as a campaign target).
     linked_chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    # Reactions allowed in the chat (services/telegram/reactions.py format), refreshed lazily by idle activity.
+    available_reactions: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    reactions_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AccountChat(TimestampMixin, Base):

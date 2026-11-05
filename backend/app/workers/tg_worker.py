@@ -29,6 +29,7 @@ from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
+from app.services.telegram.reactions import ReactionLimiter
 
 log = logging.getLogger(__name__)
 
@@ -157,7 +158,8 @@ async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
     # Idle activity runs only for sends with activity options (campaigns with idle_activity, ADR-018).
-    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=ActivityRunner())
+    runner = ActivityRunner(limiter=ReactionLimiter(ctx["redis"]))
+    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner)
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
 

@@ -11,17 +11,22 @@ import random
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
 from telethon.tl.functions.account import UpdateStatusRequest
+from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.functions.channels import ReadHistoryRequest as ChannelReadHistoryRequest
 from telethon.tl.functions.messages import (
+    GetFullChatRequest,
     GetHistoryRequest,
     GetMessagesViewsRequest,
     GetPeerDialogsRequest,
     ReadHistoryRequest,
+    SendReactionRequest,
 )
 from telethon.tl.types import (
     InputChannel,
@@ -31,6 +36,7 @@ from telethon.tl.types import (
     Message,
     PeerChannel,
     PeerChat,
+    ReactionEmoji,
     TypeInputPeer,
 )
 
@@ -39,6 +45,13 @@ from app.db.session import SessionFactory
 from app.models import AccountChat, Chat, TgAccount
 from app.models.enums import AccountStatus, ActivityScope, ChatType
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
+from app.services.telegram.reactions import (
+    REACTIONS_NONE,
+    ReactionLimiter,
+    can_react_to,
+    choose_reaction,
+    parse_available,
+)
 
 log = logging.getLogger(__name__)
 
@@ -54,12 +67,12 @@ class _OutOfTime(Exception):
 
 @dataclass(frozen=True)
 class ActivityOptions:
-    """Per-campaign settings of the activity (stage 4 fills them from the Campaign)."""
+    """Per-campaign settings of the activity (filled from the Campaign)."""
 
     scope: ActivityScope = ActivityScope.BOTH
     chat_ids: frozenset[int] = frozenset()  # Chat.id for scope=SELECTED
     exclude_chat_ids: frozenset[int] = frozenset()  # Chat.id: chats the campaign is writing to
-    reaction_chance: int = 15  # % (stage 3)
+    reaction_chance: int = 15  # % of looked-at messages that get a reaction
 
 
 @dataclass(frozen=True)
@@ -68,6 +81,8 @@ class ActivityChat:
     tg_chat_id: int  # marked peer id
     type: ChatType
     access_hash: int | None
+    available_reactions: dict[str, Any] | None = None
+    reactions_checked_at: datetime | None = None
 
     @property
     def is_broadcast(self) -> bool:
@@ -112,16 +127,32 @@ def reading_seconds(messages: Sequence[Message]) -> float:
 
 
 ChatsLoader = Callable[[int], Awaitable[list[ActivityChat]]]
+ReactionsSaver = Callable[[int, dict[str, Any], datetime], Awaitable[None]]
 
 
 async def load_account_chats(account_id: int) -> list[ActivityChat]:
     async with SessionFactory() as db:
         rows = await db.execute(
-            select(Chat.id, Chat.tg_chat_id, Chat.type, AccountChat.access_hash)
+            select(
+                Chat.id,
+                Chat.tg_chat_id,
+                Chat.type,
+                AccountChat.access_hash,
+                Chat.available_reactions,
+                Chat.reactions_checked_at,
+            )
             .join(AccountChat, AccountChat.chat_id == Chat.id)
             .where(AccountChat.account_id == account_id, AccountChat.is_member.is_(True))
         )
         return [ActivityChat(*row) for row in rows]
+
+
+async def save_chat_reactions(chat_id: int, value: dict[str, Any], checked_at: datetime) -> None:
+    async with SessionFactory() as db:
+        await db.execute(
+            update(Chat).where(Chat.id == chat_id).values(available_reactions=value, reactions_checked_at=checked_at)
+        )
+        await db.commit()
 
 
 class ActivityRunner:
@@ -131,12 +162,20 @@ class ActivityRunner:
         rng: random.Random | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        limiter: ReactionLimiter | None = None,  # None: no reactions at all
+        reactions_saver: ReactionsSaver = save_chat_reactions,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._load = chats_loader
         self._rng = rng or random.Random()
         self._clock = clock
         self._sleep = sleep
+        self._limiter = limiter
+        self._save_reactions = reactions_saver
+        self._now = now
         self._cache: dict[int, tuple[float, list[ActivityChat]]] = {}
+        # Chat.id -> (allowed reactions, checked at): fresher than the cached chat list.
+        self._reactions: dict[int, tuple[dict[str, Any], datetime]] = {}
 
     async def __call__(
         self, client: TelegramClient, account: TgAccount, budget: float, options: ActivityOptions
@@ -151,11 +190,26 @@ class ActivityRunner:
         self._cache[account_id] = (self._clock() + CHATS_CACHE_TTL, chats)
         return chats
 
+    def known_reactions(self, chat: ActivityChat) -> dict[str, Any] | None:
+        value, checked_at = self._reactions.get(chat.chat_id, (chat.available_reactions, chat.reactions_checked_at))
+        ttl = timedelta(hours=get_settings().activity_reactions_ttl_hours)
+        if value is None or checked_at is None or self._now() - checked_at > ttl:
+            return None
+        return value
+
+    async def remember_reactions(self, chat: ActivityChat, value: dict[str, Any]) -> None:
+        checked_at = self._now()
+        self._reactions[chat.chat_id] = (value, checked_at)
+        try:
+            await self._save_reactions(chat.chat_id, value, checked_at)
+        except Exception:
+            log.exception("Cannot store reactions of chat %s", chat.chat_id)
+
     async def run(
         self, client: TelegramClient, account: TgAccount, budget: float, options: ActivityOptions
     ) -> ActivityStats:
         start = self._clock()
-        session = _Session(self, client, start + budget - SAFETY_MARGIN)
+        session = _Session(self, client, start + budget - SAFETY_MARGIN, account, options)
         stats = session.stats
         if account.status != AccountStatus.ACTIVE:
             return stats
@@ -191,13 +245,23 @@ class _Dialog:
 class _Session:
     """One activity session of one account; all requests go through `request` (pacing + budget)."""
 
-    def __init__(self, runner: ActivityRunner, client: TelegramClient, deadline: float) -> None:
+    def __init__(
+        self,
+        runner: ActivityRunner,
+        client: TelegramClient,
+        deadline: float,
+        account: TgAccount,
+        options: ActivityOptions,
+    ) -> None:
         self.r = runner
         self.client = client
         self.deadline = deadline
+        self.account = account
+        self.options = options
         self.stats = ActivityStats()
         self.settings = get_settings()
         self._last_request = -1e9
+        self.reactions_on = runner._limiter is not None and options.reaction_chance > 0
 
     def remaining(self) -> float:
         return self.deadline - self.r._clock()
@@ -253,6 +317,7 @@ class _Session:
         unread = [m for m in messages if m.id > dialog.read_inbox_max_id] if dialog.unread_count else []
         # With nothing new the account just looks at the last few messages.
         portion_source = unread or messages[-self.r._rng.randint(1, 3) :]
+        reacted = False  # the previous message got a reaction: skip this one (never two in a row)
         while portion_source:
             size = self.r._rng.randint(2, 5)
             portion, portion_source = portion_source[:size], portion_source[size:]
@@ -260,6 +325,8 @@ class _Session:
                 await self.request(GetMessagesViewsRequest(peer=peer, id=[m.id for m in portion], increment=True))
                 self.stats.views += len(portion)
             await self.pause(reading_seconds(portion))
+            for message in portion:
+                reacted = await self.maybe_react(chat, peer, message, previous_reacted=reacted)
             if unread:
                 max_id = portion[-1].id
                 if chat.type == ChatType.GROUP:
@@ -269,3 +336,51 @@ class _Session:
                         ChannelReadHistoryRequest(InputChannel(peer.channel_id, peer.access_hash), max_id)
                     )
                 self.stats.read += len(portion)
+
+    async def available_reactions(self, chat: ActivityChat, peer: TypeInputPeer) -> dict[str, Any]:
+        """Allowed reactions of the chat: from the cache, or one GetFullChat/GetFullChannel when it is stale."""
+        known = self.r.known_reactions(chat)
+        if known is not None:
+            return known
+        if isinstance(peer, InputPeerChat):
+            full = await self.request(GetFullChatRequest(peer.chat_id))
+        else:
+            full = await self.request(GetFullChannelRequest(InputChannel(peer.channel_id, peer.access_hash)))
+        value = parse_available(getattr(full.full_chat, "available_reactions", None))
+        await self.r.remember_reactions(chat, value)
+        return value
+
+    async def maybe_react(
+        self, chat: ActivityChat, peer: TypeInputPeer, message: Message, *, previous_reacted: bool
+    ) -> bool:
+        """Sometimes put a reaction: by chance, never on two messages in a row, within the account limits."""
+        if not self.reactions_on or previous_reacted or not can_react_to(message, self.r._now()):
+            return False
+        if self.r._rng.random() * 100 >= self.options.reaction_chance:
+            return False
+        limiter = self.r._limiter
+        assert limiter is not None
+        if not await limiter.allow(self.account.id):
+            self.reactions_on = False  # hour/day limit reached: only reading for the rest of the session
+            return False
+        available = await self.available_reactions(chat, peer)
+        reaction = choose_reaction(self.r._rng, self.account.id, self.account.is_premium, available, message)
+        if reaction is None:
+            return False
+        try:
+            await self.request(
+                SendReactionRequest(peer=peer, msg_id=message.id, reaction=[reaction], add_to_recent=True)
+            )
+        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+            raise
+        except (tg_errors.ReactionInvalidError, tg_errors.ChatAdminRequiredError) as exc:
+            log.info("Activity: reaction rejected in chat %s: %s", chat.tg_chat_id, type(exc).__name__)
+            if isinstance(reaction, ReactionEmoji):  # an ordinary emoji is rejected: reactions are off in the chat
+                await self.r.remember_reactions(chat, dict(REACTIONS_NONE))
+            return False
+        except tg_errors.RPCError as exc:  # message deleted, too many reactions on it, Premium required, ...
+            log.info("Activity: reaction failed in chat %s: %s", chat.tg_chat_id, type(exc).__name__)
+            return False
+        await limiter.add(self.account.id)
+        self.stats.reactions += 1
+        return True

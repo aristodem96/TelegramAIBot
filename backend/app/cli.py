@@ -53,6 +53,7 @@ from app.services.telegram.joiner import (
 from app.services.telegram.login_store import LoginStore
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import create_and_publish
+from app.services.telegram.reactions import ReactionLimiter
 from app.services.telegram.saved_import import import_saved_message, list_saved
 
 
@@ -242,13 +243,18 @@ async def activity_run(args: argparse.Namespace) -> None:
         account = await db.get(TgAccount, args.account)
     if account is None:
         sys.exit("Account not found")
-    options = ActivityOptions(scope=ActivityScope(args.scope), chat_ids=frozenset(args.chats or ()))
+    options = ActivityOptions(
+        scope=ActivityScope(args.scope), chat_ids=frozenset(args.chats or ()), reaction_chance=args.reaction_chance
+    )
+    redis = Redis.from_url(get_settings().redis_url)
     client = client_for_account(account)
     await client.connect()
     try:
-        stats = await ActivityRunner()(client, account, args.seconds, options)
+        runner = ActivityRunner(limiter=ReactionLimiter(redis) if args.reaction_chance else None)
+        stats = await runner(client, account, args.seconds, options)
     finally:
         await client.disconnect()
+        await redis.aclose()
     print(f"chats={stats.chats} read={stats.read} views={stats.views} reactions={stats.reactions} "
           f"seconds={stats.seconds} stopped_by={stats.stopped_by or '-'} chat_ids={stats.chat_ids}")  # fmt: skip
 
@@ -521,6 +527,7 @@ def main() -> None:
     p.add_argument("--seconds", type=float, default=40, help="time budget of the session")
     p.add_argument("--scope", default=ActivityScope.BOTH.value, choices=[s.value for s in ActivityScope])
     p.add_argument("--chats", type=int, nargs="+", help="chat ids from `chats list` for --scope selected")
+    p.add_argument("--reaction-chance", type=int, default=0, help="%% of messages to react to (0: none)")
     p.set_defaults(func=activity_run)
 
     args = parser.parse_args()

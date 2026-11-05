@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     activity_step_delay_max: float = Field(default=2.5, ge=0)
     activity_history_min: int = Field(default=5, ge=1, le=100)
     activity_history_max: int = Field(default=20, ge=1, le=100)
+    # Reactions: limits per account, max message age, how long a chat's allowed reactions are cached.
+    activity_max_reactions_per_hour: int = Field(default=20, ge=0)
+    activity_max_reactions_per_day: int = Field(default=100, ge=0)
+    activity_reaction_max_age_days: int = Field(default=3, ge=0)
+    activity_reactions_ttl_hours: int = Field(default=24, ge=1)
 
 
 @lru_cache
