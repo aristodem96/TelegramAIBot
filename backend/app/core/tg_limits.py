@@ -1,0 +1,34 @@
+"""Telegram message limits. Values marked VERIFY must be confirmed on a live account (docs/05-telegram-limits.md)."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class MessageLimits:
+    text_length: int
+    caption_length: int
+    file_size_bytes: int
+    custom_emoji_allowed: bool
+
+
+REGULAR = MessageLimits(
+    text_length=4096,
+    caption_length=1024,
+    file_size_bytes=2 * 1024**3,
+    custom_emoji_allowed=False,
+)
+
+PREMIUM = MessageLimits(
+    text_length=4096,
+    caption_length=2048,  # VERIFY
+    file_size_bytes=4 * 1024**3,
+    custom_emoji_allowed=True,
+)
+
+ALBUM_MIN_ITEMS = 2
+ALBUM_MAX_ITEMS = 10
+MAX_ENTITIES = 100  # VERIFY
+
+
+def limits_for(is_premium: bool) -> MessageLimits:
+    return PREMIUM if is_premium else REGULAR

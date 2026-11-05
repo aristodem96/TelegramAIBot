@@ -1,0 +1,37 @@
+# Local development stack. Production compose lives in deploy/.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tgaibot
+      POSTGRES_PASSWORD: tgaibot
+      POSTGRES_DB: tgaibot
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tgaibot"]
+      interval: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build:
+      context: ./backend
+      args:
+        UV_SYNC_ARGS: ""  # include dev deps in local image
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tgaibot:tgaibot@postgres:5432/tgaibot
+      REDIS_URL: redis://redis:6379/0
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports: ["8000:8000"]
+    volumes: ["./backend:/app"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+volumes:
+  pgdata:

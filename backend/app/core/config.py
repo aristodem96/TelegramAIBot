@@ -1,0 +1,36 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
+
+    app_env: Literal["dev", "prod", "test"] = "dev"
+    log_level: str = "INFO"
+
+    database_url: str = "postgresql+asyncpg://tgaibot:tgaibot@localhost:5432/tgaibot"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Fernet key used to encrypt Telegram sessions, api_hash and proxy credentials at rest.
+    session_encryption_key: SecretStr
+    jwt_secret: SecretStr
+
+    tg_default_api_id: int | None = None
+    tg_default_api_hash: SecretStr | None = None
+
+    anthropic_api_key: SecretStr | None = None
+    ai_model: str = "claude-haiku-5-5"
+
+    cryptobot_token: SecretStr | None = None
+    cryptobot_testnet: bool = True
+
+    # Minimal pause between two messages sent by the same account, seconds.
+    tg_min_send_interval: float = Field(default=5.0, ge=0)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

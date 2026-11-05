@@ -16,6 +16,7 @@
 | 010 | Авторизація в панелі | ⭐ Email + пароль · Telegram Login Widget · Обидва | Accepted — email + Telegram Login |
 | 011 | Деплой | ⭐ Docker Compose на VPS · Kubernetes | Accepted — VPS + Docker Compose |
 | 012 | Тарифікація | Ліміти: к-сть акаунтів, груп, публікацій/день, AI-токенів — значення визначає власник | Accepted — 3 пакети, USDT; цифри — чернетка в billing.md |
+| 013 | Локальна розробка | ⭐ Docker Compose для запуску + `uv` venv (Python 3.12) у `backend/.venv` тільки для IDE | Accepted |
 
 ## Деталі
 

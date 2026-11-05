@@ -7,3 +7,5 @@ __pycache__/
 *.session-journal
 node_modules/
 dist/
+.ruff_cache/
+.pytest_cache/
