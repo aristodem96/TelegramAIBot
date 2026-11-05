@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28.1",
     "pydantic-settings>=2.16.2",
     "pyjwt>=2.15.1",
+    "python-socks[asyncio]>=3.2.1",
     "redis>=5.3.1",
     "sqlalchemy[asyncio]>=2.1.8",
     "telethon>=1.45.0",
@@ -32,7 +33,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
-per-file-ignores = { "migrations/*" = ["E402"], "migrations/versions/*" = ["UP", "I001"] }
+per-file-ignores = { "app/cli.py" = ["ASYNC"], "migrations/*" = ["E402"], "migrations/versions/*" = ["UP", "I001"] }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -1,0 +1,134 @@
+"""Developer CLI for phase 1 (before the web panel exists).
+
+Usage (from backend/):
+    uv run python -m app.cli user create --email you@example.com --role owner
+    uv run python -m app.cli account import path/to/name.session --user 1
+    uv run python -m app.cli account login +380XXXXXXXXX --user 1
+    uv run python -m app.cli account list
+    uv run python -m app.cli account refresh 1
+"""
+
+import argparse
+import asyncio
+import getpass
+import sys
+from pathlib import Path
+
+from redis.asyncio import Redis
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.security import hash_password
+from app.db.session import SessionFactory
+from app.models import TgAccount, User
+from app.models.enums import UserRole
+from app.services.telegram import accounts as acc
+from app.services.telegram.client import ProxyConfig
+from app.services.telegram.login_store import LoginStore
+
+
+def _proxy_from_args(args: argparse.Namespace) -> ProxyConfig | None:
+    if not args.proxy:
+        return None
+    # format: type://[user:pass@]host:port  or  mtproto://secret@host:port
+    scheme, rest = args.proxy.split("://", 1)
+    creds, _, hostport = rest.rpartition("@")
+    host, port = hostport.rsplit(":", 1)
+    if scheme == "mtproto":
+        return ProxyConfig(type="mtproto", host=host, port=int(port), secret=creds)
+    user, _, password = creds.partition(":")
+    return ProxyConfig(type=scheme, host=host, port=int(port), username=user or None, password=password or None)
+
+
+def _print_account(a: TgAccount) -> None:
+    premium = "⭐" if a.is_premium else "  "
+    print(f"#{a.id:<4} {premium} {a.status.value:<12} @{a.username or '-':<20} {a.phone or '-':<15} user={a.user_id}")
+
+
+async def user_create(args: argparse.Namespace) -> None:
+    password = getpass.getpass("Password: ")
+    async with SessionFactory() as db:
+        user = User(email=args.email, password_hash=hash_password(password), role=UserRole(args.role))
+        db.add(user)
+        await db.commit()
+        print(f"Created user #{user.id} {user.email} ({user.role})")
+
+
+async def account_import(args: argparse.Namespace) -> None:
+    data = Path(args.path).read_bytes()
+    async with SessionFactory() as db:
+        account = await acc.connect_session_file(
+            db, args.user, data, args.api_id, args.api_hash, _proxy_from_args(args)
+        )
+        _print_account(account)
+
+
+async def account_login(args: argparse.Namespace) -> None:
+    store = LoginStore(Redis.from_url(get_settings().redis_url))
+    login_id = await acc.start_login(store, args.user, args.phone, args.api_id, args.api_hash, _proxy_from_args(args))
+    code = input("Code from Telegram: ").strip()
+    async with SessionFactory() as db:
+        try:
+            account = await acc.complete_login(db, store, login_id, code=code)
+        except acc.PasswordRequired:
+            account = await acc.complete_login(db, store, login_id, password=getpass.getpass("2FA password: "))
+        _print_account(account)
+
+
+async def account_list(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        for a in await db.scalars(select(TgAccount).order_by(TgAccount.id)):
+            _print_account(a)
+
+
+async def account_refresh(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.id)
+        if account is None:
+            sys.exit(f"Account #{args.id} not found")
+        _print_account(await acc.refresh_account(db, account))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="app.cli")
+    sub = parser.add_subparsers(required=True)
+
+    user = sub.add_parser("user").add_subparsers(required=True)
+    p = user.add_parser("create")
+    p.add_argument("--email", required=True)
+    p.add_argument("--role", default="user", choices=[r.value for r in UserRole])
+    p.set_defaults(func=user_create)
+
+    account = sub.add_parser("account").add_subparsers(required=True)
+
+    def tg_opts(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--user", type=int, required=True, help="owner user id")
+        p.add_argument("--api-id", type=int)
+        p.add_argument("--api-hash")
+        p.add_argument("--proxy", help="socks5://user:pass@host:port | http://host:port | mtproto://secret@host:port")
+
+    p = account.add_parser("import")
+    p.add_argument("path")
+    tg_opts(p)
+    p.set_defaults(func=account_import)
+
+    p = account.add_parser("login")
+    p.add_argument("phone")
+    tg_opts(p)
+    p.set_defaults(func=account_login)
+
+    account.add_parser("list").set_defaults(func=account_list)
+
+    p = account.add_parser("refresh")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=account_refresh)
+
+    args = parser.parse_args()
+    try:
+        asyncio.run(args.func(args))
+    except acc.AccountError as exc:
+        sys.exit(f"Error: {exc}")
+
+
+if __name__ == "__main__":
+    main()
