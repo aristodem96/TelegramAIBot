@@ -20,11 +20,11 @@ from sqlalchemy import or_, select
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import JoinItem, Publication, TgAccount
+from app.models import Campaign, JoinItem, Publication, TgAccount
 from app.models.enums import AccountStatus, PublicationStatus
-from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign
+from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.telegram.accounts import AccountError
-from app.services.telegram.activity import ActivityRunner
+from app.services.telegram.activity import ActivityRunner, activity_options
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.pool import AccountBusy, ClientPool
@@ -34,6 +34,8 @@ from app.services.telegram.reactions import ReactionLimiter
 log = logging.getLogger(__name__)
 
 ENQUEUE_BATCH = 500
+# Publications are queued this long before their time: sends of one account are spaced by the pool anyway.
+ENQUEUE_AHEAD = timedelta(seconds=60)
 BUSY_RETRY_SECONDS = 30
 # A publication stuck in PENDING after being enqueued is enqueued again after this delay.
 REENQUEUE_AFTER = timedelta(minutes=5)
@@ -57,8 +59,12 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         account = await db.get(TgAccount, pub.account_id)
         if account is None:
             return "no account"
+        campaign = await db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
+        await db.commit()  # release the DB connection while the account waits its pause (with idle activity)
         try:
-            async with pool.client(account, send=True) as client:
+            interval, activity = send_interval(campaign), activity_options(campaign)
+            async with pool.client(account, send=True, interval=interval, activity=activity) as client:
+                db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, membership)
                 outcome = await Publisher(db).publish(publication_id, client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
@@ -130,7 +136,7 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                     Publication.status == PublicationStatus.RETRY,
                     Publication.status == PublicationStatus.PENDING,
                 ),
-                Publication.scheduled_at <= now,
+                Publication.scheduled_at <= now + ENQUEUE_AHEAD,
             )
             .order_by(Publication.scheduled_at)
             .limit(ENQUEUE_BATCH)

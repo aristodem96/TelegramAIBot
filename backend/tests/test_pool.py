@@ -167,3 +167,15 @@ async def test_idle_hook_only_when_enabled(redis: Redis, monkeypatch: pytest.Mon
     await send_twice(pool, TgAccount(id=5))  # pause too short
     assert calls == []
     await pool.close()
+
+
+async def test_campaign_interval_overrides_default(redis: Redis) -> None:
+    pool, _ = make_pool(redis, "w1", interval=0.0)
+    acc = TgAccount(id=6)
+    async with pool.client(acc, send=True, interval=0.3):
+        pass
+    first = time.monotonic()
+    async with pool.client(acc, send=True, interval=0.3):
+        pass
+    assert time.monotonic() - first >= 0.29
+    await pool.close()

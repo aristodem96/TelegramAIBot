@@ -17,13 +17,14 @@ from telethon.tl.functions.messages import (
 )
 
 from app.core.config import get_settings
-from app.models import TgAccount
+from app.models import Campaign, CampaignTarget, TgAccount
 from app.models.enums import AccountStatus, ActivityScope, ChatType
 from app.services.telegram.activity import (
     SAFETY_MARGIN,
     ActivityChat,
     ActivityOptions,
     ActivityRunner,
+    activity_options,
     in_scope,
     reading_seconds,
 )
@@ -311,3 +312,14 @@ async def test_reaction_limit_and_chance() -> None:
     r, client, _, _ = reacting_setup(cached={"type": "all", "custom": False})
     stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=0))
     assert stats.reactions == 0 and not client.sent(SendReactionRequest)
+
+
+def test_activity_options_from_campaign() -> None:
+    assert activity_options(None) is None
+    assert activity_options(Campaign(idle_activity=False)) is None
+    targets = [CampaignTarget(chat_id=7), CampaignTarget(chat_id=8)]
+    campaign = Campaign(idle_activity=True, activity_scope=ActivityScope.SELECTED, activity_chat_ids=[3, 4],
+                        activity_reaction_chance=25, targets=targets)  # fmt: skip
+    options = activity_options(campaign)
+    assert options == ActivityOptions(scope=ActivityScope.SELECTED, chat_ids=frozenset({3, 4}),
+                                      exclude_chat_ids=frozenset({7, 8}), reaction_chance=25)  # fmt: skip

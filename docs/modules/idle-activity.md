@@ -131,7 +131,16 @@ services/telegram/pool.py         # idle_hook замість sleep у client(sen
    - `ReactionInvalid` / `ChatAdminRequired` на звичайному емодзі → кеш чату `{"type": "none"}` (повтор після TTL);
      інші помилки реакції → пропустити повідомлення.
    - CLI: `activity run <account> --reaction-chance 15` (дефолт 0 — без реакцій).
-4. **Налаштування кампанії**: нові поля `Campaign` + міграція, пауза між відправками з діапазону, підключення в `Publisher`/воркер.
+4. ✅ **Налаштування кампанії**: нові поля `Campaign` + міграція, пауза між відправками з діапазону, підключення в `Publisher`/воркер.
+   - `Campaign`: `idle_activity`, `pause_min_seconds`/`pause_max_seconds` (NULL — дефолт), `activity_scope`,
+     `activity_reaction_chance`, `activity_chat_ids` (JSON). Пауза: `send_pause_range` — значення кампанії, інакше
+     з активністю `ACTIVITY_PAUSE_MIN/MAX_SECONDS` (30–40), без неї `TG_MIN_SEND_INTERVAL`; ніколи не менше за `TG_MIN_SEND_INTERVAL`.
+   - Воркер `publish`: інтервал — випадковий у діапазоні кампанії, `activity_options(campaign)` → пул; чати-цілі кампанії
+     виключені з активності. Перед очікуванням задача звільняє зʼєднання з БД, після — завантажує свіжі рядки (`expunge_all`).
+   - Розподіл у часі: планувальник ставить відправки одного акаунта з кроком середньої паузи (`scheduled_at`),
+     `tick` ставить у чергу публікації на 60 с наперед; фактичний інтервал і активність тримає пул.
+     Так задачі не чекають у довгій черзі під локом акаунта (`job_timeout` 300 с) — паузи кампанії тримати ≤ ~3 хв.
+   - CLI: `campaign activity <id> --on --pause 30 40 --scope both --reaction-chance 15` (до появи панелі).
 5. **Безпека й моніторинг**: вимкнення активності при FloodWait, `AccountEvent.ACTIVITY`, ліміти на годину/добу.
 6. **Перевірка на живих акаунтах**: частота запитів, чи не виникає FloodWait, поведінка у великих чатах і каналах з вимкненими реакціями;
    уточнити значення й зафіксувати в `05-telegram-limits.md`.

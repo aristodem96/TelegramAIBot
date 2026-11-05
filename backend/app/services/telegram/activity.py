@@ -42,7 +42,7 @@ from telethon.tl.types import (
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import AccountChat, Chat, TgAccount
+from app.models import AccountChat, Campaign, Chat, TgAccount
 from app.models.enums import AccountStatus, ActivityScope, ChatType
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.reactions import (
@@ -73,6 +73,18 @@ class ActivityOptions:
     chat_ids: frozenset[int] = frozenset()  # Chat.id for scope=SELECTED
     exclude_chat_ids: frozenset[int] = frozenset()  # Chat.id: chats the campaign is writing to
     reaction_chance: int = 15  # % of looked-at messages that get a reaction
+
+
+def activity_options(campaign: Campaign | None) -> ActivityOptions | None:
+    """Activity settings of the campaign; None when idle activity is off. The campaign's own chats are skipped."""
+    if campaign is None or not campaign.idle_activity:
+        return None
+    return ActivityOptions(
+        scope=campaign.activity_scope,
+        chat_ids=frozenset(campaign.activity_chat_ids or ()),
+        exclude_chat_ids=frozenset(t.chat_id for t in campaign.targets),
+        reaction_chance=campaign.activity_reaction_chance,
+    )
 
 
 @dataclass(frozen=True)

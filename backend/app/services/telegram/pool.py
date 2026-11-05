@@ -164,14 +164,20 @@ class ClientPool:
 
     @contextlib.asynccontextmanager
     async def client(
-        self, account: TgAccount, *, send: bool = False, activity: ActivityOptions | None = None
+        self,
+        account: TgAccount,
+        *,
+        send: bool = False,
+        interval: float | None = None,
+        activity: ActivityOptions | None = None,
     ) -> AsyncIterator[TelegramClient]:
-        """Exclusive use of the account's client. With send=True waits for the account's send interval;
-        with `activity` options the wait is filled by the idle hook (reading, views, reactions)."""
+        """Exclusive use of the account's client. With send=True waits for the account's send interval
+        (`interval` of the campaign or the default); with `activity` options the wait is filled by the idle hook."""
         entry = await self._open(account)
         async with entry.lock:
-            if send and self._min_interval:
-                wait = entry.last_send + self._min_interval - time.monotonic()
+            interval = self._min_interval if interval is None else interval
+            if send and interval:
+                wait = entry.last_send + interval - time.monotonic()
                 if wait > 0:
                     await self._wait(entry, account, wait, activity)
             try:

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import (
     AccountStatus,
@@ -39,6 +40,30 @@ def _now() -> datetime:
 def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
     is_channel = chat_type == ChatType.CHANNEL
     return mode == TargetMode.MIXED or (mode == TargetMode.CHANNELS) == is_channel
+
+
+def send_pause_range(campaign: Campaign) -> tuple[float, float]:
+    """Pause between two sends of one account in this campaign, seconds: (min, max), never below the global minimum.
+    Campaign values win; with idle activity and no own values the activity defaults (30–40 s) are used."""
+    settings = get_settings()
+    floor = settings.tg_min_send_interval
+    lo, hi = campaign.pause_min_seconds, campaign.pause_max_seconds
+    if lo is None and hi is None:
+        if not campaign.idle_activity:
+            return floor, floor
+        lo, hi = settings.activity_pause_min_seconds, settings.activity_pause_max_seconds
+    lo = hi if lo is None else lo
+    hi = lo if hi is None else hi
+    lo, hi = sorted((float(lo), float(hi)))  # type: ignore[arg-type]
+    return max(lo, floor), max(hi, floor)
+
+
+def send_interval(campaign: Campaign | None, rng: random.Random | None = None) -> float | None:
+    """Random pause before this send (None: pool default)."""
+    if campaign is None:
+        return None
+    lo, hi = send_pause_range(campaign)
+    return (rng or random).uniform(lo, hi)
 
 
 def accepts_posts(chat: Chat) -> bool:
@@ -141,6 +166,10 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         return result
     posts, accounts, chats, links = await _campaign_context(db, campaign)
     post = pick_post(campaign, posts)
+    # Sends of one account are spread over time by its pause, so the worker queues them gradually
+    # and every send waits (with idle activity) inside the pool, not in a long queue.
+    step = timedelta(seconds=sum(send_pause_range(campaign)) / 2)
+    per_sender: dict[int, int] = {}
 
     if post is None:
         result.skipped.append((0, "NO_POSTS"))
@@ -166,6 +195,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
                 continue
             target.last_account_id = sender
+            order = per_sender[sender] = per_sender.get(sender, -1) + 1
             db.add(
                 Publication(
                     user_id=campaign.user_id,
@@ -173,7 +203,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                     account_id=sender,
                     chat_id=target.chat_id,
                     post_id=post.id,
-                    scheduled_at=now,
+                    scheduled_at=now + order * step,
                     status=PublicationStatus.PENDING,
                 )
             )

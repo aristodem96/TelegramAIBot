@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Idle-time account activity (ADR-018): global switch and the shortest pause worth filling with activity, seconds.
     activity_enabled: bool = True
     activity_min_budget: float = Field(default=5.0, ge=0)
+    # Default pause between two sends of one account when the campaign has idle activity and no own pause.
+    activity_pause_min_seconds: int = Field(default=30, ge=0)
+    activity_pause_max_seconds: int = Field(default=40, ge=0)
     # Random gap between two activity requests and the history page size per opened chat. VERIFY on live accounts.
     activity_step_delay_min: float = Field(default=1.0, ge=0)
     activity_step_delay_max: float = Field(default=2.5, ge=0)

@@ -17,6 +17,7 @@ Usage (from backend/):
     uv run python -m app.cli join start --user 1 --accounts 1 2 --links https://t.me/+xxxx @group
     uv run python -m app.cli join status 1
     uv run python -m app.cli activity run 1 --seconds 40 --scope channels
+    uv run python -m app.cli campaign activity 1 --on --pause 30 40 --scope both --reaction-chance 15
 """
 
 import argparse
@@ -31,12 +32,13 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import AccountChat, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
+from app.models import AccountChat, Campaign, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
 from app.models.enums import ActivityScope, ChatType, PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
+from app.services.posting.planner import send_pause_range
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
 from app.services.telegram.activity import ActivityOptions, ActivityRunner
@@ -257,6 +259,31 @@ async def activity_run(args: argparse.Namespace) -> None:
         await redis.aclose()
     print(f"chats={stats.chats} read={stats.read} views={stats.views} reactions={stats.reactions} "
           f"seconds={stats.seconds} stopped_by={stats.stopped_by or '-'} chat_ids={stats.chat_ids}")  # fmt: skip
+
+
+async def campaign_activity(args: argparse.Namespace) -> None:
+    """Idle activity settings of a campaign (until the web panel exists)."""
+    async with SessionFactory() as db:
+        campaign = await db.get(Campaign, args.id)
+        if campaign is None:
+            sys.exit("Campaign not found")
+        if args.on or args.off:
+            campaign.idle_activity = bool(args.on)
+        if args.pause:
+            campaign.pause_min_seconds, campaign.pause_max_seconds = sorted(args.pause)
+        if args.scope:
+            campaign.activity_scope = ActivityScope(args.scope)
+        if args.reaction_chance is not None:
+            campaign.activity_reaction_chance = args.reaction_chance
+        if args.chats:
+            campaign.activity_chat_ids = args.chats
+        await db.commit()
+        lo, hi = send_pause_range(campaign)
+        print(
+            f"campaign #{campaign.id}: idle_activity={campaign.idle_activity} pause={lo:g}-{hi:g}s "
+            f"scope={campaign.activity_scope} reactions={campaign.activity_reaction_chance}% "
+            f"chats={campaign.activity_chat_ids or '-'}"
+        )
 
 
 async def saved_list(args: argparse.Namespace) -> None:
@@ -529,6 +556,18 @@ def main() -> None:
     p.add_argument("--chats", type=int, nargs="+", help="chat ids from `chats list` for --scope selected")
     p.add_argument("--reaction-chance", type=int, default=0, help="%% of messages to react to (0: none)")
     p.set_defaults(func=activity_run)
+
+    campaign = sub.add_parser("campaign").add_subparsers(required=True)
+    p = campaign.add_parser("activity", help="show / change idle activity settings of a campaign")
+    p.add_argument("id", type=int)
+    switch = p.add_mutually_exclusive_group()
+    switch.add_argument("--on", action="store_true")
+    switch.add_argument("--off", action="store_true")
+    p.add_argument("--pause", type=int, nargs=2, metavar=("MIN", "MAX"), help="seconds between sends of one account")
+    p.add_argument("--scope", choices=[s.value for s in ActivityScope])
+    p.add_argument("--reaction-chance", type=int, help="%%")
+    p.add_argument("--chats", type=int, nargs="+", help="chat ids for --scope selected")
+    p.set_defaults(func=campaign_activity)
 
     args = parser.parse_args()
     try:

@@ -22,7 +22,14 @@ from app.models.enums import (
     SenderMode,
     TargetMode,
 )
-from app.services.posting.planner import choose_sender, fallback_publication, plan_campaign, target_allowed
+from app.services.posting.planner import (
+    choose_sender,
+    fallback_publication,
+    plan_campaign,
+    send_interval,
+    send_pause_range,
+    target_allowed,
+)
 
 NOW = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
 
@@ -166,3 +173,29 @@ async def test_channel_without_comments_is_not_a_target(db) -> None:
     ch.linked_chat_id = None
     r = await plan_campaign(db, camp, NOW)
     assert r.created == 0 and r.skipped == [(ch.id, "COMMENTS_DISABLED")]
+
+
+def test_send_pause_range(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "tg_min_send_interval", 5.0)
+    assert send_pause_range(Campaign(idle_activity=False)) == (5, 5)  # pool default
+    assert send_pause_range(Campaign(idle_activity=True)) == (30, 40)  # activity defaults
+    assert send_pause_range(Campaign(pause_min_seconds=50, pause_max_seconds=20)) == (20, 50)
+    assert send_pause_range(Campaign(pause_min_seconds=60)) == (60, 60)
+    assert send_pause_range(Campaign(pause_min_seconds=1, pause_max_seconds=3)) == (5, 5)  # never below the minimum
+    assert send_interval(None) is None
+    assert 20 <= send_interval(Campaign(pause_min_seconds=20, pause_max_seconds=50)) <= 50
+
+
+async def test_sends_of_one_account_are_spread_by_pause(db) -> None:
+    camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.MIXED)
+    camp.idle_activity, camp.pause_min_seconds, camp.pause_max_seconds = True, 30, 40
+    a2.status = AccountStatus.DEAD
+    r = await plan_campaign(db, camp, NOW)
+    await db.commit()
+    assert r.created == 2
+    pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
+    assert [p.account_id for p in pubs] == [a1.id, a1.id]
+    assert [p.scheduled_at - NOW for p in pubs] == [timedelta(0), timedelta(seconds=35)]

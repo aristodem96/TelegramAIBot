@@ -1,10 +1,18 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
-from app.models.enums import CampaignStatus, PostRotation, ScheduleType, SenderMode, TargetMode, str_enum
+from app.models.enums import (
+    ActivityScope,
+    CampaignStatus,
+    PostRotation,
+    ScheduleType,
+    SenderMode,
+    TargetMode,
+    str_enum,
+)
 
 
 class Campaign(TimestampMixin, Base):
@@ -43,6 +51,15 @@ class Campaign(TimestampMixin, Base):
     delete_previous: Mapped[bool] = mapped_column(Boolean, default=False)
 
     rotation_cursor: Mapped[int] = mapped_column(Integer, default=0)  # next post index for SEQUENTIAL
+
+    # Pause between two sends of the same account: random in [min, max] seconds; NULL = default from settings.
+    pause_min_seconds: Mapped[int | None] = mapped_column(Integer)
+    pause_max_seconds: Mapped[int | None] = mapped_column(Integer)
+    # Idle-time activity in these pauses (ADR-018, docs/modules/idle-activity.md)
+    idle_activity: Mapped[bool] = mapped_column(Boolean, default=False)
+    activity_scope: Mapped[ActivityScope] = mapped_column(str_enum(ActivityScope), default=ActivityScope.BOTH)
+    activity_reaction_chance: Mapped[int] = mapped_column(Integer, default=15)  # %
+    activity_chat_ids: Mapped[list[int] | None] = mapped_column(JSON)  # Chat.id for scope=SELECTED
 
     posts: Mapped[list["CampaignPost"]] = relationship(
         cascade="all, delete-orphan", order_by="CampaignPost.position", lazy="selectin"
