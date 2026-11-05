@@ -6,6 +6,8 @@ Usage (from backend/):
     uv run python -m app.cli account login +380XXXXXXXXX --user 1
     uv run python -m app.cli account list
     uv run python -m app.cli account refresh 1
+    uv run python -m app.cli account sync 1
+    uv run python -m app.cli chats list 1
 """
 
 import argparse
@@ -20,9 +22,10 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import TgAccount, User
+from app.models import AccountChat, Chat, TgAccount, User
 from app.models.enums import UserRole
 from app.services.telegram import accounts as acc
+from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig
 from app.services.telegram.login_store import LoginStore
 
@@ -89,6 +92,39 @@ async def account_refresh(args: argparse.Namespace) -> None:
         _print_account(await acc.refresh_account(db, account))
 
 
+async def account_sync(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.id)
+        if account is None:
+            sys.exit(f"Account #{args.id} not found")
+        result = await sync_account_chats(db, account)
+        print(f"Groups: {len(result.groups)}  added: {result.added}  updated: {result.updated}  left: {result.left}")
+
+
+async def chats_list(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        rows = await db.execute(
+            select(AccountChat, Chat)
+            .join(Chat, Chat.id == AccountChat.chat_id)
+            .where(AccountChat.account_id == args.account_id)
+            .order_by(Chat.title)
+        )
+        for link, chat in rows:
+            r = link.rights or {}
+            flags = "".join(
+                [
+                    "A" if link.is_admin else "-",
+                    "T" if r.get("send_text") else "-",
+                    "M" if r.get("send_media") else "-",
+                    "L" if r.get("embed_links") else "-",
+                ]
+            )
+            state = "excluded" if link.is_excluded else ("member" if link.is_member else "left")
+            slow = f"slow={chat.slowmode_seconds}s" if chat.slowmode_seconds else ""
+            print(f"{chat.id:<5} {flags} {state:<9} {chat.title[:40]:<40} {chat.members_count or '-':>7} {slow}")
+        print("flags: A=admin T=text M=media L=links")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(required=True)
@@ -122,6 +158,15 @@ def main() -> None:
     p = account.add_parser("refresh")
     p.add_argument("id", type=int)
     p.set_defaults(func=account_refresh)
+
+    p = account.add_parser("sync", help="sync groups of the account")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=account_sync)
+
+    chats = sub.add_parser("chats").add_subparsers(required=True)
+    p = chats.add_parser("list")
+    p.add_argument("account_id", type=int)
+    p.set_defaults(func=chats_list)
 
     args = parser.parse_args()
     try:
