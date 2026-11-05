@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Uploaded media files (local storage; relative to the backend dir, shared with containers via the mount).
     media_root: str = "data/media"
 
+    # Suggest excluding a chat from an account's sending pool after this many errors in a row.
+    exclusion_suggest_threshold: int = Field(default=3, ge=1)
+
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 

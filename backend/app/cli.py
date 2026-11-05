@@ -28,6 +28,7 @@ from app.db.session import SessionFactory
 from app.models import AccountChat, Chat, MediaFile, Post, TgAccount, User
 from app.models.enums import UserRole
 from app.services.media.storage import post_media_item, save_media
+from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
@@ -249,6 +250,28 @@ async def saved_import(args: argparse.Namespace) -> None:
         _print_issues("Premium account", validate_post(post.text, post.entities, post.media, is_premium=True))
 
 
+async def chats_exclude(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+        if account is None:
+            sys.exit("Account not found")
+        pairs = [(account.id, chat_id) for chat_id in args.chats]
+        if args.include:
+            await include_chats(db, account.user_id, pairs)
+        else:
+            await exclude_chats(db, account.user_id, pairs, args.reason)
+        await db.commit()
+        print(f"{'Included' if args.include else 'Excluded'}: {len(pairs)}")
+
+
+async def chats_problems(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        for s in await exclusion_suggestions(db, args.user, args.threshold):
+            print(
+                f"account #{s.account_id}  chat #{s.chat_id} {s.chat_title!r}: {s.consecutive_errors} errors in a row"
+            )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(required=True)
@@ -325,6 +348,17 @@ def main() -> None:
     p.set_defaults(func=saved_import)
 
     chats = sub.add_parser("chats").add_subparsers(required=True)
+    p = chats.add_parser("exclude", help="exclude chats from the account's sending pool (or --include back)")
+    p.add_argument("account", type=int)
+    p.add_argument("chats", type=int, nargs="+")
+    p.add_argument("--reason")
+    p.add_argument("--include", action="store_true")
+    p.set_defaults(func=chats_exclude)
+    p = chats.add_parser("problems", help="chats suggested for exclusion (N errors in a row)")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--threshold", type=int)
+    p.set_defaults(func=chats_problems)
+
     p = chats.add_parser("list")
     p.add_argument("account_id", type=int)
     p.set_defaults(func=chats_list)
