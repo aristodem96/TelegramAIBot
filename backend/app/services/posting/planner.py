@@ -41,6 +41,11 @@ def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
     return mode == TargetMode.MIXED or (mode == TargetMode.CHANNELS) == is_channel
 
 
+def accepts_posts(chat: Chat) -> bool:
+    """Channels without a discussion group are synced only for idle-time activity: nothing can be posted there."""
+    return chat.type != ChatType.CHANNEL or chat.linked_chat_id is not None
+
+
 def account_available(account: TgAccount, now: datetime) -> bool:
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
         return False
@@ -145,6 +150,9 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
             if not target.enabled or chat is None:
                 continue
             if not target_allowed(campaign.target_mode, chat.type):
+                continue
+            if not accepts_posts(chat):
+                result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
                 continue
             candidates = candidate_accounts(target, accounts, links, now)
             sender = choose_sender(

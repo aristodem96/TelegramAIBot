@@ -31,7 +31,7 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
 from app.models import AccountChat, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
-from app.models.enums import PostSource, UserRole
+from app.models.enums import ChatType, PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
@@ -150,6 +150,8 @@ async def chats_list(args: argparse.Namespace) -> None:
             state = "excluded" if link.is_excluded else ("member" if link.is_member else "left")
             slow = f"slow={chat.slowmode_seconds}s" if chat.slowmode_seconds else ""
             kind = {"channel": "channel", "supergroup": "group", "group": "group"}[chat.type.value]
+            if chat.type == ChatType.CHANNEL and not chat.linked_chat_id:
+                kind = "readonly"  # channel without comments: idle-time activity only
             title = chat.title[:34]
             print(f"{chat.id:<5} {kind:<8} {flags} {state:<9} {title:<34} {chat.members_count or '-':>7} {slow}")
         print("flags: A=admin T=text M=media L=links")

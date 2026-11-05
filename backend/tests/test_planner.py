@@ -58,7 +58,7 @@ async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode
     a1 = TgAccount(user_id=user.id, tg_user_id=1, session_enc="x", status=AccountStatus.ACTIVE)
     a2 = TgAccount(user_id=user.id, tg_user_id=2, session_enc="x", status=AccountStatus.ACTIVE)
     g = Chat(tg_chat_id=-1001, type=ChatType.SUPERGROUP, title="G")
-    ch = Chat(tg_chat_id=-1002, type=ChatType.CHANNEL, title="C")
+    ch = Chat(tg_chat_id=-1002, type=ChatType.CHANNEL, title="C", linked_chat_id=-1003)
     p1 = Post(user_id=user.id, text="one", entities=[], media=[])
     p2 = Post(user_id=user.id, text="two", entities=[], media=[])
     db.add_all([a1, a2, g, ch, p1, p2])
@@ -159,3 +159,10 @@ async def test_interval_counts_from_scheduled_time_and_respects_end(db) -> None:
     camp.status, camp.next_run_at, camp.ends_at = CampaignStatus.ACTIVE, NOW + timedelta(hours=3), NOW
     r = await plan_campaign(db, camp, NOW + timedelta(hours=3))  # planned after ends_at
     assert r.created == 0 and camp.status == CampaignStatus.FINISHED
+
+
+async def test_channel_without_comments_is_not_a_target(db) -> None:
+    camp, _, (_, ch), _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.CHANNELS)
+    ch.linked_chat_id = None
+    r = await plan_campaign(db, camp, NOW)
+    assert r.created == 0 and r.skipped == [(ch.id, "COMMENTS_DISABLED")]

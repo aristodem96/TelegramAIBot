@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 
+    # Idle-time account activity (ADR-018): global switch and the shortest pause worth filling with activity, seconds.
+    activity_enabled: bool = True
+    activity_min_budget: float = Field(default=5.0, ge=0)
+
 
 @lru_cache
 def get_settings() -> Settings:

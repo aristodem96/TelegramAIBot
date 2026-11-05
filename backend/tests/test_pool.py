@@ -100,3 +100,66 @@ async def test_idle_clients_are_reaped(redis: Redis, monkeypatch: pytest.MonkeyP
     await pool.renew_and_reap()
     assert pool.connected_accounts == [] and not created[0].connected
     assert await redis.get("tg:account_owner:3") is None
+
+
+def make_hook_pool(redis: Redis, hook, interval: float = 0.3) -> ClientPool:
+    return ClientPool(redis, "w1", lambda account: FakeClient(), min_send_interval=interval, idle_hook=hook)  # type: ignore[arg-type]
+
+
+async def send_twice(pool: ClientPool, acc: TgAccount, activity: bool = True) -> float:
+    async with pool.client(acc, send=True, activity=activity):
+        pass
+    first = time.monotonic()
+    async with pool.client(acc, send=True, activity=activity):
+        pass
+    return time.monotonic() - first
+
+
+async def test_idle_hook_fills_the_pause(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_mod.get_settings(), "activity_min_budget", 0.1)
+    calls: list[tuple[int, float]] = []
+
+    async def hook(client, account, budget):
+        calls.append((account.id, budget))
+        await asyncio.sleep(0.05)  # finishes early: the rest of the pause is slept
+
+    pool = make_hook_pool(redis, hook)
+    elapsed = await send_twice(pool, TgAccount(id=1))
+    assert len(calls) == 1 and calls[0][0] == 1 and 0.25 < calls[0][1] <= 0.3  # not called before the first send
+    assert 0.29 <= elapsed < 0.4
+    await pool.close()
+
+
+async def test_idle_hook_errors_and_overruns_do_not_delay_send(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_mod.get_settings(), "activity_min_budget", 0.1)
+
+    async def failing(client, account, budget):
+        raise RuntimeError("boom")
+
+    async def slow(client, account, budget):
+        await asyncio.sleep(5)
+
+    for hook in (failing, slow):
+        pool = make_hook_pool(redis, hook)
+        elapsed = await send_twice(pool, TgAccount(id=2))
+        assert 0.29 <= elapsed < 0.4  # send happens on time, hook cancelled at the budget
+        await pool.close()
+
+
+async def test_idle_hook_only_when_enabled(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = pool_mod.get_settings()
+    monkeypatch.setattr(settings, "activity_min_budget", 0.1)
+    calls: list[float] = []
+
+    async def hook(client, account, budget):
+        calls.append(budget)
+
+    pool = make_hook_pool(redis, hook)
+    await send_twice(pool, TgAccount(id=3), activity=False)  # campaign without activity
+    monkeypatch.setattr(settings, "activity_enabled", False)
+    await send_twice(pool, TgAccount(id=4))  # global switch off
+    monkeypatch.setattr(settings, "activity_enabled", True)
+    monkeypatch.setattr(settings, "activity_min_budget", 1.0)
+    await send_twice(pool, TgAccount(id=5))  # pause too short
+    assert calls == []
+    await pool.close()

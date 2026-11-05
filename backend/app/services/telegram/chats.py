@@ -1,4 +1,7 @@
-"""Synchronisation of an account's groups: Chat + AccountChat (membership, rights, slow mode)."""
+"""Synchronisation of an account's groups and channels: Chat + AccountChat (membership, rights, slow mode).
+
+Channels without a discussion group are stored too (linked_chat_id = NULL): they are not campaign targets,
+only a place for idle-time account activity (reading, views, reactions; ADR-018)."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -17,7 +20,7 @@ from app.models.enums import AccountEventType, AccountStatus, ChatType
 from app.services.events import account_event
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.client import client_for_account
-from app.services.telegram.rights import banned_rights_to_dict, effective_rights
+from app.services.telegram.rights import RIGHT_NAMES, banned_rights_to_dict, effective_rights
 
 # Pause between GetFullChannel calls (only for groups with slow mode enabled) to avoid FloodWait.
 FULL_CHANNEL_DELAY = 1.0
@@ -34,7 +37,7 @@ class GroupInfo:
     default_banned_rights: dict[str, bool] | None
     rights: dict[str, bool]
     access_hash: int | None = None
-    linked_chat_id: int | None = None  # CHANNEL: marked id of the discussion group
+    linked_chat_id: int | None = None  # CHANNEL: marked id of the discussion group (None: no comments)
 
 
 @dataclass
@@ -57,17 +60,38 @@ async def _slowmode_seconds(client: TelegramClient, entity: Channel) -> int:
     return full.full_chat.slowmode_seconds or 0
 
 
-async def _channel_with_comments(client: TelegramClient, channel: Channel) -> GroupInfo | None:
-    """Channel info for commenting. Send rights/slow mode come from the discussion group,
+def _plain_channel(channel: Channel, members_count: int | None = None) -> GroupInfo:
+    """Channel without comments: the account can only read it (activity), never post there."""
+    return GroupInfo(
+        tg_chat_id=utils.get_peer_id(channel),
+        access_hash=channel.access_hash,
+        type=ChatType.CHANNEL,
+        title=channel.title,
+        username=channel.username,
+        members_count=members_count if members_count is not None else channel.participants_count,
+        slowmode_seconds=0,
+        default_banned_rights=None,
+        rights=dict.fromkeys(RIGHT_NAMES, False)
+        | {
+            "is_admin": bool(channel.creator or channel.admin_rights),
+            "slowmode_applies": False,
+            "comments_enabled": False,
+            "join_required": False,
+        },
+    )
+
+
+async def _channel_info(client: TelegramClient, channel: Channel) -> GroupInfo:
+    """Channel info. With a discussion group, send rights/slow mode come from that group (comments),
     admin status (informational) from the channel itself."""
     if not channel.has_link:
-        return None
+        return _plain_channel(channel)
     full = await client(GetFullChannelRequest(channel))
     await asyncio.sleep(FULL_CHANNEL_DELAY)
     linked_id = full.full_chat.linked_chat_id
     discussion = next((c for c in full.chats if isinstance(c, Channel) and c.id == linked_id), None)
     if discussion is None:
-        return None
+        return _plain_channel(channel, full.full_chat.participants_count)
 
     rights = effective_rights(
         is_creator=bool(discussion.creator),
@@ -94,7 +118,7 @@ async def _channel_with_comments(client: TelegramClient, channel: Channel) -> Gr
 
 
 async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:
-    """Groups/supergroups the account is in, plus channels with comments (linked discussion group)."""
+    """Groups/supergroups and channels the account is in (channels with or without comments)."""
     groups: list[GroupInfo] = []
     async for dialog in client.iter_dialogs():
         entity = dialog.entity
@@ -113,9 +137,7 @@ async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:
         elif isinstance(entity, Channel) and entity.broadcast:
             if entity.left:
                 continue
-            channel_info = await _channel_with_comments(client, entity)
-            if channel_info is not None:
-                groups.append(channel_info)
+            groups.append(await _channel_info(client, entity))
             continue
         else:
             continue

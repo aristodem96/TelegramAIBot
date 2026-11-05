@@ -5,6 +5,8 @@ Guarantees:
   otherwise Telegram invalidates the session (AUTH_KEY_DUPLICATED).
 - Inside a process, operations of one account run sequentially (asyncio.Lock); different accounts run in parallel.
 - Minimal interval between two sends of the same account (settings.tg_min_send_interval).
+- The pause before a send can be filled by an idle hook (account activity, ADR-018) within a hard time budget;
+  hook errors never affect the send.
 - Idle clients are disconnected and their ownership released.
 """
 
@@ -12,7 +14,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 from redis.asyncio import Redis
@@ -28,6 +30,10 @@ log = logging.getLogger(__name__)
 
 OWNER_TTL = 60  # seconds; renewed by heartbeat every OWNER_TTL / 3
 IDLE_TIMEOUT = 600  # disconnect clients unused for this long
+
+
+# Fills the pause before a send: (connected client, account, budget seconds). Must return within the budget.
+IdleHook = Callable[[TelegramClient, TgAccount, float], Awaitable[None]]
 
 
 class AccountBusy(Exception):
@@ -50,11 +56,13 @@ class ClientPool:
         worker_id: str,
         client_factory: Callable[[TgAccount], TelegramClient] = client_for_account,
         min_send_interval: float | None = None,
+        idle_hook: IdleHook | None = None,
     ) -> None:
         self._redis = redis
         self._worker_id = worker_id
         self._factory = client_factory
         self._min_interval = get_settings().tg_min_send_interval if min_send_interval is None else min_send_interval
+        self._idle_hook = idle_hook
         self._entries: dict[int, _Entry] = {}
         self._open_lock = asyncio.Lock()
         self._heartbeat: asyncio.Task[None] | None = None
@@ -130,15 +138,35 @@ class ClientPool:
 
     # ---- public API ----
 
+    async def _wait(self, entry: _Entry, account: TgAccount, wait: float, activity: bool) -> None:
+        """Sleep `wait` seconds, filling the pause with the idle hook when allowed. Never longer than `wait`."""
+        deadline = time.monotonic() + wait
+        settings = get_settings()
+        if activity and self._idle_hook and settings.activity_enabled and wait >= settings.activity_min_budget:
+            try:
+                async with asyncio.timeout(wait):
+                    await self._idle_hook(entry.client, account, wait)
+            except TimeoutError:
+                log.warning("Idle activity of account %s overran its budget of %.1f s", account.id, wait)
+            except Exception:
+                # Activity must never break sending; a dead session will be detected by the send itself.
+                log.exception("Idle activity of account %s failed", account.id)
+        rest = deadline - time.monotonic()
+        if rest > 0:
+            await asyncio.sleep(rest)
+
     @contextlib.asynccontextmanager
-    async def client(self, account: TgAccount, *, send: bool = False) -> AsyncIterator[TelegramClient]:
-        """Exclusive use of the account's client. With send=True waits for the account's send interval."""
+    async def client(
+        self, account: TgAccount, *, send: bool = False, activity: bool = False
+    ) -> AsyncIterator[TelegramClient]:
+        """Exclusive use of the account's client. With send=True waits for the account's send interval;
+        with activity=True the wait is filled by the idle hook (reading, views, reactions)."""
         entry = await self._open(account)
         async with entry.lock:
             if send and self._min_interval:
                 wait = entry.last_send + self._min_interval - time.monotonic()
                 if wait > 0:
-                    await asyncio.sleep(wait)
+                    await self._wait(entry, account, wait, activity)
             try:
                 yield entry.client
             finally:

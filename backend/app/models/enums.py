@@ -27,7 +27,7 @@ class AccountStatus(StrEnum):
 
 
 class ChatType(StrEnum):
-    CHANNEL = "channel"  # broadcast channel with comments (linked discussion group)
+    CHANNEL = "channel"  # broadcast channel; campaign target only with comments (Chat.linked_chat_id)
     GROUP = "group"
     SUPERGROUP = "supergroup"
 

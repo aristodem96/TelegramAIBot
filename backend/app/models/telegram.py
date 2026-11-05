@@ -54,7 +54,7 @@ class TgAccount(TimestampMixin, Base):
 
 
 class Chat(TimestampMixin, Base):
-    """A Telegram group. Shared between accounts (and users) that are members of it."""
+    """A Telegram group or channel. Shared between accounts (and users) that are members of it."""
 
     __tablename__ = "chats"
 
@@ -66,7 +66,8 @@ class Chat(TimestampMixin, Base):
     members_count: Mapped[int | None] = mapped_column(Integer)
     slowmode_seconds: Mapped[int] = mapped_column(Integer, default=0)
     default_banned_rights: Mapped[dict[str, Any] | None] = mapped_column(JSON)
-    # For CHANNEL: marked id of the linked discussion group where comments go.
+    # For CHANNEL: marked id of the linked discussion group where comments go; NULL = no comments
+    # (channel is used only for idle-time activity, never as a campaign target).
     linked_chat_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
