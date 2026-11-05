@@ -11,6 +11,8 @@ Usage (from backend/):
     uv run python -m app.cli post create --user 1 --file post.html
     uv run python -m app.cli post check 1 --account 1 --chat 5
     uv run python -m app.cli post send 1 --account 1 --chat 5
+    uv run python -m app.cli ai generate --user 1 --task "..." --variants 3 [--media] [--save]
+    uv run python -m app.cli ai usage --user 1
 """
 
 import argparse
@@ -26,7 +28,8 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
 from app.models import AccountChat, Chat, MediaFile, Post, TgAccount, User
-from app.models.enums import UserRole
+from app.models.enums import PostSource, UserRole
+from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
@@ -250,6 +253,37 @@ async def saved_import(args: argparse.Namespace) -> None:
         _print_issues("Premium account", validate_post(post.text, post.entities, post.media, is_premium=True))
 
 
+async def ai_generate(args: argparse.Namespace) -> None:
+    task = Path(args.task_file).read_text() if args.task_file else (args.task or "")
+    async with SessionFactory() as db:
+        if await db.get(User, args.user) is None:
+            sys.exit(f"User #{args.user} not found")
+        result = await generate_posts(task, variants=args.variants, with_media=args.media)
+        await record_usage(db, args.user, "generate", result.model, result.usage)
+        u = result.usage
+        print(f"model={result.model} tokens: in={u.input_tokens} out={u.output_tokens} "
+              f"cache_read={u.cache_read_tokens} cache_write={u.cache_write_tokens}")  # fmt: skip
+        for n, v in enumerate(result.variants, 1):
+            print(f"\n===== Variant {n}: {'OK' if v.ok else 'ERRORS'} =====\n{v.html}")
+            for err in v.format_errors:
+                print(f"  [error] FORMAT: {err}")
+            if v.validation is not None:
+                for i in v.validation.issues:
+                    print(f"  [{i.level}] {i.code}: {i.message} {i.params or ''}")
+            if args.save and v.ok:
+                post = Post(user_id=args.user, text=v.text, entities=v.entities, source=PostSource.AI,
+                            title=f"AI: {task.strip()[:60]}")  # fmt: skip
+                db.add(post)
+                await db.flush()
+                print(f"  saved as post #{post.id}")
+        await db.commit()
+
+
+async def ai_usage(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        print(f"User #{args.user}: {await tokens_used(db, args.user)} tokens total")
+
+
 async def chats_exclude(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         account = await db.get(TgAccount, args.account)
@@ -363,11 +397,27 @@ def main() -> None:
     p.add_argument("account_id", type=int)
     p.set_defaults(func=chats_list)
 
+    ai = sub.add_parser("ai", help="AI post generation").add_subparsers(required=True)
+    p = ai.add_parser("generate", help="generate post variants for a task")
+    p.add_argument("--user", type=int, required=True)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--task")
+    src.add_argument("--task-file")
+    p.add_argument("--variants", type=int, default=3)
+    p.add_argument("--media", action="store_true", help="post will have media: use caption length limit")
+    p.add_argument("--save", action="store_true", help="save valid variants as posts")
+    p.set_defaults(func=ai_generate)
+    p = ai.add_parser("usage", help="tokens spent by the user")
+    p.add_argument("--user", type=int, required=True)
+    p.set_defaults(func=ai_usage)
+
     args = parser.parse_args()
     try:
         asyncio.run(args.func(args))
     except acc.AccountError as exc:
         sys.exit(f"Error: {exc}")
+    except AiError as exc:
+        sys.exit(f"AI error {exc.code}: {exc}")
 
 
 if __name__ == "__main__":

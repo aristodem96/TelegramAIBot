@@ -23,6 +23,8 @@ class Settings(BaseSettings):
 
     anthropic_api_key: SecretStr | None = None
     ai_model: str = "claude-haiku-5-5"
+    # Thinking depth: thinking tokens are billed as output, the main AI cost. "low" is enough for short posts.
+    ai_effort: Literal["low", "medium", "high"] = "low"
 
     cryptobot_token: SecretStr | None = None
     cryptobot_testnet: bool = True

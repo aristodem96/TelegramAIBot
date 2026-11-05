@@ -1,3 +1,4 @@
+from app.models.ai import AiUsage
 from app.models.audit import AuditLog
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
 from app.models.media import MediaFile, MediaUploadCache
@@ -6,6 +7,7 @@ from app.models.telegram import AccountChat, AccountEvent, Chat, TgAccount
 from app.models.user import User
 
 __all__ = [
+    "AiUsage",
     "Campaign",
     "CampaignAccount",
     "CampaignPost",
