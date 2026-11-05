@@ -10,7 +10,6 @@ def str_enum(enum_cls: type[StrEnum]) -> SAEnum:
 
 class UserRole(StrEnum):
     USER = "user"
-    SUPPORT = "support"
     ADMIN = "admin"
     OWNER = "owner"
 

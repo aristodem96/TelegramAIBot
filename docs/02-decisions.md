@@ -14,7 +14,7 @@
 | 008 | Формат введення постів | ⭐ Візуальний редактор + HTML · Імпорт з «Збереженого» в Telegram · Markdown | Accepted — редактор + імпорт |
 | 009 | Проксі для акаунтів | ⭐ Опційний проксі на акаунт · Без проксі | Accepted — опційний на акаунт (SOCKS5/HTTP/MTProto) |
 | 010 | Авторизація в панелі | ⭐ Email + пароль · Telegram Login Widget · Обидва | Accepted — email + Telegram Login |
-| 011 | Деплой | ⭐ Docker Compose на VPS · Kubernetes | Accepted — VPS + Docker Compose |
+| 011 | Деплой | ⭐ Docker Compose на VPS · Kubernetes | Accepted — VPS + Docker Compose, деплой через GitHub Actions |
 | 012 | Тарифікація | Ліміти: к-сть акаунтів, груп, публікацій/день, AI-токенів — значення визначає власник | Accepted — 3 пакети, USDT; цифри — чернетка в billing.md |
 | 013 | Локальна розробка | ⭐ Docker Compose для запуску + `uv` venv (Python 3.12) у `backend/.venv` тільки для IDE | Accepted |
 
