@@ -129,3 +129,19 @@ class AccountEvent(Base):
     type: Mapped[AccountEventType] = mapped_column(str_enum(AccountEventType))
     data: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class AccountFolder(Base):
+    """A chat folder of an account (Telegram Folders; `is_chatlist` = added by an addlist link) and its chats."""
+
+    __tablename__ = "account_folders"
+    __table_args__ = (UniqueConstraint("account_id", "tg_filter_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"), index=True)
+    tg_filter_id: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(128))
+    emoticon: Mapped[str | None] = mapped_column(String(16))
+    is_chatlist: Mapped[bool] = mapped_column(Boolean, default=False)
+    chat_ids: Mapped[list[int]] = mapped_column(JSON, default=list)  # Chat.id of synced chats in the folder
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

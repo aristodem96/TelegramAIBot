@@ -45,6 +45,7 @@ from app.core.security import hash_password
 from app.db.session import SessionFactory
 from app.models import (
     AccountChat,
+    AccountFolder,
     Campaign,
     Chat,
     InteractionGroup,
@@ -164,12 +165,19 @@ async def account_sync(args: argparse.Namespace) -> None:
 
 async def chats_list(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
-        rows = await db.execute(
+        query = (
             select(AccountChat, Chat)
             .join(Chat, Chat.id == AccountChat.chat_id)
             .where(AccountChat.account_id == args.account_id)
             .order_by(Chat.title)
         )
+        if args.folder:
+            folders = list(await db.scalars(select(AccountFolder).where(AccountFolder.account_id == args.account_id)))
+            folder = next((f for f in folders if str(f.tg_filter_id) == args.folder or f.title == args.folder), None)
+            if folder is None:
+                sys.exit("Folder not found (see `account folders`)")
+            query = query.where(Chat.id.in_(folder.chat_ids))
+        rows = await db.execute(query)
         for link, chat in rows:
             r = link.rights or {}
             flags = "".join(
@@ -381,6 +389,20 @@ async def interaction_talk(args: argparse.Namespace) -> None:
             for c in clients.values():
                 await c.disconnect()
             await redis.aclose()
+
+
+async def account_folders(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.id)
+        if account is None:
+            sys.exit("Account not found")
+        folders = await db.scalars(
+            select(AccountFolder).where(AccountFolder.account_id == account.id).order_by(AccountFolder.tg_filter_id)
+        )
+        print(f"account #{account.id}: chats synced at {account.chats_synced_at or 'never'}")
+        for f in folders:
+            kind = "shared (addlist)" if f.is_chatlist else "folder"
+            print(f"  {f.tg_filter_id:<4} {f.emoticon or ' '} {f.title!r:<30} {kind:<16} chats={len(f.chat_ids)}")
 
 
 async def account_limits(args: argparse.Namespace) -> None:
@@ -692,6 +714,10 @@ def main() -> None:
     p.add_argument("id", type=int)
     p.set_defaults(func=account_sync)
 
+    p = account.add_parser("folders", help="chat folders of the account (from the last sync)")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=account_folders)
+
     p = account.add_parser("limits", help="own send interval and hourly/daily limits of accounts (bulk)")
     p.add_argument("ids", type=int, nargs="+")
     p.add_argument("--interval", type=int, help="seconds between any two sends of the account (-1 = default)")
@@ -758,6 +784,7 @@ def main() -> None:
 
     p = chats.add_parser("list")
     p.add_argument("account_id", type=int)
+    p.add_argument("--folder", help="only chats of this folder (id or title from `account folders`)")
     p.set_defaults(func=chats_list)
 
     ai = sub.add_parser("ai", help="AI post generation").add_subparsers(required=True)

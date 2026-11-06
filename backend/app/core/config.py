@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     # Auto-leave (if the user enabled it) after this many "write forbidden" errors in a row in the chat (ADR-021).
     auto_leave_threshold: int = Field(default=2, ge=1)
 
+    # Automatic re-sync of every account's chats and folders: every N hours plus a per-account offset of up to N hours
+    # (so 12-24 h with N = 12), at most M accounts started per minute.
+    tg_chats_sync_hours: float = Field(default=12, gt=0)
+    tg_chats_sync_per_tick: int = Field(default=10, ge=0)
+
     # Minimal pause between two joins (group / folder) of the same account, seconds. VERIFY on live accounts.
     tg_join_interval: float = Field(default=120.0, ge=0)
 

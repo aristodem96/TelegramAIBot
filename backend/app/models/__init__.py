@@ -5,7 +5,7 @@ from app.models.interaction import InteractionGroup, InteractionMember, Interact
 from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
 from app.models.posting import Post, Publication
-from app.models.telegram import AccountChat, AccountEvent, Chat, TgAccount
+from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, TgAccount
 from app.models.user import User
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "CampaignTarget",
     "AccountChat",
     "AccountEvent",
+    "AccountFolder",
     "AuditLog",
     "Chat",
     "InteractionGroup",

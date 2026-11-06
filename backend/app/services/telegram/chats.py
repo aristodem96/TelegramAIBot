@@ -4,10 +4,12 @@ Channels without a discussion group are stored too (linked_chat_id = NULL): they
 only a place for idle-time account activity (reading, views, reactions; ADR-018)."""
 
 import asyncio
+import logging
+import random
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
@@ -15,12 +17,16 @@ from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.types import Channel
 from telethon.tl.types import Chat as TgChat
 
+from app.core.config import get_settings
 from app.models import AccountChat, Chat, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType
 from app.services.events import account_event
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.client import client_for_account
+from app.services.telegram.folders import fetch_folders, store_folders
 from app.services.telegram.rights import RIGHT_NAMES, banned_rights_to_dict, effective_rights
+
+log = logging.getLogger(__name__)
 
 # Pause between GetFullChannel calls (only for groups with slow mode enabled) to avoid FloodWait.
 FULL_CHANNEL_DELAY = 1.0
@@ -221,6 +227,13 @@ async def sync_account_chats(db: AsyncSession, account: TgAccount, client: Teleg
             raise tg_errors.AuthKeyUnregisteredError(request=None)
         me = await client.get_me()
         groups = await fetch_groups(client)
+        try:
+            folders = await fetch_folders(client, {g.tg_chat_id: g.type for g in groups})
+        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+            raise
+        except tg_errors.RPCError as exc:  # folders are optional: chats are still synced
+            log.warning("Cannot fetch folders of account %s: %s", account.id, exc)
+            folders = None
     except tg_errors.FloodWaitError as exc:
         account.status = AccountStatus.PAUSED
         account.paused_until = _now() + timedelta(seconds=exc.seconds)
@@ -243,9 +256,51 @@ async def sync_account_chats(db: AsyncSession, account: TgAccount, client: Teleg
     account.premium_checked_at = _now()
 
     result = await _store(db, account, groups)
+    if folders is not None:
+        await db.flush()
+        await store_folders(db, account, folders)
     account.chats_synced_at = _now()
     account_event(
-        db, account.id, AccountEventType.CHATS_SYNCED, total=len(groups), added=result.added, left=result.left
-    )
+        db, account.id, AccountEventType.CHATS_SYNCED, total=len(groups), added=result.added, left=result.left,
+        folders=len(folders) if folders is not None else None,
+    )  # fmt: skip
     await db.commit()
     return result
+
+
+def sync_due_at(account: TgAccount) -> datetime | None:
+    """When the account's chats are synced again: every N hours plus a stable per-account offset of up to N hours,
+    so accounts never re-sync all at once. None = never synced (due now)."""
+    if account.chats_synced_at is None:
+        return None
+    hours = get_settings().tg_chats_sync_hours
+    offset = random.Random(account.id).uniform(0, hours)
+    return account.chats_synced_at + timedelta(hours=hours + offset)
+
+
+async def due_chat_syncs(db: AsyncSession, now: datetime | None = None, limit: int | None = None) -> list[int]:
+    """Active accounts whose periodic chats/folders sync has come (oldest first)."""
+    now = now or _now()
+    limit = get_settings().tg_chats_sync_per_tick if limit is None else limit
+    if limit <= 0:
+        return []
+    earliest = now - timedelta(hours=get_settings().tg_chats_sync_hours)  # nobody is due before N hours
+    accounts = await db.scalars(
+        select(TgAccount)
+        .where(
+            TgAccount.status == AccountStatus.ACTIVE,
+            or_(TgAccount.chats_synced_at.is_(None), TgAccount.chats_synced_at <= earliest),
+        )
+        .order_by(TgAccount.chats_synced_at.nulls_first())
+    )
+    due = []
+    for account in accounts:
+        if account.paused_until and account.paused_until > now:
+            continue
+        at = sync_due_at(account)
+        if at is not None and at > now:
+            continue
+        due.append(account.id)
+        if len(due) >= limit:
+            break
+    return due

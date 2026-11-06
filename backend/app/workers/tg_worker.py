@@ -19,7 +19,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from arq import Retry, cron
+from arq import Retry, cron, func
 from arq.connections import RedisSettings
 from redis.exceptions import LockError
 from sqlalchemy import or_, select
@@ -34,7 +34,7 @@ from app.services.interaction import scheduler as interaction_scheduler
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
-from app.services.telegram.chats import sync_account_chats
+from app.services.telegram.chats import due_chat_syncs, sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
@@ -271,6 +271,9 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             joins += job is not None
         await db.commit()
 
+        for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
+            await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
+
         due_members = await interaction_scheduler.due_members(db, now)
         await db.commit()  # leases are saved before the jobs can start
         for member_id in due_members:
@@ -303,7 +306,8 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [publish, join, sync_chats, spam_check, interaction_step, leave_chat]
+    # A big account (hundreds of chats) needs more than the default job timeout to sync.
+    functions = [publish, join, func(sync_chats, timeout=1800), spam_check, interaction_step, leave_chat]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown
