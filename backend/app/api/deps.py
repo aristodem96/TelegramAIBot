@@ -1,0 +1,78 @@
+"""Dependencies shared by all routers: DB session, current user, role guard, ownership, pagination."""
+
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any
+
+from fastapi import Depends, Query
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.errors import ApiError, NotFound
+from app.core.security import TokenError, decode_access_token
+from app.db.session import get_db
+from app.models import User
+from app.models.enums import UserRole, UserStatus
+
+_bearer = HTTPBearer(auto_error=False, description="Access token (JWT) of the logged-in user")
+
+Db = Annotated[AsyncSession, Depends(get_db)]
+
+
+def _unauthorized(code: str, message: str) -> ApiError:
+    return ApiError(401, code, message, headers={"WWW-Authenticate": "Bearer"})
+
+
+async def get_current_user(
+    db: Db, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+) -> User:
+    """The user from the access token. Every API call works inside this user's data (`user_id`)."""
+    if credentials is None:
+        raise _unauthorized("UNAUTHORIZED", "Authentication required")
+    try:
+        claims = decode_access_token(credentials.credentials)
+    except TokenError as exc:
+        if exc.expired:
+            raise _unauthorized("TOKEN_EXPIRED", "Access token expired") from exc
+        raise _unauthorized("TOKEN_INVALID", "Invalid access token") from exc
+    user = await db.get(User, claims.user_id)
+    if user is None:
+        raise _unauthorized("TOKEN_INVALID", "Invalid access token")
+    if user.status == UserStatus.BLOCKED:
+        raise ApiError(403, "USER_BLOCKED", "The account is blocked")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_roles(*roles: UserRole) -> Callable[[User], Coroutine[Any, Any, User]]:
+    """Dependency factory for admin-only endpoints (Phase 7): `Depends(require_roles(UserRole.ADMIN))`."""
+
+    async def check(user: CurrentUser) -> User:
+        if user.role not in roles:
+            raise ApiError(403, "FORBIDDEN", "Not enough rights")
+        return user
+
+    return check
+
+
+async def get_owned_or_404[M](db: AsyncSession, model: type[M], object_id: int, user_id: int) -> M:
+    """Load an object that has a `user_id` column; someone else's object is the same 404 as a missing one.
+    Objects without their own `user_id` (chats, events ...) are reached through their owner (account, campaign)."""
+    obj = await db.get(model, object_id)
+    if obj is None or getattr(obj, "user_id", None) != user_id:
+        raise NotFound(model.__name__)
+    return obj
+
+
+class PageParams:
+    def __init__(
+        self,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> None:
+        self.limit = limit
+        self.offset = offset
+
+
+Paging = Annotated[PageParams, Depends()]

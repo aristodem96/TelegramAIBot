@@ -4,7 +4,7 @@ from cryptography.fernet import Fernet
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ["SESSION_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
-os.environ.setdefault("JWT_SECRET", "test-secret")
+os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-0123")
 
 import asyncpg  # noqa: E402
 import pytest  # noqa: E402

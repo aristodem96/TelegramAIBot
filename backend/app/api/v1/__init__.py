@@ -1,0 +1,16 @@
+from fastapi import APIRouter
+
+from app.api.v1 import accounts, me
+from app.schemas.common import ErrorResponse
+
+# Documented on every endpoint, so the generated TS client knows the error body.
+_ERRORS = {
+    401: {"model": ErrorResponse, "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED"},
+    403: {"model": ErrorResponse, "description": "USER_BLOCKED / FORBIDDEN"},
+    404: {"model": ErrorResponse, "description": "NOT_FOUND (also for another user's object)"},
+    422: {"model": ErrorResponse, "description": "VALIDATION_ERROR (params.fields) or a service error code"},
+}
+
+router = APIRouter(prefix="/api/v1", responses=_ERRORS)
+router.include_router(me.router)
+router.include_router(accounts.router)

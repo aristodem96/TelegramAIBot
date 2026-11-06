@@ -55,7 +55,7 @@ TelegramAIBot/
 ├── CLAUDE.md, README.md, docs/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # роутери: auth, accounts, chats, posts, campaigns, ai, billing
+│   │   ├── api/            # errors.py (формат помилок), deps.py (користувач, ролі, ізоляція, пагінація), v1/ (роутери), export_openapi.py
 │   │   ├── core/           # config, security, logging, tg_limits
 │   │   ├── db/             # engine, base, alembic
 │   │   ├── models/         # SQLAlchemy
