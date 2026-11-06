@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.schemas.common import ErrorResponse
 from app.services.ai.generator import AiError
+from app.services.errors import ServiceError
 from app.services.interaction.service import InteractionError
 from app.services.media.storage import MediaError
 from app.services.posting.ai_campaign import AiCampaignError
@@ -117,6 +118,13 @@ async def _ai_error(_: Request, exc: AiError) -> JSONResponse:
     return _response(400, exc.code, str(exc))
 
 
+_KIND_STATUS = {"invalid": 422, "conflict": 409, "not_found": 404}
+
+
+async def _coded_service_error(_: Request, exc: ServiceError) -> JSONResponse:
+    return _response(_KIND_STATUS[exc.kind], exc.code, str(exc), exc.params)
+
+
 async def _service_error(_: Request, exc: Exception) -> JSONResponse:
     status, code = _error_status(exc) or (400, "BAD_REQUEST")
     return _response(status, code, str(exc))
@@ -132,6 +140,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)  # type: ignore[arg-type]
     app.add_exception_handler(StarletteHTTPException, _http_error)  # type: ignore[arg-type]
     app.add_exception_handler(AiError, _ai_error)  # type: ignore[arg-type]
+    app.add_exception_handler(ServiceError, _coded_service_error)  # type: ignore[arg-type]
     for cls in SERVICE_ERRORS:
         app.add_exception_handler(cls, _service_error)
     app.add_exception_handler(Exception, _unhandled)

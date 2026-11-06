@@ -11,6 +11,8 @@ from app.main import create_app
 from app.models import AccountChat, Chat, TgAccount, User
 from app.models.enums import AccountStatus, ChatType, UserStatus
 from app.services.ai.generator import AiError
+from app.services.posting.campaigns import CampaignError
+from app.services.posting.posts import PostError
 from app.services.telegram.accounts import AccountError
 
 
@@ -232,6 +234,18 @@ async def test_service_and_unhandled_errors():
     async def api_error():
         raise ApiError(409, "CAMPAIGN_RUNNING", "Stop the campaign first", {"campaign_id": 5})
 
+    @app.get("/conflict")
+    async def conflict():
+        raise PostError("in use", code="POST_IN_USE", kind="conflict", params={"count": 2})
+
+    @app.get("/invalid")
+    async def invalid():
+        raise CampaignError("bad", code="INVALID_SCHEDULE")
+
+    @app.get("/missing")
+    async def missing():
+        raise CampaignError("no post", code="POST_NOT_FOUND", kind="not_found", params={"ids": [4]})
+
     @app.get("/boom")
     async def boom():
         raise RuntimeError("secret internals")
@@ -247,6 +261,12 @@ async def test_service_and_unhandled_errors():
         )
         r = await client.get("/api-error")
         assert (r.status_code, r.json()["params"]) == (409, {"campaign_id": 5})
+        r = await client.get("/conflict")
+        assert (r.status_code, r.json()) == (409, {"code": "POST_IN_USE", "message": "in use", "params": {"count": 2}})
+        r = await client.get("/invalid")
+        assert (r.status_code, r.json()["code"]) == (422, "INVALID_SCHEDULE")
+        r = await client.get("/missing")
+        assert (r.status_code, r.json()["params"]) == (404, {"ids": [4]})
         r = await client.get("/boom")
         assert r.status_code == 500
         assert r.json() == {"code": "INTERNAL_ERROR", "message": "Internal server error", "params": {}}

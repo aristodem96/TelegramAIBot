@@ -249,8 +249,36 @@ async def refresh_account(db: AsyncSession, account: TgAccount) -> TgAccount:
     return account
 
 
+async def deactivate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
+    """Stop using the account without deleting it: campaigns, interaction and sync skip it, data and session stay.
+    A dead account cannot be switched off (it is already unusable). Caller commits."""
+    if account.status == AccountStatus.DEAD:
+        raise AccountError("The account session is dead")
+    if account.status != AccountStatus.DISCONNECTED:
+        account_event(
+            db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="disconnected", reason="manual"
+        )
+        account.status = AccountStatus.DISCONNECTED
+        account.paused_until = None
+        audit(db, actor_user_id, "account.deactivate", "tg_account", account.id)
+    return account
+
+
+async def reactivate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
+    """Switch a manually disconnected account back on and check that its session is still alive
+    (`refresh_account` marks it DEAD if not). Commits."""
+    if account.status != AccountStatus.DISCONNECTED:
+        raise AccountError("The account is not disconnected")
+    account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="disconnected", new="active", reason="manual")
+    account.status, account.last_error = AccountStatus.ACTIVE, None
+    audit(db, actor_user_id, "account.reactivate", "tg_account", account.id)
+    await db.commit()
+    return await refresh_account(db, account)
+
+
 async def disconnect_account(db: AsyncSession, account: TgAccount, actor_user_id: int, log_out: bool = False) -> None:
-    """Remove account from the service; optionally terminate the Telegram session too."""
+    """Delete the account from the service (its campaign / interaction memberships go too); optionally log the
+    Telegram session out."""
     if log_out:
         client = client_for_account(account)
         try:

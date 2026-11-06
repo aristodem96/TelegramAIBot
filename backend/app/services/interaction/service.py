@@ -6,7 +6,7 @@ import logging
 import random
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import anthropic
 from sqlalchemy import or_, select
@@ -17,7 +17,13 @@ from telethon.tl.types import InputPeerUser
 
 from app.core.config import get_settings
 from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
-from app.models.enums import AccountStatus, InteractionIntensity, InteractionPairStatus
+from app.models.enums import (
+    AccountStatus,
+    InteractionGroupStatus,
+    InteractionIntensity,
+    InteractionMemberStatus,
+    InteractionPairStatus,
+)
 from app.services.ai.generator import AiError, record_usage
 from app.services.interaction.ai import compose_line, generate_persona, pick_topic
 from app.services.interaction.messaging import (
@@ -92,6 +98,103 @@ async def create_group(
     await db.flush()
     await db.refresh(group, ["members"])
     return group
+
+
+PERSONA_LENGTHS = ("very short", "short", "medium")
+PERSONA_EMOJI = ("never", "rarely", "often")
+PERSONA_TEXT_MAX = 500
+PERSONA_INTERESTS_MAX = 10
+
+
+def clean_persona(changes: dict) -> dict:
+    """Validate the persona fields the user edited (same shape the AI produces); unknown keys are refused."""
+    allowed = {"language", "style", "interests", "message_length", "emoji", "quirks"}
+    unknown = set(changes) - allowed
+    if unknown:
+        raise InteractionError(f"Unknown persona fields: {sorted(unknown)}")
+    out: dict = {}
+    for key in ("style", "quirks"):
+        if key in changes:
+            value = str(changes[key] or "").strip()
+            if len(value) > PERSONA_TEXT_MAX:
+                raise InteractionError(f"Persona field {key!r} is longer than {PERSONA_TEXT_MAX} characters")
+            out[key] = value
+    if "language" in changes:
+        language = normalize_language(changes["language"])
+        if language is None:
+            raise InteractionError("Persona language is required")
+        out["language"] = language
+    if "interests" in changes:
+        interests = [str(i).strip() for i in (changes["interests"] or []) if str(i).strip()]
+        if len(interests) > PERSONA_INTERESTS_MAX or any(len(i) > 64 for i in interests):
+            raise InteractionError(f"At most {PERSONA_INTERESTS_MAX} interests, up to 64 characters each")
+        out["interests"] = interests
+    for key, options in (("message_length", PERSONA_LENGTHS), ("emoji", PERSONA_EMOJI)):
+        if key in changes:
+            if changes[key] not in options:
+                raise InteractionError(f"Persona field {key!r} must be one of: {', '.join(options)}")
+            out[key] = changes[key]
+    return out
+
+
+def update_persona(account: TgAccount, changes: dict) -> dict:
+    """Edit the account's persona by hand: the given fields replace the old ones, the rest stays. Caller commits."""
+    account.persona = {**(account.persona or {}), **clean_persona(changes)}
+    return account.persona
+
+
+# ---- members ----
+
+
+async def add_members(db: AsyncSession, group: InteractionGroup, account_ids: list[int]) -> list[InteractionMember]:
+    """Add accounts of the group's owner. A member that left (safety rules or by hand) comes back; a member that is
+    already active is left alone. In a running group a new member starts within a minute. Caller commits."""
+    ids = list(dict.fromkeys(account_ids))
+    owned = set(await db.scalars(select(TgAccount.id).where(TgAccount.id.in_(ids), TgAccount.user_id == group.user_id)))
+    if owned != set(ids):
+        raise InteractionError("Some accounts do not exist or belong to another user")
+    existing = {m.account_id: m for m in group.members}
+    now, rng = _now(), random.Random()
+    changed = []
+    for account_id in ids:
+        member = existing.get(account_id)
+        if member is not None and member.status == InteractionMemberStatus.ACTIVE:
+            continue
+        if member is None:
+            member = InteractionMember(group_id=group.id, account_id=account_id)
+            group.members.append(member)
+        member.status, member.left_reason, member.paused_until = InteractionMemberStatus.ACTIVE, None, None
+        if group.status == InteractionGroupStatus.ACTIVE:
+            from app.services.interaction.scheduler import next_window_start  # scheduler imports this module
+
+            member.next_action_at = next_window_start(group, now) + timedelta(seconds=rng.uniform(0, 60))
+        else:
+            member.next_action_at = None
+        changed.append(member)
+    await db.flush()
+    return changed
+
+
+async def remove_member(db: AsyncSession, group: InteractionGroup, account_id: int) -> int:
+    """Take an account out of the group and close its open dialogs. Returns the number of closed dialogs."""
+    member = next((m for m in group.members if m.account_id == account_id), None)
+    if member is None:
+        raise InteractionError("The account is not in the group")
+    pairs = list(
+        await db.scalars(
+            select(InteractionPair).where(
+                InteractionPair.group_id == group.id,
+                InteractionPair.status == InteractionPairStatus.ACTIVE,
+                or_(InteractionPair.account_a_id == account_id, InteractionPair.account_b_id == account_id),
+            )
+        )
+    )
+    now = _now()
+    for pair in pairs:
+        pair.status, pair.closed_at = InteractionPairStatus.CLOSED, now
+    group.members.remove(member)
+    await db.flush()
+    return len(pairs)
 
 
 # ---- personas ----
