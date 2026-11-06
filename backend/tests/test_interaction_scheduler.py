@@ -239,3 +239,118 @@ async def test_run_step_keeps_wake_up_set_during_the_step(db, monkeypatch) -> No
     await scheduler.run_step(db, member_a.id, FakePool(), activity_runner=None, limiter=None, rng=Fixed(0.5))
     await db.refresh(member_a)
     assert member_a.next_action_at == woken_at  # not overwritten by the later own schedule
+
+
+# ---- safety (stage 5) ----
+
+
+class ForgetPool(FakePool):
+    def __init__(self):
+        super().__init__()
+        self.forgotten: list[int] = []
+
+    async def forget(self, account_id):
+        self.forgotten.append(account_id)
+
+
+def failing_dialog(exc):
+    async def dialog(db_, group_id, sender, receiver, client, **kw):
+        raise exc
+
+    return dialog
+
+
+async def run_with_error(db, monkeypatch, exc, setup=None):
+    g, (a, b, _) = await seed(db, status=InteractionGroupStatus.ACTIVE)
+    await add_pair(db, g, a, b, last_sender=b)
+    if setup:
+        setup(a)
+    await db.commit()
+    monkeypatch.setattr(service, "dialog_step", failing_dialog(exc))
+    reported: list = []
+
+    async def reporter(account_id, trigger):
+        reported.append((account_id, trigger))
+
+    pool = ForgetPool()
+    outcome = await scheduler.run_step(db, member_of(g, a).id, pool, activity_runner=None, limiter=None,
+                                       spam_reporter=reporter, rng=Fixed(0.5))  # fmt: skip
+    return outcome, g, a, reported, pool
+
+
+async def events_of(db, account, type_):
+    from sqlalchemy import select
+
+    from app.models import AccountEvent
+
+    return list(await db.scalars(select(AccountEvent).where(AccountEvent.account_id == account.id,
+                                                             AccountEvent.type == type_)))  # fmt: skip
+
+
+async def test_flood_wait_pauses_member_only(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    from app.models.enums import AccountEventType
+
+    outcome, g, a, reported, _ = await run_with_error(db, monkeypatch, tg_errors.FloodWaitError(None, capture=30))
+    assert outcome == "flood_wait 30" and reported == []  # short: SpamBot is not bothered
+    member = member_of(g, a)
+    await db.refresh(member)
+    await db.refresh(a)
+    assert member.paused_until > datetime.now(UTC) + timedelta(seconds=80) and a.status == AccountStatus.ACTIVE
+    assert member.next_action_at >= member.paused_until
+    assert (await events_of(db, a, AccountEventType.FLOOD_WAIT))[0].data["during"] == "interaction"
+
+
+async def test_long_flood_wait_asks_spambot(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    outcome, _, a, reported, _ = await run_with_error(db, monkeypatch, tg_errors.FloodWaitError(None, capture=3600))
+    assert reported == [(a.id, "interaction_flood")]
+
+
+async def test_peer_flood_pauses_account_and_asks_spambot(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    outcome, g, a, reported, _ = await run_with_error(db, monkeypatch, tg_errors.PeerFloodError(None))
+    await db.refresh(a)
+    assert outcome == "restricted PEER_FLOOD" and a.status == AccountStatus.PAUSED and a.last_error == "PEER_FLOOD"
+    assert reported == [(a.id, "interaction")]
+    assert member_of(g, a).status == InteractionMemberStatus.ACTIVE  # back automatically when the pause is over
+    assert (await scheduler.plan_action(db, g, member_of(g, a), datetime.now(UTC))).action == "idle"
+
+
+async def test_dead_session_takes_member_out(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    outcome, g, a, _, pool = await run_with_error(db, monkeypatch, tg_errors.AuthKeyUnregisteredError(None))
+    member = member_of(g, a)
+    await db.refresh(member)
+    await db.refresh(a)
+    assert a.status == AccountStatus.DEAD and member.status == InteractionMemberStatus.LEFT
+    assert member.left_reason == "ACCOUNT_DEAD" and pool.forgotten == [a.id]
+
+
+async def test_bare_bad_requests_lead_to_spam_check(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    def streak(a):
+        a.bad_request_streak = 2
+
+    outcome, _, a, reported, _ = await run_with_error(
+        db, monkeypatch, tg_errors.BadRequestError(None, "SOMETHING_UNKNOWN"), setup=streak
+    )
+    await db.refresh(a)
+    assert outcome == "spam_suspected" and a.last_error == "SPAM_SUSPECTED" and a.status == AccountStatus.PAUSED
+    assert reported == [(a.id, "interaction")]
+
+
+async def test_interaction_events_are_hourly(db, monkeypatch) -> None:
+    from app.models.enums import AccountEventType
+
+    g, (a, *_) = await seed(db)
+    await scheduler.record_interaction(db, a.id, g.id, {"steps": 1, "messages": 1, "tokens": 900})
+    await scheduler.record_interaction(db, a.id, g.id, {"steps": 1, "views": 4, "messages": 0})
+    await db.commit()
+    (event,) = await events_of(db, a, AccountEventType.INTERACTION)
+    assert event.data == {"group": g.id, "steps": 2, "messages": 1, "tokens": 900, "views": 4}

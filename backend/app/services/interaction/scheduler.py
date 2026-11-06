@@ -8,7 +8,9 @@
 """
 
 import asyncio
+import logging
 import random
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -16,22 +18,37 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
+from telethon import errors as tg_errors
 
 from app.core.config import get_settings
-from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
+from app.models import (
+    AccountEvent,
+    InteractionGroup,
+    InteractionMember,
+    InteractionMessage,
+    InteractionPair,
+    TgAccount,
+)
 from app.models.enums import (
+    AccountEventType,
     AccountStatus,
     InteractionGroupStatus,
     InteractionIntensity,
     InteractionMemberStatus,
     InteractionPairStatus,
 )
+from app.services.events import account_event
 from app.services.interaction import service
+from app.services.telegram import spam
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 
 if TYPE_CHECKING:
     from app.services.telegram.activity import ActivityRunner
     from app.services.telegram.pool import ClientPool
     from app.services.telegram.reactions import ReactionLimiter
+
+log = logging.getLogger(__name__)
 
 LEASE = timedelta(minutes=10)  # a queued member is not queued again for this long (the step sets the real time)
 STALE_DIALOG = timedelta(hours=12)  # an unanswered dialog is closed after this
@@ -354,6 +371,10 @@ def browse_seconds(group: InteractionGroup, rng: random.Random) -> float:
 # ---- executing one step ----
 
 
+SpamReporter = Callable[[int, str], Awaitable[None]]  # (account_id, trigger): queue a @SpamBot check
+FLOOD_MARGIN = 60  # seconds on top of a FloodWait before the member acts again
+
+
 async def run_step(
     db: AsyncSession,
     member_id: int,
@@ -362,10 +383,12 @@ async def run_step(
     activity_runner: "ActivityRunner",
     limiter: "ReactionLimiter | None",
     ai_semaphore: asyncio.Semaphore | None = None,
+    spam_reporter: SpamReporter | None = None,
     rng: random.Random | None = None,
 ) -> str:
-    """One action of one member (the worker's `interaction_step` job). Telegram errors propagate; the member keeps
-    its lease and is picked up again later. Commits."""
+    """One action of one member (the worker's `interaction_step` job). Telegram errors are handled here (stage 5):
+    FloodWait pauses the member, PeerFlood / restriction / likely spam block pause the account and ask @SpamBot,
+    a dead session takes the member out of the group. Commits."""
     rng = rng or random.Random()
     member = await db.get(InteractionMember, member_id)
     group = await db.get(InteractionGroup, member.group_id) if member else None
@@ -384,31 +407,151 @@ async def run_step(
     partner = await db.get(TgAccount, plan.partner_id) if plan.partner_id else None
     await db.commit()  # no DB connection is held while waiting for the account (campaign sends go first)
 
-    async with pool.client(account) as client:
-        if plan.action in ("reply", "start") and partner is not None:
-            result = await service.dialog_step(
-                db, group.id, account, partner, client, limiter=limiter, ai_semaphore=ai_semaphore, rng=rng
-            )
-            outcome = f"{plan.action}: {result.status}"
-            if result.status == "sent":  # the partner answers in a few minutes, so the dialog flows
-                await _wake_partner(db, group, partner.id, rng)
-        elif plan.action == "react" and partner is not None:
-            result = await service.react_step(db, group.id, account, partner, client, limiter=limiter, rng=rng)
-            outcome = f"react: {result.status}"
-        else:
-            stats = await service.browse_step(
-                activity_runner, client, account, browse_seconds(group, rng), pace(group).browse_reaction_chance
-            )
-            outcome = f"browse: chats={stats.chats} views={stats.views} reactions={stats.reactions}"
+    counts: dict[str, int] = {"steps": 1}
+    try:
+        async with pool.client(account) as client:
+            if plan.action in ("reply", "start") and partner is not None:
+                result = await service.dialog_step(
+                    db, group.id, account, partner, client, limiter=limiter, ai_semaphore=ai_semaphore, rng=rng
+                )
+                outcome = f"{plan.action}: {result.status}"
+                counts |= {"reactions": int(result.reacted), "tokens": result.tokens}
+                if result.status in ("sent", "ended"):
+                    counts |= {"messages": 1, "dialogs_started": int(plan.action == "start")}
+                    await db.refresh(account)
+                    spam.note_success(account)
+                if result.status == "sent":  # the partner answers in a few minutes, so the dialog flows
+                    await _wake_partner(db, group, partner.id, rng)
+            elif plan.action == "react" and partner is not None:
+                result = await service.react_step(db, group.id, account, partner, client, limiter=limiter, rng=rng)
+                outcome = f"react: {result.status}"
+                counts["reactions"] = int(result.reacted)
+            else:
+                stats = await service.browse_step(
+                    activity_runner, client, account, browse_seconds(group, rng), pace(group).browse_reaction_chance
+                )
+                outcome = f"browse: chats={stats.chats} views={stats.views} reactions={stats.reactions}"
+                counts |= {"chats": stats.chats, "views": stats.views, "reactions": stats.reactions}
+    except tg_errors.FloodWaitError as exc:
+        outcome = await _on_flood_wait(db, member_id, account, exc.seconds, spam_reporter)
+        counts["errors"] = 1
+    except STOP_SPAM_ERRORS as exc:
+        outcome = await _on_restricted(db, account, type(exc).__name__, spam_reporter)
+        counts["errors"] = 1
+    except DEAD_SESSION_ERRORS as exc:
+        outcome = await _on_dead(db, member_id, account, type(exc).__name__, pool)
+        counts["errors"] = 1
+    except tg_errors.RPCError as exc:
+        outcome = await _on_rpc_error(db, account, exc, spam_reporter)
+        counts["errors"] = 1
 
+    await record_interaction(db, account.id, group.id, counts)
     member = await db.get(InteractionMember, member_id)
-    if member is not None:
+    if member is not None and member.status == InteractionMemberStatus.ACTIVE:
         await db.refresh(member)
         next_at = next_action_time(group, _now(), rng)
+        if member.paused_until and member.paused_until > next_at:
+            next_at = member.paused_until
         woken = member.next_action_at is not None and member.next_action_at != leased_until
         member.next_action_at = min(member.next_action_at, next_at) if woken else next_at  # type: ignore[type-var]
     await db.commit()
     return outcome
+
+
+# ---- safety (stage 5) ----
+
+STOP_SPAM_ERRORS = (tg_errors.PeerFloodError, tg_errors.UserRestrictedError)
+_SPAM_CODES = {"PeerFloodError": "PEER_FLOOD", "UserRestrictedError": "ACCOUNT_RESTRICTED"}
+
+
+async def _report(spam_reporter: SpamReporter | None, account_id: int, trigger: str) -> None:
+    if spam_reporter is not None:
+        try:
+            await spam_reporter(account_id, trigger)
+        except Exception:
+            log.exception("Cannot request a spam check of account %s", account_id)
+
+
+async def _on_flood_wait(
+    db: AsyncSession, member_id: int, account: TgAccount, seconds: int, spam_reporter: SpamReporter | None
+) -> str:
+    """Only this account's interaction pauses; a long FloodWait may be a "mute" lifted by messaging SpamBot."""
+    member = await db.get(InteractionMember, member_id)
+    if member is not None:
+        member.paused_until = _now() + timedelta(seconds=seconds + FLOOD_MARGIN)
+    account_event(db, account.id, AccountEventType.FLOOD_WAIT, seconds=seconds, during="interaction")
+    await db.commit()
+    if spam.flood_needs_check(seconds):
+        await _report(spam_reporter, account.id, "interaction" + spam.FLOOD_SUFFIX)
+    return f"flood_wait {seconds}"
+
+
+async def _on_restricted(db: AsyncSession, account: TgAccount, error: str, spam_reporter: SpamReporter | None) -> str:
+    """PeerFlood / restriction: the whole account pauses (as in sending) until SpamBot tells the real end."""
+    await db.refresh(account)
+    code = _SPAM_CODES.get(error, error)
+    account.status = AccountStatus.PAUSED
+    account.paused_until = max(
+        account.paused_until or _now(), _now() + timedelta(hours=get_settings().spam_pause_hours)
+    )
+    account.last_error = code
+    account_event(db, account.id, AccountEventType.ERROR, code=code, during="interaction")
+    await db.commit()
+    await _report(spam_reporter, account.id, "interaction")
+    return f"restricted {code}"
+
+
+async def _on_dead(db: AsyncSession, member_id: int, account: TgAccount, error: str, pool: "ClientPool") -> str:
+    await db.refresh(account)
+    account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
+    account.status, account.last_error = AccountStatus.DEAD, error
+    member = await db.get(InteractionMember, member_id)
+    if member is not None:
+        member.status, member.left_reason, member.next_action_at = InteractionMemberStatus.LEFT, "ACCOUNT_DEAD", None
+    await db.commit()
+    await pool.forget(account.id)
+    return f"dead {error}"
+
+
+async def _on_rpc_error(
+    db: AsyncSession, account: TgAccount, exc: tg_errors.RPCError, spam_reporter: SpamReporter | None
+) -> str:
+    """Other Telegram errors skip the step; bare BadRequests count towards a likely spam block (ADR-019)."""
+    await db.refresh(account)
+    if spam.note_error(account, exc):
+        spam.hold_for_check(db, account, "interaction", exc)
+        await db.commit()
+        await _report(spam_reporter, account.id, "interaction")
+        return "spam_suspected"
+    account_event(db, account.id, AccountEventType.ERROR, code=type(exc).__name__, during="interaction",
+                  error=str(exc)[:200])  # fmt: skip
+    await db.commit()
+    return f"error {type(exc).__name__}"
+
+
+async def record_interaction(db: AsyncSession, account_id: int, group_id: int, counts: dict[str, int]) -> None:
+    """One INTERACTION event per account per hour with accumulated counters (not one per action)."""
+    hour = _now().replace(minute=0, second=0, microsecond=0)
+    event = await db.scalar(
+        select(AccountEvent)
+        .where(
+            AccountEvent.account_id == account_id,
+            AccountEvent.type == AccountEventType.INTERACTION,
+            AccountEvent.created_at >= hour,
+        )
+        .order_by(AccountEvent.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if event is None or (event.data or {}).get("group") != group_id:
+        event = AccountEvent(account_id=account_id, type=AccountEventType.INTERACTION, data={"group": group_id})
+        db.add(event)
+    data = dict(event.data or {})
+    for key, value in counts.items():
+        if value:
+            data[key] = int(data.get(key, 0)) + int(value)
+    event.data = data
+    flag_modified(event, "data")
 
 
 async def _wake_partner(db: AsyncSession, group: InteractionGroup, partner_id: int, rng: random.Random) -> None:
