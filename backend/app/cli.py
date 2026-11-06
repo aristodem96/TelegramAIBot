@@ -19,11 +19,16 @@ Usage (from backend/):
     uv run python -m app.cli join status 1
     uv run python -m app.cli activity run 1 --seconds 40 --scope channels
     uv run python -m app.cli campaign activity 1 --on --pause 30 40 --scope both --reaction-chance 15
+    uv run python -m app.cli interaction group create --user 1 --accounts 1 2 --name test
+    uv run python -m app.cli interaction persona 1 [--regenerate --hint "..."]
+    uv run python -m app.cli interaction talk 1 --from 1 --to 2 --turns 4
 """
 
 import argparse
 import asyncio
 import getpass
+import json
+import random
 import sys
 from pathlib import Path
 
@@ -33,9 +38,21 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionFactory
-from app.models import AccountChat, Campaign, Chat, JoinItem, JoinTask, MediaFile, Post, TgAccount, User
-from app.models.enums import ActivityScope, ChatType, PostSource, UserRole
+from app.models import (
+    AccountChat,
+    Campaign,
+    Chat,
+    InteractionGroup,
+    JoinItem,
+    JoinTask,
+    MediaFile,
+    Post,
+    TgAccount,
+    User,
+)
+from app.models.enums import ActivityScope, ChatType, InteractionIntensity, PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
+from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
@@ -239,6 +256,55 @@ async def post_send(args: argparse.Namespace) -> None:
         print(f"Publication #{pub.id}: {outcome.status.value} {outcome.code or ''} {outcome.message or ''}")
         if outcome.retry_at:
             print(f"Retry at {outcome.retry_at:%Y-%m-%d %H:%M:%S} UTC")
+
+
+async def interaction_group_create(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        group = await interaction.create_group(
+            db, args.user, args.name, args.accounts, intensity=InteractionIntensity(args.intensity)
+        )
+        await db.commit()
+        print(f"Interaction group #{group.id} {group.name!r}: {len(group.members)} accounts, status={group.status}")
+
+
+async def interaction_persona(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+        if account is None:
+            sys.exit("Account not found")
+        persona = await interaction.ensure_persona(db, account, regenerate=args.regenerate, hint=args.hint)
+        await db.commit()
+    print(json.dumps(persona, ensure_ascii=False, indent=2))
+
+
+async def interaction_talk(args: argparse.Namespace) -> None:
+    """Live check: two accounts of a group exchange `turns` AI messages in private chat (real delays)."""
+    async with SessionFactory() as db:
+        group = await db.get(InteractionGroup, args.group)
+        a, b = await db.get(TgAccount, args.sender), await db.get(TgAccount, args.receiver)
+        if group is None or a is None or b is None:
+            sys.exit("Group or account not found")
+        members = {m.account_id for m in group.members}
+        if not {a.id, b.id} <= members:
+            sys.exit("Both accounts must be members of the group")
+        clients = {acc.id: client_for_account(acc) for acc in (a, b)}
+        for c in clients.values():
+            await c.connect()
+        try:
+            sender, receiver = a, b
+            for turn in range(1, args.turns + 1):
+                if turn > 1:
+                    pause = random.uniform(5, 15)  # the partner "notices" the message
+                    print(f"   ... {pause:.0f} s")
+                    await asyncio.sleep(pause)
+                result = await interaction.dialog_step(db, group.id, sender, receiver, clients[sender.id])
+                print(f"{turn}. #{sender.id} -> #{receiver.id} [{result.status}] {result.text or result.code}")
+                if result.status != "sent":
+                    break
+                sender, receiver = receiver, sender
+        finally:
+            for c in clients.values():
+                await c.disconnect()
 
 
 async def account_spamcheck(args: argparse.Namespace) -> None:
@@ -598,6 +664,28 @@ def main() -> None:
     p.add_argument("--chats", type=int, nargs="+", help="chat ids for --scope selected")
     p.set_defaults(func=campaign_activity)
 
+    inter = sub.add_parser("interaction", help="account interaction (ADR-020)").add_subparsers(required=True)
+    group_cmd = inter.add_parser("group").add_subparsers(required=True)
+    p = group_cmd.add_parser("create")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--accounts", type=int, nargs="+", required=True)
+    p.add_argument("--name", default="Group")
+    p.add_argument(
+        "--intensity", default=InteractionIntensity.MEDIUM.value, choices=[i.value for i in InteractionIntensity]
+    )
+    p.set_defaults(func=interaction_group_create)
+    p = inter.add_parser("persona", help="show (generate on first use) the account's AI persona")
+    p.add_argument("account", type=int)
+    p.add_argument("--regenerate", action="store_true")
+    p.add_argument("--hint", help="wishes for the persona, e.g. 'student, likes football'")
+    p.set_defaults(func=interaction_persona)
+    p = inter.add_parser("talk", help="live check: AI dialog between two accounts of a group")
+    p.add_argument("group", type=int)
+    p.add_argument("--from", dest="sender", type=int, required=True)
+    p.add_argument("--to", dest="receiver", type=int, required=True)
+    p.add_argument("--turns", type=int, default=4)
+    p.set_defaults(func=interaction_talk)
+
     args = parser.parse_args()
     try:
         asyncio.run(args.func(args))
@@ -605,7 +693,7 @@ def main() -> None:
         sys.exit(f"Error: {exc}")
     except AiError as exc:
         sys.exit(f"AI error {exc.code}: {exc}")
-    except (LinkError, JoinTaskError) as exc:
+    except (LinkError, JoinTaskError, interaction.InteractionError) as exc:
         sys.exit(f"Error: {exc}")
 
 

@@ -55,6 +55,18 @@ class Settings(BaseSettings):
     spam_flood_retry_minutes: int = Field(default=5, ge=1)
     spam_recheck_after_free_hours: int = Field(default=6, ge=0)
 
+    # Account interaction (ADR-020). Values marked VERIFY are checked on live accounts.
+    interaction_enabled: bool = True
+    interaction_max_messages_per_hour: int = Field(default=8, ge=0)  # per account, VERIFY
+    interaction_max_messages_per_day: int = Field(default=30, ge=0)  # per account (owner decision 2026-11-06)
+    interaction_max_new_dialogs_per_day: int = Field(default=5, ge=0)  # per account (owner decision 2026-11-06)
+    interaction_max_messages_per_group_day: int = Field(default=1500, ge=0)
+    interaction_max_active_dialogs: int = Field(default=3, ge=1)  # per account at the same time
+    interaction_history_window: int = Field(default=20, ge=2, le=100)  # dialog lines given to the AI
+    interaction_typing_chars_per_second: float = Field(default=6.0, gt=0)  # "typing..." pause, VERIFY
+    interaction_max_concurrency: int = Field(default=20, ge=1)  # interaction steps running at once per worker
+    interaction_ai_concurrency: int = Field(default=5, ge=1)  # parallel AI calls per worker
+
     # Idle-time account activity (ADR-018): global switch and the shortest pause worth filling with activity, seconds.
     activity_enabled: bool = True
     activity_min_budget: float = Field(default=5.0, ge=0)

@@ -128,29 +128,24 @@ def _usage(response: Any) -> Usage:
     )
 
 
-async def generate_posts(
-    task: str,
+async def ask_json(
+    client: anthropic.AsyncAnthropic,
     *,
-    variants: int = 3,
-    with_media: bool = False,
-    client: anthropic.AsyncAnthropic | None = None,
-) -> GenerationResult:
-    task = task.strip()
-    if not task:
-        raise AiError("EMPTY_TASK", "Task is empty")
-    if len(task) > MAX_TASK_LENGTH:
-        raise AiError("TASK_TOO_LONG", f"Task is longer than {MAX_TASK_LENGTH} characters")
-    variants = max(1, min(variants, MAX_VARIANTS))
+    system: str,
+    user: str,
+    schema: dict[str, Any],
+    max_tokens: int,
+    truncated_hint: str = "try again",
+) -> tuple[dict[str, Any], Usage, str]:
+    """One request with a cached system prompt and a JSON-schema answer. Errors become AiError codes."""
     settings = get_settings()
-    client = client or make_client()
-
     try:
         response = await client.messages.create(
             model=settings.ai_model,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": _user_message(task, variants, length_limit(with_media))}],
-            output_config={"effort": settings.ai_effort, "format": {"type": "json_schema", "schema": _OUTPUT_SCHEMA}},
+            max_tokens=max_tokens,
+            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": user}],
+            output_config={"effort": settings.ai_effort, "format": {"type": "json_schema", "schema": schema}},
         )
     except anthropic.AuthenticationError as exc:
         raise AiError("AI_AUTH", "Invalid Anthropic API key") from exc
@@ -167,15 +162,45 @@ async def generate_posts(
     if response.stop_reason == "refusal":
         raise AiError("AI_REFUSED", "AI declined this task")
     if response.stop_reason == "max_tokens":
-        raise AiError("AI_TRUNCATED", "AI answer was cut off, ask for shorter posts")
+        raise AiError("AI_TRUNCATED", f"AI answer was cut off, {truncated_hint}")
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:
-        raw = json.loads(text)["variants"]
-    except (ValueError, KeyError, TypeError) as exc:
+        data = json.loads(text)
+    except ValueError as exc:
         raise AiError("AI_BAD_OUTPUT", "AI returned an unexpected answer") from exc
+    if not isinstance(data, dict):
+        raise AiError("AI_BAD_OUTPUT", "AI returned an unexpected answer")
+    return data, usage, response.model or settings.ai_model
+
+
+async def generate_posts(
+    task: str,
+    *,
+    variants: int = 3,
+    with_media: bool = False,
+    client: anthropic.AsyncAnthropic | None = None,
+) -> GenerationResult:
+    task = task.strip()
+    if not task:
+        raise AiError("EMPTY_TASK", "Task is empty")
+    if len(task) > MAX_TASK_LENGTH:
+        raise AiError("TASK_TOO_LONG", f"Task is longer than {MAX_TASK_LENGTH} characters")
+    variants = max(1, min(variants, MAX_VARIANTS))
+    settings = get_settings()
+    data, usage, model = await ask_json(
+        client or make_client(),
+        system=SYSTEM_PROMPT,
+        user=_user_message(task, variants, length_limit(with_media)),
+        schema=_OUTPUT_SCHEMA,
+        max_tokens=MAX_OUTPUT_TOKENS,
+        truncated_hint="ask for shorter posts",
+    )
+    raw = data.get("variants")
+    if not isinstance(raw, list):
+        raise AiError("AI_BAD_OUTPUT", "AI returned an unexpected answer")
 
     checked = [check_variant(v, with_media) for v in raw if isinstance(v, str) and v.strip()][:variants]
-    return GenerationResult(variants=checked, usage=usage, model=response.model or settings.ai_model)
+    return GenerationResult(variants=checked, usage=usage, model=model or settings.ai_model)
 
 
 async def record_usage(db: AsyncSession, user_id: int, kind: str, model: str, usage: Usage) -> AiUsage:

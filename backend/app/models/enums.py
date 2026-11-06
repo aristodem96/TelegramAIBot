@@ -41,6 +41,28 @@ class ActivityScope(StrEnum):
     SELECTED = "selected"  # only the campaign's chosen chats
 
 
+class InteractionGroupStatus(StrEnum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    STOPPED = "stopped"
+
+
+class InteractionIntensity(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class InteractionMemberStatus(StrEnum):
+    ACTIVE = "active"
+    LEFT = "left"  # removed by safety rules (FloodWait / spam block / dead session) or by the user
+
+
+class InteractionPairStatus(StrEnum):
+    ACTIVE = "active"
+    CLOSED = "closed"  # dialog ended; the pair may get a new topic later
+
+
 class SpamStatus(StrEnum):
     """Last @SpamBot answer for an account (ADR-019)."""
 
@@ -58,6 +80,7 @@ class AccountEventType(StrEnum):
     CHATS_SYNCED = "chats_synced"
     SPAM_CHECK = "spam_check"  # @SpamBot answer: {status, until, trigger, text}
     ACTIVITY = "activity"  # one idle-activity session: {chats, read, views, reactions, seconds, stopped_by}
+    INTERACTION = "interaction"  # account interaction session: {group, pairs, messages, reactions, views, tokens}
     ERROR = "error"
 
 
