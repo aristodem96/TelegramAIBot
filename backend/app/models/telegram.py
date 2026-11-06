@@ -103,6 +103,8 @@ class AccountChat(TimestampMixin, Base):
     excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     consecutive_errors: Mapped[int] = mapped_column(Integer, default=0)
+    # "Write forbidden" errors in a row (banned / restricted / text forbidden): basis for leaving the chat (ADR-021).
+    write_forbidden_errors: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # for slow mode
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

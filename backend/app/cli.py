@@ -76,6 +76,7 @@ from app.services.telegram.joiner import (
     create_join_task,
     preview_link,
 )
+from app.services.telegram.leave import leave_chat
 from app.services.telegram.login_store import LoginStore
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import create_and_publish
@@ -585,9 +586,37 @@ async def chats_exclude(args: argparse.Namespace) -> None:
 async def chats_problems(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         for s in await exclusion_suggestions(db, args.user, args.threshold):
-            print(
-                f"account #{s.account_id}  chat #{s.chat_id} {s.chat_title!r}: {s.consecutive_errors} errors in a row"
-            )
+            hint = "  -> cannot write: `chats leave`" if s.write_forbidden_errors else ""
+            print(f"account #{s.account_id}  chat #{s.chat_id} {s.chat_title!r}: "
+                  f"{s.consecutive_errors} errors in a row{hint}")  # fmt: skip
+
+
+async def chats_leave(args: argparse.Namespace) -> None:
+    """Leave chats with one account now (the panel's "Leave the group" button, single or bulk)."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.account)
+        if account is None:
+            sys.exit("Account not found")
+        client = client_for_account(account)
+        await client.connect()
+        try:
+            for chat_id in args.chats:
+                result = await leave_chat(db, client, account, chat_id, reason=args.reason or "manual",
+                                          actor_user_id=account.user_id)  # fmt: skip
+                print(f"chat #{chat_id}: {result.status} {result.reason or ''}")
+        finally:
+            await client.disconnect()
+
+
+async def user_settings(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        user = await db.get(User, args.id)
+        if user is None:
+            sys.exit("User not found")
+        if args.auto_leave:
+            user.auto_leave_forbidden_chats = args.auto_leave == "on"
+        await db.commit()
+        print(f"user #{user.id}: auto_leave_forbidden_chats={user.auto_leave_forbidden_chats}")
 
 
 def main() -> None:
@@ -599,6 +628,10 @@ def main() -> None:
     p.add_argument("--email", required=True)
     p.add_argument("--role", default="user", choices=[r.value for r in UserRole])
     p.set_defaults(func=user_create)
+    p = user.add_parser("settings", help="show / change user settings")
+    p.add_argument("id", type=int)
+    p.add_argument("--auto-leave", choices=["on", "off"], help="leave chats after repeated 'write forbidden' errors")
+    p.set_defaults(func=user_settings)
 
     account = sub.add_parser("account").add_subparsers(required=True)
 
@@ -676,6 +709,11 @@ def main() -> None:
     p.add_argument("--reason")
     p.add_argument("--include", action="store_true")
     p.set_defaults(func=chats_exclude)
+    p = chats.add_parser("leave", help="leave chats with the account (single or bulk)")
+    p.add_argument("account", type=int)
+    p.add_argument("chats", type=int, nargs="+", help="chat ids from `chats list`")
+    p.add_argument("--reason")
+    p.set_defaults(func=chats_leave)
     p = chats.add_parser("problems", help="chats suggested for exclusion (N errors in a row)")
     p.add_argument("--user", type=int, required=True)
     p.add_argument("--threshold", type=int)

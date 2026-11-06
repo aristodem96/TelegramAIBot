@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon.tl.types import InputPeerChannel, InputPeerChat, PeerChannel, PeerChat, TypeInputPeer
 
+from app.core.config import get_settings
 from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
 from app.services.events import account_event
@@ -21,6 +22,7 @@ from app.services.telegram import spam
 from app.services.telegram.client import client_for_account
 from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
+from app.services.telegram.leave import is_write_forbidden
 from app.services.telegram.media_sender import MediaMissing, MediaSender
 
 log = logging.getLogger(__name__)
@@ -42,6 +44,7 @@ class PublishOutcome:
     fallback: bool = False
     account_dead: bool = False
     spam_check: bool = False  # likely spam block: the worker asks @SpamBot about the account (ADR-019)
+    leave_candidate: bool = False  # "write forbidden" N times in a row: the worker may leave the chat (ADR-021)
     spam_flood: bool = False  # the check is caused by a long FloodWait (possible "mute")
 
 
@@ -115,6 +118,10 @@ class Publisher:
             link.last_error_at = now
         if info.category == ErrorCategory.CHAT_GONE:
             link.is_member = False
+        leave_candidate = False
+        if is_write_forbidden(exc):
+            link.write_forbidden_errors = (link.write_forbidden_errors or 0) + 1
+            leave_candidate = link.write_forbidden_errors >= get_settings().auto_leave_threshold
 
         if info.category == ErrorCategory.ACCOUNT_PAUSE:
             seconds = wait_seconds(exc)
@@ -144,7 +151,8 @@ class Publisher:
 
         account_event(self.db, account.id, AccountEventType.ERROR, code=info.code, chat_id=link.chat_id)
         chat_level = info.category in (ErrorCategory.CHAT_FORBIDDEN, ErrorCategory.CHAT_GONE)
-        return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=chat_level)
+        return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=chat_level,
+                              leave_candidate=leave_candidate)  # fmt: skip
 
     # ---- campaign options ----
 
@@ -291,6 +299,7 @@ class Publisher:
         link.last_sent_at = now
         link.last_success_at = now
         link.consecutive_errors = 0
+        link.write_forbidden_errors = 0
         spam.note_success(account)
         if account.status == AccountStatus.PAUSED and (account.paused_until is None or account.paused_until <= now):
             account.status = AccountStatus.ACTIVE

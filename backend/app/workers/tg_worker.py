@@ -36,6 +36,7 @@ from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
+from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
 from app.services.telegram.reactions import ReactionLimiter
@@ -98,6 +99,9 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
 
         if outcome.account_dead:
             await pool.forget(account.id)
+        if outcome.leave_candidate:  # the job checks the owner's auto-leave setting
+            await ctx["redis"].enqueue_job("leave_chat", account.id, pub.chat_id, "auto",
+                                           _job_id=f"leave:{account.id}:{pub.chat_id}")  # fmt: skip
         if outcome.spam_check:
             trigger = "publish" + (FLOOD_SUFFIX if outcome.spam_flood else "")
             await enqueue_spam_check(ctx["redis"], account.id, trigger)
@@ -187,6 +191,23 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
         return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
 
 
+async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason: str = "manual") -> str:
+    """Leave a chat: "auto" after repeated "write forbidden" errors (only if the owner enabled it), or on request."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                result = await leave_chats_service(db, client, account, chat_id, reason=reason,
+                                                   actor_user_id=None if reason == "auto" else account.user_id,
+                                                   auto=reason == "auto")  # fmt: skip
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        return f"{result.status} {result.reason or ''}".strip()
+
+
 async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
     # One step of a member at a time, even if the tick queued it twice (e.g. the partner was woken up meanwhile).
     lock = ctx["redis"].lock(f"interaction:member:{member_id}", timeout=900, blocking=False)
@@ -201,6 +222,7 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
                 activity_runner=ctx["activity_runner"],
                 limiter=ctx["reaction_limiter"],
                 ai_semaphore=ctx["ai_semaphore"],
+                spam_reporter=ctx["spam_reporter"],
             )
     except AccountBusy as exc:
         raise Retry(defer=BUSY_RETRY_SECONDS) from exc
@@ -270,6 +292,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     runner = ActivityRunner(limiter=limiter, switch=ActivitySwitch(redis), spam_reporter=report_spam)
     ctx["activity_runner"], ctx["reaction_limiter"] = runner, limiter
     ctx["ai_semaphore"] = asyncio.Semaphore(get_settings().interaction_ai_concurrency)
+    ctx["spam_reporter"] = lambda account_id, trigger: enqueue_spam_check(redis, account_id, trigger)
     ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner)
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
@@ -280,7 +303,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [publish, join, sync_chats, spam_check, interaction_step]
+    functions = [publish, join, sync_chats, spam_check, interaction_step, leave_chat]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown

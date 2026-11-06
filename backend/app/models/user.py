@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -22,5 +22,7 @@ class User(TimestampMixin, Base):
     admin_note: Mapped[str | None] = mapped_column(Text)
 
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    # Leave chats automatically after repeated "write forbidden" errors (ADR-021); off by default.
+    auto_leave_forbidden_chats: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

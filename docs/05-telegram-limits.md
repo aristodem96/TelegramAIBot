@@ -25,7 +25,7 @@
 |---|---|
 | `FloodWaitError(seconds)` | Пауза акаунта на `seconds` + запас, задачу перепланувати |
 | `SlowModeWaitError(seconds)` | Перепланувати публікацію в цю групу |
-| `ChatWriteForbiddenError`, `UserBannedInChannelError`, `ChatSendMediaForbiddenError` | Позначити групу як недоступну для акаунта, сповістити |
+| `ChatWriteForbiddenError`, `UserBannedInChannelError`, `ChatSendMediaForbiddenError` | Позначити групу як недоступну для акаунта, сповістити; «остаточні» (крім медіа) рахуються для виходу з групи (ADR-021) |
 | `PeerFloodError` | Зупинити акаунт, сповістити користувача |
 | `MessageTooLongError`, `MediaCaptionTooLongError`, `EntitiesTooLongError` | Помилка валідації (не мала статись) → лог + fail |
 | `AuthKeyUnregisteredError`, `SessionRevokedError`, `UserDeactivatedError` | Акаунт → статус `dead`, сповістити |

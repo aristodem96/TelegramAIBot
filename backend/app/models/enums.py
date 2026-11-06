@@ -78,6 +78,7 @@ class AccountEventType(StrEnum):
     PREMIUM_CHANGED = "premium_changed"
     FLOOD_WAIT = "flood_wait"
     CHATS_SYNCED = "chats_synced"
+    CHAT_LEFT = "chat_left"  # account left a chat: {chat_id, title, reason, auto}
     SPAM_CHECK = "spam_check"  # @SpamBot answer: {status, until, trigger, text}
     ACTIVITY = "activity"  # one idle-activity session: {chats, read, views, reactions, seconds, stopped_by}
     INTERACTION = "interaction"  # account interaction session: {group, pairs, messages, reactions, views, tokens}

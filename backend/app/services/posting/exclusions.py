@@ -22,6 +22,7 @@ class Suggestion:
     chat_title: str
     consecutive_errors: int
     last_error_at: datetime | None
+    write_forbidden_errors: int = 0  # > 0: the account cannot write there -> the panel offers "Leave the group"
 
 
 async def _link(db: AsyncSession, user_id: int, account_id: int, chat_id: int) -> AccountChat:
@@ -75,6 +76,13 @@ async def exclusion_suggestions(db: AsyncSession, user_id: int, threshold: int |
         .order_by(AccountChat.consecutive_errors.desc())
     )
     return [
-        Suggestion(link.account_id, chat.id, chat.title, link.consecutive_errors, link.last_error_at)
+        Suggestion(
+            link.account_id,
+            chat.id,
+            chat.title,
+            link.consecutive_errors,
+            link.last_error_at,
+            link.write_forbidden_errors or 0,
+        )  # fmt: skip
         for link, chat in rows
     ]
