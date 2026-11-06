@@ -27,12 +27,13 @@ from telethon import errors as tg_errors
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import Campaign, JoinItem, Publication, TgAccount
+from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
+from app.services.telegram import profiles
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
@@ -209,6 +210,24 @@ async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason:
         return f"{result.status} {result.reason or ''}".strip()
 
 
+async def profile_apply(ctx: dict[str, Any], item_id: int) -> str:
+    """Apply one account's profile change of a bulk profile batch."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        item = await db.get(ProfileItem, item_id)
+        account = await db.get(TgAccount, item.account_id) if item else None
+        if item is None or account is None:
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                result = await profiles.apply_item(db, item_id, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        if account.status == AccountStatus.DEAD:
+            await pool.forget(account.id)
+        return result
+
+
 async def campaign_ai_posts(ctx: dict[str, Any], campaign_id: int) -> str:
     """Generate AI posts ahead for a campaign (ADR-015): to approve, or ready at once in auto mode."""
     async with SessionFactory() as db:
@@ -278,6 +297,13 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             joins += job is not None
         await db.commit()
 
+        for item in await profiles.due_items(db, now, ENQUEUE_BATCH):  # bulk profile changes, paced per account
+            await ctx["redis"].enqueue_job(
+                "profile_apply",
+                item.id,
+                _job_id=f"profile:{item.id}:{item.attempts}:{int(item.scheduled_at.timestamp())}",
+            )
+
         window = int(now.timestamp() // 600)  # at most one AI generation per campaign per 10 minutes
         for campaign_id in await ai_campaign.campaigns_to_fill(db):
             await ctx["redis"].enqueue_job(
@@ -328,6 +354,7 @@ class WorkerSettings:
         interaction_step,
         leave_chat,
         campaign_ai_posts,
+        profile_apply,
     ]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup

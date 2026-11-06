@@ -33,3 +33,15 @@ MAX_ENTITIES = 100  # VERIFY
 
 def limits_for(is_premium: bool) -> MessageLimits:
     return PREMIUM if is_premium else REGULAR
+
+
+# Profile fields (bulk profile editing). VERIFY on live accounts.
+FIRST_NAME_MAX = 64
+LAST_NAME_MAX = 64
+BIO_MAX = 70
+BIO_MAX_PREMIUM = 140  # VERIFY
+USERNAME_MIN, USERNAME_MAX = 5, 32  # letters, digits, "_"; starts with a letter
+
+
+def bio_limit(is_premium: bool) -> int:
+    return BIO_MAX_PREMIUM if is_premium else BIO_MAX

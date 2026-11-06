@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     tg_chats_sync_hours: float = Field(default=12, gt=0)
     tg_chats_sync_per_tick: int = Field(default=10, ge=0)
 
+    # Bulk profile editing: pause between applying changes to two accounts (profile changes often get FloodWait).
+    profile_change_interval: float = Field(default=45, ge=0)
+
     # Minimal pause between two joins (group / folder) of the same account, seconds. VERIFY on live accounts.
     tg_join_interval: float = Field(default=120.0, ge=0)
 

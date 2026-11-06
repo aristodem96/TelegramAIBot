@@ -9,6 +9,11 @@ Usage (from backend/):
     uv run python -m app.cli account sync 1
     uv run python -m app.cli account spamcheck 1
     uv run python -m app.cli account limits 1 2 3 4 5 --interval 120 --messages 20 150 --comments 10 80
+    uv run python -m app.cli profile new --user 1 --accounts 1 2 --first "Support {brand}" --bio "..." --var brand=Acme
+    uv run python -m app.cli profile ai 1 --user 1 --describe "managers of a coffee shop, friendly" [--usernames]
+    uv run python -m app.cli profile avatars 1 --user 1 --media 5 6
+    uv run python -m app.cli profile set 1 --user 1 --item 3 --field bio --value "..."
+    uv run python -m app.cli profile show|apply|rollback 1 --user 1 [--now]
     uv run python -m app.cli chats list 1
     uv run python -m app.cli post create --user 1 --file post.html
     uv run python -m app.cli post check 1 --account 1 --chat 5
@@ -57,10 +62,20 @@ from app.models import (
     JoinTask,
     MediaFile,
     Post,
+    ProfileBatch,
     TgAccount,
     User,
 )
-from app.models.enums import ActivityScope, CampaignAiMode, ChatType, InteractionIntensity, PostSource, UserRole
+from app.models.enums import (
+    ActivityScope,
+    CampaignAiMode,
+    ChatType,
+    InteractionIntensity,
+    PostSource,
+    ProfileItemStatus,
+    UserRole,
+)
+from app.services.ai import profiles as ai_profiles
 from app.services.ai.emoji import user_premium_emoji
 from app.services.ai.generator import EDIT_ACTIONS, AiError, edit_post, generate_posts, record_usage, tokens_used
 from app.services.ai.templates import (
@@ -80,6 +95,7 @@ from app.services.posting.formatting import FormatError, has_custom_emoji, parse
 from app.services.posting.planner import send_pause_range
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
+from app.services.telegram import profiles
 from app.services.telegram.activity import ActivityOptions, ActivityRunner, ActivitySwitch
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig, client_for_account
@@ -443,6 +459,67 @@ async def account_limits(args: argparse.Namespace) -> None:
             interval = f"{a.send_interval_seconds} s" if a.send_interval_seconds else "campaign pause"
             print(f"#{a.id}: interval={interval}  messages {m.per_hour}/h {m.per_day}/day  "
                   f"comments {c.per_hour}/h {c.per_day}/day  (0 = no limit)")  # fmt: skip
+
+
+def _print_batch(batch: ProfileBatch, accounts: dict[int, TgAccount]) -> None:
+    reverts = f" (rollback of #{batch.reverts_batch_id})" if batch.reverts_batch_id else ""
+    print(f"profile batch #{batch.id}: {batch.status}{reverts}")
+    for item in batch.items:
+        account = accounts.get(item.account_id)
+        old = f"{account.first_name or ''} @{account.username or '-'}" if account else ""
+        new = {f: getattr(item, f) for f in profiles.FIELDS if getattr(item, f) is not None}
+        avatar = f" avatar=media#{item.avatar_media_id}" if item.avatar_media_id else ""
+        issues = profiles.problems(item, account) if account else []
+        notes = ("  ERR: " + "; ".join(issues) if issues else "") + (f"  {item.error_code}" if item.error_code else "")
+        print(f"  item #{item.id} account #{item.account_id} [{old}] {item.status} -> {new}{avatar}{notes}")
+
+
+async def _batch_accounts(db: AsyncSession, batch: ProfileBatch) -> dict[int, TgAccount]:
+    ids = [i.account_id for i in batch.items]
+    return {a.id: a for a in await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids)))}
+
+
+async def _apply_now(db: AsyncSession, batch: ProfileBatch) -> None:
+    """CLI only (no worker): apply pending items one by one with the configured pause."""
+    pause = get_settings().profile_change_interval
+    for n, item in enumerate([i for i in batch.items if i.status == ProfileItemStatus.PENDING]):
+        if n:
+            print(f"   ... {pause:.0f} s")
+            await asyncio.sleep(pause)
+        account = await db.get(TgAccount, item.account_id)
+        client = client_for_account(account)
+        await client.connect()
+        try:
+            print(f"item #{item.id}: {await profiles.apply_item(db, item.id, client)}")
+        finally:
+            await client.disconnect()
+
+
+async def profile_cmd(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        if args.command == "new":
+            templates = {f: v for f, v in (("first_name", args.first), ("last_name", args.last), ("bio", args.bio),
+                                           ("username", args.username)) if v is not None}  # fmt: skip
+            variables = dict(v.split("=", 1) for v in args.var or [])
+            batch = await profiles.create_batch(db, args.user, args.accounts, templates=templates, variables=variables,
+                                                note=args.note)  # fmt: skip
+        else:
+            batch = await profiles.get_batch(db, args.user, args.batch)
+        if args.command == "ai":
+            await ai_profiles.ai_fill(db, batch, args.describe, language=args.language, with_username=args.usernames)
+        elif args.command == "avatars":
+            await profiles.assign_avatars(db, batch, args.media)
+        elif args.command == "set":
+            await profiles.set_value(db, batch, args.item, args.field, None if args.value == "-" else args.value)
+        elif args.command == "apply":
+            await profiles.start_batch(db, batch)
+        elif args.command == "rollback":
+            batch = await profiles.rollback_batch(db, batch)
+        await db.commit()
+        if args.command in ("apply", "rollback") and args.now:
+            await _apply_now(db, batch)
+            await db.refresh(batch)
+        _print_batch(batch, await _batch_accounts(db, batch))
 
 
 async def account_spamcheck(args: argparse.Namespace) -> None:
@@ -1044,6 +1121,42 @@ def main() -> None:
     p.add_argument("--reaction-chance", type=int, help="%% of replies with a reaction to the partner's last message")
     p.set_defaults(func=interaction_talk)
 
+    profile = sub.add_parser("profile", help="bulk profile editing of accounts").add_subparsers(required=True)
+    p = profile.add_parser("new", help="draft for accounts; templates may use {n}, {first_name}, {brand}...")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--accounts", type=int, nargs="+", required=True)
+    for opt in ("first", "last", "bio", "username"):
+        p.add_argument(f"--{opt}", help="template; '' clears the field (not for --first)")
+    p.add_argument("--var", action="append", help="variable for templates, e.g. brand=Acme (repeatable)")
+    p.add_argument("--note")
+    p.set_defaults(func=profile_cmd, command="new")
+    p = profile.add_parser("ai", help="fill names and bios of a draft by AI")
+    p.add_argument("batch", type=int)
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--describe", required=True, help="who the accounts are: brand, role, tone")
+    p.add_argument("--language")
+    p.add_argument("--usernames", action="store_true", help="also suggest usernames")
+    p.set_defaults(func=profile_cmd, command="ai")
+    p = profile.add_parser("avatars", help="distribute uploaded photos (media ids) over the accounts")
+    p.add_argument("batch", type=int)
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--media", type=int, nargs="+", required=True)
+    p.set_defaults(func=profile_cmd, command="avatars")
+    p = profile.add_parser("set", help="edit one value of the preview ('-' = keep the current value)")
+    p.add_argument("batch", type=int)
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--item", type=int, required=True)
+    p.add_argument("--field", required=True, choices=profiles.FIELDS)
+    p.add_argument("--value", required=True)
+    p.set_defaults(func=profile_cmd, command="set")
+    for command, help_ in (("show", "preview / result"), ("apply", "queue the changes (the worker applies them)"),
+                           ("rollback", "bring back the old values of an applied batch")):  # fmt: skip
+        p = profile.add_parser(command, help=help_)
+        p.add_argument("batch", type=int)
+        p.add_argument("--user", type=int, required=True)
+        p.add_argument("--now", action="store_true", help="apply right here instead of the worker")
+        p.set_defaults(func=profile_cmd, command=command)
+
     args = parser.parse_args()
     try:
         asyncio.run(args.func(args))
@@ -1051,7 +1164,13 @@ def main() -> None:
         sys.exit(f"Error: {exc}")
     except AiError as exc:
         sys.exit(f"AI error {exc.code}: {exc}")
-    except (LinkError, JoinTaskError, interaction.InteractionError, ai_campaign.AiCampaignError) as exc:
+    except (
+        LinkError,
+        JoinTaskError,
+        interaction.InteractionError,
+        ai_campaign.AiCampaignError,
+        profiles.ProfileError,
+    ) as exc:
         sys.exit(f"Error: {exc}")
 
 

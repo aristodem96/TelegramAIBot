@@ -78,6 +78,7 @@ class AccountEventType(StrEnum):
     PREMIUM_CHANGED = "premium_changed"
     FLOOD_WAIT = "flood_wait"
     CHATS_SYNCED = "chats_synced"
+    PROFILE_CHANGED = "profile_changed"  # bulk profile editing: {batch, fields}
     CHAT_LEFT = "chat_left"  # account left a chat: {chat_id, title, reason, auto}
     SPAM_CHECK = "spam_check"  # @SpamBot answer: {status, until, trigger, text}
     ACTIVITY = "activity"  # one idle-activity session: {chats, read, views, reactions, seconds, stopped_by}
@@ -97,6 +98,21 @@ class PublicationStatus(StrEnum):
     FAILED = "failed"
     SKIPPED = "skipped"
     RETRY = "retry"
+
+
+class ProfileBatchStatus(StrEnum):
+    DRAFT = "draft"  # preview: values can still be edited
+    APPLYING = "applying"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
+class ProfileItemStatus(StrEnum):
+    DRAFT = "draft"
+    PENDING = "pending"  # queued for the worker
+    DONE = "done"
+    FAILED = "failed"
+    SKIPPED = "skipped"  # nothing to change / cancelled
 
 
 class CampaignAiMode(StrEnum):
