@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -37,6 +38,22 @@ def lang_code(account: TgAccount) -> str | None:
 
 # ---- groups ----
 
+_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
+
+
+def normalize_language(value: str | None) -> str | None:
+    """ISO 639-1 code for a group (e.g. "uk", "es-ES" -> "es"); empty / "account" -> None (accounts' own language)."""
+    if value is None or value.strip().lower() in ("", "account", "default"):
+        return None
+    code = value.strip().lower().replace("_", "-").split("-")[0]
+    if not _LANGUAGE.match(code):
+        raise InteractionError(f"Invalid language code: {value!r}")
+    return code
+
+
+async def set_group_language(db: AsyncSession, group: InteractionGroup, value: str | None) -> None:
+    group.language = normalize_language(value)
+
 
 async def create_group(
     db: AsyncSession,
@@ -45,12 +62,15 @@ async def create_group(
     account_ids: list[int],
     *,
     intensity: InteractionIntensity = InteractionIntensity.MEDIUM,
+    language: str | None = None,
 ) -> InteractionGroup:
     ids = list(dict.fromkeys(account_ids))
     accounts = list(await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids), TgAccount.user_id == user_id)))
     if len(accounts) != len(ids):
         raise InteractionError("Some accounts do not exist or belong to another user")
-    group = InteractionGroup(user_id=user_id, name=name.strip()[:255] or "Group", intensity=intensity)
+    group = InteractionGroup(
+        user_id=user_id, name=name.strip()[:255] or "Group", intensity=intensity, language=normalize_language(language)
+    )
     db.add(group)
     await db.flush()
     for account_id in ids:
@@ -90,9 +110,16 @@ def ordered(a: int, b: int) -> tuple[int, int]:
 
 
 async def open_pair(
-    db: AsyncSession, group_id: int, a_id: int, b_id: int, rng: random.Random | None = None
+    db: AsyncSession,
+    group_id: int,
+    a_id: int,
+    b_id: int,
+    rng: random.Random | None = None,
+    language: str | None = None,
 ) -> InteractionPair:
-    """The active dialog of two accounts in the group, or a new one on a fresh topic."""
+    """The active dialog of two accounts in the group, or a new one on a fresh topic. A dialog started in another
+    language than the group's current one is closed: switching language mid-chat looks unnatural and the AI
+    follows the language of the history anyway."""
     first, second = ordered(a_id, b_id)
     pairs = list(
         await db.scalars(
@@ -106,8 +133,10 @@ async def open_pair(
         )
     )
     active = next((p for p in pairs if p.status == InteractionPairStatus.ACTIVE), None)
-    if active is not None:
+    if active is not None and active.language == language:
         return active
+    if active is not None:
+        active.status, active.closed_at = InteractionPairStatus.CLOSED, _now()
     previous = pairs[-1] if pairs else None
     talked = [p.topic for p in pairs if p.topic]
     pair = InteractionPair(
@@ -116,6 +145,7 @@ async def open_pair(
         account_a_id=first,
         account_b_id=second,
         topic=pick_topic(rng, exclude=talked[-1] if talked else None),
+        language=language,
         summary=", ".join(talked[-5:]) or None,
         # Peers found for the previous dialog stay valid.
         a_peer_hash=previous.a_peer_hash if previous else None,
@@ -164,7 +194,10 @@ async def dialog_step(
     Telegram errors (FloodWait, PeerFlood, ...) propagate to the caller. Commits."""
     if sender.status != AccountStatus.ACTIVE or receiver.status != AccountStatus.ACTIVE:
         return StepResult("not_ready", code="ACCOUNT_NOT_ACTIVE")
-    pair = await open_pair(db, group_id, sender.id, receiver.id, rng)
+    group = await db.get(InteractionGroup, group_id)
+    if group is None:
+        raise InteractionError(f"Interaction group #{group_id} not found")
+    pair = await open_pair(db, group_id, sender.id, receiver.id, rng, language=group.language)
     sender_is_a = sender.id == pair.account_a_id
     try:
         found = await find_partner(client, receiver, pair.a_peer_hash if sender_is_a else pair.b_peer_hash)
@@ -190,6 +223,7 @@ async def dialog_step(
             topic=pair.topic or pick_topic(rng),
             summary=pair.summary,
             history=history,
+            language=group.language,
             client=ai_client,
         )
     except AiError as exc:

@@ -65,6 +65,8 @@ How to write:
 - Never mention AI, bots, prompts, accounts, Telegram itself, promotions or links. No phone numbers, emails or
   addresses. Do not arrange real meetings, calls, money or purchases. Avoid politics, religion and other
   sensitive subjects; steer away politely if the other person brings them up.
+- If the request names a required language, write only in it, even when the persona or the chat so far uses
+  another language.
 - When the conversation has reached a natural end (usually after 6-14 messages in total), write a short goodbye
   and set end_dialog to true. Otherwise end_dialog is false."""
 
@@ -74,6 +76,14 @@ LINE_SCHEMA = {
     "required": ["message", "end_dialog"],
     "additionalProperties": False,
 }
+
+
+LANGUAGE_NAMES = {
+    "uk": "Ukrainian", "en": "English", "es": "Spanish", "ru": "Russian", "pt": "Portuguese", "de": "German",
+    "fr": "French", "it": "Italian", "pl": "Polish", "tr": "Turkish", "id": "Indonesian", "ar": "Arabic",
+    "fa": "Persian", "hi": "Hindi", "uz": "Uzbek", "kk": "Kazakh", "be": "Belarusian", "ro": "Romanian",
+    "nl": "Dutch", "cs": "Czech", "vi": "Vietnamese", "th": "Thai", "ja": "Japanese", "ko": "Korean", "zh": "Chinese",
+}  # fmt: skip
 
 
 @dataclass(slots=True)
@@ -141,7 +151,9 @@ async def generate_persona(
     return data, usage, model
 
 
-def _dialog_request(persona: str, partner: str, topic: str, summary: str | None, history: list[Turn]) -> str:
+def _dialog_request(
+    persona: str, partner: str, topic: str, summary: str | None, history: list[Turn], language: str | None
+) -> str:
     parts = [f"You are:\n{persona}", f"You are writing to: {partner}", f"Topic: {topic}"]
     if summary:
         parts.append(f"Earlier you already talked about: {summary}")
@@ -151,6 +163,10 @@ def _dialog_request(persona: str, partner: str, topic: str, summary: str | None,
         parts.append("Write your next message.")
     else:
         parts.append("The chat is empty. Write the first message that starts a conversation on the topic.")
+    if language:  # last, so it wins over the language of the persona and of the chat so far
+        name = LANGUAGE_NAMES.get(language, language)
+        parts.append(f"Required language: {name} ({language}). Write the message only in {name}, even if the chat "
+                     "so far is in another language; keep the persona's style and habits.")  # fmt: skip
     return "\n\n".join(parts)
 
 
@@ -162,12 +178,19 @@ async def compose_line(
     topic: str,
     summary: str | None,
     history: list[Turn],
+    language: str | None = None,
     client: anthropic.AsyncAnthropic | None = None,
 ) -> Line:
+    """`language` set: the dialog is written in it (group setting); None: in the persona's language."""
+    if language:
+        persona = {k: v for k, v in (persona or {}).items() if k != "language"}
+    request = _dialog_request(
+        persona_text(persona, name), partner_name or "a friend", topic, summary, history, language
+    )
     data, usage, model = await ask_json(
         client or make_client(),
         system=DIALOG_SYSTEM,
-        user=_dialog_request(persona_text(persona, name), partner_name or "a friend", topic, summary, history),
+        user=request,
         schema=LINE_SCHEMA,
         max_tokens=LINE_MAX_TOKENS,
     )

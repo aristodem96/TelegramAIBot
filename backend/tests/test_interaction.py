@@ -238,3 +238,46 @@ async def test_create_group_validates_owner(db) -> None:
     user, a, b, _ = await seed(db)
     with pytest.raises(service.InteractionError):
         await service.create_group(db, user.id + 1, "x", [a.id])
+
+
+def test_normalize_language() -> None:
+    assert service.normalize_language(None) is None and service.normalize_language("account") is None
+    assert service.normalize_language("UK") == "uk" and service.normalize_language("es-ES") == "es"
+    with pytest.raises(service.InteractionError):
+        service.normalize_language("ukrainian!")
+
+
+async def test_group_language_overrides_persona_language() -> None:
+    client = ai({"message": "привіт", "end_dialog": False})
+    await compose_line(persona=PERSONA, name="Ana", partner_name="Luis", topic="t", summary=None, history=[],
+                       language="uk", client=client)  # fmt: skip
+    content = client.messages.calls[0]["messages"][0]["content"]
+    assert content.rstrip().endswith("keep the persona's style and habits.") and "Ukrainian (uk)" in content
+    assert "Language: es" not in content
+    assert "Quirks: no capital letters" in content  # style stays
+
+    client = ai({"message": "hola", "end_dialog": False})
+    await compose_line(persona=PERSONA, name="Ana", partner_name="Luis", topic="t", summary=None, history=[],
+                       client=client)  # fmt: skip
+    content = client.messages.calls[0]["messages"][0]["content"]
+    assert "Language: es" in content and "Required language" not in content  # default: account's own
+
+
+async def test_dialog_step_uses_group_language(db) -> None:
+    user, a, b, _ = await seed(db)
+    group = await service.create_group(db, user.id, "uk", [a.id, b.id], language="uk")
+    await db.commit()
+    client = ai({"message": "привіт", "end_dialog": False})
+    tg = FakeTg(users=[tl.User(id=5002, access_hash=55)])
+    await service.dialog_step(db, group.id, a, b, tg, ai_client=client, sleep=no_sleep)
+    assert "Required language: Ukrainian (uk)" in client.messages.calls[0]["messages"][0]["content"]
+
+
+async def test_language_change_restarts_dialog(db) -> None:
+    user, a, b, group = await seed(db)
+    first = await service.open_pair(db, group.id, a.id, b.id, random.Random(1))
+    assert first.language is None
+    assert (await service.open_pair(db, group.id, a.id, b.id, language=None)).id == first.id
+    uk = await service.open_pair(db, group.id, a.id, b.id, random.Random(2), language="uk")
+    assert uk.id != first.id and uk.language == "uk" and first.status == InteractionPairStatus.CLOSED
+    assert first.topic in (uk.summary or "")

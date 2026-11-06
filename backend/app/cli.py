@@ -261,10 +261,22 @@ async def post_send(args: argparse.Namespace) -> None:
 async def interaction_group_create(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         group = await interaction.create_group(
-            db, args.user, args.name, args.accounts, intensity=InteractionIntensity(args.intensity)
-        )
+            db, args.user, args.name, args.accounts, intensity=InteractionIntensity(args.intensity),
+            language=args.language,
+        )  # fmt: skip
         await db.commit()
-        print(f"Interaction group #{group.id} {group.name!r}: {len(group.members)} accounts, status={group.status}")
+        print(f"Interaction group #{group.id} {group.name!r}: {len(group.members)} accounts, status={group.status}, "
+              f"language={group.language or 'each account its own'}")  # fmt: skip
+
+
+async def interaction_group_language(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        group = await db.get(InteractionGroup, args.group)
+        if group is None:
+            sys.exit("Group not found")
+        await interaction.set_group_language(db, group, args.language)
+        await db.commit()
+        print(f"Group #{group.id}: language={group.language or 'each account its own'}")
 
 
 async def interaction_persona(args: argparse.Namespace) -> None:
@@ -673,7 +685,12 @@ def main() -> None:
     p.add_argument(
         "--intensity", default=InteractionIntensity.MEDIUM.value, choices=[i.value for i in InteractionIntensity]
     )
+    p.add_argument("--language", help="dialog language, e.g. uk / es; default: each account its own language")
     p.set_defaults(func=interaction_group_create)
+    p = group_cmd.add_parser("language", help="set dialog language of a group ('account' = each account its own)")
+    p.add_argument("group", type=int)
+    p.add_argument("language")
+    p.set_defaults(func=interaction_group_language)
     p = inter.add_parser("persona", help="show (generate on first use) the account's AI persona")
     p.add_argument("account", type=int)
     p.add_argument("--regenerate", action="store_true")

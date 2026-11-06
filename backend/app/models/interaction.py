@@ -32,6 +32,9 @@ class InteractionGroup(TimestampMixin, Base):
     active_from_hour: Mapped[int] = mapped_column(Integer, default=9)
     active_to_hour: Mapped[int] = mapped_column(Integer, default=23)
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    # Dialog language (ISO 639-1) chosen by the user at launch; NULL = every account writes in its own language
+    # (persona / session lang_code).
+    language: Mapped[str | None] = mapped_column(String(8))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # NULL = until stopped
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -77,6 +80,7 @@ class InteractionPair(TimestampMixin, Base):
         str_enum(InteractionPairStatus), default=InteractionPairStatus.ACTIVE
     )
     topic: Mapped[str | None] = mapped_column(String(255))
+    language: Mapped[str | None] = mapped_column(String(8))  # group language when the dialog started (NULL = own)
     summary: Mapped[str | None] = mapped_column(Text)  # what was already said, so a new dialog does not repeat it
     a_peer_hash: Mapped[int | None] = mapped_column(BigInteger)  # B's access hash as seen by A
     b_peer_hash: Mapped[int | None] = mapped_column(BigInteger)  # A's access hash as seen by B
