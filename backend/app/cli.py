@@ -300,6 +300,8 @@ async def interaction_talk(args: argparse.Namespace) -> None:
         if not {a.id, b.id} <= members:
             sys.exit("Both accounts must be members of the group")
         clients = {acc.id: client_for_account(acc) for acc in (a, b)}
+        redis = Redis.from_url(get_settings().redis_url)
+        limiter = ReactionLimiter(redis)
         for c in clients.values():
             await c.connect()
         try:
@@ -309,14 +311,19 @@ async def interaction_talk(args: argparse.Namespace) -> None:
                     pause = random.uniform(5, 15)  # the partner "notices" the message
                     print(f"   ... {pause:.0f} s")
                     await asyncio.sleep(pause)
-                result = await interaction.dialog_step(db, group.id, sender, receiver, clients[sender.id])
-                print(f"{turn}. #{sender.id} -> #{receiver.id} [{result.status}] {result.text or result.code}")
+                client = clients[sender.id]
+                result = await interaction.dialog_step(
+                    db, group.id, sender, receiver, client, limiter=limiter, reaction_chance=args.reaction_chance
+                )
+                mark = " (+reaction)" if result.reacted else ""
+                print(f"{turn}. #{sender.id} -> #{receiver.id} [{result.status}]{mark} {result.text or result.code}")
                 if result.status != "sent":
                     break
                 sender, receiver = receiver, sender
         finally:
             for c in clients.values():
                 await c.disconnect()
+            await redis.aclose()
 
 
 async def account_spamcheck(args: argparse.Namespace) -> None:
@@ -701,6 +708,7 @@ def main() -> None:
     p.add_argument("--from", dest="sender", type=int, required=True)
     p.add_argument("--to", dest="receiver", type=int, required=True)
     p.add_argument("--turns", type=int, default=4)
+    p.add_argument("--reaction-chance", type=int, help="%% of replies with a reaction to the partner's last message")
     p.set_defaults(func=interaction_talk)
 
     args = parser.parse_args()

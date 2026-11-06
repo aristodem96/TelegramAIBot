@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     interaction_max_active_dialogs: int = Field(default=3, ge=1)  # per account at the same time
     interaction_history_window: int = Field(default=20, ge=2, le=100)  # dialog lines given to the AI
     interaction_typing_chars_per_second: float = Field(default=6.0, gt=0)  # "typing..." pause, VERIFY
+    interaction_reaction_chance: int = Field(default=30, ge=0, le=100)  # % of replies with a reaction to the partner
     interaction_max_concurrency: int = Field(default=20, ge=1)  # interaction steps running at once per worker
     interaction_ai_concurrency: int = Field(default=5, ge=1)  # parallel AI calls per worker
 

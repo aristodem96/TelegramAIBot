@@ -9,13 +9,14 @@ from datetime import datetime
 from telethon import TelegramClient
 from telethon import errors as tg_errors
 from telethon.tl.functions.contacts import ImportContactsRequest, ResolveUsernameRequest
-from telethon.tl.functions.messages import GetHistoryRequest, ReadHistoryRequest, SetTypingRequest
+from telethon.tl.functions.messages import GetHistoryRequest, ReadHistoryRequest, SendReactionRequest, SetTypingRequest
 from telethon.tl.types import (
     InputPeerUser,
     InputPhoneContact,
     Message,
     SendMessageCancelAction,
     SendMessageTypingAction,
+    TypeReaction,
     User,
 )
 
@@ -62,18 +63,33 @@ async def find_partner(client: TelegramClient, partner: TgAccount, cached_hash: 
     raise PeerNotFound(f"Account {partner.id} is not reachable by phone or username")
 
 
+@dataclass(slots=True)
+class DialogView:
+    turns: list[Turn]  # current dialog, oldest first
+    last_incoming_id: int  # newest message from the partner (to mark the chat read), 0 if none
+    incoming: list[Message]  # partner's messages of the current dialog, oldest first (to react to)
+
+
 async def read_dialog(
     client: TelegramClient, peer: InputPeerUser, limit: int, since: datetime | None = None
-) -> tuple[list[Turn], int]:
-    """Last `limit` text messages of the private chat (oldest first) and the newest incoming message id.
-    With `since`, earlier messages (previous dialogs of the pair) are left out of the turns."""
+) -> DialogView:
+    """Last `limit` text messages of the private chat. With `since`, earlier messages (previous dialogs of the pair)
+    are left out of the turns."""
     history = await client(GetHistoryRequest(peer=peer, offset_id=0, offset_date=None, add_offset=0, limit=limit,
                                              max_id=0, min_id=0, hash=0))  # fmt: skip
     messages = sorted((m for m in history.messages if isinstance(m, Message) and m.message), key=lambda m: m.id)
     last_incoming = max((m.id for m in messages if not m.out), default=0)
     if since is not None:
         messages = [m for m in messages if m.date is None or m.date >= since]
-    return [Turn(mine=bool(m.out), text=m.message) for m in messages], last_incoming
+    return DialogView(
+        turns=[Turn(mine=bool(m.out), text=m.message) for m in messages],
+        last_incoming_id=last_incoming,
+        incoming=[m for m in messages if not m.out],
+    )
+
+
+async def react(client: TelegramClient, peer: InputPeerUser, message: Message, reaction: TypeReaction) -> None:
+    await client(SendReactionRequest(peer=peer, msg_id=message.id, reaction=[reaction], add_to_recent=True))
 
 
 def typing_seconds(text: str, rng: random.Random | None = None) -> float:

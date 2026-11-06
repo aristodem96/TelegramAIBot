@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 from telethon.tl import types as tl
 from telethon.tl.functions.contacts import ImportContactsRequest, ResolveUsernameRequest
-from telethon.tl.functions.messages import GetHistoryRequest, ReadHistoryRequest, SetTypingRequest
+from telethon.tl.functions.messages import GetHistoryRequest, ReadHistoryRequest, SendReactionRequest, SetTypingRequest
 
 from app.models import AiUsage, InteractionMessage, InteractionPair, TgAccount, User
 from app.models.enums import AccountStatus, InteractionPairStatus
@@ -141,10 +141,10 @@ async def test_read_dialog_cuts_previous_dialogs() -> None:
         tl.Message(id=3, peer_id=peer, date=NOW - timedelta(minutes=4), message="hi!", out=True),
         tl.Message(id=4, peer_id=peer, date=NOW - timedelta(minutes=1), message="how are you", out=False),
     ]
-    turns, last_in = await read_dialog(FakeTg(history=history), tl.InputPeerUser(5002, 1), 20,
-                                       since=NOW - timedelta(hours=1))  # fmt: skip
-    assert [t.text for t in turns] == ["hey", "hi!", "how are you"] and [t.mine for t in turns] == [False, True, False]
-    assert last_in == 4
+    view = await read_dialog(FakeTg(history=history), tl.InputPeerUser(5002, 1), 20, since=NOW - timedelta(hours=1))
+    assert [t.text for t in view.turns] == ["hey", "hi!", "how are you"]
+    assert [t.mine for t in view.turns] == [False, True, False]
+    assert view.last_incoming_id == 4 and [m.id for m in view.incoming] == [2, 4]
 
 
 async def test_send_typed_shows_typing_for_text_length() -> None:
@@ -281,3 +281,76 @@ async def test_language_change_restarts_dialog(db) -> None:
     uk = await service.open_pair(db, group.id, a.id, b.id, random.Random(2), language="uk")
     assert uk.id != first.id and uk.language == "uk" and first.status == InteractionPairStatus.CLOSED
     assert first.topic in (uk.summary or "")
+
+
+class FakeLimiter:
+    def __init__(self, limit=100):
+        self.limit, self.used = limit, 0
+
+    async def allow(self, account_id):
+        return self.used < self.limit
+
+    async def add(self, account_id):
+        self.used += 1
+
+
+class Always(random.Random):
+    def random(self):
+        return 0.0  # every chance succeeds, the first weighted choice wins
+
+
+def incoming(id_, minutes_ago=1, reactions=None):
+    return tl.Message(id=id_, peer_id=tl.PeerUser(5002), date=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+                      message="que tal", out=False, reactions=reactions)  # fmt: skip
+
+
+async def test_react_to_partner_rules() -> None:
+    from app.services.interaction.messaging import DialogView
+
+    peer = tl.InputPeerUser(5002, 1)
+    sender = TgAccount(id=1, is_premium=False)
+    view = DialogView(turns=[], last_incoming_id=3, incoming=[incoming(2), incoming(3)])
+    tg, limiter = FakeTg(), FakeLimiter()
+    assert await service.react_to_partner(tg, peer, sender, view, chance=100, limiter=limiter, rng=Always())
+    sent = tg.of(SendReactionRequest)
+    assert sent[0].msg_id == 3 and isinstance(sent[0].reaction[0], tl.ReactionEmoji) and limiter.used == 1
+
+    assert not await service.react_to_partner(tg, peer, sender, view, chance=0, limiter=limiter, rng=Always())
+    assert not await service.react_to_partner(tg, peer, sender, view, chance=100, limiter=None, rng=Always())
+    assert not await service.react_to_partner(tg, peer, sender, view, chance=100, limiter=FakeLimiter(0), rng=Always())
+    old = DialogView(turns=[], last_incoming_id=3, incoming=[incoming(3, minutes_ago=60 * 24 * 10)])
+    assert not await service.react_to_partner(tg, peer, sender, old, chance=100, limiter=limiter, rng=Always())
+    mine = tl.MessageReactions(results=[tl.ReactionCount(reaction=tl.ReactionEmoji("👍"), count=1, chosen_order=0)])
+    done = DialogView(turns=[], last_incoming_id=3, incoming=[incoming(3, reactions=mine)])
+    assert not await service.react_to_partner(tg, peer, sender, done, chance=100, limiter=limiter, rng=Always())
+    assert len(tg.of(SendReactionRequest)) == 1
+
+
+async def test_dialog_step_reacts_and_react_step(db) -> None:
+    _, a, b, group = await seed(db)
+    history = [incoming(10, minutes_ago=-1)]  # written after the dialog started
+    tg = FakeTg(users=[tl.User(id=5002, access_hash=55)], history=history)
+    limiter = FakeLimiter()
+    answer = ai({"message": "jaja si", "end_dialog": False})
+    result = await service.dialog_step(db, group.id, a, b, tg, ai_client=answer, sleep=no_sleep, rng=Always(),
+                                       limiter=limiter, reaction_chance=100)  # fmt: skip
+    assert result.status == "sent" and result.reacted and limiter.used == 1
+    assert tg.of(ReadHistoryRequest)[0].max_id == 10 and tg.of(SendReactionRequest)[0].msg_id == 10
+
+    tg2 = FakeTg(history=[incoming(11, minutes_ago=-1)])
+    result = await service.react_step(db, group.id, a, b, tg2, limiter=limiter, rng=Always())
+    assert result.status == "reacted" and not tg2.sent and tg2.of(SendReactionRequest)[0].msg_id == 11
+    result = await service.react_step(db, group.id, a, b, FakeTg(history=[]), limiter=limiter, rng=Always())
+    assert result.status == "nothing"
+
+
+async def test_browse_step_uses_activity_runner() -> None:
+    calls = []
+
+    class Runner:
+        async def run(self, client, account, seconds, options):
+            calls.append((account.id, seconds, options.reaction_chance))
+            return "stats"
+
+    assert await service.browse_step(Runner(), None, TgAccount(id=1), 40, 20) == "stats"
+    assert calls == [(1, 40, 20)]

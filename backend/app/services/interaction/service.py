@@ -11,13 +11,26 @@ import anthropic
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
+from telethon import errors as tg_errors
+from telethon.tl.types import InputPeerUser
 
 from app.core.config import get_settings
 from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
 from app.models.enums import AccountStatus, InteractionIntensity, InteractionPairStatus
 from app.services.ai.generator import AiError, record_usage
 from app.services.interaction.ai import compose_line, generate_persona, pick_topic
-from app.services.interaction.messaging import PeerNotFound, Sleep, find_partner, mark_read, read_dialog, send_typed
+from app.services.interaction.messaging import (
+    DialogView,
+    PeerNotFound,
+    Sleep,
+    find_partner,
+    mark_read,
+    react,
+    read_dialog,
+    send_typed,
+)
+from app.services.telegram.activity import STOP_ERRORS, ActivityOptions, ActivityRunner, ActivityStats
+from app.services.telegram.reactions import ReactionLimiter, can_react_to, choose_reaction
 
 log = logging.getLogger(__name__)
 
@@ -172,11 +185,65 @@ async def active_dialogs(db: AsyncSession, account_id: int) -> int:
 
 @dataclass(slots=True)
 class StepResult:
-    status: str  # sent / ended / no_peer / ai_error / not_ready
+    status: str  # sent / ended / reacted / nothing / no_peer / ai_error / not_ready
     pair_id: int | None = None
     text: str | None = None
     code: str | None = None
     tokens: int = 0
+    reacted: bool = False
+
+
+# Reactions in private chats: every ordinary emoji is allowed (custom emoji are not used here).
+PRIVATE_CHAT_REACTIONS = {"type": "all", "custom": False}
+
+
+async def _partner_peer(
+    db: AsyncSession, pair: InteractionPair, sender: TgAccount, receiver: TgAccount, client: TelegramClient
+) -> InputPeerUser | None:
+    """Receiver's peer as seen by the sender (cached in the pair); None when it cannot be found."""
+    sender_is_a = sender.id == pair.account_a_id
+    try:
+        found = await find_partner(client, receiver, pair.a_peer_hash if sender_is_a else pair.b_peer_hash)
+    except PeerNotFound as exc:
+        log.info("Interaction pair %s: %s", pair.id, exc)
+        return None
+    if sender_is_a:
+        pair.a_peer_hash = found.peer.access_hash
+    else:
+        pair.b_peer_hash = found.peer.access_hash
+    pair.contacts_added = pair.a_peer_hash is not None and pair.b_peer_hash is not None
+    return found.peer
+
+
+async def react_to_partner(
+    client: TelegramClient,
+    peer: InputPeerUser,
+    sender: TgAccount,
+    view: DialogView,
+    *,
+    chance: int,
+    limiter: ReactionLimiter | None,
+    rng: random.Random | None = None,
+) -> bool:
+    """With `chance` %, put a reaction on the partner's last message (not twice, within the account's limits)."""
+    rng = rng or random.Random()
+    if limiter is None or not view.incoming or rng.random() * 100 >= chance:
+        return False
+    message = view.incoming[-1]
+    if not can_react_to(message, _now()) or not await limiter.allow(sender.id):
+        return False
+    reaction = choose_reaction(rng, sender.id, sender.is_premium, PRIVATE_CHAT_REACTIONS, message)
+    if reaction is None:
+        return False
+    try:
+        await react(client, peer, message, reaction)
+    except STOP_ERRORS:
+        raise
+    except tg_errors.RPCError as exc:  # message deleted, reactions limited, ...: just skip
+        log.info("Interaction reaction of account %s failed: %s", sender.id, exc)
+        return False
+    await limiter.add(sender.id)
+    return True
 
 
 async def dialog_step(
@@ -189,32 +256,29 @@ async def dialog_step(
     ai_client: anthropic.AsyncAnthropic | None = None,
     sleep: Sleep = asyncio.sleep,
     rng: random.Random | None = None,
+    limiter: ReactionLimiter | None = None,
+    reaction_chance: int | None = None,
 ) -> StepResult:
-    """`sender` reads its private chat with `receiver`, the AI writes the next line, it is typed and sent.
-    Telegram errors (FloodWait, PeerFlood, ...) propagate to the caller. Commits."""
+    """`sender` reads its private chat with `receiver`, sometimes reacts to the partner's last message, the AI writes
+    the next line, it is typed and sent. Telegram errors (FloodWait, PeerFlood, ...) propagate to the caller.
+    Commits."""
     if sender.status != AccountStatus.ACTIVE or receiver.status != AccountStatus.ACTIVE:
         return StepResult("not_ready", code="ACCOUNT_NOT_ACTIVE")
     group = await db.get(InteractionGroup, group_id)
     if group is None:
         raise InteractionError(f"Interaction group #{group_id} not found")
     pair = await open_pair(db, group_id, sender.id, receiver.id, rng, language=group.language)
-    sender_is_a = sender.id == pair.account_a_id
-    try:
-        found = await find_partner(client, receiver, pair.a_peer_hash if sender_is_a else pair.b_peer_hash)
-    except PeerNotFound as exc:
-        log.info("Interaction pair %s: %s", pair.id, exc)
+    peer = await _partner_peer(db, pair, sender, receiver, client)
+    if peer is None:
         await db.commit()
         return StepResult("no_peer", pair.id, code="PEER_NOT_FOUND")
-    if sender_is_a:
-        pair.a_peer_hash = found.peer.access_hash
-    else:
-        pair.b_peer_hash = found.peer.access_hash
-    pair.contacts_added = pair.a_peer_hash is not None and pair.b_peer_hash is not None
 
-    history, last_incoming = await read_dialog(
-        client, found.peer, get_settings().interaction_history_window, since=pair.created_at
-    )
-    await mark_read(client, found.peer, last_incoming)
+    settings = get_settings()
+    view = await read_dialog(client, peer, settings.interaction_history_window, since=pair.created_at)
+    await mark_read(client, peer, view.last_incoming_id)
+    chance = settings.interaction_reaction_chance if reaction_chance is None else reaction_chance
+    reacted = await react_to_partner(client, peer, sender, view, chance=chance, limiter=limiter, rng=rng)
+    history = view.turns
     try:
         line = await compose_line(
             persona=await ensure_persona(db, sender, ai_client=ai_client),
@@ -228,10 +292,10 @@ async def dialog_step(
         )
     except AiError as exc:
         await db.commit()
-        return StepResult("ai_error", pair.id, code=exc.code)
+        return StepResult("ai_error", pair.id, code=exc.code, reacted=reacted)
     await record_usage(db, sender.user_id, "interaction", line.model, line.usage)
 
-    message = await send_typed(client, found.peer, line.text, sleep=sleep, rng=rng)
+    message = await send_typed(client, peer, line.text, sleep=sleep, rng=rng)
     now = _now()
     db.add(
         InteractionMessage(
@@ -251,4 +315,39 @@ async def dialog_step(
     if line.end_dialog and pair.messages_count >= 2:
         pair.status, pair.closed_at, status = InteractionPairStatus.CLOSED, now, "ended"
     await db.commit()
-    return StepResult(status, pair.id, line.text, tokens=line.usage.total)
+    return StepResult(status, pair.id, line.text, tokens=line.usage.total, reacted=reacted)
+
+
+async def react_step(
+    db: AsyncSession,
+    group_id: int,
+    sender: TgAccount,
+    receiver: TgAccount,
+    client: TelegramClient,
+    *,
+    limiter: ReactionLimiter | None,
+    rng: random.Random | None = None,
+) -> StepResult:
+    """Only open the active dialog, read it and react to the partner's last message (no reply). Commits."""
+    if sender.status != AccountStatus.ACTIVE or receiver.status != AccountStatus.ACTIVE:
+        return StepResult("not_ready", code="ACCOUNT_NOT_ACTIVE")
+    group = await db.get(InteractionGroup, group_id)
+    if group is None:
+        raise InteractionError(f"Interaction group #{group_id} not found")
+    pair = await open_pair(db, group_id, sender.id, receiver.id, rng, language=group.language)
+    peer = await _partner_peer(db, pair, sender, receiver, client)
+    if peer is None:
+        await db.commit()
+        return StepResult("no_peer", pair.id, code="PEER_NOT_FOUND")
+    view = await read_dialog(client, peer, 5, since=pair.created_at)
+    await mark_read(client, peer, view.last_incoming_id)
+    reacted = await react_to_partner(client, peer, sender, view, chance=100, limiter=limiter, rng=rng)
+    await db.commit()
+    return StepResult("reacted" if reacted else "nothing", pair.id, reacted=reacted)
+
+
+async def browse_step(
+    runner: ActivityRunner, client: TelegramClient, account: TgAccount, seconds: float, reaction_chance: int
+) -> ActivityStats:
+    """Scroll the account's chats and channels, view posts and sometimes like them (ActivityRunner, ADR-018)."""
+    return await runner.run(client, account, seconds, ActivityOptions(reaction_chance=reaction_chance))
