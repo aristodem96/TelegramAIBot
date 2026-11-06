@@ -20,6 +20,9 @@ Usage (from backend/):
     uv run python -m app.cli join status 1
     uv run python -m app.cli activity run 1 --seconds 40 --scope channels
     uv run python -m app.cli campaign activity 1 --on --pause 30 40 --scope both --reaction-chance 15
+    uv run python -m app.cli campaign ai 1 --template 1 --mode approval --buffer 2 [--generate]
+    uv run python -m app.cli campaign review 1            # AI posts waiting for approval
+    uv run python -m app.cli post approve 12 13 --user 1  # / post reject ...
     uv run python -m app.cli interaction group create --user 1 --accounts 1 2 --name test
     uv run python -m app.cli interaction persona 1 [--regenerate --hint "..."]
     uv run python -m app.cli interaction talk 1 --from 1 --to 2 --turns 4
@@ -57,7 +60,7 @@ from app.models import (
     TgAccount,
     User,
 )
-from app.models.enums import ActivityScope, ChatType, InteractionIntensity, PostSource, UserRole
+from app.models.enums import ActivityScope, CampaignAiMode, ChatType, InteractionIntensity, PostSource, UserRole
 from app.services.ai.emoji import user_premium_emoji
 from app.services.ai.generator import EDIT_ACTIONS, AiError, edit_post, generate_posts, record_usage, tokens_used
 from app.services.ai.templates import (
@@ -70,6 +73,7 @@ from app.services.ai.templates import (
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
+from app.services.posting import ai_campaign
 from app.services.posting import limits as sending_limits
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html, to_html
@@ -511,6 +515,40 @@ async def campaign_activity(args: argparse.Namespace) -> None:
         )
 
 
+async def campaign_ai(args: argparse.Namespace) -> None:
+    """AI generation in a campaign (ADR-015): template, mode (approval / auto / off), posts prepared ahead."""
+    async with SessionFactory() as db:
+        campaign = await db.get(Campaign, args.id)
+        if campaign is None:
+            sys.exit("Campaign not found")
+        mode = CampaignAiMode(args.mode) if args.mode else None
+        await ai_campaign.configure(db, campaign, template_id=args.template, mode=mode, buffer=args.buffer)
+        await db.commit()
+        if args.generate:  # also before the campaign is started: prepare and approve posts in advance
+            print(f"generated: {await ai_campaign.generate_campaign_posts(db, campaign)}")
+        state = await ai_campaign.posts_state(db, campaign.id)
+        print(f"campaign #{campaign.id}: ai_mode={campaign.ai_mode} template={campaign.ai_template_id or '-'} "
+              f"buffer={campaign.ai_buffer}  ready={state.ready} waiting_approval={state.pending}")  # fmt: skip
+
+
+async def campaign_review(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        posts = await ai_campaign.pending_posts(db, args.id)
+        if not posts:
+            print("No AI posts waiting for approval")
+        for post in posts:
+            print(f"\n===== post #{post.id} =====\n{to_html(post.text, post.entities)}")
+        if posts:
+            print("\napprove: `post approve <ids> --user N`, reject: `post reject <ids> --user N`")
+
+
+async def post_review(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        changed = await ai_campaign.review_posts(db, args.user, args.ids, approve=args.command == "approve")
+        await db.commit()
+        print(f"{'approved' if args.command == 'approve' else 'rejected'}: {changed}")
+
+
 async def saved_list(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         account = await db.get(TgAccount, args.account)
@@ -820,6 +858,12 @@ def main() -> None:
     p.add_argument("--premium-fallback", action="store_true", help="send custom emoji as regular on non-Premium")
     p.set_defaults(func=post_create)
 
+    for command in ("approve", "reject"):
+        p = post.add_parser(command, help=f"{command} AI posts generated for a campaign")
+        p.add_argument("ids", type=int, nargs="+")
+        p.add_argument("--user", type=int, required=True)
+        p.set_defaults(func=post_review, command=command)
+
     for name, func, help_ in (("check", post_check, "dry run: validate + preflight"), ("send", post_send, "send now")):
         p = post.add_parser(name, help=help_)
         p.add_argument("id", type=int)
@@ -941,6 +985,16 @@ def main() -> None:
     p.set_defaults(func=activity_run)
 
     campaign = sub.add_parser("campaign").add_subparsers(required=True)
+    p = campaign.add_parser("ai", help="AI generation: a fresh post from a template for every run (ADR-015)")
+    p.add_argument("id", type=int)
+    p.add_argument("--template", type=int, help="template id from `ai template list`")
+    p.add_argument("--mode", choices=[m.value for m in CampaignAiMode], help="approval (default) / auto / off")
+    p.add_argument("--buffer", type=int, help="posts prepared ahead (1-10)")
+    p.add_argument("--generate", action="store_true", help="fill the buffer now (otherwise the worker does it)")
+    p.set_defaults(func=campaign_ai)
+    p = campaign.add_parser("review", help="AI posts of the campaign waiting for approval")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=campaign_review)
     p = campaign.add_parser("activity", help="show / change idle activity settings of a campaign")
     p.add_argument("id", type=int)
     switch = p.add_mutually_exclusive_group()
@@ -997,7 +1051,7 @@ def main() -> None:
         sys.exit(f"Error: {exc}")
     except AiError as exc:
         sys.exit(f"AI error {exc.code}: {exc}")
-    except (LinkError, JoinTaskError, interaction.InteractionError) as exc:
+    except (LinkError, JoinTaskError, interaction.InteractionError, ai_campaign.AiCampaignError) as exc:
         sys.exit(f"Error: {exc}")
 
 

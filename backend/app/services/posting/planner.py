@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import (
     AccountStatus,
+    CampaignAiMode,
     CampaignStatus,
     ChatType,
     PostRotation,
@@ -19,7 +20,7 @@ from app.models.enums import (
     SenderMode,
     TargetMode,
 )
-from app.services.posting import limits
+from app.services.posting import ai_campaign, limits
 from app.services.posting.schedule import ScheduleError, next_run
 
 log = logging.getLogger(__name__)
@@ -191,7 +192,16 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         campaign.status = CampaignStatus.FINISHED
         return result
     posts, accounts, chats, links = await _campaign_context(db, campaign)
-    post = pick_post(campaign, posts)
+    if campaign.ai_mode != CampaignAiMode.OFF:
+        # AI campaign (ADR-015): a fresh generated post for every run; without a ready (approved) post the run
+        # is postponed — the schedule does not move, the next tick tries again.
+        post = await ai_campaign.next_post(db, campaign)
+        if post is None:
+            result.skipped.append((0, "AI_POST_NOT_READY"))
+            return result
+        post.used_at = now
+    else:
+        post = pick_post(campaign, posts)
     used = await limits.usage(db, list(accounts), now, include_planned=True)
     load = await queued_sends(db, list(accounts))
     # Sends of one account are spread over time by its pause, so the worker queues them gradually

@@ -99,6 +99,20 @@ class PublicationStatus(StrEnum):
     RETRY = "retry"
 
 
+class CampaignAiMode(StrEnum):
+    """AI generation in a campaign (ADR-015): a new post from the campaign's template for every run."""
+
+    OFF = "off"
+    APPROVAL = "approval"  # generated posts wait for the user's approval
+    AUTO = "auto"  # posts that pass validation go out without review
+
+
+class PostReview(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class CampaignStatus(StrEnum):
     DRAFT = "draft"
     ACTIVE = "active"

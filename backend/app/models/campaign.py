@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
     ActivityScope,
+    CampaignAiMode,
     CampaignStatus,
     PostRotation,
     ScheduleType,
@@ -51,6 +52,13 @@ class Campaign(TimestampMixin, Base):
     delete_previous: Mapped[bool] = mapped_column(Boolean, default=False)
 
     rotation_cursor: Mapped[int] = mapped_column(Integer, default=0)  # next post index for SEQUENTIAL
+
+    # AI generation (ADR-015): a fresh post from the template for every run, `ai_buffer` posts prepared ahead.
+    ai_template_id: Mapped[int | None] = mapped_column(ForeignKey("ai_templates.id", ondelete="SET NULL"))
+    ai_mode: Mapped[CampaignAiMode] = mapped_column(
+        str_enum(CampaignAiMode), default=CampaignAiMode.OFF, server_default=CampaignAiMode.OFF.value
+    )
+    ai_buffer: Mapped[int] = mapped_column(Integer, default=2, server_default="2")
 
     # Pause between two sends of the same account: random in [min, max] seconds; NULL = default from settings.
     pause_min_seconds: Mapped[int | None] = mapped_column(Integer)

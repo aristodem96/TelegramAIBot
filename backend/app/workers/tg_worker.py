@@ -31,6 +31,7 @@ from app.models import Campaign, JoinItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
+from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
@@ -208,6 +209,12 @@ async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason:
         return f"{result.status} {result.reason or ''}".strip()
 
 
+async def campaign_ai_posts(ctx: dict[str, Any], campaign_id: int) -> str:
+    """Generate AI posts ahead for a campaign (ADR-015): to approve, or ready at once in auto mode."""
+    async with SessionFactory() as db:
+        return await ai_campaign.fill_campaign(db, campaign_id)
+
+
 async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
     # One step of a member at a time, even if the tick queued it twice (e.g. the partner was woken up meanwhile).
     lock = ctx["redis"].lock(f"interaction:member:{member_id}", timeout=900, blocking=False)
@@ -271,6 +278,12 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             joins += job is not None
         await db.commit()
 
+        window = int(now.timestamp() // 600)  # at most one AI generation per campaign per 10 minutes
+        for campaign_id in await ai_campaign.campaigns_to_fill(db):
+            await ctx["redis"].enqueue_job(
+                "campaign_ai_posts", campaign_id, _job_id=f"campaign_ai:{campaign_id}:{window}"
+            )
+
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
             await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
 
@@ -307,7 +320,15 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     # A big account (hundreds of chats) needs more than the default job timeout to sync.
-    functions = [publish, join, func(sync_chats, timeout=1800), spam_check, interaction_step, leave_chat]
+    functions = [
+        publish,
+        join,
+        func(sync_chats, timeout=1800),
+        spam_check,
+        interaction_step,
+        leave_chat,
+        campaign_ai_posts,
+    ]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown

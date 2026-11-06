@@ -5,7 +5,7 @@ from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, I
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
-from app.models.enums import PostSource, PublicationStatus, str_enum
+from app.models.enums import PostReview, PostSource, PublicationStatus, str_enum
 
 
 class Post(TimestampMixin, Base):
@@ -25,6 +25,10 @@ class Post(TimestampMixin, Base):
     premium_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[PostSource] = mapped_column(str_enum(PostSource), default=PostSource.EDITOR)
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)  # blocked by moderation
+    # AI posts generated for a campaign (ADR-015): review state and when the post was used by a run (once).
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"), index=True)
+    review_status: Mapped[PostReview | None] = mapped_column(str_enum(PostReview))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Publication(TimestampMixin, Base):
