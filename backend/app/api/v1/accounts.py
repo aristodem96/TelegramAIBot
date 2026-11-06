@@ -1,15 +1,55 @@
+import json
+import re
+import time
 from typing import Annotated
 
-from fastapi import APIRouter, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from pydantic import ValidationError
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import CurrentUser, Db, Paging, get_owned_or_404
-from app.models import AccountChat, TgAccount
-from app.models.enums import AccountStatus
-from app.schemas.accounts import AccountOut
+from app.api.deps import CurrentUser, Db, Paging, get_login_store, get_owned_or_404, get_throttle
+from app.api.errors import ApiError
+from app.api.queue import Queue, get_queue
+from app.core import crypto
+from app.models import AccountChat, AccountImportBatch, TgAccount, User
+from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus
+from app.schemas.accounts import (
+    AccountDetailOut,
+    AccountOut,
+    AccountUpdate,
+    ActionRequest,
+    ActionResult,
+    ActionSkipped,
+    EventOut,
+    ImportBatchOut,
+    ImportItemOut,
+    ImportOptions,
+    LimitsUpdate,
+    LoginComplete,
+    LoginStart,
+    LoginStarted,
+    ProxyIn,
+    ProxyOut,
+)
 from app.schemas.common import Page
+from app.services import events as event_service
+from app.services.auth import Throttle
+from app.services.telegram import accounts as acc
+from app.services.telegram import imports as import_service
+from app.services.telegram.accounts import AccountError
+from app.services.telegram.client import ProxyConfig, TelegramConfigError, decrypt_proxy, encrypt_proxy
+from app.services.telegram.imports import Upload
+from app.services.telegram.login_store import LoginStore
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+LOGIN_STARTS_PER_HOUR = 10
+LOG_OUT_MAX = 10  # deleting with a Telegram log-out connects to each account: keep the request short
+_PHONE = re.compile(r"^\+?\d{7,15}$")
+
+
+# ---- output ----
 
 
 def _chats_count():
@@ -31,28 +71,330 @@ def _to_out(account: TgAccount, chats_count: int) -> AccountOut:
     )
 
 
+async def _outs(db: AsyncSession, accounts: list[TgAccount]) -> list[AccountOut]:
+    if not accounts:
+        return []
+    rows = await db.execute(
+        select(AccountChat.account_id, func.count())
+        .where(AccountChat.account_id.in_([a.id for a in accounts]), AccountChat.is_member.is_(True))
+        .group_by(AccountChat.account_id)
+    )
+    counts = dict(rows.all())
+    return [_to_out(a, counts.get(a.id, 0)) for a in accounts]
+
+
+def _detail(account: TgAccount, chats_count: int) -> AccountDetailOut:
+    proxy = decrypt_proxy(account.proxy_enc)
+    lang = (account.device or {}).get("lang_code")
+    return AccountDetailOut.model_validate(
+        {
+            **_to_out(account, chats_count).model_dump(),
+            "api_id": account.api_id,
+            "proxy": ProxyOut(type=proxy.type, host=proxy.host, port=proxy.port, has_auth=bool(proxy.username))
+            if proxy
+            else None,
+            "lang_code": lang if isinstance(lang, str) else None,
+        }
+    )
+
+
+def _batch_out(batch: AccountImportBatch) -> ImportBatchOut:
+    count = {s: sum(1 for i in batch.items if i.status == s) for s in ImportItemStatus}
+    return ImportBatchOut(
+        id=batch.id,
+        created_at=batch.created_at,
+        total=len(batch.items),
+        pending=count[ImportItemStatus.PENDING],
+        done=count[ImportItemStatus.DONE],
+        failed=count[ImportItemStatus.FAILED],
+        finished=count[ImportItemStatus.PENDING] == 0,
+        items=[ImportItemOut.model_validate(i) for i in batch.items],
+    )
+
+
+# ---- input helpers ----
+
+
+def _proxy_config(new: ProxyIn, existing: ProxyConfig | None = None) -> ProxyConfig:
+    """The stored proxy for the form value; secrets that were not sent are kept from `existing` (never shown)."""
+    password, secret = new.password, new.secret
+    if existing is not None and existing.type == new.type and existing.host == new.host:
+        if password is None and new.username and new.username == existing.username:
+            password = existing.password
+        if secret is None:
+            secret = existing.secret
+    if new.type == "mtproto" and not secret:
+        raise ApiError(422, "PROXY_SECRET_REQUIRED", "An MTProto proxy needs a secret")
+    return ProxyConfig(
+        type=new.type,
+        host=new.host.strip(),
+        port=new.port,
+        username=new.username or None,
+        password=password or None,
+        secret=secret if new.type == "mtproto" else None,
+    )
+
+
+def _check_own_api(api_id: int | None, api_hash: str | None) -> None:
+    if (api_id is None) != (api_hash is None):
+        raise ApiError(422, "API_CREDENTIALS_INCOMPLETE", "Give both api_id and api_hash, or neither")
+
+
+async def _owned_accounts(db: AsyncSession, user: User, ids: list[int]) -> dict[int, TgAccount]:
+    rows = await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids), TgAccount.user_id == user.id))
+    return {a.id: a for a in rows}
+
+
+# ---- list ----
+
+
 @router.get("")
 async def list_accounts(
     user: CurrentUser,
     db: Db,
     paging: Paging,
     status: Annotated[AccountStatus | None, Query()] = None,
+    premium: Annotated[bool | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=64, description="Search in name, username and phone")] = None,
 ) -> Page[AccountOut]:
     where = [TgAccount.user_id == user.id]
     if status is not None:
         where.append(TgAccount.status == status)
+    if premium is not None:
+        where.append(TgAccount.is_premium.is_(premium))
+    if q and q.strip():
+        needle = q.strip().lower()
+        where.append(
+            or_(
+                *(
+                    func.lower(col).contains(needle, autoescape=True)
+                    for col in (TgAccount.username, TgAccount.first_name, TgAccount.phone)
+                )
+            )
+        )
     total = await db.scalar(select(func.count()).select_from(TgAccount).where(*where)) or 0
     rows = await db.execute(
         select(TgAccount, _chats_count()).where(*where).order_by(TgAccount.id).limit(paging.limit).offset(paging.offset)
     )
-    items = [_to_out(account, count) for account, count in rows]
-    return Page[AccountOut](items=items, total=total, limit=paging.limit, offset=paging.offset)
+    return Page[AccountOut](
+        items=[_to_out(account, count) for account, count in rows],
+        total=total,
+        limit=paging.limit,
+        offset=paging.offset,
+    )
+
+
+# ---- bulk import (static paths first: they must not be read as an account id) ----
+
+
+@router.post("/imports", status_code=201)
+async def start_import(
+    user: CurrentUser,
+    db: Db,
+    queue: Annotated[Queue, Depends(get_queue)],
+    files: Annotated[list[UploadFile], File(description=".session files, their .json files, or .zip archives")],
+    options: Annotated[str | None, Form(description="JSON of ImportOptions: own api_id / api_hash, proxy")] = None,
+) -> ImportBatchOut:
+    """Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress."""
+    try:
+        opts = ImportOptions.model_validate(json.loads(options)) if options else ImportOptions()
+    except (ValueError, ValidationError) as exc:
+        raise ApiError(422, "INVALID_IMPORT_OPTIONS", "The import options are invalid") from exc
+    _check_own_api(opts.api_id, opts.api_hash)
+    uploads = [Upload(f.filename or "", await f.read()) for f in files]
+    batch = await import_service.create_batch(
+        db,
+        user.id,
+        uploads,
+        api_id=opts.api_id,
+        api_hash=opts.api_hash,
+        proxy=_proxy_config(opts.proxy) if opts.proxy else None,
+    )
+    await db.commit()
+    for item_id in import_service.pending_ids(batch):
+        await queue.enqueue("account_import", item_id, job_id=f"account_import:{item_id}")
+    return _batch_out(batch)
+
+
+@router.get("/imports")
+async def list_imports(
+    user: CurrentUser, db: Db, limit: Annotated[int, Query(ge=1, le=50)] = 10
+) -> list[ImportBatchOut]:
+    batches = await db.scalars(
+        select(AccountImportBatch)
+        .where(AccountImportBatch.user_id == user.id)
+        .order_by(AccountImportBatch.id.desc())
+        .limit(limit)
+    )
+    return [_batch_out(b) for b in batches]
+
+
+@router.get("/imports/{batch_id}")
+async def get_import(batch_id: int, user: CurrentUser, db: Db) -> ImportBatchOut:
+    return _batch_out(await get_owned_or_404(db, AccountImportBatch, batch_id, user.id))
+
+
+# ---- phone login ----
+
+
+@router.post("/login/start")
+async def start_login(
+    body: LoginStart,
+    user: CurrentUser,
+    store: Annotated[LoginStore, Depends(get_login_store)],
+    throttle: Annotated[Throttle, Depends(get_throttle)],
+) -> LoginStarted:
+    """Sends the login code to the phone (Telegram app / SMS)."""
+    _check_own_api(body.api_id, body.api_hash)
+    phone = re.sub(r"[\s\-()]", "", body.phone)
+    if not _PHONE.match(phone):
+        raise ApiError(422, "INVALID_PHONE", "Invalid phone number")
+    key = f"throttle:tg-login:{user.id}"
+    await throttle.check(key, LOGIN_STARTS_PER_HOUR)
+    await throttle.hit(key, 3600)
+    try:
+        login_id = await acc.start_login(
+            store,
+            user.id,
+            phone if phone.startswith("+") else f"+{phone}",
+            body.api_id,
+            body.api_hash,
+            _proxy_config(body.proxy) if body.proxy else None,
+        )
+    except TelegramConfigError as exc:
+        raise ApiError(422, "NO_API_CREDENTIALS", str(exc)) from exc
+    return LoginStarted(login_id=login_id)
+
+
+@router.post("/login/complete", status_code=201)
+async def complete_login(
+    body: LoginComplete,
+    user: CurrentUser,
+    db: Db,
+    store: Annotated[LoginStore, Depends(get_login_store)],
+) -> AccountOut:
+    """Code -> account. With two-step verification the answer is 400 `PASSWORD_REQUIRED`: call again with `password`."""
+    account = await acc.complete_login(
+        db, store, body.login_id, code=body.code, password=body.password, expected_user_id=user.id
+    )
+    return (await _outs(db, [account]))[0]
+
+
+# ---- limits and actions on several accounts ----
+
+
+@router.post("/limits")
+async def set_limits(body: LimitsUpdate, user: CurrentUser, db: Db) -> list[AccountOut]:
+    """Sending pace and limits of the chosen accounts at once."""
+    accounts = await _owned_accounts(db, user, list(dict.fromkeys(body.ids)))
+    if len(accounts) != len(set(body.ids)):
+        raise ApiError(404, "NOT_FOUND", "Account not found")
+    changes = {k: getattr(body, k) for k in body.model_fields_set - {"ids"}}
+    for account in accounts.values():
+        for field, value in changes.items():
+            setattr(account, field, value)
+    await db.commit()
+    return await _outs(db, list(accounts.values()))
+
+
+@router.post("/actions")
+async def run_action(
+    body: ActionRequest, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> ActionResult:
+    """One action for one or many accounts. Accounts that cannot take it are listed in `skipped` with the reason."""
+    ids = list(dict.fromkeys(body.ids))
+    if body.action == "delete" and body.log_out and len(ids) > LOG_OUT_MAX:
+        raise ApiError(422, "LOG_OUT_LIMIT", "Too many accounts to log out at once", {"max": LOG_OUT_MAX})
+    accounts = await _owned_accounts(db, user, ids)
+    result = ActionResult(done=[], skipped=[])
+    minute = int(time.time() // 60)
+
+    for account_id in ids:
+        account = accounts.get(account_id)
+        if account is None:
+            result.skipped.append(ActionSkipped(id=account_id, code="NOT_FOUND"))
+            continue
+        usable = account.status not in (AccountStatus.DEAD, AccountStatus.DISCONNECTED)
+        try:
+            match body.action:
+                case "sync" | "spamcheck" if not usable:
+                    result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
+                    continue
+                case "sync":
+                    await queue.enqueue("sync_chats", account_id, job_id=f"sync_chats:{account_id}:manual:{minute}")
+                case "spamcheck":
+                    await queue.enqueue(
+                        "spam_check", account_id, "manual", job_id=f"spam_check:{account_id}:manual:{minute}"
+                    )
+                case "refresh":
+                    await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
+                case "deactivate":
+                    await acc.deactivate_account(db, account, user.id)
+                case "reactivate":
+                    acc.activate_account(db, account, user.id)
+                    await db.commit()
+                    await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
+                case "delete":
+                    await acc.disconnect_account(db, account, user.id, log_out=body.log_out)
+        except AccountError as exc:  # raised before anything changed, earlier accounts of the loop stay
+            code = "ACCOUNT_DEAD" if "dead" in str(exc).lower() else "NOT_DISCONNECTED"
+            result.skipped.append(ActionSkipped(id=account_id, code=code))
+            continue
+        except Exception:  # noqa: BLE001 - only "delete" talks to Telegram (log out): the account stays
+            if body.action != "delete":
+                raise
+            result.skipped.append(ActionSkipped(id=account_id, code="LOG_OUT_FAILED"))
+            continue
+        result.done.append(account_id)
+    await db.commit()
+    return result
+
+
+# ---- one account ----
 
 
 @router.get("/{account_id}")
-async def get_account(account_id: int, user: CurrentUser, db: Db) -> AccountOut:
+async def get_account(account_id: int, user: CurrentUser, db: Db) -> AccountDetailOut:
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
     count = await db.scalar(
         select(func.count()).where(AccountChat.account_id == account.id, AccountChat.is_member.is_(True))
     )
-    return _to_out(account, count or 0)
+    return _detail(account, count or 0)
+
+
+@router.patch("/{account_id}")
+async def update_account(account_id: int, body: AccountUpdate, user: CurrentUser, db: Db) -> AccountDetailOut:
+    """Own api_id / api_hash and proxy. A running connection picks the change up when it reconnects (within hours)."""
+    account = await get_owned_or_404(db, TgAccount, account_id, user.id)
+    fields = body.model_fields_set
+    if fields & {"api_id", "api_hash"}:
+        _check_own_api(body.api_id, body.api_hash)
+        account.api_id = body.api_id
+        account.api_hash_enc = crypto.encrypt(body.api_hash) if body.api_hash else None
+    if "proxy" in fields:
+        account.proxy_enc = encrypt_proxy(
+            _proxy_config(body.proxy, decrypt_proxy(account.proxy_enc)) if body.proxy else None
+        )
+    await db.commit()
+    count = await db.scalar(
+        select(func.count()).where(AccountChat.account_id == account.id, AccountChat.is_member.is_(True))
+    )
+    return _detail(account, count or 0)
+
+
+@router.get("/{account_id}/events")
+async def list_account_events(
+    account_id: int,
+    user: CurrentUser,
+    db: Db,
+    paging: Paging,
+    type: Annotated[list[AccountEventType] | None, Query()] = None,
+) -> Page[EventOut]:
+    """The account's journal, newest first: FloodWait, @SpamBot checks, leaving groups, activity, profile changes."""
+    account = await get_owned_or_404(db, TgAccount, account_id, user.id)
+    items, total = await event_service.list_account_events(
+        db, account.id, types=type, limit=paging.limit, offset=paging.offset
+    )
+    return Page[EventOut](
+        items=[EventOut.model_validate(e) for e in items], total=total, limit=paging.limit, offset=paging.offset
+    )

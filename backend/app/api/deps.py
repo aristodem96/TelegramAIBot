@@ -16,6 +16,7 @@ from app.db.session import get_db
 from app.models import User
 from app.models.enums import UserRole, UserStatus
 from app.services.auth import Throttle
+from app.services.telegram.login_store import LoginStore
 
 _bearer = HTTPBearer(auto_error=False, description="Access token (JWT) of the logged-in user")
 
@@ -89,3 +90,7 @@ def _redis() -> Redis:
 
 def get_throttle() -> Throttle:
     return Throttle(_redis())
+
+
+def get_login_store() -> LoginStore:
+    return LoginStore(_redis())

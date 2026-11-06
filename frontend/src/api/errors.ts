@@ -29,7 +29,7 @@ export function toApiError(status: number, body: unknown): ApiError {
 /** Text for the user: by the stable code, in the interface language; unknown codes fall back to a generic text. */
 export function errorMessage(t: TFunction, error: unknown): string {
   if (error instanceof ApiError) {
-    return t(`errors.${error.code}`, { ...error.params, defaultValue: t('errors.UNKNOWN') })
+    return t(`errors.${error.code}`, { ...error.params, message: error.message, defaultValue: t('errors.UNKNOWN') })
   }
   return t('errors.UNKNOWN')
 }

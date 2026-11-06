@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Any, Literal
 
-from app.models.enums import AccountStatus, SpamStatus
+from pydantic import BaseModel, Field
+
+from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus, SpamStatus
 from app.schemas.common import ApiModel
 
 
@@ -35,3 +38,129 @@ class AccountOut(ApiModel):
     last_connected_at: datetime | None
     chats_synced_at: datetime | None
     created_at: datetime
+
+
+# ---- details, connection, limits ----
+
+
+class ProxyIn(BaseModel):
+    type: Literal["socks5", "http", "mtproto"]
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(ge=1, le=65535)
+    username: str | None = Field(default=None, max_length=128)
+    password: str | None = Field(default=None, max_length=128)
+    secret: str | None = Field(default=None, max_length=256)  # mtproto only
+
+
+class ProxyOut(BaseModel):
+    """The proxy without its secrets."""
+
+    type: str
+    host: str
+    port: int
+    has_auth: bool
+
+
+class AccountDetailOut(AccountOut):
+    api_id: int | None  # own api_id (the hash is never returned)
+    proxy: ProxyOut | None
+    lang_code: str | None  # client language from the session's .json; @SpamBot answers in it
+
+
+class AccountUpdate(BaseModel):
+    """Connection settings. Only the fields that are sent change; `null` clears: api_id + api_hash both null -> service
+    defaults, proxy null -> no proxy. A proxy sent without a password keeps the stored one (same user name)."""
+
+    api_id: int | None = Field(default=None, ge=1)
+    api_hash: str | None = Field(default=None, min_length=8, max_length=64)
+    proxy: ProxyIn | None = None
+
+
+class LimitsUpdate(BaseModel):
+    """Pace and limits of the chosen accounts. Only the fields that are sent change; `null` = back to the default,
+    0 = no limit."""
+
+    ids: list[int] = Field(min_length=1, max_length=500)
+    send_interval_seconds: int | None = Field(default=None, ge=0, le=86400)
+    max_messages_per_hour: int | None = Field(default=None, ge=0, le=100000)
+    max_messages_per_day: int | None = Field(default=None, ge=0, le=100000)
+    max_comments_per_hour: int | None = Field(default=None, ge=0, le=100000)
+    max_comments_per_day: int | None = Field(default=None, ge=0, le=100000)
+
+
+AccountAction = Literal["sync", "spamcheck", "refresh", "deactivate", "reactivate", "delete"]
+
+
+class ActionRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    action: AccountAction
+    log_out: bool = Field(default=False, description="delete only: also end the Telegram session (a few accounts)")
+
+
+class ActionSkipped(BaseModel):
+    id: int
+    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / ...
+
+
+class ActionResult(BaseModel):
+    """`done` = started or applied (sync, @SpamBot check and refresh run in the background: watch the account list)."""
+
+    done: list[int]
+    skipped: list[ActionSkipped]
+
+
+class EventOut(ApiModel):
+    id: int
+    type: AccountEventType
+    data: dict[str, Any] | None
+    created_at: datetime
+
+
+# ---- phone login ----
+
+
+class LoginStart(BaseModel):
+    phone: str = Field(max_length=32)
+    api_id: int | None = Field(default=None, ge=1)
+    api_hash: str | None = Field(default=None, min_length=8, max_length=64)
+    proxy: ProxyIn | None = None
+
+
+class LoginStarted(BaseModel):
+    login_id: str
+
+
+class LoginComplete(BaseModel):
+    login_id: str = Field(max_length=64)
+    code: str | None = Field(default=None, max_length=16)
+    password: str | None = Field(default=None, max_length=256)  # 2FA; used once, never stored
+
+
+# ---- bulk import ----
+
+
+class ImportOptions(BaseModel):
+    api_id: int | None = Field(default=None, ge=1)
+    api_hash: str | None = Field(default=None, min_length=8, max_length=64)
+    proxy: ProxyIn | None = None
+
+
+class ImportItemOut(ApiModel):
+    id: int
+    filename: str
+    has_json: bool
+    status: ImportItemStatus
+    account_id: int | None
+    error_code: str | None
+    error_text: str | None
+
+
+class ImportBatchOut(BaseModel):
+    id: int
+    created_at: datetime
+    total: int
+    pending: int
+    done: int
+    failed: int
+    finished: bool
+    items: list[ImportItemOut]

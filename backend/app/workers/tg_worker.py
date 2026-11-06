@@ -8,6 +8,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
+- account_import(item_id): connect one uploaded .session of a bulk import (panel).
+- account_refresh(account_id): check the session and update the profile / Premium flag (panel button).
 """
 
 import asyncio
@@ -33,8 +35,9 @@ from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
+from app.services.telegram import imports as account_imports
 from app.services.telegram import profiles
-from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
@@ -155,6 +158,29 @@ async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
         except AccountError as exc:
             return f"error: {exc}"
         return f"added={result.added} left={result.left}"
+
+
+async def account_import(ctx: dict[str, Any], item_id: int) -> str:
+    """Connect one session of a bulk import; the result is stored on the item (the panel polls the batch)."""
+    async with SessionFactory() as db:
+        return await account_imports.run_item(db, item_id)
+
+
+async def account_refresh(ctx: dict[str, Any], account_id: int) -> str:
+    """Check that the session is alive and update username, name and Premium (dead -> status `dead`)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status == AccountStatus.DISCONNECTED:
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                await refresh_account(db, account, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        if account.status == AccountStatus.DEAD:
+            await pool.forget(account.id)
+        return account.status.value
 
 
 async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
@@ -310,6 +336,9 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                 "campaign_ai_posts", campaign_id, _job_id=f"campaign_ai:{campaign_id}:{window}"
             )
 
+        for item_id in await account_imports.stale_pending_ids(db, now):  # imports the API could not queue
+            await ctx["redis"].enqueue_job("account_import", item_id, _job_id=f"account_import:{item_id}")
+
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
             await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
 
@@ -355,6 +384,8 @@ class WorkerSettings:
         leave_chat,
         campaign_ai_posts,
         profile_apply,
+        account_import,
+        account_refresh,
     ]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup

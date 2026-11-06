@@ -24,7 +24,7 @@ export type NavItem = {
 
 export const NAV: NavItem[] = [
   { key: 'dashboard', path: '/', icon: Home, ready: true },
-  { key: 'accounts', path: '/accounts', icon: Users, ready: false },
+  { key: 'accounts', path: '/accounts', icon: Users, ready: true },
   { key: 'chats', path: '/chats', icon: MessagesSquare, ready: false },
   { key: 'joining', path: '/joining', icon: UserPlus, ready: false },
   { key: 'posts', path: '/posts', icon: FileText, ready: false },

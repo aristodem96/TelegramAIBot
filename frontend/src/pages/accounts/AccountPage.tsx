@@ -1,0 +1,351 @@
+import { ArrowLeft, Ban, CirclePlay, Gauge, Loader2, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+
+import { errorMessage } from '@/api/errors'
+import type { components } from '@/api/schema'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select } from '@/components/ui/select'
+import { formatDateTime, formatRelative } from '@/lib/format'
+
+import { apiFrom, ConnectionFields, emptyConnection, proxyFrom, type ConnectionValue } from './ConnectionFields'
+import { DeleteDialog } from './DeleteDialog'
+import { LimitsDialog } from './LimitsDialog'
+import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
+import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
+import { accountTitle, type AccountDetail } from './state'
+
+type EventType = components['schemas']['AccountEventType']
+const EVENT_TYPES: EventType[] = [
+  'connected',
+  'disconnected',
+  'status_changed',
+  'premium_changed',
+  'flood_wait',
+  'chats_synced',
+  'profile_changed',
+  'chat_left',
+  'spam_check',
+  'activity',
+  'interaction',
+  'error',
+]
+const EVENTS_PAGE = 20
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right break-words">{children}</dd>
+    </div>
+  )
+}
+
+function connectionFrom(a: AccountDetail): ConnectionValue {
+  return {
+    ...emptyConnection,
+    apiId: a.api_id ? String(a.api_id) : '',
+    proxyOn: a.proxy !== null,
+    proxyType: (a.proxy?.type as ConnectionValue['proxyType']) ?? 'socks5',
+    host: a.proxy?.host ?? '',
+    port: a.proxy ? String(a.proxy.port) : '',
+    // Stored secrets are never returned; an empty password / secret field keeps them.
+  }
+}
+
+function ConnectionCard({ account }: { account: AccountDetail }) {
+  const { t } = useTranslation()
+  const [value, setValue] = useState(() => connectionFrom(account))
+  const update = useUpdateConnection(account.id)
+  const [saved, setSaved] = useState(false)
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    setSaved(false)
+    const api = apiFrom(value)
+    const clearApi = value.apiId.trim() === ''
+    update.mutate(
+      {
+        // Own api: id + hash together, or both cleared. An unchanged id with an empty hash leaves the stored pair.
+        ...(api.api_id ? api : clearApi ? { api_id: null, api_hash: null } : {}),
+        proxy: proxyFrom(value),
+      },
+      { onSuccess: () => setSaved(true) },
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('account.connection')}</CardTitle>
+        <CardDescription>{t('account.connectionHint')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          {update.error && <Alert>{errorMessage(t, update.error)}</Alert>}
+          <ConnectionFields value={value} onChange={setValue} hasStoredSecrets />
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={update.isPending}>
+              {update.isPending && <Loader2 className="animate-spin" />}
+              {t('common.save')}
+            </Button>
+            {saved && (
+              <span role="status" className="text-sm text-primary">
+                {t('common.saved')}
+              </span>
+            )}
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+function EventsCard({ id }: { id: number }) {
+  const { t } = useTranslation()
+  const [type, setType] = useState('')
+  const [page, setPage] = useState(0)
+  const events = useEvents(id, type ? [type as EventType] : [], EVENTS_PAGE, page * EVENTS_PAGE)
+  const total = events.data?.total ?? 0
+  return (
+    <Card>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+        <CardTitle>{t('account.events')}</CardTitle>
+        <Select
+          aria-label={t('account.eventType')}
+          className="w-48"
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">{t('account.allEvents')}</option>
+          {EVENT_TYPES.map((e) => (
+            <option key={e} value={e}>
+              {t(`events.${e}`)}
+            </option>
+          ))}
+        </Select>
+      </CardHeader>
+      <CardContent>
+        {events.error && <Alert>{errorMessage(t, events.error)}</Alert>}
+        {events.isPending ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : events.data && events.data.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('account.noEvents')}</p>
+        ) : (
+          <ul className="divide-y">
+            {events.data?.items.map((event) => (
+              <li key={event.id} className="flex flex-col gap-0.5 py-2 text-sm sm:flex-row sm:gap-4">
+                <span className="w-44 shrink-0 text-xs text-muted-foreground">{formatDateTime(event.created_at)}</span>
+                <span className="font-medium">{t(`events.${event.type}`)}</span>
+                {event.data && (
+                  <span className="min-w-0 text-xs break-words text-muted-foreground">
+                    {Object.entries(event.data)
+                      .filter(([, v]) => v !== null && v !== '')
+                      .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+                      .join(' · ')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {total > EVENTS_PAGE && (
+          <div className="mt-3 flex justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
+              {t('common.back')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={(page + 1) * EVENTS_PAGE >= total}
+              onClick={() => setPage(page + 1)}
+            >
+              {t('common.next')}
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export function AccountPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const id = Number(useParams().id)
+  const account = useAccount(id)
+  const action = useAction()
+  const [dialog, setDialog] = useState<'limits' | 'delete' | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => setNotice(null), [id])
+
+  if (account.isPending) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+        <Loader2 className="size-4 animate-spin" />
+        {t('common.loading')}
+      </div>
+    )
+  }
+  if (account.error || !account.data) {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <Alert>{errorMessage(t, account.error)}</Alert>
+        <Button asChild variant="outline">
+          <Link to="/accounts">{t('account.backToList')}</Link>
+        </Button>
+      </div>
+    )
+  }
+  const a = account.data
+
+  function run(kind: ActionKind) {
+    setNotice(null)
+    action.mutate(
+      { action: kind, ids: [id], log_out: false },
+      {
+        onSuccess: (r) =>
+          setNotice(
+            r.skipped.length
+              ? r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; ')
+              : t(`actions.done.${kind}`, { count: r.done.length }),
+          ),
+      },
+    )
+  }
+
+  const usable = a.status !== 'dead' && a.status !== 'disconnected'
+  const fmt = (v: number | null) => (v === null ? t('limits.defaultValue') : v === 0 ? t('limits.noLimit') : String(v))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
+        <Link to="/accounts" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" />
+          {t('account.backToList')}
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold">{accountTitle(a)}</h1>
+          <PremiumMark account={a} />
+          <StatusBadge account={a} />
+          <SpamBadge account={a} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" disabled={!usable || action.isPending} onClick={() => run('sync')}>
+            <RefreshCw />
+            {t('actions.sync')}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={!usable || action.isPending} onClick={() => run('spamcheck')}>
+            <ShieldCheck />
+            {t('actions.spamcheck')}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('refresh')}>
+            <Users />
+            {t('actions.refresh')}
+          </Button>
+          {a.status === 'disconnected' ? (
+            <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('reactivate')}>
+              <CirclePlay />
+              {t('actions.reactivate')}
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={a.status === 'dead' || action.isPending}
+              onClick={() => run('deactivate')}
+            >
+              <Ban />
+              {t('actions.deactivate')}
+            </Button>
+          )}
+          <Button variant="destructive" size="sm" onClick={() => setDialog('delete')}>
+            <Trash2 />
+            {t('actions.delete')}
+          </Button>
+        </div>
+        {notice && (
+          <p role="status" className="text-sm text-primary">
+            {notice}
+          </p>
+        )}
+        {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('account.info')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y">
+              <Row label={t('account.phone')}>{a.phone ?? '—'}</Row>
+              <Row label={t('account.username')}>{a.username ? `@${a.username}` : '—'}</Row>
+              <Row label="Telegram ID">{a.tg_user_id}</Row>
+              <Row label={t('account.language')}>{a.lang_code ?? '—'}</Row>
+              <Row label={t('accounts.chats')}>{a.chats_count}</Row>
+              <Row label={t('account.lastConnected')}>{formatRelative(a.last_connected_at)}</Row>
+              <Row label={t('accounts.lastSync')}>{formatRelative(a.chats_synced_at)}</Row>
+              <Row label={t('account.spamChecked')}>{a.spam_checked_at ? formatDateTime(a.spam_checked_at) : '—'}</Row>
+              <Row label={t('account.added')}>{formatDateTime(a.created_at)}</Row>
+              <Row label={t('account.apiOwn')}>{a.has_own_api ? t('common.yes') : t('account.apiDefault')}</Row>
+            </dl>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div className="flex flex-col gap-1.5">
+              <CardTitle>{t('account.limits')}</CardTitle>
+              <CardDescription>{t('account.limitsHint')}</CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setDialog('limits')}>
+              <Gauge />
+              {t('common.edit')}
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y">
+              <Row label={t('limits.send_interval_seconds')}>
+                {a.send_interval_seconds === null
+                  ? t('limits.defaultValue')
+                  : `${a.send_interval_seconds} ${t('limits.sec')}`}
+              </Row>
+              <Row label={t('limits.max_messages_per_hour')}>{fmt(a.max_messages_per_hour)}</Row>
+              <Row label={t('limits.max_messages_per_day')}>{fmt(a.max_messages_per_day)}</Row>
+              <Row label={t('limits.max_comments_per_hour')}>{fmt(a.max_comments_per_hour)}</Row>
+              <Row label={t('limits.max_comments_per_day')}>{fmt(a.max_comments_per_day)}</Row>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
+
+      <ConnectionCard key={`${a.id}-${a.api_id}-${a.proxy?.host}-${a.proxy?.port}-${a.proxy?.type}`} account={a} />
+      <EventsCard id={a.id} />
+
+      {dialog === 'limits' && (
+        <LimitsDialog
+          ids={[a.id]}
+          open
+          onOpenChange={(o) => !o && setDialog(null)}
+          initial={{
+            send_interval_seconds: a.send_interval_seconds,
+            max_messages_per_hour: a.max_messages_per_hour,
+            max_messages_per_day: a.max_messages_per_day,
+            max_comments_per_hour: a.max_comments_per_hour,
+            max_comments_per_day: a.max_comments_per_day,
+          }}
+        />
+      )}
+      {dialog === 'delete' && (
+        <DeleteDialog ids={[a.id]} open onOpenChange={(o) => !o && setDialog(null)} onDone={() => navigate('/accounts')} />
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,45 @@
+import type { components } from '@/api/schema'
+
+export type Account = components['schemas']['AccountOut']
+export type AccountDetail = components['schemas']['AccountDetailOut']
+
+export type StatusView = {
+  key: 'active' | 'paused' | 'dead' | 'disconnected'
+  variant: 'success' | 'warning' | 'danger' | 'muted'
+  until: string | null // end of a pause, when the account is paused for a while
+}
+
+/** What the badge says. A pause that has already ended counts as active (the worker clears it on the next use). */
+export function statusView(a: Pick<Account, 'status' | 'paused_until'>, now: Date = new Date()): StatusView {
+  switch (a.status) {
+    case 'dead':
+      return { key: 'dead', variant: 'danger', until: null }
+    case 'disconnected':
+      return { key: 'disconnected', variant: 'muted', until: null }
+    case 'paused': {
+      const until = a.paused_until && new Date(a.paused_until) > now ? a.paused_until : null
+      return until ? { key: 'paused', variant: 'warning', until } : { key: 'active', variant: 'success', until: null }
+    }
+    default:
+      return { key: 'active', variant: 'success', until: null }
+  }
+}
+
+export type SpamView = { key: 'free' | 'limited' | 'unknown' | 'never'; variant: 'success' | 'danger' | 'muted' }
+
+export function spamView(a: Pick<Account, 'spam_status'>): SpamView {
+  switch (a.spam_status) {
+    case 'free':
+      return { key: 'free', variant: 'success' }
+    case 'limited':
+      return { key: 'limited', variant: 'danger' }
+    case 'unknown':
+      return { key: 'unknown', variant: 'muted' }
+    default:
+      return { key: 'never', variant: 'muted' }
+  }
+}
+
+export function accountTitle(a: Pick<Account, 'first_name' | 'username' | 'phone' | 'id'>): string {
+  return a.first_name || (a.username ? `@${a.username}` : a.phone) || `#${a.id}`
+}

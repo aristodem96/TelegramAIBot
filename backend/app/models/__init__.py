@@ -1,6 +1,7 @@
 from app.models.ai import AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
+from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
@@ -10,6 +11,8 @@ from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, 
 from app.models.user import RefreshToken, User
 
 __all__ = [
+    "AccountImportBatch",
+    "AccountImportItem",
     "AiTemplate",
     "AiUsage",
     "Campaign",

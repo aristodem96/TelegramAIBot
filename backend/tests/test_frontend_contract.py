@@ -23,14 +23,24 @@ def test_frontend_openapi_is_current():
 
 def _codes(path: str) -> set[str]:
     source = (ROOT / "backend" / path).read_text(encoding="utf-8")
-    pattern = r'code="([A-Z_]+)"|_unauthorized\(\s*"([A-Z_]+)"|ApiError\(\s*\d+,\s*"([A-Z_]+)"'
+    pattern = "|".join(
+        [
+            r'code="([A-Z_]+)"',
+            r'_unauthorized\(\s*"([A-Z_]+)"',
+            r'ApiError\(\s*\d+,\s*"([A-Z_]+)"',
+            r'_fail\(\s*item,\s*"([A-Z_]+)"',
+            r'Rejected\([^,]+,\s*"([A-Z_]+)"',
+        ]
+    )
     return {next(g for g in m.groups() if g) for m in re.finditer(pattern, source)}
 
 
-def test_auth_error_codes_are_translated_in_every_language():
-    codes = _codes("app/services/auth.py") | _codes("app/api/deps.py")
-    codes |= {"VALIDATION_ERROR", "NOT_FOUND", "INTERNAL_ERROR"}
-    assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "TOO_MANY_ATTEMPTS", "REFRESH_INVALID"} <= codes  # the regex works
+def test_error_codes_are_translated_in_every_language():
+    files = ["app/services/auth.py", "app/api/deps.py", "app/api/v1/accounts.py", "app/services/telegram/imports.py"]
+    codes = set().union(*(_codes(f) for f in files))
+    codes |= {"VALIDATION_ERROR", "NOT_FOUND", "INTERNAL_ERROR", "ACCOUNT_ERROR", "PASSWORD_REQUIRED"}
+    codes |= {"INVALID_SESSION_FILE", "INVALID_JSON_FILE"}  # chosen by a conditional expression in imports.py
+    assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]
         missing = sorted(codes - set(errors))

@@ -14,6 +14,7 @@ from app.services.ai.generator import AiError
 from app.services.posting.campaigns import CampaignError
 from app.services.posting.posts import PostError
 from app.services.telegram.accounts import AccountError
+from app.services.telegram.client import ProxyConfig, encrypt_proxy
 
 PUBLIC_PATHS = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"}
 
@@ -37,7 +38,16 @@ async def world(db):
     def acc(user: User, tg_id: int, **kw) -> TgAccount:
         return TgAccount(user_id=user.id, tg_user_id=tg_id, session_enc="SECRET-SESSION", **kw)
 
-    a1 = acc(a, 1, first_name="A1", api_id=1, api_hash_enc="SECRET-HASH", proxy_enc="SECRET-PROXY")
+    a1 = acc(
+        a,
+        1,
+        first_name="A1",
+        api_id=1,
+        api_hash_enc="SECRET-HASH",
+        proxy_enc=encrypt_proxy(
+            ProxyConfig(type="socks5", host="10.0.0.1", port=1080, username="u", password="SECRET-PROXY")
+        ),
+    )
     a2 = acc(a, 2, first_name="A2", status=AccountStatus.PAUSED)
     b1 = acc(b, 3, first_name="B1")
     db.add_all([a1, a2, b1])

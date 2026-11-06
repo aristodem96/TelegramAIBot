@@ -159,6 +159,12 @@ class PostRotation(StrEnum):
     RANDOM = "random"
 
 
+class ImportItemStatus(StrEnum):
+    PENDING = "pending"  # waits for the worker
+    DONE = "done"
+    FAILED = "failed"
+
+
 class JoinTaskStatus(StrEnum):
     ACTIVE = "active"
     DONE = "done"

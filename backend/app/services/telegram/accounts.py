@@ -99,20 +99,17 @@ async def _save_account(
     return account
 
 
-async def connect_session_file(
+async def connect_string_session(
     db: AsyncSession,
     user_id: int,
-    data: bytes,
+    session: str,
     api_id: int | None = None,
     api_hash: str | None = None,
     proxy: ProxyConfig | None = None,
     json_data: bytes | None = None,
 ) -> TgAccount:
-    """Import a Telethon .session, optionally with its .json (app_id/app_hash + device identity).
-
-    Credentials priority: explicit arguments > .json > service defaults.
-    """
-    session = session_file_to_string(data)
+    """Connect an account from a StringSession, optionally with the `.json` that came with the `.session` file
+    (app_id/app_hash + device identity). Credentials priority: explicit arguments > .json > service defaults."""
     meta = parse_session_json(json_data) if json_data else None
     if meta:
         api_id = api_id or meta.api_id
@@ -129,6 +126,20 @@ async def connect_session_file(
         await client.disconnect()
     source = "session_file+json" if meta else "session_file"
     return await _save_account(db, user_id, me, session, api_id, api_hash, proxy, source, device)
+
+
+async def connect_session_file(
+    db: AsyncSession,
+    user_id: int,
+    data: bytes,
+    api_id: int | None = None,
+    api_hash: str | None = None,
+    proxy: ProxyConfig | None = None,
+    json_data: bytes | None = None,
+) -> TgAccount:
+    """Import a Telethon .session, optionally with its .json."""
+    session = session_file_to_string(data)
+    return await connect_string_session(db, user_id, session, api_id, api_hash, proxy, json_data)
 
 
 async def start_login(
@@ -172,13 +183,14 @@ async def complete_login(
     login_id: str,
     code: str | None = None,
     password: str | None = None,
+    expected_user_id: int | None = None,
 ) -> TgAccount:
     """Finish phone login. Raises PasswordRequired when 2FA password is needed (call again with password).
 
     The 2FA password is used once and never stored.
     """
     pending = await store.get(login_id)
-    if pending is None:
+    if pending is None or (expected_user_id is not None and pending.user_id != expected_user_id):
         raise AccountError("Login expired, request a new code")
 
     proxy = decrypt_proxy(pending.proxy_enc)
@@ -219,11 +231,14 @@ async def complete_login(
     )
 
 
-async def refresh_account(db: AsyncSession, account: TgAccount) -> TgAccount:
-    """Reconnect, verify session is alive, update profile and Premium flag."""
-    client = client_for_account(account)
+async def refresh_account(db: AsyncSession, account: TgAccount, client: TelegramClient | None = None) -> TgAccount:
+    """Verify the session is alive, update profile and Premium flag. Without `client` a temporary one is connected;
+    the worker passes the pool's connection (a second connection with the same session is best avoided)."""
+    own_client = client is None
+    client = client or client_for_account(account)
     try:
-        await client.connect()
+        if own_client:
+            await client.connect()
         me = await _fetch_me(client)
     except (*DEAD_SESSION_ERRORS, AccountError) as exc:
         reason = str(exc) or type(exc).__name__
@@ -236,7 +251,8 @@ async def refresh_account(db: AsyncSession, account: TgAccount) -> TgAccount:
         await db.commit()
         return account
     finally:
-        await client.disconnect()
+        if own_client:
+            await client.disconnect()
 
     if bool(me.premium) != account.is_premium:
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=bool(me.premium))
@@ -264,14 +280,20 @@ async def deactivate_account(db: AsyncSession, account: TgAccount, actor_user_id
     return account
 
 
-async def reactivate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
-    """Switch a manually disconnected account back on and check that its session is still alive
-    (`refresh_account` marks it DEAD if not). Commits."""
+def activate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
+    """Switch a manually disconnected account back on (the session is not checked here: see `reactivate_account`)."""
     if account.status != AccountStatus.DISCONNECTED:
         raise AccountError("The account is not disconnected")
     account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="disconnected", new="active", reason="manual")
     account.status, account.last_error = AccountStatus.ACTIVE, None
     audit(db, actor_user_id, "account.reactivate", "tg_account", account.id)
+    return account
+
+
+async def reactivate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
+    """Switch the account on and check that its session is still alive (`refresh_account` marks it DEAD if not).
+    Commits."""
+    activate_account(db, account, actor_user_id)
     await db.commit()
     return await refresh_account(db, account)
 

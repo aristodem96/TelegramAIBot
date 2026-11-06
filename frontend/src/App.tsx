@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
+import { AccountPage } from '@/pages/accounts/AccountPage'
+import { AccountsPage } from '@/pages/accounts/AccountsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -49,6 +51,8 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
+          <Route path="accounts" element={<AccountsPage />} />
+          <Route path="accounts/:id" element={<AccountPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
