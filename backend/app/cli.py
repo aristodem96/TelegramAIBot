@@ -58,13 +58,20 @@ from app.models import (
     User,
 )
 from app.models.enums import ActivityScope, ChatType, InteractionIntensity, PostSource, UserRole
-from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
+from app.services.ai.generator import EDIT_ACTIONS, AiError, edit_post, generate_posts, record_usage, tokens_used
+from app.services.ai.templates import (
+    create_template,
+    delete_template,
+    generate_from_template,
+    get_template,
+    list_templates,
+)
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting import limits as sending_limits
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
-from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
+from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html, to_html
 from app.services.posting.planner import send_pause_range
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
@@ -536,30 +543,91 @@ async def saved_import(args: argparse.Namespace) -> None:
         _print_issues("Premium account", validate_post(post.text, post.entities, post.media, is_premium=True))
 
 
+def _print_variants(result, *, title: str, user_id: int, db, save: bool, premium_fallback: bool = False):  # type: ignore[no-untyped-def]
+    """Print AI variants with their checks; with `save`, store valid ones as new posts. Returns the saved posts."""
+    u = result.usage
+    print(f"model={result.model} tokens: in={u.input_tokens} out={u.output_tokens} "
+          f"cache_read={u.cache_read_tokens} cache_write={u.cache_write_tokens}")  # fmt: skip
+    saved = []
+    for n, v in enumerate(result.variants, 1):
+        print(f"\n===== Variant {n}: {'OK' if v.ok else 'ERRORS'} =====\n{v.html}")
+        for err in v.format_errors:
+            print(f"  [error] FORMAT: {err}")
+        if v.validation is not None:
+            for i in v.validation.issues:
+                print(f"  [{i.level}] {i.code}: {i.message} {i.params or ''}")
+        if save and v.ok:
+            premium = has_custom_emoji(v.entities)
+            post = Post(user_id=user_id, text=v.text, entities=v.entities, source=PostSource.AI, title=title[:255],
+                        has_premium_content=premium, premium_fallback=premium_fallback)  # fmt: skip
+            db.add(post)
+            saved.append(post)
+    return saved
+
+
 async def ai_generate(args: argparse.Namespace) -> None:
-    task = Path(args.task_file).read_text() if args.task_file else (args.task or "")
     async with SessionFactory() as db:
         if await db.get(User, args.user) is None:
             sys.exit(f"User #{args.user} not found")
-        result = await generate_posts(task, variants=args.variants, with_media=args.media)
-        await record_usage(db, args.user, "generate", result.model, result.usage)
-        u = result.usage
-        print(f"model={result.model} tokens: in={u.input_tokens} out={u.output_tokens} "
-              f"cache_read={u.cache_read_tokens} cache_write={u.cache_write_tokens}")  # fmt: skip
-        for n, v in enumerate(result.variants, 1):
-            print(f"\n===== Variant {n}: {'OK' if v.ok else 'ERRORS'} =====\n{v.html}")
-            for err in v.format_errors:
-                print(f"  [error] FORMAT: {err}")
-            if v.validation is not None:
-                for i in v.validation.issues:
-                    print(f"  [{i.level}] {i.code}: {i.message} {i.params or ''}")
-            if args.save and v.ok:
-                post = Post(user_id=args.user, text=v.text, entities=v.entities, source=PostSource.AI,
-                            title=f"AI: {task.strip()[:60]}")  # fmt: skip
-                db.add(post)
-                await db.flush()
-                print(f"  saved as post #{post.id}")
+        if args.template:
+            template = await get_template(db, args.user, args.template)
+            result = await generate_from_template(db, template, variants=args.variants)
+            title = f"AI: {template.name}"
+        else:
+            task = Path(args.task_file).read_text() if args.task_file else (args.task or "")
+            result = await generate_posts(task, variants=args.variants or 3, with_media=args.media)
+            await record_usage(db, args.user, "generate", result.model, result.usage)
+            title = f"AI: {task.strip()[:60]}"
+        saved = _print_variants(result, title=title, user_id=args.user, db=db, save=args.save)
+        await db.flush()
+        for post in saved:
+            print(f"saved as post #{post.id}")
         await db.commit()
+
+
+async def ai_edit(args: argparse.Namespace) -> None:
+    """Rewrite / shorten / expand / translate a saved post; --save stores valid versions as new posts."""
+    async with SessionFactory() as db:
+        post = await db.get(Post, args.post)
+        if post is None:
+            sys.exit("Post not found")
+        result = await edit_post(to_html(post.text, post.entities), args.action, language=args.language,
+                                 instruction=args.instruction, variants=args.variants, with_media=bool(post.media),
+                                 premium=post.has_premium_content)  # fmt: skip
+        await record_usage(db, post.user_id, "edit", result.model, result.usage)
+        title = f"AI {args.action}: {post.title or post.id}"
+        saved = _print_variants(result, title=title, user_id=post.user_id, db=db, save=args.save,
+                                premium_fallback=post.premium_fallback)  # fmt: skip
+        for new in saved:
+            new.media = list(post.media)  # the edited text keeps the original media
+        await db.flush()
+        for new in saved:
+            print(f"saved as post #{new.id}")
+        await db.commit()
+
+
+async def ai_template_create(args: argparse.Namespace) -> None:
+    task = Path(args.task_file).read_text() if args.task_file else (args.task or "")
+    brand = Path(args.brand_file).read_text() if args.brand_file else args.brand
+    async with SessionFactory() as db:
+        template = await create_template(db, args.user, args.name, task, brand=brand, variants=args.variants,
+                                         with_media=args.media)  # fmt: skip
+        await db.commit()
+        print(f"template #{template.id} {template.name!r} created")
+
+
+async def ai_template_list(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        for t in await list_templates(db, args.user):
+            brand = f", brand {len(t.brand)} chars" if t.brand else ""
+            print(f"#{t.id:<4} {t.name!r}: variants={t.variants} media={t.with_media}{brand}\n      {t.task[:100]!r}")
+
+
+async def ai_template_delete(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        await delete_template(db, args.user, args.id)
+        await db.commit()
+        print(f"template #{args.id} deleted")
 
 
 async def ai_usage(args: argparse.Namespace) -> None:
@@ -788,15 +856,43 @@ def main() -> None:
     p.set_defaults(func=chats_list)
 
     ai = sub.add_parser("ai", help="AI post generation").add_subparsers(required=True)
-    p = ai.add_parser("generate", help="generate post variants for a task")
+    p = ai.add_parser("generate", help="generate post variants for a task or a saved template")
     p.add_argument("--user", type=int, required=True)
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--task")
     src.add_argument("--task-file")
-    p.add_argument("--variants", type=int, default=3)
+    src.add_argument("--template", type=int, help="template id from `ai template list`")
+    p.add_argument("--variants", type=int, help="default: 3 or the template's value")
     p.add_argument("--media", action="store_true", help="post will have media: use caption length limit")
     p.add_argument("--save", action="store_true", help="save valid variants as posts")
     p.set_defaults(func=ai_generate)
+    p = ai.add_parser("edit", help="rewrite / shorten / expand / translate a saved post")
+    p.add_argument("post", type=int)
+    p.add_argument("--action", required=True, choices=EDIT_ACTIONS)
+    p.add_argument("--language", help="target language for translate, e.g. English / uk")
+    p.add_argument("--instruction", help="extra wish, e.g. 'more formal', 'add a question at the end'")
+    p.add_argument("--variants", type=int, default=1)
+    p.add_argument("--save", action="store_true", help="save valid versions as new posts (media are kept)")
+    p.set_defaults(func=ai_edit)
+    tpl = ai.add_parser("template", help="saved generation tasks").add_subparsers(required=True)
+    p = tpl.add_parser("create")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("--name", required=True)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--task")
+    src.add_argument("--task-file")
+    p.add_argument("--brand", help="about the brand / product / audience")
+    p.add_argument("--brand-file")
+    p.add_argument("--variants", type=int, default=3)
+    p.add_argument("--media", action="store_true", help="posts will have media: caption length limit")
+    p.set_defaults(func=ai_template_create)
+    p = tpl.add_parser("list")
+    p.add_argument("--user", type=int, required=True)
+    p.set_defaults(func=ai_template_list)
+    p = tpl.add_parser("delete")
+    p.add_argument("--user", type=int, required=True)
+    p.add_argument("id", type=int)
+    p.set_defaults(func=ai_template_delete)
     p = ai.add_parser("usage", help="tokens spent by the user")
     p.add_argument("--user", type=int, required=True)
     p.set_defaults(func=ai_usage)

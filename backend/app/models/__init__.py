@@ -1,4 +1,4 @@
-from app.models.ai import AiUsage
+from app.models.ai import AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
@@ -9,6 +9,7 @@ from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, 
 from app.models.user import User
 
 __all__ = [
+    "AiTemplate",
     "AiUsage",
     "Campaign",
     "CampaignAccount",

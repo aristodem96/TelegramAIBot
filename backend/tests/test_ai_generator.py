@@ -95,3 +95,76 @@ async def test_usage_is_recorded_and_summed(db) -> None:
     await record_usage(db, user.id, "generate", "claude-haiku-5-5", Usage(1, 1, 0, 0))
     await db.commit()
     assert await tokens_used(db, user.id) == 167
+
+
+# ---- brand context, editing, templates ----
+
+
+async def test_brand_is_a_second_cached_system_block() -> None:
+    from app.services.ai.generator import generate_posts as generate
+
+    client = fake_client(["One"])
+    await generate("Promo", variants=1, brand="Coffee shop in Kyiv, students", client=client)
+    system = client.messages.calls[0]["system"]
+    assert len(system) == 2 and system[0]["text"] == SYSTEM_PROMPT
+    assert "Coffee shop in Kyiv" in system[1]["text"] and system[1]["cache_control"]["type"] == "ephemeral"
+    client = fake_client(["One"])
+    await generate("Promo", variants=1, client=client)
+    assert len(client.messages.calls[0]["system"]) == 1  # no brand: the shared cache only
+
+
+async def test_edit_post_request_and_premium_emoji_guard() -> None:
+    from app.services.ai.generator import EDIT_SYSTEM_PROMPT, edit_post
+
+    original = '<b>Sale</b> <tg-emoji emoji-id="111">🔥</tg-emoji> today'
+    client = fake_client([
+        '<b>Sale</b> today <tg-emoji emoji-id="111">🔥</tg-emoji>',  # kept the original Premium emoji
+        'Sale <tg-emoji emoji-id="999">🔥</tg-emoji>',  # invented id
+    ])  # fmt: skip
+    r = await edit_post(original, "translate", language="English", instruction="more formal", variants=2, client=client)
+    call = client.messages.calls[0]
+    assert call["system"][0]["text"] == EDIT_SYSTEM_PROMPT
+    content = call["messages"][0]["content"]
+    assert "Action: translate" in content and "Target language: English" in content and "more formal" in content
+    assert content.endswith(original)
+    kept, invented = r.variants
+    assert kept.ok and kept.entities[-1]["document_id"] == 111  # validated as a Premium post
+    assert not invented.ok and "999" in invented.format_errors[0]
+
+
+async def test_edit_post_input_errors() -> None:
+    from app.services.ai.generator import edit_post
+
+    for args, code in (
+        (("x", "summarize"), "BAD_ACTION"),
+        (("x", "translate"), "NO_LANGUAGE"),
+        (("  ", "shorten"), "EMPTY_POST"),
+    ):
+        with pytest.raises(AiError) as err:
+            await edit_post(*args, client=fake_client([]))
+        assert err.value.code == code
+
+
+async def test_templates_crud_and_generation(db) -> None:
+    from app.services.ai import templates
+
+    user = User(email="t@x.io")
+    db.add(user)
+    await db.flush()
+    t = await templates.create_template(db, user.id, "Promo", "  Coffee promo  ", brand="Cozy cafe", variants=9)
+    assert t.task == "Coffee promo" and t.variants == 5  # capped
+    with pytest.raises(AiError):
+        await templates.create_template(db, user.id, "x", "   ")
+    assert [x.id for x in await templates.list_templates(db, user.id)] == [t.id]
+    with pytest.raises(AiError) as err:
+        await templates.get_template(db, user.id + 1, t.id)  # another user's template
+    assert err.value.code == "TEMPLATE_NOT_FOUND"
+
+    client = fake_client(["One", "Two"])
+    result = await templates.generate_from_template(db, t, variants=2, client=client)
+    await db.commit()
+    assert len(result.variants) == 2 and "Cozy cafe" in client.messages.calls[0]["system"][1]["text"]
+    assert await tokens_used(db, user.id) == 160  # recorded for the template's owner
+    await templates.delete_template(db, user.id, t.id)
+    await db.commit()
+    assert await templates.list_templates(db, user.id) == []

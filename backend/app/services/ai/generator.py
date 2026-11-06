@@ -1,6 +1,7 @@
 """Post generation with Claude: user task -> N post variants in Telegram-HTML, each run through the post validator."""
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,14 +20,16 @@ MAX_TASK_LENGTH = 4000
 MAX_OUTPUT_TOKENS = 16000
 
 # Stable system prompt: nothing request-specific here, so it can be cached across users.
-SYSTEM_PROMPT = """You write posts that will be published in Telegram groups
+_FORMAT_RULES = """Formatting: Telegram HTML only.
+- Allowed tags: <b>, <i>, <u>, <s>, <tg-spoiler>, <a href="https://...">, <code>, <pre>, <blockquote>.
+- No other tags: no <p>, <br>, <div>, <span>, <h1>, lists or Markdown. Use plain newlines for line breaks.
+- Every tag must be closed. Escape the characters &, < and > in text as &amp;, &lt; and &gt;."""
+
+SYSTEM_PROMPT = f"""You write posts that will be published in Telegram groups
 and in comments under Telegram channel posts.
 The user describes what the post is about, its style, tone, length, language, emoji and call to action. Follow the task.
 
-Formatting: Telegram HTML only.
-- Allowed tags: <b>, <i>, <u>, <s>, <tg-spoiler>, <a href="https://...">, <code>, <pre>, <blockquote>.
-- No other tags: no <p>, <br>, <div>, <span>, <h1>, lists or Markdown. Use plain newlines for line breaks.
-- Every tag must be closed. Escape the characters &, < and > in text as &amp;, &lt; and &gt;.
+{_FORMAT_RULES}
 - Regular Unicode emoji are fine. Do not use <tg-emoji>.
 
 Content:
@@ -34,6 +37,30 @@ Content:
 - Variants must differ from each other in wording and structure, not only in small details.
 - Respect the length limit given in the request; it counts visible text without tags.
 - Return only ready-to-publish posts, without titles like "Variant 1" and without comments about them."""
+
+EDIT_SYSTEM_PROMPT = f"""You edit a post that will be published in Telegram groups and in comments under
+Telegram channel posts. You get the post in Telegram HTML and an action; return edited versions of it.
+
+Actions:
+- rewrite: the same message and facts in new wording and structure.
+- shorten: keep the main point, key facts, links and the call to action; drop the rest.
+- expand: add useful detail and examples in the same tone; do not invent prices, dates, contacts or promises.
+- translate: translate into the requested language naturally (not word by word), keeping the meaning and tone.
+Follow the user's extra instruction if there is one.
+
+{_FORMAT_RULES}
+- Keep links (href) unchanged.
+- <tg-emoji emoji-id="..."> tags of the original are Premium emoji: keep them exactly as they are (same emoji-id and the
+  same character inside), you may move them. Never create new <tg-emoji> tags. Regular Unicode emoji are fine.
+
+Content:
+- Keep the language of the original unless the action is translate.
+- Versions must differ from each other in wording, not only in small details.
+- Respect the length limit given in the request; it counts visible text without tags.
+- Return only ready-to-publish posts, without titles and without comments about them."""
+
+EDIT_ACTIONS = ("rewrite", "shorten", "expand", "translate")
+MAX_EDIT_VARIANTS = 3
 
 _OUTPUT_SCHEMA = {
     "type": "object",
@@ -104,7 +131,11 @@ def _user_message(task: str, variants: int, limit: int) -> str:
     )
 
 
-def check_variant(html: str, with_media: bool) -> Variant:
+def check_variant(
+    html: str, with_media: bool, *, premium: bool = False, allowed_custom_emoji: set[int] | None = None
+) -> Variant:
+    """Parse and validate an AI variant. Custom emoji are allowed only with `premium` (edited Premium posts) and
+    only those of the original (`allowed_custom_emoji`): the AI must not invent Premium emoji ids."""
     variant = Variant(html=html.strip())
     try:
         parsed = parse_html(variant.html)
@@ -112,9 +143,15 @@ def check_variant(html: str, with_media: bool) -> Variant:
         variant.format_errors = list(exc.errors)
         return variant
     variant.text, variant.entities = parsed.text, parsed.entities
+    invented = {e["document_id"] for e in parsed.entities if e["type"] == "custom_emoji"} - (
+        allowed_custom_emoji or set()
+    )
+    if invented:
+        variant.format_errors = [f"Unknown Premium emoji ids: {sorted(invented)}"]
+        return variant
     # Placeholder media item: only the text/caption limit matters here, real media are attached later.
     media: list[dict[str, Any]] = [{"type": "photo", "size": 1}] if with_media else []
-    variant.validation = validate_post(parsed.text, parsed.entities, media, is_premium=False)
+    variant.validation = validate_post(parsed.text, parsed.entities, media, is_premium=premium)
     return variant
 
 
@@ -136,14 +173,20 @@ async def ask_json(
     schema: dict[str, Any],
     max_tokens: int,
     truncated_hint: str = "try again",
+    context: str | None = None,
 ) -> tuple[dict[str, Any], Usage, str]:
-    """One request with a cached system prompt and a JSON-schema answer. Errors become AiError codes."""
+    """One request with a cached system prompt and a JSON-schema answer. Errors become AiError codes.
+    `context` (e.g. the user's brand description from a template) is a second system block with its own cache
+    point: the shared rules stay cached for everybody, a long brand text is cached for its owner."""
     settings = get_settings()
+    blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    if context:
+        blocks.append({"type": "text", "text": context, "cache_control": {"type": "ephemeral"}})
     try:
         response = await client.messages.create(
             model=settings.ai_model,
             max_tokens=max_tokens,
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            system=blocks,
             messages=[{"role": "user", "content": user}],
             output_config={"effort": settings.ai_effort, "format": {"type": "json_schema", "schema": schema}},
         )
@@ -178,8 +221,10 @@ async def generate_posts(
     *,
     variants: int = 3,
     with_media: bool = False,
+    brand: str | None = None,
     client: anthropic.AsyncAnthropic | None = None,
 ) -> GenerationResult:
+    """`brand` — the user's description of the brand / product / audience (from a template), sent as cached context."""
     task = task.strip()
     if not task:
         raise AiError("EMPTY_TASK", "Task is empty")
@@ -194,6 +239,7 @@ async def generate_posts(
         schema=_OUTPUT_SCHEMA,
         max_tokens=MAX_OUTPUT_TOKENS,
         truncated_hint="ask for shorter posts",
+        context=_brand_context(brand),
     )
     raw = data.get("variants")
     if not isinstance(raw, list):
@@ -201,6 +247,60 @@ async def generate_posts(
 
     checked = [check_variant(v, with_media) for v in raw if isinstance(v, str) and v.strip()][:variants]
     return GenerationResult(variants=checked, usage=usage, model=model or settings.ai_model)
+
+
+def _brand_context(brand: str | None) -> str | None:
+    brand = (brand or "").strip()
+    return f"About the brand, product and audience (use it as background, follow the task):\n{brand}" if brand else None
+
+
+async def edit_post(
+    html: str,
+    action: str,
+    *,
+    language: str | None = None,
+    instruction: str | None = None,
+    variants: int = 1,
+    with_media: bool = False,
+    premium: bool = False,
+    client: anthropic.AsyncAnthropic | None = None,
+) -> GenerationResult:
+    """Rewrite / shorten / expand / translate a post given in Telegram HTML (`to_html` of a saved post).
+    Premium emoji of the original are kept (validated as Premium when the post has them)."""
+    if action not in EDIT_ACTIONS:
+        raise AiError("BAD_ACTION", f"Unknown action {action!r}, expected one of {', '.join(EDIT_ACTIONS)}")
+    if action == "translate" and not (language or "").strip():
+        raise AiError("NO_LANGUAGE", "Translate needs a target language")
+    html = html.strip()
+    if not html:
+        raise AiError("EMPTY_POST", "The post is empty")
+    variants = max(1, min(variants, MAX_EDIT_VARIANTS))
+    custom = {int(i) for i in re.findall(r'emoji-id="(\d+)"', html)}
+    request = [f"Action: {action}"]
+    if action == "translate":
+        request.append(f"Target language: {language.strip()}")  # type: ignore[union-attr]
+    if instruction and instruction.strip():
+        request.append(f"Extra instruction: {instruction.strip()[:1000]}")
+    limit = length_limit(with_media)
+    request.append(f"Write {variants} different version(s). Each must be at most {limit} characters of visible text.")
+    request.append(f"Post:\n{html}")
+    data, usage, model = await ask_json(
+        client or make_client(),
+        system=EDIT_SYSTEM_PROMPT,
+        user="\n\n".join(request),
+        schema=_OUTPUT_SCHEMA,
+        max_tokens=MAX_OUTPUT_TOKENS,
+        truncated_hint="try a shorter post",
+    )
+    raw = data.get("variants")
+    if not isinstance(raw, list):
+        raise AiError("AI_BAD_OUTPUT", "AI returned an unexpected answer")
+    checked = [
+        check_variant(v, with_media, premium=premium or bool(custom), allowed_custom_emoji=custom)
+        for v in raw
+        if isinstance(v, str) and v.strip()
+    ][:variants]
+    return GenerationResult(variants=checked, usage=usage, model=model)
 
 
 async def record_usage(db: AsyncSession, user_id: int, kind: str, model: str, usage: Usage) -> AiUsage:
