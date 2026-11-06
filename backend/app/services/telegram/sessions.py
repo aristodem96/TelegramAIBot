@@ -1,6 +1,7 @@
 """Conversion of Telethon `.session` (SQLite) files to StringSession. Pure, no network."""
 
 import json
+import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass
@@ -57,9 +58,13 @@ _JSON_KEYS: dict[str, tuple[str, ...]] = {
     "device_model": ("device", "device_model"),
     "system_version": ("sdk", "system_version"),
     "app_version": ("app_version",),
-    "lang_code": ("lang_pack", "lang_code"),
-    "system_lang_code": ("system_lang_pack", "system_lang_code"),
+    # tdesktop-style .json: lang_pack = "tdesktop" (client name), lang_code = "es"; other tools put the language
+    # into lang_pack. Only values that look like a language code are taken (see _LANG).
+    "lang_code": ("lang_code", "lang_pack"),
+    "system_lang_code": ("system_lang_code", "system_lang_pack"),
 }
+_LANG = re.compile(r"^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?$")
+_LANG_FIELDS = {"lang_code", "system_lang_code"}
 
 
 def parse_session_json(data: bytes) -> SessionMeta:
@@ -71,7 +76,10 @@ def parse_session_json(data: bytes) -> SessionMeta:
         raise InvalidSessionFile("Invalid .json file: expected an object")
 
     def pick(field: str) -> Any:
-        return next((raw[k] for k in _JSON_KEYS[field] if raw.get(k) not in (None, "")), None)
+        values = (raw[k] for k in _JSON_KEYS[field] if raw.get(k) not in (None, ""))
+        if field in _LANG_FIELDS:
+            values = (v for v in values if isinstance(v, str) and _LANG.match(v))
+        return next(values, None)
 
     api_id = pick("api_id")
     try:

@@ -91,3 +91,17 @@ def test_parse_session_json_partial_and_invalid() -> None:
         parse_session_json(b"not json")
     with pytest.raises(InvalidSessionFile):
         parse_session_json(b'{"app_id": "abc"}')
+
+
+def test_parse_session_json_tdesktop_lang_fields() -> None:
+    from app.services.telegram.sessions import parse_session_json
+
+    # tdesktop-style .json (as in real purchased sessions): lang_pack is the client name, not the language.
+    meta = parse_session_json(
+        b'{"app_id": 2040, "lang_pack": "tdesktop", "lang_code": "es", "system_lang_pack": null,'
+        b' "system_lang_code": "es-ES"}'
+    )
+    assert meta.device is not None
+    assert meta.device.lang_code == "es" and meta.device.system_lang_code == "es-ES"
+    meta = parse_session_json(b'{"app_id": 2040, "lang_pack": "android"}')
+    assert meta.device is None  # no language at all rather than a wrong one

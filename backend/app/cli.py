@@ -7,6 +7,7 @@ Usage (from backend/):
     uv run python -m app.cli account list
     uv run python -m app.cli account refresh 1
     uv run python -m app.cli account sync 1
+    uv run python -m app.cli account spamcheck 1
     uv run python -m app.cli chats list 1
     uv run python -m app.cli post create --user 1 --file post.html
     uv run python -m app.cli post check 1 --account 1 --chat 5
@@ -41,7 +42,7 @@ from app.services.posting.formatting import FormatError, has_custom_emoji, parse
 from app.services.posting.planner import send_pause_range
 from app.services.posting.validator import ValidationResult, preflight, validate_post
 from app.services.telegram import accounts as acc
-from app.services.telegram.activity import ActivityOptions, ActivityRunner
+from app.services.telegram.activity import ActivityOptions, ActivityRunner, ActivitySwitch
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.client import ProxyConfig, client_for_account
 from app.services.telegram.join_links import LinkError, parse_link
@@ -57,6 +58,7 @@ from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import create_and_publish
 from app.services.telegram.reactions import ReactionLimiter
 from app.services.telegram.saved_import import import_saved_message, list_saved
+from app.services.telegram.spam import apply_spam_check, ask_spambot
 
 
 def _proxy_from_args(args: argparse.Namespace) -> ProxyConfig | None:
@@ -239,6 +241,25 @@ async def post_send(args: argparse.Namespace) -> None:
             print(f"Retry at {outcome.retry_at:%Y-%m-%d %H:%M:%S} UTC")
 
 
+async def account_spamcheck(args: argparse.Namespace) -> None:
+    """Ask @SpamBot about the account now and apply the answer (pause / release)."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, args.id)
+        if account is None:
+            sys.exit("Account not found")
+        client = client_for_account(account)
+        await client.connect()
+        try:
+            check = await ask_spambot(client)
+        finally:
+            await client.disconnect()
+        apply_spam_check(db, account, check, "manual")
+        await db.commit()
+        until = check.until.isoformat() if check.until else "-"
+        print(f"{check.status.value} until={until} account={account.status.value} paused_until={account.paused_until}")
+        print(check.text)
+
+
 async def activity_run(args: argparse.Namespace) -> None:
     """One idle-activity session of an account (manual check on a live account, real delays)."""
     async with SessionFactory() as db:
@@ -252,8 +273,12 @@ async def activity_run(args: argparse.Namespace) -> None:
     client = client_for_account(account)
     await client.connect()
     try:
-        runner = ActivityRunner(limiter=ReactionLimiter(redis) if args.reaction_chance else None)
-        stats = await runner(client, account, args.seconds, options)
+        switch = ActivitySwitch(redis)
+        if await switch.is_off(account.id):
+            ttl = await redis.ttl(f"tg:activity_off:{account.id}")
+            sys.exit(f"Activity of the account is off for {ttl} s more (FloodWait / PeerFlood earlier)")
+        limiter = ReactionLimiter(redis) if args.reaction_chance else None
+        stats = await ActivityRunner(limiter=limiter, switch=switch)(client, account, args.seconds, options)
     finally:
         await client.disconnect()
         await redis.aclose()
@@ -464,6 +489,10 @@ def main() -> None:
     p = account.add_parser("sync", help="sync groups of the account")
     p.add_argument("id", type=int)
     p.set_defaults(func=account_sync)
+
+    p = account.add_parser("spamcheck", help="ask @SpamBot about the account, pause / release it")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=account_spamcheck)
 
     post = sub.add_parser("post").add_subparsers(required=True)
     p = post.add_parser("create", help="create a post from Telegram-HTML and validate it")

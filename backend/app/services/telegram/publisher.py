@@ -17,6 +17,7 @@ from app.models.enums import AccountEventType, AccountStatus, ChatType, Publicat
 from app.services.events import account_event
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, preflight, validate_post
+from app.services.telegram import spam
 from app.services.telegram.client import client_for_account
 from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
@@ -28,6 +29,7 @@ MAX_ATTEMPTS = 5
 PEER_FLOOD_PAUSE = timedelta(hours=24)
 FLOOD_WAIT_MARGIN = 5  # extra seconds on top of what Telegram asks
 NETWORK_RETRY_DELAY = 60
+SPAM_CODES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
 
 
 @dataclass
@@ -39,6 +41,8 @@ class PublishOutcome:
     # Failure is tied to this account/chat pair: another account of the campaign may succeed.
     fallback: bool = False
     account_dead: bool = False
+    spam_check: bool = False  # likely spam block: the worker asks @SpamBot about the account (ADR-019)
+    spam_flood: bool = False  # the check is caused by a long FloodWait (possible "mute")
 
 
 def _now() -> datetime:
@@ -101,6 +105,11 @@ class Publisher:
     ) -> PublishOutcome:
         now = _now()
         text = f"{info.message}. {info.hint}"
+        if spam.note_error(account, exc):  # unexplained BadRequests in a row in different chats: likely spam block
+            spam.hold_for_check(self.db, account, "publish", exc, now)
+            message = "Likely spam block: the account is paused and checked in @SpamBot"
+            return PublishOutcome(PublicationStatus.RETRY, spam.SUSPECTED, message, account.paused_until,
+                                  spam_check=True)  # fmt: skip
         if info.category in (ErrorCategory.CHAT_FORBIDDEN, ErrorCategory.CHAT_GONE, ErrorCategory.UNKNOWN):
             link.consecutive_errors += 1
             link.last_error_at = now
@@ -116,7 +125,12 @@ class Publisher:
             account_event(
                 self.db, account.id, AccountEventType.FLOOD_WAIT, code=info.code, seconds=int(pause.total_seconds())
             )
-            return PublishOutcome(PublicationStatus.RETRY, info.code, text, account.paused_until)
+            outcome = PublishOutcome(PublicationStatus.RETRY, info.code, text, account.paused_until)
+            if info.code in SPAM_CODES:  # PeerFlood / restricted: SpamBot tells the real end of the limit
+                outcome.spam_check = True
+            elif spam.flood_needs_check(seconds):  # long FloodWait may be a "mute" lifted by messaging SpamBot
+                outcome.spam_check = outcome.spam_flood = True
+            return outcome
 
         if info.category == ErrorCategory.ACCOUNT_DEAD:
             account_event(self.db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
@@ -277,6 +291,7 @@ class Publisher:
         link.last_sent_at = now
         link.last_success_at = now
         link.consecutive_errors = 0
+        spam.note_success(account)
         if account.status == AccountStatus.PAUSED and (account.paused_until is None or account.paused_until <= now):
             account.status = AccountStatus.ACTIVE
             account.paused_until = None

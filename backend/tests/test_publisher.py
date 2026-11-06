@@ -82,3 +82,29 @@ def test_validation_outcomes() -> None:
     ex = ValidationResult()
     ex.error("EXCLUDED", "excluded")
     assert publisher._from_validation(ex).status == PublicationStatus.SKIPPED
+
+
+def test_unexplained_bad_requests_hold_account_for_spam_check(monkeypatch) -> None:
+    from app.services.telegram import spam
+
+    monkeypatch.setattr(spam.get_settings(), "spam_suspect_threshold", 2)
+    publisher, pub, account, link = make()
+    exc = tg_errors.BadRequestError(None, "SOMETHING_UNKNOWN")
+    first = publisher._apply_error(exc, classify(exc), pub, account, link)
+    assert first.status == PublicationStatus.FAILED and not first.spam_check and account.status == AccountStatus.ACTIVE
+    second = publisher._apply_error(exc, classify(exc), pub, account, link)
+    assert second.status == PublicationStatus.RETRY and second.code == "SPAM_SUSPECTED" and second.spam_check
+    assert account.status == AccountStatus.PAUSED and account.last_error == "SPAM_SUSPECTED"
+    assert second.retry_at == account.paused_until
+
+
+def test_peer_flood_asks_spambot() -> None:
+    publisher, pub, account, link = make()
+    exc = tg_errors.PeerFloodError(None)
+    outcome = publisher._apply_error(exc, classify(exc), pub, account, link)
+    assert outcome.status == PublicationStatus.RETRY and outcome.spam_check
+    exc = tg_errors.FloodWaitError(None, capture=30)
+    assert not publisher._apply_error(exc, classify(exc), pub, account, link).spam_check  # short: not worth it
+    exc = tg_errors.FloodWaitError(None, capture=900)
+    outcome = publisher._apply_error(exc, classify(exc), pub, account, link)
+    assert outcome.spam_check and outcome.spam_flood  # right away: a "mute" lasts until the account messages SpamBot

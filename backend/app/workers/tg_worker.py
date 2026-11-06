@@ -6,30 +6,42 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - publish(publication_id): send through the shared ClientPool, schedule retries and fallbacks.
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
+- spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 """
 
 import logging
 import os
 import socket
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from arq import Retry, cron
 from arq.connections import RedisSettings
 from sqlalchemy import or_, select
+from telethon import errors as tg_errors
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, Publication, TgAccount
-from app.models.enums import AccountStatus, PublicationStatus
+from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
+from app.services.events import account_event
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
-from app.services.telegram.accounts import AccountError
-from app.services.telegram.activity import ActivityRunner, activity_options
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
+from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import sync_account_chats
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
 from app.services.telegram.reactions import ReactionLimiter
+from app.services.telegram.spam import (
+    FLOOD_CHECK_MARGIN,
+    FLOOD_SUFFIX,
+    SpamCheck,
+    apply_spam_check,
+    ask_spambot,
+    should_ask,
+)
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +55,16 @@ REENQUEUE_AFTER = timedelta(minutes=5)
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+SPAM_CHECK_DEDUP = 600  # seconds: at most one @SpamBot check of an account per this window
+
+
+async def enqueue_spam_check(redis: Any, account_id: int, trigger: str, delay: int = 0) -> None:
+    """One @SpamBot check per account per window; `delay` postpones it (until a FloodWait is over)."""
+    window = int((time.time() + delay) // SPAM_CHECK_DEDUP)
+    await redis.enqueue_job("spam_check", account_id, trigger, _job_id=f"spam_check:{account_id}:{window}",
+                            _defer_by=delay or None)  # fmt: skip
 
 
 def publication_job_id(pub: Publication) -> str:
@@ -71,6 +93,9 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
 
         if outcome.account_dead:
             await pool.forget(account.id)
+        if outcome.spam_check:
+            trigger = "publish" + (FLOOD_SUFFIX if outcome.spam_flood else "")
+            await enqueue_spam_check(ctx["redis"], account.id, trigger)
         if outcome.status == PublicationStatus.FAILED and outcome.fallback:
             pub = await db.get(Publication, publication_id)
             if pub is not None:
@@ -97,6 +122,9 @@ async def join(ctx: dict[str, Any], item_id: int) -> str:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         if account.status == AccountStatus.DEAD:
             await pool.forget(account.id)
+        if run.spam_check:
+            trigger = "join" + (FLOOD_SUFFIX if run.spam_flood else "")
+            await enqueue_spam_check(ctx["redis"], account.id, trigger)
         if run.sync_account:
             await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=f"sync_chats:{account.id}:{item.task_id}")
         return f"{run.result} {item.error_code or ''}".strip()
@@ -116,6 +144,42 @@ async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
         except AccountError as exc:
             return f"error: {exc}"
         return f"added={result.added} left={result.left}"
+
+
+async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        if not should_ask(account, trigger):
+            return "skipped: SpamBot said free recently"
+        await db.commit()  # release the DB connection while waiting for the account and SpamBot
+        dead: str | None = None
+        try:
+            async with pool.client(account) as client:
+                try:
+                    check = await ask_spambot(client)
+                except DEAD_SESSION_ERRORS as exc:
+                    dead, check = type(exc).__name__, SpamCheck(SpamStatus.UNKNOWN, None, type(exc).__name__)
+                except tg_errors.FloodWaitError as exc:  # messaging SpamBot is limited too: try again after it
+                    await enqueue_spam_check(ctx["redis"], account_id, trigger, exc.seconds + FLOOD_CHECK_MARGIN)
+                    return f"deferred {exc.seconds} s (FloodWait on SpamBot)"
+                except Exception as exc:  # noqa: BLE001 - network, bot unavailable: no clear answer
+                    check = SpamCheck(SpamStatus.UNKNOWN, None, f"{type(exc).__name__}: {exc}")
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        db.expunge_all()
+        account = await db.get(TgAccount, account_id)
+        if account is None:
+            return "no account"
+        if dead:
+            account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
+            account.status, account.last_error = AccountStatus.DEAD, dead
+            await pool.forget(account.id)
+        apply_spam_check(db, account, check, trigger)
+        await db.commit()
+        return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
 
 
 async def tick(ctx: dict[str, Any]) -> dict[str, int]:
@@ -164,7 +228,12 @@ async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
     # Idle activity runs only for sends with activity options (campaigns with idle_activity, ADR-018).
-    runner = ActivityRunner(limiter=ReactionLimiter(ctx["redis"]))
+    redis = ctx["redis"]
+
+    async def report_spam(account_id: int, trigger: str, delay: int) -> None:
+        await enqueue_spam_check(redis, account_id, trigger, delay)
+
+    runner = ActivityRunner(limiter=ReactionLimiter(redis), switch=ActivitySwitch(redis), spam_reporter=report_spam)
     ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner)
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
@@ -175,7 +244,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [publish, join, sync_chats]
+    functions = [publish, join, sync_chats, spam_check]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown

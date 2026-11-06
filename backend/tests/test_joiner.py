@@ -188,7 +188,7 @@ async def test_flood_wait_pauses_account(db) -> None:
     await db.commit()
     client = FakeClient({JoinChannelRequest: tg_errors.FloodWaitError(None, capture=300)}, {"coffee": channel(1, "C")})
     run = await run_join_item(db, task.items[0].id, client, now=NOW)
-    assert run.result == "deferred"
+    assert run.result == "deferred" and run.spam_check and run.spam_flood and a1.last_error == "FLOOD_WAIT"
     assert a1.status == AccountStatus.PAUSED and a1.paused_until == NOW + timedelta(seconds=305)
     assert task.items[0].status == JoinItemStatus.PENDING and task.items[0].scheduled_at == a1.paused_until
     assert await due_join_items(db, NOW + timedelta(seconds=10), 10) == []
@@ -215,3 +215,22 @@ async def test_cancel_task(db) -> None:
     assert await cancel_join_task(db, task.id, now=NOW) == 2
     assert task.status == JoinTaskStatus.CANCELLED
     assert {i.status for i in task.items} == {JoinItemStatus.SKIPPED}
+
+
+async def test_unexplained_bad_requests_defer_items_for_spam_check(db, monkeypatch) -> None:
+    from app.services.telegram import spam
+
+    monkeypatch.setattr(spam.get_settings(), "spam_suspect_threshold", 2)
+    user, (a1,) = await seed(db, accounts=1)
+    task = await create_join_task(db, user.id, [a1.id], ["@coffee", "@tea_chat", "@milk"], interval_seconds=0, now=NOW)
+    await db.commit()
+    error = tg_errors.BadRequestError(None, "SOMETHING_UNKNOWN")
+    entities = {"coffee": channel(1, "C"), "tea_chat": channel(2, "T"), "milk": channel(3, "M")}
+    client = FakeClient({JoinChannelRequest: error}, entities)
+    items = sorted(task.items, key=lambda i: i.link)
+    first = await run_join_item(db, items[0].id, client, now=NOW)
+    assert first.result == "failed" and not first.spam_check
+    second = await run_join_item(db, items[1].id, client, now=NOW)
+    assert second.result == "deferred" and second.spam_check
+    assert a1.status == AccountStatus.PAUSED and a1.last_error == "SPAM_SUSPECTED"
+    assert items[1].status == JoinItemStatus.PENDING and items[1].scheduled_at == a1.paused_until

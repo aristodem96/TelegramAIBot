@@ -138,6 +138,11 @@ def classify(exc: BaseException) -> ErrorInfo:
     return ErrorInfo("NETWORK", C.RETRY, f"{type(exc).__name__}: {exc}", "Will retry automatically")
 
 
+def is_unexplained_bad_request(exc: BaseException) -> bool:
+    """A 400 error without a specific Telethon class (unknown message): typical for spam-blocked accounts (ADR-019)."""
+    return type(exc) is tg_errors.BadRequestError
+
+
 def wait_seconds(exc: BaseException) -> int | None:
     """Seconds Telegram asks to wait (FloodWait, SlowModeWait), if any."""
     seconds = getattr(exc, "seconds", None)

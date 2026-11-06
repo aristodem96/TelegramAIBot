@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
-from app.models.enums import AccountEventType, AccountStatus, ChatType, str_enum
+from app.models.enums import AccountEventType, AccountStatus, ChatType, SpamStatus, str_enum
 
 
 class TgAccount(TimestampMixin, Base):
@@ -46,6 +46,11 @@ class TgAccount(TimestampMixin, Base):
     status: Mapped[AccountStatus] = mapped_column(str_enum(AccountStatus), default=AccountStatus.ACTIVE, index=True)
     paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    # Spam block detection (ADR-019): unexplained BadRequests in a row and the last @SpamBot answer.
+    bad_request_streak: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    spam_status: Mapped[SpamStatus | None] = mapped_column(str_enum(SpamStatus))
+    spam_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    spam_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chats_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_join_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # pacing of group joins

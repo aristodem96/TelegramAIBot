@@ -4,7 +4,9 @@
 - **Завантаження `.session`**: відкрити Telethon-клієнтом → `get_me()` → конвертувати в `StringSession` → зашифрувати → зберегти.
 - **Два варіанти імпорту `.session`:**
   - **з `.json`** (файл поруч з тією ж назвою): беруться `app_id`/`app_hash` і параметри пристрою
-    (`device`, `sdk`, `app_version`, `lang_pack`, `system_lang_pack`) — акаунт підключається тим самим застосунком і пристроєм;
+    (`device`, `sdk`, `app_version`, мова `lang_code`/`system_lang_code`) — акаунт підключається тим самим застосунком і пристроєм;
+    мова береться з `lang_code`, а `lang_pack` — лише якщо там код мови (у tdesktop-форматі `lang_pack = "tdesktop"` — це назва клієнта).
+    Від мови залежить, якою мовою відповідає @SpamBot;
   - **без `.json`**: `api_id`/`api_hash`, вказані користувачем, або дефолтні сервісу (`TG_DEFAULT_*`).
   - Пріоритет: введені вручну > `.json` > дефолтні. Поле `twoFA` з `.json` не зберігається.
   - `.session` не містить `api_id`/`api_hash`; `api_id` Telegram потребує при кожному підключенні, `api_hash` — тільки при логіні.
@@ -34,4 +36,16 @@
 
 ## Модель `TgAccount`
 `id, user_id, phone, tg_user_id, username, is_premium, api_id, api_hash(enc), session(enc), proxy, status,
-paused_until, last_error, created_at`
+paused_until, last_error, bad_request_streak, spam_status, spam_until, spam_checked_at, created_at`
+
+## Спамблок (ADR-019)
+- Підозра: `PeerFlood` / `UserRestricted` або 3 «голі» `BadRequestError` поспіль (`bad_request_streak`, успішна дія обнуляє).
+- Підозра → пауза 30 хв (`last_error = SPAM_SUSPECTED`) → задача воркера `spam_check`: `/start` у @SpamBot (не частіше 1 разу на 10 хв).
+- Відповідь: `limited` → пауза до дати від SpamBot (без дати 24 год, `last_error = SPAM_BLOCK`); `free` → повернути в роботу
+  (лише якщо пауза була через спам; FloodWait лишається); немає відповіді → пауза 6 год.
+- **FloodWait ≥ 60 с** (публікація, вступ, активність) → SpamBot пишемо одразу: у частини акаунтів «мут» тримається, доки акаунт
+  не напише @SpamBot. `free` → пауза FloodWait скорочується до повтору через 5 хв; якщо FloodWait справжній — Telegram дасть його знову.
+  Якщо саме повідомлення SpamBot отримало FloodWait — перевірка повториться після нього. Після `free` FloodWait сам по собі
+  не запускає нову перевірку 6 год (`SPAM_RECHECK_AFTER_FREE_HOURS`); підозра на спамблок — запускає завжди.
+- Подія `SPAM_CHECK` (`status, until, trigger, text`). Ручна перевірка: `uv run python -m app.cli account spamcheck <id>`.
+- Тексти SpamBot (EN/RU/UK) і формат дати — **перевірити на живих акаунтах** (`spam.py`: `_FREE_MARKERS`, `_LIMITED_MARKERS`, `_UNTIL`).

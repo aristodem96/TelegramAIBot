@@ -41,6 +41,20 @@ class Settings(BaseSettings):
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 
+    # Spam block detection (ADR-019): unexplained BadRequests in a row (sending / joining) before the @SpamBot check,
+    # hold while waiting for the check, pause when limited without a date, pause when SpamBot gave no clear answer.
+    spam_suspect_threshold: int = Field(default=3, ge=1)
+    spam_check_hold_minutes: int = Field(default=30, ge=1)
+    spam_pause_hours: int = Field(default=24, ge=1)
+    spam_unknown_pause_hours: int = Field(default=6, ge=1)
+    # Write to @SpamBot right after a long FloodWait: some accounts get a "mute" that lasts until they message SpamBot.
+    # "free" after a FloodWait shortens the pause to a retry in N minutes; FloodWait alone does not re-ask SpamBot
+    # for some hours after a "free" answer.
+    spam_check_on_flood_wait: bool = True
+    spam_check_flood_min_seconds: int = Field(default=60, ge=0)
+    spam_flood_retry_minutes: int = Field(default=5, ge=1)
+    spam_recheck_after_free_hours: int = Field(default=6, ge=0)
+
     # Idle-time account activity (ADR-018): global switch and the shortest pause worth filling with activity, seconds.
     activity_enabled: bool = True
     activity_min_budget: float = Field(default=5.0, ge=0)

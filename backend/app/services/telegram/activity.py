@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from redis.asyncio import Redis
 from sqlalchemy import select, update
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
@@ -43,8 +44,10 @@ from telethon.tl.types import (
 from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import AccountChat, Campaign, Chat, TgAccount
-from app.models.enums import AccountStatus, ActivityScope, ChatType
+from app.models.enums import AccountEventType, AccountStatus, ActivityScope, ChatType
+from app.services.events import account_event
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
+from app.services.telegram.errors import is_unexplained_bad_request
 from app.services.telegram.reactions import (
     REACTIONS_NONE,
     ReactionLimiter,
@@ -52,6 +55,7 @@ from app.services.telegram.reactions import (
     choose_reaction,
     parse_available,
 )
+from app.services.telegram.spam import FLOOD_SUFFIX, flood_needs_check
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +63,42 @@ CHATS_CACHE_TTL = 300.0  # seconds: the account's chat list is re-read from the 
 SAFETY_MARGIN = 1.0  # the session ends this long before the budget, so the send is never delayed
 PEEK_CHATS = 10  # chats checked for unread messages with one GetPeerDialogs request
 MAX_CHATS_PER_SESSION = 4
+
+
+ACTIVITY_OFF_MARGIN = 60  # seconds on top of a FloodWait before the account's activity is back
+PEER_FLOOD_OFF = 24 * 3600  # PeerFlood / spam block: no activity for a day
+# Spam-blocked accounts often get a bare 400 BadRequest (a message Telethon does not know) instead of PeerFlood.
+# This many such errors in one session are treated as a spam block.
+SPAM_SUSPECT_LIMIT = 2
+SPAM_ERRORS = (tg_errors.PeerFloodError, tg_errors.UserRestrictedError)
+# Errors that end the whole session (everything else only skips a chat or a message).
+STOP_ERRORS = (tg_errors.FloodWaitError, *SPAM_ERRORS, *DEAD_SESSION_ERRORS)
+
+
+class _SpamSuspected(Exception):
+    """Too many unexplained BadRequest errors in a session: the account is likely spam-blocked."""
+
+    def __init__(self, error: BaseException) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+class ActivitySwitch:
+    """Per-account "activity is off until ..." flag in Redis (after FloodWait / PeerFlood in activity).
+    Sending is not affected: a limit hit by reading must not stop publications."""
+
+    def __init__(self, redis: Redis) -> None:
+        self._redis = redis
+
+    @staticmethod
+    def _key(account_id: int) -> str:
+        return f"tg:activity_off:{account_id}"
+
+    async def is_off(self, account_id: int) -> bool:
+        return bool(await self._redis.exists(self._key(account_id)))
+
+    async def turn_off(self, account_id: int, seconds: int) -> None:
+        await self._redis.set(self._key(account_id), "1", ex=max(int(seconds), 1))
 
 
 class _OutOfTime(Exception):
@@ -140,6 +180,16 @@ def reading_seconds(messages: Sequence[Message]) -> float:
 
 ChatsLoader = Callable[[int], Awaitable[list[ActivityChat]]]
 ReactionsSaver = Callable[[int, dict[str, Any], datetime], Awaitable[None]]
+EventsWriter = Callable[[int, list[tuple[AccountEventType, dict[str, Any]]]], Awaitable[None]]
+# (account_id, trigger, delay seconds): ask the worker for a @SpamBot check
+SpamReporter = Callable[[int, str, int], Awaitable[None]]
+
+
+async def write_account_events(account_id: int, events: list[tuple[AccountEventType, dict[str, Any]]]) -> None:
+    async with SessionFactory() as db:
+        for type_, data in events:
+            account_event(db, account_id, type_, **data)
+        await db.commit()
 
 
 async def load_account_chats(account_id: int) -> list[ActivityChat]:
@@ -175,7 +225,10 @@ class ActivityRunner:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         limiter: ReactionLimiter | None = None,  # None: no reactions at all
+        switch: ActivitySwitch | None = None,  # None: activity is never turned off after FloodWait (CLI)
         reactions_saver: ReactionsSaver = save_chat_reactions,
+        events_writer: EventsWriter = write_account_events,
+        spam_reporter: SpamReporter | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._load = chats_loader
@@ -183,7 +236,10 @@ class ActivityRunner:
         self._clock = clock
         self._sleep = sleep
         self._limiter = limiter
+        self._switch = switch
         self._save_reactions = reactions_saver
+        self._write_events = events_writer
+        self._report_spam = spam_reporter
         self._now = now
         self._cache: dict[int, tuple[float, list[ActivityChat]]] = {}
         # Chat.id -> (allowed reactions, checked at): fresher than the cached chat list.
@@ -225,27 +281,76 @@ class ActivityRunner:
         stats = session.stats
         if account.status != AccountStatus.ACTIVE:
             return stats
+        if self._switch is not None and await self._switch.is_off(account.id):
+            return stats
         chats = [c for c in await self._chats(account.id) if in_scope(c, options)]
         chats = [c for c in chats if c.type == ChatType.GROUP or c.access_hash]  # peer needs the access hash
         if not chats:
             return stats
+        events: list[tuple[AccountEventType, dict[str, Any]]] = []
         try:
             await session.request(UpdateStatusRequest(offline=False))
             for chat, dialog in await session.pick_chats(chats):
                 try:
                     await session.visit(chat, dialog)
-                except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+                except STOP_ERRORS:
                     raise
                 except tg_errors.RPCError as exc:  # no access anymore, private channel, ...: go to another chat
-                    log.info("Activity of account %s in chat %s: %s", account.id, chat.tg_chat_id, type(exc).__name__)
+                    log.info("Activity of account %s in chat %s: %s", account.id, chat.tg_chat_id, exc)
+                    session.note_error(exc)
         except _OutOfTime:
             pass
         except tg_errors.FloodWaitError as exc:
             stats.stopped_by = f"FloodWaitError:{exc.seconds}"
             log.warning("FloodWait %s s in idle activity of account %s", exc.seconds, account.id)
+            events.append((AccountEventType.FLOOD_WAIT, {"seconds": exc.seconds, "during": "activity"}))
+            await self._turn_off(account.id, exc.seconds + ACTIVITY_OFF_MARGIN)
+            if flood_needs_check(exc.seconds):  # possible "mute": message SpamBot right away
+                await self._spam_check(account.id, "activity" + FLOOD_SUFFIX)
+        except SPAM_ERRORS as exc:
+            stats.stopped_by = type(exc).__name__
+            log.warning("%s in idle activity of account %s", type(exc).__name__, account.id)
+            events.append((AccountEventType.ERROR, {"code": type(exc).__name__, "during": "activity"}))
+            await self._turn_off(account.id, PEER_FLOOD_OFF)
+            await self._spam_check(account.id)
+        except _SpamSuspected as exc:
+            stats.stopped_by = "SPAM_SUSPECTED"
+            log.warning("Account %s is likely spam-blocked (%s), idle activity is off", account.id, exc.error)
+            events.append(
+                (
+                    AccountEventType.ERROR,
+                    {"code": "SPAM_SUSPECTED", "error": str(exc.error)[:200], "during": "activity"},
+                )
+            )
+            await self._turn_off(account.id, PEER_FLOOD_OFF)
+            await self._spam_check(account.id)
         stats.seconds = round(self._clock() - start, 1)
         log.info("Idle activity of account %s: %s", account.id, stats)
+        if stats.chats or stats.stopped_by:
+            data = {k: getattr(stats, k) for k in ("chats", "read", "views", "reactions", "seconds", "stopped_by")}
+            events.insert(0, (AccountEventType.ACTIVITY, data | {"chat_ids": stats.chat_ids}))
+        try:
+            if events:
+                await self._write_events(account.id, events)
+        except Exception:
+            log.exception("Cannot record activity events of account %s", account.id)
         return stats
+
+    async def _spam_check(self, account_id: int, trigger: str = "activity", delay: int = 0) -> None:
+        if self._report_spam is None:
+            return
+        try:
+            await self._report_spam(account_id, trigger, delay)
+        except Exception:
+            log.exception("Cannot request a spam check of account %s", account_id)
+
+    async def _turn_off(self, account_id: int, seconds: int) -> None:
+        if self._switch is None:
+            return
+        try:
+            await self._switch.turn_off(account_id, seconds)
+        except Exception:
+            log.exception("Cannot turn off activity of account %s", account_id)
 
 
 @dataclass
@@ -273,7 +378,15 @@ class _Session:
         self.stats = ActivityStats()
         self.settings = get_settings()
         self._last_request = -1e9
+        self._bad_requests = 0
         self.reactions_on = runner._limiter is not None and options.reaction_chance > 0
+
+    def note_error(self, exc: BaseException) -> None:
+        """Count unexplained BadRequests; too many of them end the session as a likely spam block."""
+        if is_unexplained_bad_request(exc):
+            self._bad_requests += 1
+            if self._bad_requests >= SPAM_SUSPECT_LIMIT:
+                raise _SpamSuspected(exc) from exc
 
     def remaining(self) -> float:
         return self.deadline - self.r._clock()
@@ -302,10 +415,11 @@ class _Session:
         dialogs: dict[int, _Dialog] = {}
         try:
             result = await self.request(GetPeerDialogsRequest([InputDialogPeer(c.input_peer()) for c in sample]))
-        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+        except STOP_ERRORS:
             raise
         except tg_errors.RPCError as exc:  # one inaccessible chat fails the whole request: go without unread info
-            log.info("Activity: GetPeerDialogs failed: %s", type(exc).__name__)
+            log.info("Activity: GetPeerDialogs failed: %s", exc)
+            self.note_error(exc)
         else:
             for d in result.dialogs:
                 dialogs[utils.get_peer_id(d.peer)] = _Dialog(d.unread_count, d.read_inbox_max_id)
@@ -383,7 +497,7 @@ class _Session:
             await self.request(
                 SendReactionRequest(peer=peer, msg_id=message.id, reaction=[reaction], add_to_recent=True)
             )
-        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+        except STOP_ERRORS:
             raise
         except (tg_errors.ReactionInvalidError, tg_errors.ChatAdminRequiredError) as exc:
             log.info("Activity: reaction rejected in chat %s: %s", chat.tg_chat_id, type(exc).__name__)
@@ -391,7 +505,9 @@ class _Session:
                 await self.r.remember_reactions(chat, dict(REACTIONS_NONE))
             return False
         except tg_errors.RPCError as exc:  # message deleted, too many reactions on it, Premium required, ...
-            log.info("Activity: reaction failed in chat %s: %s", chat.tg_chat_id, type(exc).__name__)
+            log.info("Activity: reaction failed in chat %s: %s", chat.tg_chat_id, exc)
+            self.note_error(exc)
+            self.reactions_on = False  # no more reactions in this session after an unexpected failure
             return False
         await limiter.add(self.account.id)
         self.stats.reactions += 1

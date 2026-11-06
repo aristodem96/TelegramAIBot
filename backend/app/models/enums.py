@@ -41,6 +41,14 @@ class ActivityScope(StrEnum):
     SELECTED = "selected"  # only the campaign's chosen chats
 
 
+class SpamStatus(StrEnum):
+    """Last @SpamBot answer for an account (ADR-019)."""
+
+    FREE = "free"
+    LIMITED = "limited"
+    UNKNOWN = "unknown"  # no reply / unrecognised text
+
+
 class AccountEventType(StrEnum):
     CONNECTED = "connected"
     DISCONNECTED = "disconnected"
@@ -48,6 +56,8 @@ class AccountEventType(StrEnum):
     PREMIUM_CHANGED = "premium_changed"
     FLOOD_WAIT = "flood_wait"
     CHATS_SYNCED = "chats_synced"
+    SPAM_CHECK = "spam_check"  # @SpamBot answer: {status, until, trigger, text}
+    ACTIVITY = "activity"  # one idle-activity session: {chats, read, views, reactions, seconds, stopped_by}
     ERROR = "error"
 
 

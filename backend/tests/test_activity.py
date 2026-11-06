@@ -18,12 +18,13 @@ from telethon.tl.functions.messages import (
 
 from app.core.config import get_settings
 from app.models import Campaign, CampaignTarget, TgAccount
-from app.models.enums import AccountStatus, ActivityScope, ChatType
+from app.models.enums import AccountEventType, AccountStatus, ActivityScope, ChatType
 from app.services.telegram.activity import (
     SAFETY_MARGIN,
     ActivityChat,
     ActivityOptions,
     ActivityRunner,
+    ActivitySwitch,
     activity_options,
     in_scope,
     reading_seconds,
@@ -109,7 +110,11 @@ class FakeClient:
         return [r for _, r in self.requests if isinstance(r, type_)]
 
 
-def runner(chats, clock, limiter=None, saved=None):
+async def no_events(account_id, events):
+    pass
+
+
+def runner(chats, clock, limiter=None, saved=None, switch=None, events=None):
     async def loader(account_id):
         return chats
 
@@ -117,8 +122,12 @@ def runner(chats, clock, limiter=None, saved=None):
         if saved is not None:
             saved.append((chat_id, value))
 
-    return ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep, limiter=limiter,
-                          reactions_saver=saver, now=lambda: NOW)  # fmt: skip
+    async def writer(account_id, items):
+        if events is not None:
+            events.extend((account_id, t, d) for t, d in items)
+
+    return ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep, limiter=limiter, switch=switch,
+                          reactions_saver=saver, events_writer=writer, now=lambda: NOW)  # fmt: skip
 
 
 class FakeLimiter:
@@ -208,12 +217,76 @@ async def test_chat_error_moves_to_next_chat_and_skips_chats_without_hash() -> N
     assert len(client.sent(GetPeerDialogsRequest)[0].peers) == 2  # NO_HASH was not even considered
 
 
-async def test_flood_wait_stops_the_session() -> None:
+class FakeSwitch:
+    def __init__(self, off=False):
+        self.off = off
+        self.turned_off: list[tuple[int, int]] = []
+
+    async def is_off(self, account_id):
+        return self.off
+
+    async def turn_off(self, account_id, seconds):
+        self.turned_off.append((account_id, seconds))
+
+
+async def test_flood_wait_stops_the_session_and_turns_activity_off() -> None:
     clock = Clock()
     flood = tg_errors.FloodWaitError(None, capture=30)
     client = FakeClient(clock, {CHANNEL.tg_chat_id: []}, [], errors={GetHistoryRequest: flood})
-    stats = await runner([CHANNEL], clock).run(client, ACCOUNT, 60, ActivityOptions())
+    switch, events = FakeSwitch(), []
+    stats = await runner([CHANNEL], clock, switch=switch, events=events).run(client, ACCOUNT, 60, ActivityOptions())
     assert stats.stopped_by == "FloodWaitError:30" and len(client.sent(GetHistoryRequest)) == 1
+    assert switch.turned_off == [(1, 90)]  # 30 s + margin
+    assert [t for _, t, _ in events] == [AccountEventType.ACTIVITY, AccountEventType.FLOOD_WAIT]
+    assert events[1][2] == {"seconds": 30, "during": "activity"}
+
+
+async def test_peer_flood_in_reaction_turns_activity_off_for_a_day() -> None:
+    r, client, _, _ = reacting_setup(cached={"type": "all", "custom": False},
+                                     errors={SendReactionRequest: tg_errors.PeerFloodError(None)})  # fmt: skip
+    switch, events = FakeSwitch(), []
+    r._switch, r._write_events = switch, lambda account_id, items: _collect(events, items)
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    assert stats.stopped_by == "PeerFloodError" and switch.turned_off == [(1, 24 * 3600)]
+    assert len(client.sent(SendReactionRequest)) == 1 and not client.sent(ChannelReadHistoryRequest)
+    assert [t for t, _ in events] == [AccountEventType.ACTIVITY, AccountEventType.ERROR]
+
+
+async def _collect(events, items):
+    events.extend(items)
+
+
+async def test_activity_off_skips_session_and_session_event_is_written() -> None:
+    clock = Clock()
+    peer = peer_of(CHANNEL)
+    client = FakeClient(clock, {CHANNEL.tg_chat_id: [msg(1, peer)]}, [dialog(CHANNEL, 1, 0)])
+    events = []
+    await runner([CHANNEL], clock, switch=FakeSwitch(off=True), events=events).run(
+        client, ACCOUNT, 60, ActivityOptions()
+    )
+    assert client.requests == [] and events == []
+    await runner([CHANNEL], clock, switch=FakeSwitch(), events=events).run(client, ACCOUNT, 60, ActivityOptions())
+    ((account_id, type_, data),) = events
+    assert account_id == 1 and type_ == AccountEventType.ACTIVITY
+    assert data | {"seconds": 0} == {"chats": 1, "read": 1, "views": 1, "reactions": 0, "seconds": 0,
+                                     "stopped_by": None, "chat_ids": [1]}  # fmt: skip
+
+
+async def test_activity_switch_in_redis() -> None:
+    from redis.asyncio import Redis
+
+    redis = Redis.from_url("redis://localhost:6379/15")
+    try:
+        await redis.ping()
+    except Exception:
+        pytest.skip("Redis is not running")
+    switch = ActivitySwitch(redis)
+    await redis.delete("tg:activity_off:9")
+    assert not await switch.is_off(9)
+    await switch.turn_off(9, 2)
+    assert await switch.is_off(9) and 0 < await redis.ttl("tg:activity_off:9") <= 2
+    await redis.delete("tg:activity_off:9")
+    await redis.aclose()
 
 
 async def test_dead_session_error_propagates() -> None:
@@ -240,7 +313,7 @@ async def test_chat_list_is_cached() -> None:
         loads.append(account_id)
         return []
 
-    r = ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep)
+    r = ActivityRunner(loader, rng=MaxRandom(), clock=clock, sleep=clock.sleep, events_writer=no_events)
     client = FakeClient(clock, {}, [])
     await r.run(client, ACCOUNT, 60, ActivityOptions())
     await r.run(client, ACCOUNT, 60, ActivityOptions())
@@ -323,3 +396,80 @@ def test_activity_options_from_campaign() -> None:
     options = activity_options(campaign)
     assert options == ActivityOptions(scope=ActivityScope.SELECTED, chat_ids=frozenset({3, 4}),
                                       exclude_chat_ids=frozenset({7, 8}), reaction_chance=25)  # fmt: skip
+
+
+def bad_request():
+    return tg_errors.BadRequestError(None, "SOMETHING_UNKNOWN")
+
+
+async def visit_three(history, errors=None):
+    clock = Clock()
+    switch, events = FakeSwitch(), []
+    client = FakeClient(clock, history, [], errors=errors)
+    r = runner([CHANNEL, SUPERGROUP, GROUP], clock, switch=switch, events=events)
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions())
+    return stats, switch, events, client
+
+
+async def test_unexplained_bad_requests_mean_spam_block() -> None:
+    history = {CHANNEL.tg_chat_id: bad_request(), SUPERGROUP.tg_chat_id: bad_request(), GROUP.tg_chat_id: []}
+    stats, switch, events, client = await visit_three(history)
+    assert stats.stopped_by == "SPAM_SUSPECTED" and switch.turned_off == [(1, 24 * 3600)]
+    assert len(client.sent(GetHistoryRequest)) == 2  # the third chat is not touched
+    assert events[-1][1:] == (AccountEventType.ERROR, {"code": "SPAM_SUSPECTED", "during": "activity",
+                                                       "error": str(bad_request())})  # fmt: skip
+
+
+async def test_single_bad_request_or_known_chat_errors_do_not_stop() -> None:
+    history = {CHANNEL.tg_chat_id: bad_request(), SUPERGROUP.tg_chat_id: [], GROUP.tg_chat_id: []}
+    stats, switch, _, _ = await visit_three(history)
+    assert stats.stopped_by is None and stats.chats == 2 and switch.turned_off == []
+    private = tg_errors.ChannelPrivateError(None)
+    history = {CHANNEL.tg_chat_id: private, SUPERGROUP.tg_chat_id: private, GROUP.tg_chat_id: []}
+    stats, switch, _, _ = await visit_three(history)
+    assert stats.stopped_by is None and stats.chats == 1 and switch.turned_off == []
+
+
+async def test_user_restricted_stops_like_peer_flood() -> None:
+    history = {CHANNEL.tg_chat_id: tg_errors.UserRestrictedError(None), SUPERGROUP.tg_chat_id: [], GROUP.tg_chat_id: []}
+    stats, switch, events, client = await visit_three(history)
+    assert stats.stopped_by == "UserRestrictedError" and switch.turned_off == [(1, 24 * 3600)]
+    assert len(client.sent(GetHistoryRequest)) == 1
+
+
+async def test_bad_request_on_reaction_stops_reactions_for_the_session() -> None:
+    r, client, _, _ = reacting_setup(
+        cached={"type": "all", "custom": False}, errors={SendReactionRequest: bad_request()}
+    )
+    stats = await r.run(client, ACCOUNT, 120, ActivityOptions(reaction_chance=100))
+    assert len(client.sent(SendReactionRequest)) == 1 and stats.read == 6 and stats.stopped_by is None
+
+
+async def test_spam_suspicion_in_activity_requests_spambot_check() -> None:
+    history = {CHANNEL.tg_chat_id: bad_request(), SUPERGROUP.tg_chat_id: bad_request(), GROUP.tg_chat_id: []}
+    clock = Clock()
+    reported = []
+
+    async def reporter(account_id, trigger, delay):
+        reported.append((account_id, trigger, delay))
+
+    r = runner([CHANNEL, SUPERGROUP, GROUP], clock, switch=FakeSwitch(), events=[])
+    r._report_spam = reporter
+    await r.run(FakeClient(clock, history, []), ACCOUNT, 120, ActivityOptions())
+    assert reported == [(1, "activity", 0)]
+
+
+async def test_long_flood_wait_in_activity_requests_check_after_it() -> None:
+    reported = []
+
+    async def reporter(account_id, trigger, delay):
+        reported.append((account_id, trigger, delay))
+
+    for seconds in (30, 600):
+        clock = Clock()
+        flood = tg_errors.FloodWaitError(None, capture=seconds)
+        client = FakeClient(clock, {CHANNEL.tg_chat_id: []}, [], errors={GetHistoryRequest: flood})
+        r = runner([CHANNEL], clock, switch=FakeSwitch(), events=[])
+        r._report_spam = reporter
+        await r.run(client, ACCOUNT, 60, ActivityOptions())
+    assert reported == [(1, "activity_flood", 0)]  # right away (possible "mute"); 30 s is too short to bother

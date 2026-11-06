@@ -22,6 +22,7 @@ from app.models.enums import (
     JoinTaskStatus,
 )
 from app.services.events import account_event
+from app.services.telegram import spam
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.errors import wait_seconds
 from app.services.telegram.join_links import JoinLink, LinkError, LinkKind, parse_link
@@ -309,6 +310,8 @@ async def create_join_task(
 class ItemRun:
     result: str  # noop / deferred / item status / retry
     sync_account: bool = False  # account finished its joins in this task with new chats -> sync its chats
+    spam_check: bool = False  # likely spam block: the worker asks @SpamBot about the account (ADR-019)
+    spam_flood: bool = False  # the check is caused by a long FloodWait (possible "mute")
 
 
 def _finish(item: JoinItem, status: JoinItemStatus, now: datetime, info: JoinErrorInfo | None = None) -> None:
@@ -362,14 +365,21 @@ async def run_join_item(db: AsyncSession, item_id: int, client: TelegramClient, 
     except Exception as exc:  # every Telegram/network error is classified
         info = classify_join_error(exc)
         account.last_join_at = now
+        if spam.note_error(account, exc):  # unexplained BadRequests in a row: likely spam block, the link is fine
+            spam.hold_for_check(db, account, "join", exc, now)
+            item.scheduled_at = account.paused_until
+            await db.commit()
+            return ItemRun("deferred", spam_check=True)
         if info.action == "wait":
             seconds = (wait_seconds(exc) or 60) + FLOOD_WAIT_MARGIN
             account.status = AccountStatus.PAUSED
             account.paused_until = now + timedelta(seconds=seconds)
+            account.last_error = "FLOOD_WAIT"
             account_event(db, account.id, AccountEventType.FLOOD_WAIT, seconds=seconds, during="join")
             item.scheduled_at = account.paused_until
             await db.commit()
-            return ItemRun("deferred")
+            flood = spam.flood_needs_check(wait_seconds(exc))
+            return ItemRun("deferred", spam_check=flood, spam_flood=flood)
         if info.action == "retry" and item.attempts < 3:
             item.scheduled_at = now + timedelta(seconds=60)
             await db.commit()
@@ -381,10 +391,13 @@ async def run_join_item(db: AsyncSession, item_id: int, client: TelegramClient, 
         _finish(item, JoinItemStatus.FAILED, now, info)
         if info.action in ("stop", "dead"):
             await _stop_account_items(db, item, info, now)
-        return await _complete(db, task, item, now)
+        run = await _complete(db, task, item, now)
+        run.spam_check = info.code in ("PEER_FLOOD", "ACCOUNT_RESTRICTED")
+        return run
 
     if outcome.status != JoinItemStatus.ALREADY:
         account.last_join_at = now
+    spam.note_success(account)
     if account.status == AccountStatus.PAUSED:
         account.status, account.paused_until = AccountStatus.ACTIVE, None
     item.title = (outcome.title or "")[:255] or None
