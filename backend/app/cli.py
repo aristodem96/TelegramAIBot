@@ -8,6 +8,7 @@ Usage (from backend/):
     uv run python -m app.cli account refresh 1
     uv run python -m app.cli account sync 1
     uv run python -m app.cli account spamcheck 1
+    uv run python -m app.cli account limits 1 2 3 4 5 --interval 120 --messages 20 150 --comments 10 80
     uv run python -m app.cli chats list 1
     uv run python -m app.cli post create --user 1 --file post.html
     uv run python -m app.cli post check 1 --account 1 --chat 5
@@ -60,6 +61,7 @@ from app.services.ai.generator import AiError, generate_posts, record_usage, tok
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
+from app.services.posting import limits as sending_limits
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html
 from app.services.posting.planner import send_pause_range
@@ -381,6 +383,34 @@ async def interaction_talk(args: argparse.Namespace) -> None:
             await redis.aclose()
 
 
+async def account_limits(args: argparse.Namespace) -> None:
+    """Own sending interval and limits of accounts (bulk). -1 = back to the default; 0 = no limit."""
+
+    def value(v: int) -> int | None:
+        return None if v < 0 else v
+
+    async with SessionFactory() as db:
+        accounts = list(await db.scalars(select(TgAccount).where(TgAccount.id.in_(args.ids)).order_by(TgAccount.id)))
+        if len(accounts) != len(set(args.ids)):
+            sys.exit("Some accounts not found")
+        for a in accounts:
+            if args.interval is not None:
+                a.send_interval_seconds = value(args.interval)
+            if args.messages:
+                a.max_messages_per_hour, a.max_messages_per_day = map(value, args.messages)
+            if args.comments:
+                a.max_comments_per_hour, a.max_comments_per_day = map(value, args.comments)
+        await db.commit()
+        for a in accounts:
+            m, c = (
+                sending_limits.limits_for(a, sending_limits.MESSAGE),
+                sending_limits.limits_for(a, sending_limits.COMMENT),
+            )
+            interval = f"{a.send_interval_seconds} s" if a.send_interval_seconds else "campaign pause"
+            print(f"#{a.id}: interval={interval}  messages {m.per_hour}/h {m.per_day}/day  "
+                  f"comments {c.per_hour}/h {c.per_day}/day  (0 = no limit)")  # fmt: skip
+
+
 async def account_spamcheck(args: argparse.Namespace) -> None:
     """Ask @SpamBot about the account now and apply the answer (pause / release)."""
     async with SessionFactory() as db:
@@ -661,6 +691,13 @@ def main() -> None:
     p = account.add_parser("sync", help="sync groups of the account")
     p.add_argument("id", type=int)
     p.set_defaults(func=account_sync)
+
+    p = account.add_parser("limits", help="own send interval and hourly/daily limits of accounts (bulk)")
+    p.add_argument("ids", type=int, nargs="+")
+    p.add_argument("--interval", type=int, help="seconds between any two sends of the account (-1 = default)")
+    p.add_argument("--messages", type=int, nargs=2, metavar=("PER_HOUR", "PER_DAY"), help="messages to groups")
+    p.add_argument("--comments", type=int, nargs=2, metavar=("PER_HOUR", "PER_DAY"), help="comments under posts")
+    p.set_defaults(func=account_limits)
 
     p = account.add_parser("spamcheck", help="ask @SpamBot about the account, pause / release it")
     p.add_argument("id", type=int)

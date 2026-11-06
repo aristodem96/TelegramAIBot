@@ -19,6 +19,7 @@ from app.models.enums import (
     SenderMode,
     TargetMode,
 )
+from app.services.posting import limits
 from app.services.posting.schedule import ScheduleError, next_run
 
 log = logging.getLogger(__name__)
@@ -58,12 +59,16 @@ def send_pause_range(campaign: Campaign) -> tuple[float, float]:
     return max(lo, floor), max(hi, floor)
 
 
-def send_interval(campaign: Campaign | None, rng: random.Random | None = None) -> float | None:
-    """Random pause before this send (None: pool default)."""
+def send_interval(
+    campaign: Campaign | None, rng: random.Random | None = None, account: TgAccount | None = None
+) -> float | None:
+    """Random pause before this send: the campaign's range, never shorter than the account's own interval
+    (None: pool default)."""
+    own = float(account.send_interval_seconds or 0) if account is not None else 0.0
     if campaign is None:
-        return None
+        return own or None
     lo, hi = send_pause_range(campaign)
-    return (rng or random).uniform(lo, hi)
+    return max((rng or random).uniform(lo, hi), own)
 
 
 def accepts_posts(chat: Chat) -> bool:
@@ -166,6 +171,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         return result
     posts, accounts, chats, links = await _campaign_context(db, campaign)
     post = pick_post(campaign, posts)
+    used = await limits.usage(db, list(accounts), now, include_planned=True)
     # Sends of one account are spread over time by its pause, so the worker queues them gradually
     # and every send waits (with idle activity) inside the pool, not in a long queue.
     step = timedelta(seconds=sum(send_pause_range(campaign)) / 2)
@@ -184,6 +190,12 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
                 continue
             candidates = candidate_accounts(target, accounts, links, now)
+            kind = limits.kind_of(chat)
+            free = [a for a in candidates if limits.can_send(accounts[a], kind, used)]
+            if candidates and not free:
+                result.skipped.append((target.chat_id, "ACCOUNT_LIMIT"))
+                continue
+            candidates = free
             sender = choose_sender(
                 campaign.sender_mode,
                 candidates,
@@ -195,7 +207,11 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
                 continue
             target.last_account_id = sender
+            counter = used.setdefault((sender, kind), limits.Used())
+            counter.hour += 1
+            counter.day += 1
             order = per_sender[sender] = per_sender.get(sender, -1) + 1
+            sender_step = max(step, timedelta(seconds=accounts[sender].send_interval_seconds or 0))
             db.add(
                 Publication(
                     user_id=campaign.user_id,
@@ -203,7 +219,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                     account_id=sender,
                     chat_id=target.chat_id,
                     post_id=post.id,
-                    scheduled_at=now + order * step,
+                    scheduled_at=now + order * sender_step,
                     status=PublicationStatus.PENDING,
                 )
             )
@@ -265,8 +281,13 @@ async def fallback_publication(
             )
         )
     )
-    _, accounts, _, links = await _campaign_context(db, campaign)
+    _, accounts, chats, links = await _campaign_context(db, campaign)
     candidates = candidate_accounts(target, accounts, links, now, exclude=tried | {failed.account_id})
+    chat = chats.get(failed.chat_id)
+    if chat is not None:
+        kind = limits.kind_of(chat)
+        used = await limits.usage(db, candidates, now, include_planned=True)
+        candidates = [a for a in candidates if limits.can_send(accounts[a], kind, used)]
     if not candidates:
         return None
     pub = Publication(

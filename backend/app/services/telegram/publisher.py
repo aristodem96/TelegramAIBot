@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
 from app.services.events import account_event
+from app.services.posting import limits
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, preflight, validate_post
 from app.services.telegram import spam
@@ -235,6 +236,10 @@ class Publisher:
             outcome = self._from_validation(check)
             outcome.fallback = outcome.status == PublicationStatus.FAILED and outcome.code in PREFLIGHT_FALLBACK_CODES
             return await self._finish(pub, outcome)
+        retry_at = await limits.retry_time(self.db, account, limits.kind_of(chat), _now())
+        if retry_at is not None:  # hourly / daily limit of the account: send when the window frees up
+            message = "Account sending limit reached; the publication waits"
+            return await self._finish(pub, PublishOutcome(PublicationStatus.RETRY, "ACCOUNT_LIMIT", message, retry_at))
 
         own_client = client is None
         client = client or client_for_account(account)

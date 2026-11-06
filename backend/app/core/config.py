@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     tg_idle_timeout_minutes: float = Field(default=10, gt=0)
     tg_keep_alive_minutes: float = Field(default=120, gt=0)
 
+    # Sending limits per account across all campaigns (messages to groups / comments under channel posts);
+    # 0 = no limit; an account may have its own values. VERIFY on live accounts.
+    tg_max_messages_per_hour: int = Field(default=30, ge=0)
+    tg_max_messages_per_day: int = Field(default=200, ge=0)
+    tg_max_comments_per_hour: int = Field(default=20, ge=0)
+    tg_max_comments_per_day: int = Field(default=120, ge=0)
+
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 
