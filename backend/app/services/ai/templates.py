@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AiTemplate
+from app.services.ai.emoji import user_premium_emoji
 from app.services.ai.generator import (
     MAX_TASK_LENGTH,
     MAX_VARIANTS,
@@ -26,6 +27,7 @@ async def create_template(
     brand: str | None = None,
     variants: int = 3,
     with_media: bool = False,
+    premium_emoji: bool = False,
 ) -> AiTemplate:
     task, brand = task.strip(), (brand or "").strip() or None
     if not task:
@@ -35,7 +37,8 @@ async def create_template(
     if brand and len(brand) > MAX_BRAND_LENGTH:
         raise AiError("BRAND_TOO_LONG", f"Brand description is longer than {MAX_BRAND_LENGTH} characters")
     template = AiTemplate(user_id=user_id, name=name.strip()[:255] or "Template", task=task, brand=brand,
-                          variants=max(1, min(variants, MAX_VARIANTS)), with_media=with_media)  # fmt: skip
+                          variants=max(1, min(variants, MAX_VARIANTS)), with_media=with_media,
+                          premium_emoji=premium_emoji)  # fmt: skip
     db.add(template)
     await db.flush()
     return template
@@ -63,8 +66,10 @@ async def generate_from_template(
     variants: int | None = None,
     client: anthropic.AsyncAnthropic | None = None,
 ) -> GenerationResult:
-    """Posts by the template's task with its brand context; tokens are recorded for the template's owner."""
+    """Posts by the template's task with its brand context (and the owner's Premium emoji if the template allows them);
+    tokens are recorded for the template's owner."""
+    emoji = await user_premium_emoji(db, template.user_id) if template.premium_emoji else None
     result = await generate_posts(template.task, variants=variants or template.variants, with_media=template.with_media,
-                                  brand=template.brand, client=client)  # fmt: skip
+                                  brand=template.brand, premium_emoji=emoji, client=client)  # fmt: skip
     await record_usage(db, template.user_id, "generate", result.model, result.usage)
     return result

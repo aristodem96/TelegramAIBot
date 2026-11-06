@@ -35,3 +35,5 @@ class AiTemplate(TimestampMixin, Base):
     brand: Mapped[str | None] = mapped_column(Text)  # about the brand / product / audience (cached context)
     variants: Mapped[int] = mapped_column(Integer, default=3)
     with_media: Mapped[bool] = mapped_column(Boolean, default=False)  # posts will get media: caption length limit
+    # Let the AI use the user's Premium emoji (collected from their posts, ADR-014).
+    premium_emoji: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

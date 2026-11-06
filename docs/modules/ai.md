@@ -18,7 +18,7 @@
 - `services/ai/generator.py`, `generate_posts()`: завдання (до 4000 символів) → 1–5 варіантів (дефолт 3).
   Відповідь — структурований JSON зі списком варіантів, кожен варіант проходить парсер HTML і validator.
 - Ліміт довжини — як для акаунта без Premium (підходить будь-якому відправнику): 4096, з медіа — 1024.
-- Емодзі — тільки звичайні; Premium-емодзі в AI-постах — ADR-014.
+- Емодзі — звичайні; Premium-емодзі — з набору користувача, якщо увімкнено (ADR-014, нижче).
 - Помилки з кодами: `AI_NOT_CONFIGURED`, `AI_AUTH`, `AI_RATE_LIMIT`, `AI_UNAVAILABLE`, `AI_REFUSED`,
   `AI_TRUNCATED`, `AI_BAD_OUTPUT`, `EMPTY_TASK`, `TASK_TOO_LONG`.
 - Облік токенів: таблиця `ai_usage` (користувач, тип запиту, модель, input/output/cache токени), `tokens_used()`
@@ -33,6 +33,13 @@
 - CLI: `ai template create --user N --name ... --task ... [--brand ... | --brand-file] [--variants] [--media]`,
   `ai template list|delete`, `ai generate --user N --template ID [--save]`.
 - Перевірено вживу (2026-11-06): варіанти враховують опис бренду, кеш записується.
+
+### Premium-емодзі (ADR-014, `services/ai/emoji.py`)
+- Набір користувача — Premium-емодзі з його постів (імпорт зі «Збереженого», редактор), до 40 найуживаніших; `ai emoji --user N`.
+- Передається Claude окремим системним блоком (кешується) як готові теги `<tg-emoji emoji-id="…">🔥</tg-emoji>`;
+  AI надає їм перевагу, де підходять за змістом. Варіант з невідомим emoji-id — невалідний.
+- Вмикається: `ai generate --premium-emoji`, шаблон з `--premium-emoji`. Збережені пости — з `premium_fallback`
+  (акаунт без Premium шле звичайні емодзі замість кастомних).
 
 ### Редагування поста (`edit_post`)
 - Дії: `rewrite` (переписати), `shorten` (скоротити), `expand` (розширити), `translate` (перекласти, потрібна мова);

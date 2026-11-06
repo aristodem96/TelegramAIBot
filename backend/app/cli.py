@@ -58,6 +58,7 @@ from app.models import (
     User,
 )
 from app.models.enums import ActivityScope, ChatType, InteractionIntensity, PostSource, UserRole
+from app.services.ai.emoji import user_premium_emoji
 from app.services.ai.generator import EDIT_ACTIONS, AiError, edit_post, generate_posts, record_usage, tokens_used
 from app.services.ai.templates import (
     create_template,
@@ -575,10 +576,12 @@ async def ai_generate(args: argparse.Namespace) -> None:
             title = f"AI: {template.name}"
         else:
             task = Path(args.task_file).read_text() if args.task_file else (args.task or "")
-            result = await generate_posts(task, variants=args.variants or 3, with_media=args.media)
+            emoji = await user_premium_emoji(db, args.user) if args.premium_emoji else None
+            result = await generate_posts(task, variants=args.variants or 3, with_media=args.media, premium_emoji=emoji)
             await record_usage(db, args.user, "generate", result.model, result.usage)
             title = f"AI: {task.strip()[:60]}"
-        saved = _print_variants(result, title=title, user_id=args.user, db=db, save=args.save)
+        # Posts with Premium emoji fall back to regular emoji on accounts without Premium.
+        saved = _print_variants(result, title=title, user_id=args.user, db=db, save=args.save, premium_fallback=True)
         await db.flush()
         for post in saved:
             print(f"saved as post #{post.id}")
@@ -611,9 +614,18 @@ async def ai_template_create(args: argparse.Namespace) -> None:
     brand = Path(args.brand_file).read_text() if args.brand_file else args.brand
     async with SessionFactory() as db:
         template = await create_template(db, args.user, args.name, task, brand=brand, variants=args.variants,
-                                         with_media=args.media)  # fmt: skip
+                                         with_media=args.media, premium_emoji=args.premium_emoji)  # fmt: skip
         await db.commit()
         print(f"template #{template.id} {template.name!r} created")
+
+
+async def ai_emoji(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        emoji = await user_premium_emoji(db, args.user)
+    if not emoji:
+        print("No Premium emoji in the user's posts yet (import posts with them from Saved Messages)")
+    for doc_id, char in emoji.items():
+        print(f"{char}  {doc_id}")
 
 
 async def ai_template_list(args: argparse.Namespace) -> None:
@@ -865,7 +877,11 @@ def main() -> None:
     p.add_argument("--variants", type=int, help="default: 3 or the template's value")
     p.add_argument("--media", action="store_true", help="post will have media: use caption length limit")
     p.add_argument("--save", action="store_true", help="save valid variants as posts")
+    p.add_argument("--premium-emoji", action="store_true", help="let the AI use the user's Premium emoji (task mode)")
     p.set_defaults(func=ai_generate)
+    p = ai.add_parser("emoji", help="Premium emoji of the user available to the AI (from their posts)")
+    p.add_argument("--user", type=int, required=True)
+    p.set_defaults(func=ai_emoji)
     p = ai.add_parser("edit", help="rewrite / shorten / expand / translate a saved post")
     p.add_argument("post", type=int)
     p.add_argument("--action", required=True, choices=EDIT_ACTIONS)
@@ -885,6 +901,7 @@ def main() -> None:
     p.add_argument("--brand-file")
     p.add_argument("--variants", type=int, default=3)
     p.add_argument("--media", action="store_true", help="posts will have media: caption length limit")
+    p.add_argument("--premium-emoji", action="store_true", help="let the AI use the user's Premium emoji")
     p.set_defaults(func=ai_template_create)
     p = tpl.add_parser("list")
     p.add_argument("--user", type=int, required=True)

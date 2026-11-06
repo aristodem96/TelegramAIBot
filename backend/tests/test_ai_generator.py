@@ -168,3 +168,50 @@ async def test_templates_crud_and_generation(db) -> None:
     await templates.delete_template(db, user.id, t.id)
     await db.commit()
     assert await templates.list_templates(db, user.id) == []
+
+
+# ---- Premium emoji (ADR-014) ----
+
+
+def test_custom_emoji_of_utf16_offsets() -> None:
+    from app.services.ai.emoji import custom_emoji_of
+
+    text = "😀 Sale 🔥 now ⭐"  # 😀 takes 2 UTF-16 units: offsets must count them
+    entities = [
+        {"type": "bold", "offset": 3, "length": 4},
+        {"type": "custom_emoji", "offset": 8, "length": 2, "document_id": 111},
+        {"type": "custom_emoji", "offset": 15, "length": 1, "document_id": 222},
+    ]
+    assert custom_emoji_of(text, entities) == {111: "🔥", 222: "⭐"}
+
+
+async def test_user_premium_emoji_most_used_first(db) -> None:
+    from app.models import Post
+    from app.services.ai.emoji import user_premium_emoji
+
+    user = User(email="e@x.io")
+    db.add(user)
+    await db.flush()
+    fire = {"type": "custom_emoji", "offset": 0, "length": 2, "document_id": 111}
+    star = {"type": "custom_emoji", "offset": 3, "length": 1, "document_id": 222}
+    db.add_all([
+        Post(user_id=user.id, text="🔥 ⭐", entities=[fire, star], has_premium_content=True),
+        Post(user_id=user.id, text="🔥 ok", entities=[fire], has_premium_content=True),
+        Post(user_id=user.id, text="plain", entities=[], has_premium_content=False),
+    ])  # fmt: skip
+    await db.commit()
+    assert list((await user_premium_emoji(db, user.id)).items()) == [(111, "🔥"), (222, "⭐")]
+
+
+async def test_generation_with_premium_emoji() -> None:
+    from app.services.ai.generator import generate_posts as generate
+
+    client = fake_client(['Sale <tg-emoji emoji-id="111">🔥</tg-emoji>', 'Sale <tg-emoji emoji-id="555">🔥</tg-emoji>'])
+    r = await generate("Promo", variants=2, premium_emoji={111: "🔥"}, client=client)
+    context = client.messages.calls[0]["system"][1]["text"]
+    assert '<tg-emoji emoji-id="111">🔥</tg-emoji>' in context
+    good, invented = r.variants
+    assert good.ok and good.entities[0]["document_id"] == 111
+    assert not invented.ok and "555" in invented.format_errors[0]
+    plain = await generate("Promo", variants=1, client=fake_client(['Sale <tg-emoji emoji-id="111">🔥</tg-emoji>']))
+    assert not plain.variants[0].ok  # without the user's set no custom emoji is accepted

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import tg_limits
 from app.core.config import get_settings
 from app.models import AiUsage
+from app.services.ai.emoji import emoji_context
 from app.services.posting.formatting import Entity, FormatError, parse_html
 from app.services.posting.validator import ValidationResult, validate_post
 
@@ -30,7 +31,9 @@ and in comments under Telegram channel posts.
 The user describes what the post is about, its style, tone, length, language, emoji and call to action. Follow the task.
 
 {_FORMAT_RULES}
-- Regular Unicode emoji are fine. Do not use <tg-emoji>.
+- Regular Unicode emoji are fine. <tg-emoji> tags are allowed only when a list of the user's Premium emoji is given
+  (in these instructions or in the request): then use them as that list says, copying the tags exactly; never invent
+  emoji-id values.
 
 Content:
 - Write in the language of the task unless the task asks for another language.
@@ -222,9 +225,12 @@ async def generate_posts(
     variants: int = 3,
     with_media: bool = False,
     brand: str | None = None,
+    premium_emoji: dict[int, str] | None = None,
     client: anthropic.AsyncAnthropic | None = None,
 ) -> GenerationResult:
-    """`brand` — the user's description of the brand / product / audience (from a template), sent as cached context."""
+    """`brand` — the user's description of the brand / product / audience (from a template), sent as cached context.
+    `premium_emoji` — the user's Premium emoji (document_id -> character) the AI may use (ADR-014);
+    any other emoji id makes the variant invalid."""
     task = task.strip()
     if not task:
         raise AiError("EMPTY_TASK", "Task is empty")
@@ -239,13 +245,18 @@ async def generate_posts(
         schema=_OUTPUT_SCHEMA,
         max_tokens=MAX_OUTPUT_TOKENS,
         truncated_hint="ask for shorter posts",
-        context=_brand_context(brand),
+        context="\n\n".join(c for c in (_brand_context(brand), emoji_context(premium_emoji or {})) if c) or None,
     )
     raw = data.get("variants")
     if not isinstance(raw, list):
         raise AiError("AI_BAD_OUTPUT", "AI returned an unexpected answer")
 
-    checked = [check_variant(v, with_media) for v in raw if isinstance(v, str) and v.strip()][:variants]
+    allowed = set(premium_emoji or {})
+    checked = [
+        check_variant(v, with_media, premium=bool(allowed), allowed_custom_emoji=allowed)
+        for v in raw
+        if isinstance(v, str) and v.strip()
+    ][:variants]
     return GenerationResult(variants=checked, usage=usage, model=model or settings.ai_model)
 
 
