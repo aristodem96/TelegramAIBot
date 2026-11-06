@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = "postgresql+asyncpg://tgaibot:tgaibot@localhost:5432/tgaibot"
+    # Connections per process: the worker runs many jobs at once (publications, interaction steps).
+    db_pool_size: int = Field(default=10, ge=1)
+    db_max_overflow: int = Field(default=20, ge=0)
     redis_url: str = "redis://localhost:6379/0"
 
     # Fernet key used to encrypt Telegram sessions, api_hash and proxy credentials at rest.

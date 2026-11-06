@@ -1,0 +1,424 @@
+"""Scheduling of account interaction for many accounts at once (ADR-020, stage 4).
+
+- The worker `tick` picks members whose `next_action_at` has come and queues one short `interaction_step` job each;
+  no long sessions live in the worker, so the number of accounts is limited by the queue, not by processes.
+- A step does ONE action of one account: reply in a dialog waiting for it, start a new dialog, react, or browse.
+- Intensity gives the pace (intervals, reply delays, browsing time); daily / hourly limits apply on top of it.
+- Working hours are in the group's time zone; a start is spread over a ramp-up so accounts do not act in a wave.
+"""
+
+import asyncio
+import random
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
+from app.models.enums import (
+    AccountStatus,
+    InteractionGroupStatus,
+    InteractionIntensity,
+    InteractionMemberStatus,
+    InteractionPairStatus,
+)
+from app.services.interaction import service
+
+if TYPE_CHECKING:
+    from app.services.telegram.activity import ActivityRunner
+    from app.services.telegram.pool import ClientPool
+    from app.services.telegram.reactions import ReactionLimiter
+
+LEASE = timedelta(minutes=10)  # a queued member is not queued again for this long (the step sets the real time)
+STALE_DIALOG = timedelta(hours=12)  # an unanswered dialog is closed after this
+RAMP_MAX = timedelta(minutes=30)  # start of a big group is spread over up to this
+WINDOW_JITTER = timedelta(minutes=30)  # members wake up within this after the working hours begin
+
+
+@dataclass(frozen=True)
+class Pace:
+    action_minutes: tuple[float, float]  # between two own actions of an account
+    reply_minutes: tuple[float, float]  # the partner answers within this after a message
+    browse_seconds: tuple[float, float]  # one browsing session
+    browse_reaction_chance: int  # % of looked-at posts liked while browsing
+
+
+PACES: dict[InteractionIntensity, Pace] = {
+    InteractionIntensity.LOW: Pace((25, 70), (4, 25), (20, 45), 5),
+    InteractionIntensity.MEDIUM: Pace((10, 30), (1.5, 10), (30, 60), 10),
+    InteractionIntensity.HIGH: Pace((4, 12), (0.5, 4), (40, 80), 15),
+}
+
+# Action weights when nothing waits for a reply. A dialog waiting for the account is answered first.
+START_WEIGHT, BROWSE_WEIGHT = 0.45, 0.55
+REACT_ONLY_CHANCE = 0.08  # instead of replying right away, only react now (the reply comes on a later step)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def pace(group: InteractionGroup) -> Pace:
+    return PACES[group.intensity]
+
+
+def _uniform_minutes(rng: random.Random, bounds: tuple[float, float]) -> timedelta:
+    return timedelta(minutes=rng.uniform(*bounds))
+
+
+# ---- working hours ----
+
+
+def _zone(group: InteractionGroup) -> ZoneInfo:
+    try:
+        return ZoneInfo(group.timezone or "UTC")
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("UTC")
+
+
+def in_working_hours(group: InteractionGroup, now: datetime) -> bool:
+    start, end = group.active_from_hour % 24, group.active_to_hour % 24
+    if start == end:
+        return True
+    hour = now.astimezone(_zone(group)).hour
+    return start <= hour < end if start < end else hour >= start or hour < end
+
+
+def next_window_start(group: InteractionGroup, now: datetime) -> datetime:
+    """The next moment the working hours begin (now, if they are on)."""
+    if in_working_hours(group, now):
+        return now
+    local = now.astimezone(_zone(group))
+    start = local.replace(hour=group.active_from_hour % 24, minute=0, second=0, microsecond=0)
+    if start <= local:
+        start += timedelta(days=1)
+    return start.astimezone(UTC)
+
+
+# ---- group lifecycle ----
+
+
+async def start_group(
+    db: AsyncSession, group: InteractionGroup, now: datetime | None = None, rng: random.Random | None = None
+) -> None:
+    """Activate the group; members start at random moments over a ramp-up (longer for bigger groups)."""
+    now, rng = now or _now(), rng or random.Random()
+    group.status = InteractionGroupStatus.ACTIVE
+    group.started_at = group.started_at or now
+    members = [m for m in group.members if m.status == InteractionMemberStatus.ACTIVE]
+    ramp = min(RAMP_MAX, timedelta(seconds=30 * len(members)))
+    begin = next_window_start(group, now)
+    for member in members:
+        member.next_action_at = begin + timedelta(seconds=rng.uniform(0, ramp.total_seconds()))
+
+
+async def pause_group(db: AsyncSession, group: InteractionGroup) -> None:
+    group.status = InteractionGroupStatus.PAUSED
+
+
+async def stop_group(db: AsyncSession, group: InteractionGroup, now: datetime | None = None) -> int:
+    """Stop the group and close its open dialogs. Returns the number of closed dialogs."""
+    now = now or _now()
+    group.status = InteractionGroupStatus.STOPPED
+    pairs = list(
+        await db.scalars(
+            select(InteractionPair).where(
+                InteractionPair.group_id == group.id, InteractionPair.status == InteractionPairStatus.ACTIVE
+            )
+        )
+    )
+    for pair in pairs:
+        pair.status, pair.closed_at = InteractionPairStatus.CLOSED, now
+    for member in group.members:
+        member.next_action_at = None
+    return len(pairs)
+
+
+# ---- tick: who acts now ----
+
+
+async def due_members(db: AsyncSession, now: datetime | None = None, limit: int | None = None) -> list[int]:
+    """Members of active groups whose time has come. They are leased (next_action_at moves forward) so the next
+    tick does not queue them again; out-of-hours members are moved to the next working window. Caller commits."""
+    now = now or _now()
+    limit = limit or get_settings().interaction_max_concurrency
+    if not get_settings().interaction_enabled:
+        return []
+    rows = await db.execute(
+        select(InteractionMember, InteractionGroup)
+        .join(InteractionGroup, InteractionGroup.id == InteractionMember.group_id)
+        .where(
+            InteractionGroup.status == InteractionGroupStatus.ACTIVE,
+            InteractionMember.status == InteractionMemberStatus.ACTIVE,
+            or_(InteractionMember.next_action_at.is_(None), InteractionMember.next_action_at <= now),
+        )
+        .order_by(InteractionMember.next_action_at.nulls_first())
+        .limit(limit * 3)
+        .with_for_update(of=InteractionMember, skip_locked=True)
+    )
+    rng = random.Random()
+    due: list[int] = []
+    for member, group in rows:
+        if group.ends_at and group.ends_at <= now:
+            await stop_group(db, group, now)
+            continue
+        if not in_working_hours(group, now):
+            member.next_action_at = next_window_start(group, now) + timedelta(
+                seconds=rng.uniform(0, WINDOW_JITTER.total_seconds())
+            )
+            continue
+        if len(due) >= limit:
+            break
+        member.next_action_at = now + LEASE
+        due.append(member.id)
+    return due
+
+
+# ---- one member: what to do ----
+
+
+@dataclass(slots=True)
+class Plan:
+    action: str  # reply / start / react / browse / idle
+    partner_id: int | None = None  # TgAccount.id
+    reason: str | None = None
+
+
+async def _count(db: AsyncSession, query) -> int:  # type: ignore[no-untyped-def]
+    return int(await db.scalar(query) or 0)
+
+
+async def sent_since(db: AsyncSession, account_id: int, since: datetime) -> int:
+    return await _count(
+        db,
+        select(func.count())
+        .select_from(InteractionMessage)
+        .where(InteractionMessage.sender_account_id == account_id, InteractionMessage.created_at >= since),
+    )
+
+
+async def dialogs_started_since(db: AsyncSession, account_id: int, since: datetime) -> int:
+    return await _count(
+        db,
+        select(func.count())
+        .select_from(InteractionPair)
+        .where(
+            or_(InteractionPair.account_a_id == account_id, InteractionPair.account_b_id == account_id),
+            InteractionPair.created_at >= since,
+        ),
+    )
+
+
+async def group_messages_since(db: AsyncSession, group_id: int, since: datetime) -> int:
+    return await _count(
+        db,
+        select(func.count())
+        .select_from(InteractionMessage)
+        .where(InteractionMessage.group_id == group_id, InteractionMessage.created_at >= since),
+    )
+
+
+async def eligible_accounts(db: AsyncSession, group: InteractionGroup, now: datetime) -> dict[int, TgAccount]:
+    """Accounts of the group that can talk now: member active and not paused, account ACTIVE and not paused."""
+    ids = [
+        m.account_id
+        for m in group.members
+        if m.status == InteractionMemberStatus.ACTIVE and not (m.paused_until and m.paused_until > now)
+    ]
+    accounts = await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids)))
+    return {
+        a.id: a for a in accounts if a.status == AccountStatus.ACTIVE and not (a.paused_until and a.paused_until > now)
+    }
+
+
+async def _active_pairs(db: AsyncSession, group_id: int) -> list[InteractionPair]:
+    return list(
+        await db.scalars(
+            select(InteractionPair).where(
+                InteractionPair.group_id == group_id, InteractionPair.status == InteractionPairStatus.ACTIVE
+            )
+        )
+    )
+
+
+def _partner(pair: InteractionPair, account_id: int) -> int:
+    return pair.account_b_id if pair.account_a_id == account_id else pair.account_a_id
+
+
+async def choose_partner(
+    db: AsyncSession,
+    group: InteractionGroup,
+    account_id: int,
+    eligible: dict[int, TgAccount],
+    active: list[InteractionPair],
+    rng: random.Random,
+) -> int | None:
+    """A partner for a new dialog: not already talking with the account, not over the active-dialog limit,
+    preferring those the account has not talked with for the longest time (rotation keeps load linear)."""
+    max_dialogs = get_settings().interaction_max_active_dialogs
+    load: dict[int, int] = {}
+    for pair in active:
+        for acc in (pair.account_a_id, pair.account_b_id):
+            load[acc] = load.get(acc, 0) + 1
+    busy_with_me = {_partner(p, account_id) for p in active if account_id in (p.account_a_id, p.account_b_id)}
+    candidates = [
+        acc for acc in eligible if acc != account_id and acc not in busy_with_me and load.get(acc, 0) < max_dialogs
+    ]
+    if not candidates:
+        return None
+    other = func.coalesce(func.nullif(InteractionPair.account_a_id, account_id), InteractionPair.account_b_id)
+    rows = await db.execute(
+        select(other, func.max(InteractionPair.created_at))
+        .where(
+            InteractionPair.group_id == group.id,
+            or_(InteractionPair.account_a_id == account_id, InteractionPair.account_b_id == account_id),
+        )
+        .group_by(other)
+    )
+    last_talk = {partner_id: when for partner_id, when in rows}
+    oldest = datetime.min.replace(tzinfo=UTC)
+    candidates.sort(key=lambda acc: (last_talk.get(acc) or oldest, rng.random()))
+    return rng.choice(candidates[:3])
+
+
+async def plan_action(
+    db: AsyncSession,
+    group: InteractionGroup,
+    member: InteractionMember,
+    now: datetime | None = None,
+    rng: random.Random | None = None,
+) -> Plan:
+    """Decide the member's next action (no Telegram calls). Closes stale dialogs on the way."""
+    now, rng = now or _now(), rng or random.Random()
+    settings = get_settings()
+    eligible = await eligible_accounts(db, group, now)
+    me = member.account_id
+    if me not in eligible:
+        return Plan("idle", reason="ACCOUNT_NOT_AVAILABLE")
+
+    active = await _active_pairs(db, group.id)
+    for pair in active:
+        if pair.last_message_at and now - pair.last_message_at > STALE_DIALOG:
+            pair.status, pair.closed_at = InteractionPairStatus.CLOSED, now
+    active = [p for p in active if p.status == InteractionPairStatus.ACTIVE]
+    mine = [p for p in active if me in (p.account_a_id, p.account_b_id)]
+
+    over_day = await sent_since(db, me, now - timedelta(days=1)) >= settings.interaction_max_messages_per_day
+    over_hour = await sent_since(db, me, now - timedelta(hours=1)) >= settings.interaction_max_messages_per_hour
+    group_full = await group_messages_since(db, group.id, now - timedelta(days=1)) >= (
+        settings.interaction_max_messages_per_group_day
+    )
+    can_write = not (over_day or over_hour or group_full)
+    pair_actions = len(eligible) >= 2  # dialogs need at least two available accounts
+
+    if pair_actions:
+        waiting = sorted(
+            (p for p in mine if p.last_sender_id not in (None, me) and _partner(p, me) in eligible),
+            key=lambda p: p.last_message_at or now,
+        )
+        if waiting:
+            partner = _partner(waiting[0], me)
+            if not can_write or rng.random() < REACT_ONLY_CHANCE:
+                return Plan("react", partner, reason=None if can_write else "LIMIT")
+            return Plan("reply", partner)
+
+        new_dialog_ok = (
+            can_write
+            and len(mine) < settings.interaction_max_active_dialogs
+            and await dialogs_started_since(db, me, now - timedelta(days=1))
+            < settings.interaction_max_new_dialogs_per_day
+        )
+        if new_dialog_ok and rng.random() < START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT):
+            partner = await choose_partner(db, group, me, eligible, active, rng)
+            if partner is not None:
+                return Plan("start", partner)
+    return Plan("browse", reason=None if pair_actions else "SINGLE_ACCOUNT")
+
+
+def next_action_time(group: InteractionGroup, now: datetime, rng: random.Random) -> datetime:
+    return now + _uniform_minutes(rng, pace(group).action_minutes)
+
+
+def partner_reply_time(group: InteractionGroup, now: datetime, rng: random.Random) -> datetime:
+    return now + _uniform_minutes(rng, pace(group).reply_minutes)
+
+
+def browse_seconds(group: InteractionGroup, rng: random.Random) -> float:
+    return rng.uniform(*pace(group).browse_seconds)
+
+
+# ---- executing one step ----
+
+
+async def run_step(
+    db: AsyncSession,
+    member_id: int,
+    pool: "ClientPool",
+    *,
+    activity_runner: "ActivityRunner",
+    limiter: "ReactionLimiter | None",
+    ai_semaphore: asyncio.Semaphore | None = None,
+    rng: random.Random | None = None,
+) -> str:
+    """One action of one member (the worker's `interaction_step` job). Telegram errors propagate; the member keeps
+    its lease and is picked up again later. Commits."""
+    rng = rng or random.Random()
+    member = await db.get(InteractionMember, member_id)
+    group = await db.get(InteractionGroup, member.group_id) if member else None
+    if member is None or group is None:
+        return "noop"
+    if group.status != InteractionGroupStatus.ACTIVE or member.status != InteractionMemberStatus.ACTIVE:
+        return "noop"
+    now = _now()
+    leased_until = member.next_action_at  # set by the tick; a partner may move it earlier while this step runs
+    plan = await plan_action(db, group, member, now, rng)
+    account = await db.get(TgAccount, member.account_id)
+    if plan.action == "idle" or account is None:
+        member.next_action_at = next_action_time(group, now, rng)
+        await db.commit()
+        return f"idle {plan.reason or ''}".strip()
+    partner = await db.get(TgAccount, plan.partner_id) if plan.partner_id else None
+    await db.commit()  # no DB connection is held while waiting for the account (campaign sends go first)
+
+    async with pool.client(account) as client:
+        if plan.action in ("reply", "start") and partner is not None:
+            result = await service.dialog_step(
+                db, group.id, account, partner, client, limiter=limiter, ai_semaphore=ai_semaphore, rng=rng
+            )
+            outcome = f"{plan.action}: {result.status}"
+            if result.status == "sent":  # the partner answers in a few minutes, so the dialog flows
+                await _wake_partner(db, group, partner.id, rng)
+        elif plan.action == "react" and partner is not None:
+            result = await service.react_step(db, group.id, account, partner, client, limiter=limiter, rng=rng)
+            outcome = f"react: {result.status}"
+        else:
+            stats = await service.browse_step(
+                activity_runner, client, account, browse_seconds(group, rng), pace(group).browse_reaction_chance
+            )
+            outcome = f"browse: chats={stats.chats} views={stats.views} reactions={stats.reactions}"
+
+    member = await db.get(InteractionMember, member_id)
+    if member is not None:
+        await db.refresh(member)
+        next_at = next_action_time(group, _now(), rng)
+        woken = member.next_action_at is not None and member.next_action_at != leased_until
+        member.next_action_at = min(member.next_action_at, next_at) if woken else next_at  # type: ignore[type-var]
+    await db.commit()
+    return outcome
+
+
+async def _wake_partner(db: AsyncSession, group: InteractionGroup, partner_id: int, rng: random.Random) -> None:
+    member = await db.scalar(
+        select(InteractionMember).where(
+            InteractionMember.group_id == group.id, InteractionMember.account_id == partner_id
+        )
+    )
+    if member is None or member.status != InteractionMemberStatus.ACTIVE:
+        return
+    reply_at = partner_reply_time(group, _now(), rng)
+    if member.next_action_at is None or member.next_action_at > reply_at:
+        member.next_action_at = reply_at

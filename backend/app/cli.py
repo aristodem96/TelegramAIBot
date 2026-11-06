@@ -22,6 +22,8 @@ Usage (from backend/):
     uv run python -m app.cli interaction group create --user 1 --accounts 1 2 --name test
     uv run python -m app.cli interaction persona 1 [--regenerate --hint "..."]
     uv run python -m app.cli interaction talk 1 --from 1 --to 2 --turns 4
+    uv run python -m app.cli interaction group start|pause|stop|status 1
+    uv run python -m app.cli interaction group set 1 --intensity high --hours 9 23 --tz Europe/Kyiv
 """
 
 import argparse
@@ -30,10 +32,12 @@ import getpass
 import json
 import random
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from redis.asyncio import Redis
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import hash_password
@@ -43,6 +47,7 @@ from app.models import (
     Campaign,
     Chat,
     InteractionGroup,
+    InteractionPair,
     JoinItem,
     JoinTask,
     MediaFile,
@@ -52,6 +57,7 @@ from app.models import (
 )
 from app.models.enums import ActivityScope, ChatType, InteractionIntensity, PostSource, UserRole
 from app.services.ai.generator import AiError, generate_posts, record_usage, tokens_used
+from app.services.interaction import scheduler as interaction_scheduler
 from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
 from app.services.posting.exclusions import exclude_chats, exclusion_suggestions, include_chats
@@ -267,6 +273,54 @@ async def interaction_group_create(args: argparse.Namespace) -> None:
         await db.commit()
         print(f"Interaction group #{group.id} {group.name!r}: {len(group.members)} accounts, status={group.status}, "
               f"language={group.language or 'each account its own'}")  # fmt: skip
+
+
+async def interaction_group_control(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        group = await db.get(InteractionGroup, args.group)
+        if group is None:
+            sys.exit("Group not found")
+        if args.command == "start":
+            await interaction_scheduler.start_group(db, group)
+        elif args.command == "pause":
+            await interaction_scheduler.pause_group(db, group)
+        elif args.command == "stop":
+            closed = await interaction_scheduler.stop_group(db, group)
+            print(f"closed dialogs: {closed}")
+        await db.commit()
+        await _print_group(db, group)
+
+
+async def interaction_group_set(args: argparse.Namespace) -> None:
+    async with SessionFactory() as db:
+        group = await db.get(InteractionGroup, args.group)
+        if group is None:
+            sys.exit("Group not found")
+        if args.intensity:
+            group.intensity = InteractionIntensity(args.intensity)
+        if args.hours:
+            group.active_from_hour, group.active_to_hour = args.hours
+        if args.tz:
+            group.timezone = args.tz
+        await db.commit()
+        await _print_group(db, group)
+
+
+async def _print_group(db: AsyncSession, group: InteractionGroup) -> None:
+    now = datetime.now(UTC)
+    working = interaction_scheduler.in_working_hours(group, now)
+    print(f"Group #{group.id} {group.name!r}: {group.status}, intensity={group.intensity}, "
+          f"hours={group.active_from_hour}-{group.active_to_hour} {group.timezone}, "
+          f"language={group.language or 'own'}, working now={working}")  # fmt: skip
+    for m in group.members:
+        sent = await interaction_scheduler.sent_since(db, m.account_id, now - timedelta(days=1))
+        when = f"in {int((m.next_action_at - now).total_seconds())} s" if m.next_action_at else "-"
+        print(f"  account #{m.account_id}: {m.status} next={when} sent_24h={sent} {m.left_reason or ''}")
+    pairs = await db.scalars(select(InteractionPair).where(InteractionPair.group_id == group.id)
+                             .order_by(InteractionPair.id.desc()).limit(5))  # fmt: skip
+    for p in pairs:
+        who = f"#{p.account_a_id}<->#{p.account_b_id}"
+        print(f"  dialog #{p.id} {who} {p.status} '{p.topic}' messages={p.messages_count}")
 
 
 async def interaction_group_language(args: argparse.Namespace) -> None:
@@ -694,6 +748,16 @@ def main() -> None:
     )
     p.add_argument("--language", help="dialog language, e.g. uk / es; default: each account its own language")
     p.set_defaults(func=interaction_group_create)
+    for command in ("start", "pause", "stop", "status"):
+        p = group_cmd.add_parser(command)
+        p.add_argument("group", type=int)
+        p.set_defaults(func=interaction_group_control, command=command)
+    p = group_cmd.add_parser("set", help="intensity, working hours, time zone")
+    p.add_argument("group", type=int)
+    p.add_argument("--intensity", choices=[i.value for i in InteractionIntensity])
+    p.add_argument("--hours", type=int, nargs=2, metavar=("FROM", "TO"), help="working hours; equal = around the clock")
+    p.add_argument("--tz", help="time zone, e.g. Europe/Kyiv")
+    p.set_defaults(func=interaction_group_set)
     p = group_cmd.add_parser("language", help="set dialog language of a group ('account' = each account its own)")
     p.add_argument("group", type=int)
     p.add_argument("language")

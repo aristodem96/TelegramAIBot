@@ -1,6 +1,7 @@
 """Account interaction (ADR-020): groups, personas and one dialog step between two accounts."""
 
 import asyncio
+import contextlib
 import logging
 import random
 import re
@@ -258,6 +259,7 @@ async def dialog_step(
     rng: random.Random | None = None,
     limiter: ReactionLimiter | None = None,
     reaction_chance: int | None = None,
+    ai_semaphore: asyncio.Semaphore | None = None,
 ) -> StepResult:
     """`sender` reads its private chat with `receiver`, sometimes reacts to the partner's last message, the AI writes
     the next line, it is typed and sent. Telegram errors (FloodWait, PeerFlood, ...) propagate to the caller.
@@ -278,22 +280,25 @@ async def dialog_step(
     await mark_read(client, peer, view.last_incoming_id)
     chance = settings.interaction_reaction_chance if reaction_chance is None else reaction_chance
     reacted = await react_to_partner(client, peer, sender, view, chance=chance, limiter=limiter, rng=rng)
-    history = view.turns
     try:
-        line = await compose_line(
-            persona=await ensure_persona(db, sender, ai_client=ai_client),
-            name=sender.first_name,
-            partner_name=receiver.first_name,
-            topic=pair.topic or pick_topic(rng),
-            summary=pair.summary,
-            history=history,
-            language=group.language,
-            client=ai_client,
-        )
+        persona = await ensure_persona(db, sender, ai_client=ai_client)
+        await db.commit()  # no DB connection is held during the AI call and the typing pause
+        async with ai_semaphore or contextlib.nullcontext():
+            line = await compose_line(
+                persona=persona,
+                name=sender.first_name,
+                partner_name=receiver.first_name,
+                topic=pair.topic or pick_topic(rng),
+                summary=pair.summary,
+                history=view.turns,
+                language=group.language,
+                client=ai_client,
+            )
     except AiError as exc:
         await db.commit()
         return StepResult("ai_error", pair.id, code=exc.code, reacted=reacted)
     await record_usage(db, sender.user_id, "interaction", line.model, line.usage)
+    await db.commit()
 
     message = await send_typed(client, peer, line.text, sleep=sleep, rng=rng)
     now = _now()

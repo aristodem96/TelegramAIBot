@@ -7,8 +7,11 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
+- interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 """
 
+import asyncio
+import contextlib
 import logging
 import os
 import socket
@@ -18,6 +21,7 @@ from typing import Any
 
 from arq import Retry, cron
 from arq.connections import RedisSettings
+from redis.exceptions import LockError
 from sqlalchemy import or_, select
 from telethon import errors as tg_errors
 
@@ -26,6 +30,7 @@ from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
+from app.services.interaction import scheduler as interaction_scheduler
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
@@ -182,9 +187,31 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
         return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
 
 
+async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
+    # One step of a member at a time, even if the tick queued it twice (e.g. the partner was woken up meanwhile).
+    lock = ctx["redis"].lock(f"interaction:member:{member_id}", timeout=900, blocking=False)
+    if not await lock.acquire():
+        return "busy"
+    try:
+        async with SessionFactory() as db:
+            return await interaction_scheduler.run_step(
+                db,
+                member_id,
+                ctx["pool"],
+                activity_runner=ctx["activity_runner"],
+                limiter=ctx["reaction_limiter"],
+                ai_semaphore=ctx["ai_semaphore"],
+            )
+    except AccountBusy as exc:
+        raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+    finally:
+        with contextlib.suppress(LockError):
+            await lock.release()
+
+
 async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     now = _now()
-    planned = enqueued = joins = 0
+    planned = enqueued = joins = interactions = 0
     async with SessionFactory() as db:
         for campaign in await due_campaigns(db, now):
             result = await plan_campaign(db, campaign, now)
@@ -221,7 +248,13 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                 job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
             joins += job is not None
         await db.commit()
-    return {"planned": planned, "enqueued": enqueued, "joins": joins}
+
+        due_members = await interaction_scheduler.due_members(db, now)
+        await db.commit()  # leases are saved before the jobs can start
+        for member_id in due_members:
+            job_id = f"interaction:{member_id}:{int(now.timestamp())}"
+            interactions += await ctx["redis"].enqueue_job("interaction_step", member_id, _job_id=job_id) is not None
+    return {"planned": planned, "enqueued": enqueued, "joins": joins, "interactions": interactions}
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -233,7 +266,10 @@ async def startup(ctx: dict[str, Any]) -> None:
     async def report_spam(account_id: int, trigger: str, delay: int) -> None:
         await enqueue_spam_check(redis, account_id, trigger, delay)
 
-    runner = ActivityRunner(limiter=ReactionLimiter(redis), switch=ActivitySwitch(redis), spam_reporter=report_spam)
+    limiter = ReactionLimiter(redis)
+    runner = ActivityRunner(limiter=limiter, switch=ActivitySwitch(redis), spam_reporter=report_spam)
+    ctx["activity_runner"], ctx["reaction_limiter"] = runner, limiter
+    ctx["ai_semaphore"] = asyncio.Semaphore(get_settings().interaction_ai_concurrency)
     ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner)
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
@@ -244,7 +280,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [publish, join, sync_chats, spam_check]
+    functions = [publish, join, sync_chats, spam_check, interaction_step]
     cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown
