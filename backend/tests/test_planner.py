@@ -47,6 +47,32 @@ def test_choose_sender_modes() -> None:
     assert choose_sender(SenderMode.ANY, []) is None
 
 
+def test_choose_sender_balances_load() -> None:
+    load = {3: 2, 5: 0, 7: 1}
+    assert choose_sender(SenderMode.ANY, [3, 5, 7], load=load) == 5  # least loaded
+    assert choose_sender(SenderMode.ROUND_ROBIN, [3, 5, 7], last=5, load=load) == 7  # rotation: 7 comes first
+    assert choose_sender(SenderMode.ROUND_ROBIN, [3, 5, 7], last=7, load=load) == 5  # 3 is busier than 5
+    assert choose_sender(SenderMode.FIXED, [3, 5], fixed=3, load=load) == 3  # fixed stays fixed
+    assert choose_sender(SenderMode.FIXED, [3, 7], fixed=9, load=load) == 7  # fallback: least loaded
+
+
+async def test_one_run_spreads_chats_over_accounts(db) -> None:
+    camp, (a1, a2), (g, _), (p1, _) = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.GROUPS)
+    for i in range(3):  # 4 groups in total, both accounts are members
+        chat = Chat(tg_chat_id=-2000 - i, type=ChatType.SUPERGROUP, title=f"G{i}")
+        db.add(chat)
+        await db.flush()
+        for acc in (a1, a2):
+            db.add(AccountChat(account_id=acc.id, chat_id=chat.id, is_member=True, rights={"send_text": True}))
+        db.add(CampaignTarget(campaign_id=camp.id, chat_id=chat.id))
+    await db.commit()
+    await db.refresh(camp, ["targets"])
+    r = await plan_campaign(db, camp, NOW)
+    pubs = list(await db.scalars(select(Publication)))
+    assert r.created == 4
+    assert sorted(p.account_id for p in pubs) == sorted([a1.id, a1.id, a2.id, a2.id])  # 2 + 2, not 4 + 0
+
+
 def test_target_mode_filter() -> None:
     assert target_allowed(TargetMode.GROUPS, ChatType.SUPERGROUP)
     assert not target_allowed(TargetMode.GROUPS, ChatType.CHANNEL)

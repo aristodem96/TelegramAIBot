@@ -5,7 +5,7 @@ import random
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -89,17 +89,38 @@ def choose_sender(
     fixed: int | None = None,
     last: int | None = None,
     allow_fallback: bool = True,
+    load: dict[int, int] | None = None,
 ) -> int | None:
-    """Pick an account id from `candidates` (available campaign accounts that are in the chat, stable order)."""
+    """Pick an account id from `candidates` (available campaign accounts that are in the chat, stable order).
+    `load` = sends waiting for each account (queued + assigned in this run): ANY takes the least loaded account,
+    ROUND_ROBIN the least loaded one in rotation order after the previous sender of this chat. So the chats of one
+    run are spread over all accounts and they send in parallel instead of one account taking everything."""
     if not candidates:
         return None
+    load = load or {}
     if mode == SenderMode.FIXED:
         if fixed in candidates:
             return fixed
-        return candidates[0] if allow_fallback else None
-    if mode == SenderMode.ROUND_ROBIN and last in candidates:
-        return candidates[(candidates.index(last) + 1) % len(candidates)]
-    return candidates[0]
+        return min(candidates, key=lambda a: load.get(a, 0)) if allow_fallback else None
+    if mode == SenderMode.ROUND_ROBIN and last in candidates and len(candidates) > 1:
+        start = candidates.index(last) + 1
+        candidates = candidates[start:] + candidates[: start - 1]  # rotation order, without the previous sender
+    return min(candidates, key=lambda a: load.get(a, 0))  # ties keep the order: lowest id / rotation
+
+
+async def queued_sends(db: AsyncSession, account_ids: list[int]) -> dict[int, int]:
+    """Publications waiting to be sent per account (all campaigns)."""
+    if not account_ids:
+        return {}
+    rows = await db.execute(
+        select(Publication.account_id, func.count())
+        .where(
+            Publication.account_id.in_(account_ids),
+            Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+        )
+        .group_by(Publication.account_id)
+    )
+    return {account_id: count for account_id, count in rows}
 
 
 def pick_post(campaign: Campaign, posts: list[Post]) -> Post | None:
@@ -172,6 +193,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
     posts, accounts, chats, links = await _campaign_context(db, campaign)
     post = pick_post(campaign, posts)
     used = await limits.usage(db, list(accounts), now, include_planned=True)
+    load = await queued_sends(db, list(accounts))
     # Sends of one account are spread over time by its pause, so the worker queues them gradually
     # and every send waits (with idle activity) inside the pool, not in a long queue.
     step = timedelta(seconds=sum(send_pause_range(campaign)) / 2)
@@ -202,11 +224,13 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 fixed=target.account_id,
                 last=target.last_account_id,
                 allow_fallback=campaign.allow_fallback,
+                load=load,
             )
             if sender is None:
                 result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
                 continue
             target.last_account_id = sender
+            load[sender] = load.get(sender, 0) + 1
             counter = used.setdefault((sender, kind), limits.Used())
             counter.hour += 1
             counter.day += 1
