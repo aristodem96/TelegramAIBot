@@ -7,7 +7,7 @@ from app.models.media import MediaFile, MediaUploadCache
 from app.models.posting import Post, Publication
 from app.models.profiles import ProfileBatch, ProfileItem
 from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, TgAccount
-from app.models.user import User
+from app.models.user import RefreshToken, User
 
 __all__ = [
     "AiTemplate",
@@ -33,6 +33,7 @@ __all__ = [
     "ProfileBatch",
     "ProfileItem",
     "Publication",
+    "RefreshToken",
     "TgAccount",
     "User",
 ]

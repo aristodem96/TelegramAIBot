@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr
     # Short-lived access token of the web panel (ADR-010, ADR-023); the refresh token (cookie) comes with step 4.1.
     access_token_minutes: int = Field(default=15, ge=1)
+    refresh_token_days: int = Field(default=30, ge=1)
     # Origins allowed to call the API from a browser (Vite dev server by default).
     cors_origins: list[str] = ["http://localhost:5173"]
 

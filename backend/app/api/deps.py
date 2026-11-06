@@ -1,17 +1,21 @@
 """Dependencies shared by all routers: DB session, current user, role guard, ownership, pagination."""
 
 from collections.abc import Callable, Coroutine
+from functools import lru_cache
 from typing import Annotated, Any
 
 from fastapi import Depends, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import ApiError, NotFound
+from app.core.config import get_settings
 from app.core.security import TokenError, decode_access_token
 from app.db.session import get_db
 from app.models import User
 from app.models.enums import UserRole, UserStatus
+from app.services.auth import Throttle
 
 _bearer = HTTPBearer(auto_error=False, description="Access token (JWT) of the logged-in user")
 
@@ -76,3 +80,12 @@ class PageParams:
 
 
 Paging = Annotated[PageParams, Depends()]
+
+
+@lru_cache
+def _redis() -> Redis:
+    return Redis.from_url(get_settings().redis_url)
+
+
+def get_throttle() -> Throttle:
+    return Throttle(_redis())

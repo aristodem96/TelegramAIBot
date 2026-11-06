@@ -1,0 +1,73 @@
+import { useMutation } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+
+import { errorMessage } from '@/api/errors'
+import { login } from '@/auth/store'
+import { AuthLayout } from '@/components/AuthLayout'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+export function LoginPage() {
+  const { t } = useTranslation()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  // On success the auth state changes and the router leaves this page.
+  const mutation = useMutation({ mutationFn: () => login(email, password) })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    mutation.mutate()
+  }
+
+  return (
+    <AuthLayout>
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle>{t('auth.loginTitle')}</CardTitle>
+          <CardDescription>{t('auth.loginSubtitle')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            {mutation.error && <Alert>{errorMessage(t, mutation.error)}</Alert>}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" disabled={mutation.isPending}>
+              {t('auth.submitLogin')}
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              {t('auth.noAccount')}{' '}
+              <Link to="/register" className="font-medium text-primary hover:underline">
+                {t('auth.toRegister')}
+              </Link>
+            </p>
+          </form>
+        </CardContent>
+      </Card>
+    </AuthLayout>
+  )
+}

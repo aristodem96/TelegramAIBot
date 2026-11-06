@@ -15,6 +15,8 @@ from app.services.posting.campaigns import CampaignError
 from app.services.posting.posts import PostError
 from app.services.telegram.accounts import AccountError
 
+PUBLIC_PATHS = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"}
+
 
 def _client(app: FastAPI) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t")
@@ -287,11 +289,12 @@ def test_openapi_is_ready_for_client_generation():
     assert operations
     ids = [op["operationId"] for _, _, op in operations]
     assert len(ids) == len(set(ids)), "operationId must be unique"
-    assert {"get_me", "list_accounts", "get_account"} <= set(ids)
+    assert {"get_me", "list_accounts", "get_account", "login", "refresh", "change_password"} <= set(ids)
     assert "ErrorResponse" in schema["components"]["schemas"]
     for path, method, op in operations:
         assert "401" in op["responses"], f"{method} {path} does not document the error body"
         assert op["responses"]["401"]["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorResponse")
-        assert op.get("security"), f"{method} {path} is not marked as requiring a token"
+        if path not in PUBLIC_PATHS:
+            assert op.get("security"), f"{method} {path} is not marked as requiring a token"
     fields = schema["components"]["schemas"]["AccountOut"]["properties"]
     assert not {"session_enc", "api_hash_enc", "proxy_enc", "device"} & set(fields)

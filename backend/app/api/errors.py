@@ -118,7 +118,14 @@ async def _ai_error(_: Request, exc: AiError) -> JSONResponse:
     return _response(400, exc.code, str(exc))
 
 
-_KIND_STATUS = {"invalid": 422, "conflict": 409, "not_found": 404}
+_KIND_STATUS = {
+    "invalid": 422,
+    "conflict": 409,
+    "not_found": 404,
+    "unauthorized": 401,
+    "forbidden": 403,
+    "rate_limited": 429,
+}
 
 
 async def _coded_service_error(_: Request, exc: ServiceError) -> JSONResponse:

@@ -1,0 +1,83 @@
+{
+  "common": {
+    "appName": "TelegramAIBot",
+    "loading": "Loading…",
+    "language": "Language",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "logout": "Log out",
+    "soon": "soon",
+    "menu": "Menu"
+  },
+  "nav": {
+    "dashboard": "Home",
+    "accounts": "Accounts",
+    "chats": "Chats & groups",
+    "joining": "Joining groups",
+    "posts": "Posts & media",
+    "ai": "AI",
+    "campaigns": "Campaigns",
+    "history": "Publication history",
+    "profiles": "Account profiles",
+    "interaction": "Account interaction",
+    "analytics": "Analytics",
+    "billing": "Subscription",
+    "settings": "Settings"
+  },
+  "auth": {
+    "loginTitle": "Log in",
+    "loginSubtitle": "Sign in to your workspace",
+    "registerTitle": "Sign up",
+    "registerSubtitle": "Create a workspace to manage your posting",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least {{min}} characters",
+    "submitLogin": "Log in",
+    "submitRegister": "Create workspace",
+    "acceptTerms": "I accept the terms of service",
+    "noAccount": "No workspace yet?",
+    "haveAccount": "Already have a workspace?",
+    "toRegister": "Sign up",
+    "toLogin": "Log in"
+  },
+  "settings": {
+    "title": "Settings",
+    "passwordTitle": "Change password",
+    "passwordDescription": "Other devices will be logged out after the change.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed."
+  },
+  "dashboard": {
+    "welcome": "Welcome, {{email}}",
+    "intro": "The workspace is under construction: sections appear in the menu as they become ready.",
+    "ready": "Login and password change work."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  },
+  "errors": {
+    "UNAUTHORIZED": "Please log in.",
+    "TOKEN_INVALID": "The session is invalid. Log in again.",
+    "TOKEN_EXPIRED": "The session has expired. Log in again.",
+    "REFRESH_INVALID": "The session has expired. Log in again.",
+    "INVALID_CREDENTIALS": "Wrong email or password.",
+    "USER_BLOCKED": "This account is blocked. Contact support.",
+    "TOO_MANY_ATTEMPTS": "Too many attempts. Try again later.",
+    "EMAIL_TAKEN": "This email is already registered.",
+    "INVALID_EMAIL": "Invalid email address.",
+    "PASSWORD_LENGTH": "The password must be {{min}} to {{max}} characters long.",
+    "TERMS_NOT_ACCEPTED": "You need to accept the terms of service.",
+    "WRONG_PASSWORD": "The current password is wrong.",
+    "VALIDATION_ERROR": "Check the entered data.",
+    "FORBIDDEN": "Not enough rights.",
+    "NOT_FOUND": "Not found.",
+    "INTERNAL_ERROR": "Server error. Try again later.",
+    "NETWORK_ERROR": "No connection to the server.",
+    "UNKNOWN": "Something went wrong."
+  }
+}

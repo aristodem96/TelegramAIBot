@@ -1,0 +1,83 @@
+{
+  "common": {
+    "appName": "TelegramAIBot",
+    "loading": "Завантаження…",
+    "language": "Мова",
+    "theme": "Тема",
+    "themeLight": "Світла",
+    "themeDark": "Темна",
+    "themeSystem": "Як у системі",
+    "logout": "Вийти",
+    "soon": "скоро",
+    "menu": "Меню"
+  },
+  "nav": {
+    "dashboard": "Головна",
+    "accounts": "Акаунти",
+    "chats": "Чати й групи",
+    "joining": "Вступ у групи",
+    "posts": "Пости й медіа",
+    "ai": "AI",
+    "campaigns": "Кампанії",
+    "history": "Історія публікацій",
+    "profiles": "Профілі акаунтів",
+    "interaction": "Взаємодія акаунтів",
+    "analytics": "Аналітика",
+    "billing": "Підписка",
+    "settings": "Налаштування"
+  },
+  "auth": {
+    "loginTitle": "Вхід",
+    "loginSubtitle": "Увійдіть у свій кабінет",
+    "registerTitle": "Реєстрація",
+    "registerSubtitle": "Створіть кабінет, щоб керувати постингом",
+    "email": "Електронна пошта",
+    "password": "Пароль",
+    "passwordHint": "Від {{min}} символів",
+    "submitLogin": "Увійти",
+    "submitRegister": "Створити кабінет",
+    "acceptTerms": "Приймаю умови використання сервісу",
+    "noAccount": "Ще немає кабінету?",
+    "haveAccount": "Вже є кабінет?",
+    "toRegister": "Зареєструватися",
+    "toLogin": "Увійти"
+  },
+  "settings": {
+    "title": "Налаштування",
+    "passwordTitle": "Зміна пароля",
+    "passwordDescription": "Після зміни інші пристрої буде виведено з кабінету.",
+    "currentPassword": "Поточний пароль",
+    "newPassword": "Новий пароль",
+    "changePassword": "Змінити пароль",
+    "passwordChanged": "Пароль змінено."
+  },
+  "dashboard": {
+    "welcome": "Вітаємо, {{email}}",
+    "intro": "Кабінет у розробці: розділи зʼявлятимуться в меню по мірі готовності.",
+    "ready": "Вхід і зміна пароля працюють."
+  },
+  "notFound": {
+    "title": "Сторінку не знайдено",
+    "back": "На головну"
+  },
+  "errors": {
+    "UNAUTHORIZED": "Потрібно увійти в кабінет.",
+    "TOKEN_INVALID": "Сесія недійсна. Увійдіть знову.",
+    "TOKEN_EXPIRED": "Сесія закінчилась. Увійдіть знову.",
+    "REFRESH_INVALID": "Сесія закінчилась. Увійдіть знову.",
+    "INVALID_CREDENTIALS": "Невірна пошта або пароль.",
+    "USER_BLOCKED": "Кабінет заблоковано. Зверніться до підтримки.",
+    "TOO_MANY_ATTEMPTS": "Забагато спроб. Спробуйте пізніше.",
+    "EMAIL_TAKEN": "Ця пошта вже зареєстрована.",
+    "INVALID_EMAIL": "Некоректна адреса пошти.",
+    "PASSWORD_LENGTH": "Пароль має містити від {{min}} до {{max}} символів.",
+    "TERMS_NOT_ACCEPTED": "Потрібно прийняти умови використання.",
+    "WRONG_PASSWORD": "Поточний пароль невірний.",
+    "VALIDATION_ERROR": "Перевірте введені дані.",
+    "FORBIDDEN": "Недостатньо прав.",
+    "NOT_FOUND": "Не знайдено.",
+    "INTERNAL_ERROR": "Помилка сервера. Спробуйте пізніше.",
+    "NETWORK_ERROR": "Немає зʼєднання із сервером.",
+    "UNKNOWN": "Щось пішло не так."
+  }
+}

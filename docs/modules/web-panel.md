@@ -35,6 +35,25 @@ CLI лишається інструментом розробника й пере
   з `ErrorResponse`. Схема: `python -m app.api.export_openapi <шлях>`; у проді `/docs` і `/openapi.json` вимкнені.
 - **CORS**: `CORS_ORIGINS` (дефолт — Vite dev `http://localhost:5173`), cookies дозволені для refresh-токена.
 
+## Авторизація та фронтенд (реалізовано в 4.1)
+- **Ендпоінти** (`api/v1/auth.py`, логіка — `services/auth.py`): `POST /auth/register`, `/login`, `/refresh`, `/logout`,
+  `/change-password`. Відповідь входу: `{access_token, token_type, expires_in, user}`; refresh-токен — тільки в httpOnly cookie.
+  Пароль 8–128 символів, e-mail унікальний без урахування регістру, реєстрація потребує згоди з умовами (`terms_accepted_at`).
+  Коди: `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `INVALID_EMAIL`, `PASSWORD_LENGTH`, `TERMS_NOT_ACCEPTED`, `WRONG_PASSWORD`,
+  `TOO_MANY_ATTEMPTS` (429), `REFRESH_INVALID`. Деталі безпеки — `04-security.md`.
+- **Каркас** (`frontend/`): React 19 + Vite 6 + TypeScript, Tailwind 4 + компоненти в стилі shadcn/ui (`src/components/ui`),
+  React Router, TanStack Query, i18next (uk / en / ru, `src/i18n/locales`), PWA (`vite-plugin-pwa`, API не кешується).
+  Світла / темна / системна тема, перемикач мови (памʼятається в браузері).
+- **Клієнт API**: `openapi-fetch` + типи з `openapi.json` (`npm run api:gen` — експорт схеми з бекенду й генерація
+  `src/api/schema.d.ts`; після зміни API запускати обовʼязково — тест `test_frontend_contract.py` перевіряє актуальність).
+  Клієнт додає access-токен і за `TOKEN_EXPIRED` один раз оновлює сесію (спільний запит для паралельних викликів) та повторює запит.
+  Помилки API — `ApiError{status, code, params}`; текст — `errors.<CODE>` у файлах перекладу (тест перевіряє, що коди входу
+  перекладені всіма мовами).
+- **Нова сторінка**: маршрут у `App.tsx`, пункт у `nav.ts` (`ready: true`), тексти в усіх трьох `locales/*.json`
+  (тест перевіряє однаковий набір ключів і плейсхолдерів).
+- **Запуск**: `cd frontend && npm install && npm run dev` (порт 5173; запити `/api` проксуються на `localhost:8000`,
+  інший бекенд — змінна `VITE_API_PROXY`). Тести: `npm test`; збірка: `npm run build`. Потрібен Node ≥ 20.11.
+
 ## Сторінки та функції
 
 ### Вхід / реєстрація

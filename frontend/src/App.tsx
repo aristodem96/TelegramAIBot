@@ -1,0 +1,58 @@
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+
+import { useAuth } from '@/auth/store'
+import { AppShell } from '@/components/AppShell'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { LoginPage } from '@/pages/LoginPage'
+import { NotFoundPage } from '@/pages/NotFoundPage'
+import { RegisterPage } from '@/pages/RegisterPage'
+import { SettingsPage } from '@/pages/SettingsPage'
+
+function Splash() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground" role="status">
+      {t('common.loading')}
+    </div>
+  )
+}
+
+/** Pages of a logged-in user; others go to the login page and come back afterwards. */
+function RequireAuth() {
+  const { status } = useAuth()
+  const location = useLocation()
+  if (status === 'loading') return <Splash />
+  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  return <Outlet />
+}
+
+/** Login and registration: a logged-in user is sent on to where they wanted to go. */
+function GuestOnly() {
+  const { status } = useAuth()
+  const location = useLocation()
+  if (status === 'loading') return <Splash />
+  if (status === 'authenticated') {
+    const from = (location.state as { from?: string } | null)?.from
+    return <Navigate to={from && from !== '/login' ? from : '/'} replace />
+  }
+  return <Outlet />
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<GuestOnly />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+      </Route>
+      <Route element={<RequireAuth />}>
+        <Route element={<AppShell />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Route>
+    </Routes>
+  )
+}
