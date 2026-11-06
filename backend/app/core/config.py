@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # Minimal pause between two joins (group / folder) of the same account, seconds. VERIFY on live accounts.
     tg_join_interval: float = Field(default=120.0, ge=0)
 
+    # Idle connections are closed after this many minutes; accounts working in campaigns / interaction groups
+    # (keep_alive) stay connected longer: frequent reconnects look less like a real client.
+    tg_idle_timeout_minutes: float = Field(default=10, gt=0)
+    tg_keep_alive_minutes: float = Field(default=120, gt=0)
+
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)
 

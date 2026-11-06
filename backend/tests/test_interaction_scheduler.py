@@ -175,7 +175,8 @@ class FakePool:
         self.used: list[int] = []
 
     @contextlib.asynccontextmanager
-    async def client(self, account):
+    async def client(self, account, keep_alive=False):
+        assert keep_alive  # interaction keeps the connection open between actions
         self.used.append(account.id)
         yield object()
 

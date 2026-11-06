@@ -409,7 +409,7 @@ async def run_step(
 
     counts: dict[str, int] = {"steps": 1}
     try:
-        async with pool.client(account) as client:
+        async with pool.client(account, keep_alive=True) as client:
             if plan.action in ("reply", "start") and partner is not None:
                 result = await service.dialog_step(
                     db, group.id, account, partner, client, limiter=limiter, ai_semaphore=ai_semaphore, rng=rng

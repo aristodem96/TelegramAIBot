@@ -14,6 +14,11 @@ from app.services.telegram.pool import AccountBusy, ClientPool
 REDIS_URL = "redis://localhost:6379/15"
 
 
+def age(pool: ClientPool, account_id: int, seconds: float) -> None:
+    """Pretend the account's client has not been used for `seconds` more."""
+    pool._entries[account_id].last_used -= seconds
+
+
 class FakeClient:
     def __init__(self) -> None:
         self.connected = False
@@ -97,10 +102,26 @@ async def test_idle_clients_are_reaped(redis: Redis, monkeypatch: pytest.MonkeyP
     pool, created = make_pool(redis, "w1")
     async with pool.client(TgAccount(id=3)):
         pass
-    monkeypatch.setattr(pool_mod, "IDLE_TIMEOUT", -1)
+    age(pool, 3, 601)  # unused for 10 min + 1 s
     await pool.renew_and_reap()
     assert pool.connected_accounts == [] and not created[0].connected
     assert await redis.get("tg:account_owner:3") is None
+
+
+async def test_keep_alive_accounts_stay_connected_longer(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    pool, created = make_pool(redis, "w1")
+    async with pool.client(TgAccount(id=4), keep_alive=True):  # e.g. a campaign send
+        pass
+    async with pool.client(TgAccount(id=5)):  # e.g. a one-off sync
+        pass
+    age(pool, 4, 3600)
+    age(pool, 5, 3600)  # an hour without use
+    await pool.renew_and_reap()
+    assert pool.connected_accounts == [4]  # the working account keeps its connection (2 h)
+    age(pool, 4, 3600 + 5)  # 2 h + 5 s without use
+    await pool.renew_and_reap()
+    assert pool.connected_accounts == []
+    await pool.close()
 
 
 OPTIONS = ActivityOptions()

@@ -91,7 +91,7 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         await db.commit()  # release the DB connection while the account waits its pause (with idle activity)
         try:
             interval, activity = send_interval(campaign), activity_options(campaign)
-            async with pool.client(account, send=True, interval=interval, activity=activity) as client:
+            async with pool.client(account, send=True, interval=interval, activity=activity, keep_alive=True) as client:
                 db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, membership)
                 outcome = await Publisher(db).publish(publication_id, client)
         except AccountBusy as exc:

@@ -7,7 +7,9 @@ Guarantees:
 - Minimal interval between two sends of the same account (settings.tg_min_send_interval).
 - The pause before a send can be filled by an idle hook (account activity, ADR-018) within a hard time budget;
   hook errors never affect the send.
-- Idle clients are disconnected and their ownership released.
+- Idle clients are disconnected and their ownership released: after TG_IDLE_TIMEOUT_MINUTES (10), or after
+  TG_KEEP_ALIVE_MINUTES (120) for accounts used with keep_alive=True (campaign sends, interaction): one long-lived
+  connection instead of reconnecting for every action.
 """
 
 import asyncio
@@ -30,7 +32,6 @@ from app.services.telegram.client import client_for_account
 log = logging.getLogger(__name__)
 
 OWNER_TTL = 60  # seconds; renewed by heartbeat every OWNER_TTL / 3
-IDLE_TIMEOUT = 600  # disconnect clients unused for this long
 
 
 # Fills the pause before a send: (connected client, account, budget seconds, campaign options).
@@ -48,6 +49,7 @@ class _Entry:
     owner_lock: Lock
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     last_used: float = field(default_factory=time.monotonic)
+    idle_timeout: float = 600.0  # seconds without use before the client is disconnected
     last_send: float = 0.0
 
 
@@ -92,7 +94,7 @@ class ClientPool:
     async def renew_and_reap(self) -> None:
         now = time.monotonic()
         for account_id, entry in list(self._entries.items()):
-            if not entry.lock.locked() and now - entry.last_used > IDLE_TIMEOUT:
+            if not entry.lock.locked() and now - entry.last_used > entry.idle_timeout:
                 await self._drop(account_id)
                 continue
             try:
@@ -120,7 +122,7 @@ class ClientPool:
             except Exception:
                 await owner.release()
                 raise
-            entry = _Entry(client=client, owner_lock=owner)
+            entry = _Entry(client=client, owner_lock=owner, idle_timeout=get_settings().tg_idle_timeout_minutes * 60)
             self._entries[account.id] = entry
             return entry
 
@@ -170,10 +172,13 @@ class ClientPool:
         send: bool = False,
         interval: float | None = None,
         activity: ActivityOptions | None = None,
+        keep_alive: bool = False,
     ) -> AsyncIterator[TelegramClient]:
         """Exclusive use of the account's client. With send=True waits for the account's send interval
         (`interval` of the campaign or the default); with `activity` options the wait is filled by the idle hook."""
         entry = await self._open(account)
+        if keep_alive:  # the account is working: keep the connection long after this use
+            entry.idle_timeout = max(entry.idle_timeout, get_settings().tg_keep_alive_minutes * 60)
         async with entry.lock:
             interval = self._min_interval if interval is None else interval
             if send and interval:
