@@ -81,9 +81,12 @@
     "safetyTitle": "Account safety"
   },
   "dashboard": {
-    "welcome": "Welcome, {{email}}",
-    "intro": "The workspace is under construction: sections appear in the menu as they become ready.",
-    "ready": "Login and password change work."
+    "subtitle": "What was sent, where the errors are and what needs attention.",
+    "attention": "Needs attention",
+    "attentionHint": "Accounts that are not working or had errors in the chosen period.",
+    "attentionEmpty": "Everything works, no errors in the period.",
+    "failedCount": "Errors: {{count}}",
+    "more": "All analytics by account →"
   },
   "notFound": {
     "title": "Page not found",
@@ -1441,6 +1444,198 @@
       "interestsHint": "Separated by commas, up to {{max}}.",
       "style": "Style",
       "quirks": "Habits"
+    }
+  },
+  "analytics": {
+    "subtitle": "Send statistics by account, group and campaign, with errors explained.",
+    "sections": "Analytics sections",
+    "filters": "Filters",
+    "search": "Search: name, @username, phone",
+    "searchChat": "Search: title or @username",
+    "anyStatus": "Any state",
+    "anyType": "Any type",
+    "nothing": "Nothing for this period and filters.",
+    "noCampaigns": "No campaigns yet.",
+    "openAccount": "Account page",
+    "openCampaign": "Campaign page",
+    "period": {
+      "label": "Period",
+      "today": "Today",
+      "7d": "7 days",
+      "30d": "30 days",
+      "custom": "Custom",
+      "from": "From day",
+      "to": "To day"
+    },
+    "premium": {
+      "label": "Account type",
+      "all": "All accounts",
+      "premium": "Premium only",
+      "regular": "Without Premium only"
+    },
+    "tabs": {
+      "accounts": "Accounts",
+      "chats": "Groups",
+      "campaigns": "Campaigns",
+      "errors": "Errors"
+    },
+    "tiles": {
+      "sent": "Sent",
+      "failed": "Errors",
+      "skipped": "Skipped",
+      "queued": "Queued",
+      "queuedHint": "Waiting to be sent or retried",
+      "successRate": "Success rate",
+      "successRateHint": "Sent / (sent + errors)"
+    },
+    "chart": {
+      "title": "Posts over time",
+      "legend": "Legend",
+      "sent": "Sent",
+      "failed": "Errors",
+      "skipped": "Skipped",
+      "asTable": "Table",
+      "asChart": "Chart",
+      "time": "Time",
+      "empty": "No posts in this period"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "active": "Working",
+      "paused": "Paused",
+      "dead": "Dead session",
+      "disconnected": "Switched off",
+      "premium": "With Premium",
+      "regular": "Without Premium"
+    },
+    "campaigns": {
+      "title": "Campaigns",
+      "active": "Running",
+      "paused": "Paused",
+      "draft": "Drafts",
+      "finished": "Finished"
+    },
+    "cols": {
+      "account": "Account",
+      "sent": "Sent",
+      "failed": "Errors",
+      "skipped": "Skipped",
+      "queued": "Queued",
+      "success": "Success",
+      "flood": "FloodWait",
+      "chats": "Chats",
+      "lastError": "Last error",
+      "status": "State",
+      "chat": "Group",
+      "accounts": "Accounts",
+      "restrictions": "Restrictions",
+      "lastSuccess": "Last success",
+      "type": "Type",
+      "campaign": "Campaign",
+      "nextRun": "Next run",
+      "state": "State"
+    },
+    "sort": {
+      "label": "Sort",
+      "problems": "Problems first",
+      "name": "By name",
+      "sent": "By sent",
+      "success_rate": "Worst success rate",
+      "chat": {
+        "failed": "Most errors",
+        "sent": "Most sent",
+        "title": "By title"
+      }
+    },
+    "flood": {
+      "summary": "{{count}} × · paused {{time}}",
+      "none": "None",
+      "last": "last {{time}}"
+    },
+    "chatsBlock": "Active: {{active}} · excluded: {{excluded}} · problem: {{problem}}",
+    "chatAccounts": "Accounts: {{total}}, posting: {{senders}}",
+    "excludedN": "Excluded for {{count}}",
+    "blockedN": "Cannot write: {{count}}",
+    "slowmode": "Slow mode {{seconds}} s",
+    "restriction": {
+      "send_messages": "Messages forbidden",
+      "send_plain": "Text forbidden",
+      "send_media": "Media forbidden",
+      "send_photos": "Photos forbidden",
+      "send_videos": "Videos forbidden",
+      "send_docs": "Files forbidden",
+      "send_audios": "Audio forbidden",
+      "send_stickers": "Stickers forbidden",
+      "send_gifs": "GIFs forbidden",
+      "embed_links": "Links forbidden",
+      "send_polls": "Polls forbidden"
+    },
+    "category": {
+      "retry": "Temporary",
+      "account_pause": "Account limit",
+      "account_dead": "Account dead",
+      "chat_gone": "No access to the group",
+      "chat_forbidden": "Writing forbidden",
+      "content": "Problem in the post",
+      "unknown": "Unknown"
+    },
+    "errors": {
+      "none": "No errors in this period.",
+      "touches": "Accounts: {{accounts}}, groups: {{chats}}",
+      "showAll": "Show all",
+      "showJournal": "In the journal",
+      "topTitle": "Top reasons",
+      "topHint": "Total errors: {{count}}",
+      "journal": "Error journal",
+      "filtered": "Only the chosen reason",
+      "time": "Time",
+      "reason": "What happened",
+      "ofTotal": "Total entries: {{count}}",
+      "openHistory": "Full send history"
+    },
+    "dur": {
+      "s": "{{n}} s",
+      "m": "{{n}} min",
+      "h": "{{n}} h"
+    },
+    "account": {
+      "state": "Account state",
+      "lastConnected": "Last connected",
+      "pausedUntil": "Paused until",
+      "no": "No",
+      "checked": "checked {{time}}",
+      "premiumHistory": "Premium history",
+      "gotPremium": "Premium appeared",
+      "lostPremium": "Premium lost",
+      "floodEvents": "FloodWait pauses in the period",
+      "chatsTitle": "Where the account works",
+      "chatsTruncated": "Showing {{count}} of {{total}}: the most problematic first.",
+      "showAll": "Show all ({{count}})",
+      "showFewer": "Show fewer"
+    },
+    "state": {
+      "left": "Left",
+      "excluded": "Excluded",
+      "problem": "Errors in a row: {{count}}",
+      "noWrite": "Cannot write",
+      "ok": "Working"
+    },
+    "chat": {
+      "limits": "Group restrictions",
+      "noLimits": "No restrictions",
+      "members": "members: {{count}}",
+      "accountsTitle": "Accounts in the group"
+    },
+    "campaign": {
+      "progress": "Progress",
+      "progressHint": "For the whole life of the campaign.",
+      "done": "Processed {{done}} of {{planned}}",
+      "barLabel": "Sent {{sent}}, errors {{failed}}, skipped {{skipped}}, queued {{queued}}",
+      "skippedLastRun": "Targets skipped in the last run: {{count}} (reasons are on the campaign page).",
+      "nextRuns": "Upcoming runs",
+      "noRuns": "The campaign is not active or has no more runs.",
+      "byChat": "By group",
+      "byAccount": "By account"
     }
   }
 }

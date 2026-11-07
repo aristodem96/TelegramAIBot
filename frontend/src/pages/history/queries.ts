@@ -14,14 +14,21 @@ export type HistoryFilters = {
   status?: PublicationStatus[]
   error_code?: string
   date_from?: string
+  date_to?: string
+  premium?: boolean
   q?: string
 }
 
 const KEY = ['publications'] as const
 
 /** `fast`: sends were just queued again, so the list refreshes more often while the worker picks them up. */
-export function usePublications(filters: HistoryFilters & { limit: number; offset: number }, fast: boolean) {
+export function usePublications(
+  filters: HistoryFilters & { limit: number; offset: number },
+  fast: boolean,
+  enabled = true,
+) {
   return useQuery({
+    enabled,
     queryKey: [...KEY, 'list', filters],
     queryFn: async () => unwrap(await api.GET('/api/v1/publications', { params: { query: filters } })),
     refetchInterval: fast ? 3000 : 15000,

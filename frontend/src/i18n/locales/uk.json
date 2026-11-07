@@ -81,9 +81,12 @@
     "safetyTitle": "Безпека акаунтів"
   },
   "dashboard": {
-    "welcome": "Вітаємо, {{email}}",
-    "intro": "Кабінет у розробці: розділи зʼявлятимуться в меню по мірі готовності.",
-    "ready": "Вхід і зміна пароля працюють."
+    "subtitle": "Що відправлено, де помилки і що потребує уваги.",
+    "attention": "Потребує уваги",
+    "attentionHint": "Акаунти не в роботі або з помилками за вибраний період.",
+    "attentionEmpty": "Усе працює, помилок за період немає.",
+    "failedCount": "Помилок: {{count}}",
+    "more": "Уся аналітика по акаунтах →"
   },
   "notFound": {
     "title": "Сторінку не знайдено",
@@ -1441,6 +1444,198 @@
       "interestsHint": "Через кому, до {{max}}.",
       "style": "Стиль",
       "quirks": "Звички"
+    }
+  },
+  "analytics": {
+    "subtitle": "Статистика відправок по акаунтах, групах і кампаніях, помилки з поясненнями.",
+    "sections": "Розділи аналітики",
+    "filters": "Фільтри",
+    "search": "Пошук: імʼя, @username, телефон",
+    "searchChat": "Пошук: назва або @username",
+    "anyStatus": "Усі стани",
+    "anyType": "Усі типи",
+    "nothing": "За цей період і фільтрами нічого немає.",
+    "noCampaigns": "Кампаній ще немає.",
+    "openAccount": "Сторінка акаунта",
+    "openCampaign": "Сторінка кампанії",
+    "period": {
+      "label": "Період",
+      "today": "Сьогодні",
+      "7d": "7 днів",
+      "30d": "30 днів",
+      "custom": "Свій період",
+      "from": "З дня",
+      "to": "По день"
+    },
+    "premium": {
+      "label": "Тип акаунтів",
+      "all": "Усі акаунти",
+      "premium": "Лише Premium",
+      "regular": "Лише без Premium"
+    },
+    "tabs": {
+      "accounts": "Акаунти",
+      "chats": "Групи",
+      "campaigns": "Кампанії",
+      "errors": "Помилки"
+    },
+    "tiles": {
+      "sent": "Відправлено",
+      "failed": "Помилок",
+      "skipped": "Пропущено",
+      "queued": "В черзі",
+      "queuedHint": "Чекають відправки або повтору",
+      "successRate": "Успішність",
+      "successRateHint": "Відправлено / (відправлено + помилок)"
+    },
+    "chart": {
+      "title": "Публікації в часі",
+      "legend": "Позначення",
+      "sent": "Відправлено",
+      "failed": "Помилки",
+      "skipped": "Пропущено",
+      "asTable": "Таблиця",
+      "asChart": "Графік",
+      "time": "Час",
+      "empty": "За цей період публікацій немає"
+    },
+    "accounts": {
+      "title": "Акаунти",
+      "active": "Працюють",
+      "paused": "На паузі",
+      "dead": "Мертва сесія",
+      "disconnected": "Вимкнені",
+      "premium": "З Premium",
+      "regular": "Без Premium"
+    },
+    "campaigns": {
+      "title": "Кампанії",
+      "active": "Працюють",
+      "paused": "На паузі",
+      "draft": "Чернетки",
+      "finished": "Завершені"
+    },
+    "cols": {
+      "account": "Акаунт",
+      "sent": "Надіслано",
+      "failed": "Помилок",
+      "skipped": "Пропущено",
+      "queued": "В черзі",
+      "success": "Успішність",
+      "flood": "FloodWait",
+      "chats": "Чати",
+      "lastError": "Остання помилка",
+      "status": "Стан",
+      "chat": "Група",
+      "accounts": "Акаунти",
+      "restrictions": "Обмеження",
+      "lastSuccess": "Остання успішна",
+      "type": "Тип",
+      "campaign": "Кампанія",
+      "nextRun": "Наступний запуск",
+      "state": "Стан"
+    },
+    "sort": {
+      "label": "Сортування",
+      "problems": "Спершу проблемні",
+      "name": "За імʼям",
+      "sent": "За відправленим",
+      "success_rate": "Гірша успішність",
+      "chat": {
+        "failed": "Більше помилок",
+        "sent": "Більше відправлено",
+        "title": "За назвою"
+      }
+    },
+    "flood": {
+      "summary": "{{count}} × · пауза {{time}}",
+      "none": "Не було",
+      "last": "останній {{time}}"
+    },
+    "chatsBlock": "Активних: {{active}} · виключено: {{excluded}} · проблемних: {{problem}}",
+    "chatAccounts": "Акаунтів: {{total}}, постили: {{senders}}",
+    "excludedN": "Виключено в {{count}}",
+    "blockedN": "Не можуть писати: {{count}}",
+    "slowmode": "Slow mode {{seconds}} с",
+    "restriction": {
+      "send_messages": "Заборонені повідомлення",
+      "send_plain": "Заборонений текст",
+      "send_media": "Заборонені медіа",
+      "send_photos": "Заборонені фото",
+      "send_videos": "Заборонені відео",
+      "send_docs": "Заборонені файли",
+      "send_audios": "Заборонене аудіо",
+      "send_stickers": "Заборонені стікери",
+      "send_gifs": "Заборонені GIF",
+      "embed_links": "Заборонені посилання",
+      "send_polls": "Заборонені опитування"
+    },
+    "category": {
+      "retry": "Тимчасова",
+      "account_pause": "Обмеження акаунта",
+      "account_dead": "Акаунт мертвий",
+      "chat_gone": "Немає доступу до групи",
+      "chat_forbidden": "Заборонено писати",
+      "content": "Проблема в пості",
+      "unknown": "Невідома"
+    },
+    "errors": {
+      "none": "Помилок за цей період немає.",
+      "touches": "Акаунтів: {{accounts}}, груп: {{chats}}",
+      "showAll": "Показати всі",
+      "showJournal": "У журналі",
+      "topTitle": "Топ причин",
+      "topHint": "Усього помилок: {{count}}",
+      "journal": "Журнал помилок",
+      "filtered": "Лише вибрана причина",
+      "time": "Час",
+      "reason": "Що сталося",
+      "ofTotal": "Усього записів: {{count}}",
+      "openHistory": "Уся історія публікацій"
+    },
+    "dur": {
+      "s": "{{n}} с",
+      "m": "{{n}} хв",
+      "h": "{{n}} год"
+    },
+    "account": {
+      "state": "Стан акаунта",
+      "lastConnected": "Останнє підключення",
+      "pausedUntil": "Пауза до",
+      "no": "Ні",
+      "checked": "перевірено {{time}}",
+      "premiumHistory": "Історія Premium",
+      "gotPremium": "зʼявився Premium",
+      "lostPremium": "Premium зник",
+      "floodEvents": "Паузи FloodWait за період",
+      "chatsTitle": "Де працює акаунт",
+      "chatsTruncated": "Показано {{count}} з {{total}}: найпроблемніші першими.",
+      "showAll": "Показати всі ({{count}})",
+      "showFewer": "Згорнути"
+    },
+    "state": {
+      "left": "Вийшов",
+      "excluded": "Виключена",
+      "problem": "Помилок поспіль: {{count}}",
+      "noWrite": "Не може писати",
+      "ok": "Працює"
+    },
+    "chat": {
+      "limits": "Обмеження групи",
+      "noLimits": "Обмежень немає",
+      "members": "учасників: {{count}}",
+      "accountsTitle": "Акаунти в групі"
+    },
+    "campaign": {
+      "progress": "Прогрес",
+      "progressHint": "За весь час кампанії.",
+      "done": "Оброблено {{done}} з {{planned}}",
+      "barLabel": "Надіслано {{sent}}, помилок {{failed}}, пропущено {{skipped}}, в черзі {{queued}}",
+      "skippedLastRun": "Під час останнього запуску пропущено цілей: {{count}} (причини — на сторінці кампанії).",
+      "nextRuns": "Найближчі запуски",
+      "noRuns": "Кампанія не активна або запусків більше немає.",
+      "byChat": "По групах",
+      "byAccount": "По акаунтах"
     }
   }
 }

@@ -198,3 +198,22 @@ async def test_retry_validates_the_request(world):
     w = world
     assert (await w.c.post("/api/v1/publications/retry", json={"ids": []}, headers=auth(w.a))).status_code == 422
     assert (await w.c.post("/api/v1/publications/retry", json={"ids": [1]})).status_code == 401
+
+
+async def test_premium_filter(world):
+    w = world
+    assert await ids(w, premium="false") == [
+        w.sent.id,
+        w.failed.id,
+        w.skipped.id,
+        w.waiting.id,
+        w.comment.id,
+        w.on_dead.id,
+    ]
+    assert await ids(w, premium="true") == []
+    w.alice.is_premium = True
+    await w.db.commit()
+    assert await ids(w, premium="true") == [w.sent.id, w.failed.id, w.skipped.id, w.waiting.id, w.comment.id]
+    r = await w.c.get("/api/v1/publications/summary", params={"premium": "true"}, headers=auth(w.a))
+    assert {s["status"]: s["count"] for s in r.json()["by_status"]}["failed"] == 1
+    assert [e["code"] for e in r.json()["errors"]] == ["CAMPAIGN_PAUSED", "CHAT_WRITE_FORBIDDEN", "FLOOD_WAIT"]

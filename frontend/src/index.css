@@ -41,6 +41,25 @@
   --ring: oklch(0.65 0.19 262);
 }
 
+/* Chart colours (docs/modules/analytics.md, dataviz): sent = blue, failed = status red; both pass the palette validator
+   against the card surface in light and dark. Skipped is the neutral "context" grey. */
+:root {
+  --viz-sent: #2a78d6;
+  --viz-failed: #d03b3b;
+  --viz-skipped: #a8a7a0;
+  --viz-grid: #e1e0d9;
+  --viz-axis: #c3c2b7;
+  --viz-ink: #898781;
+}
+.dark {
+  --viz-sent: #3987e5;
+  --viz-failed: #d03b3b;
+  --viz-skipped: #6f6e69;
+  --viz-grid: #2c2c2a;
+  --viz-axis: #383835;
+  --viz-ink: #898781;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

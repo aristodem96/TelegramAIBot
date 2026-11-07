@@ -9,11 +9,11 @@ from app.api.errors import NotFound
 from app.models import Campaign, TgAccount
 from app.models.enums import AccountStatus, CampaignStatus, ChatType, PublicationStatus
 from app.schemas.analytics import (
-    AccountDetailOut,
+    AccountStatsDetailOut,
     AccountStatsOut,
-    CampaignDetailOut,
+    CampaignStatsDetailOut,
     CampaignStatsOut,
-    ChatDetailOut,
+    ChatStatsDetailOut,
     ChatStatsOut,
     ErrorSummaryOut,
     OverviewOut,
@@ -87,7 +87,7 @@ async def list_account_stats(
 
 
 @router.get("/accounts/{account_id}")
-async def get_account_stats(account_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> AccountDetailOut:
+async def get_account_stats(account_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> AccountStatsDetailOut:
     """One account: numbers, chart, Premium history, FloodWait events, error groups and how it works in each chat."""
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
     return await stats.account_detail(db, scope, account)
@@ -110,7 +110,7 @@ async def list_chat_stats(
 
 
 @router.get("/chats/{chat_id}")
-async def get_chat_stats(chat_id: int, scope: PeriodDep, db: Db) -> ChatDetailOut:
+async def get_chat_stats(chat_id: int, scope: PeriodDep, db: Db) -> ChatStatsDetailOut:
     """One chat: its accounts (who can write, who posts), chart, error groups. 404 when none of the user's accounts
     is in it."""
     detail = await stats.chat_detail(db, scope, chat_id)
@@ -139,7 +139,7 @@ async def list_campaign_stats(
 
 
 @router.get("/campaigns/{campaign_id}")
-async def get_campaign_stats(campaign_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> CampaignDetailOut:
+async def get_campaign_stats(campaign_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> CampaignStatsDetailOut:
     """One campaign: progress (all time), the period's numbers, the split by chat and account, next runs."""
     campaign = await get_owned_or_404(db, Campaign, campaign_id, user.id)
     return await stats.campaign_detail(db, scope, campaign)

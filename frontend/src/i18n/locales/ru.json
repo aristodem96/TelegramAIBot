@@ -81,9 +81,12 @@
     "safetyTitle": "Безопасность аккаунтов"
   },
   "dashboard": {
-    "welcome": "Добро пожаловать, {{email}}",
-    "intro": "Кабинет в разработке: разделы появляются в меню по мере готовности.",
-    "ready": "Вход и смена пароля работают."
+    "subtitle": "Что отправлено, где ошибки и что требует внимания.",
+    "attention": "Требует внимания",
+    "attentionHint": "Аккаунты не в работе или с ошибками за выбранный период.",
+    "attentionEmpty": "Всё работает, ошибок за период нет.",
+    "failedCount": "Ошибок: {{count}}",
+    "more": "Вся аналитика по аккаунтам →"
   },
   "notFound": {
     "title": "Страница не найдена",
@@ -1441,6 +1444,198 @@
       "interestsHint": "Через запятую, до {{max}}.",
       "style": "Стиль",
       "quirks": "Привычки"
+    }
+  },
+  "analytics": {
+    "subtitle": "Статистика отправок по аккаунтам, группам и кампаниям, ошибки с объяснениями.",
+    "sections": "Разделы аналитики",
+    "filters": "Фильтры",
+    "search": "Поиск: имя, @username, телефон",
+    "searchChat": "Поиск: название или @username",
+    "anyStatus": "Любое состояние",
+    "anyType": "Любой тип",
+    "nothing": "За этот период и по фильтрам ничего нет.",
+    "noCampaigns": "Кампаний пока нет.",
+    "openAccount": "Страница аккаунта",
+    "openCampaign": "Страница кампании",
+    "period": {
+      "label": "Период",
+      "today": "Сегодня",
+      "7d": "7 дней",
+      "30d": "30 дней",
+      "custom": "Свой период",
+      "from": "С дня",
+      "to": "По день"
+    },
+    "premium": {
+      "label": "Тип аккаунтов",
+      "all": "Все аккаунты",
+      "premium": "Только Premium",
+      "regular": "Только без Premium"
+    },
+    "tabs": {
+      "accounts": "Аккаунты",
+      "chats": "Группы",
+      "campaigns": "Кампании",
+      "errors": "Ошибки"
+    },
+    "tiles": {
+      "sent": "Отправлено",
+      "failed": "Ошибок",
+      "skipped": "Пропущено",
+      "queued": "В очереди",
+      "queuedHint": "Ждут отправки или повтора",
+      "successRate": "Успешность",
+      "successRateHint": "Отправлено / (отправлено + ошибок)"
+    },
+    "chart": {
+      "title": "Публикации во времени",
+      "legend": "Обозначения",
+      "sent": "Отправлено",
+      "failed": "Ошибки",
+      "skipped": "Пропущено",
+      "asTable": "Таблица",
+      "asChart": "График",
+      "time": "Время",
+      "empty": "За этот период публикаций нет"
+    },
+    "accounts": {
+      "title": "Аккаунты",
+      "active": "Работают",
+      "paused": "На паузе",
+      "dead": "Мёртвая сессия",
+      "disconnected": "Выключены",
+      "premium": "С Premium",
+      "regular": "Без Premium"
+    },
+    "campaigns": {
+      "title": "Кампании",
+      "active": "Работают",
+      "paused": "На паузе",
+      "draft": "Черновики",
+      "finished": "Завершены"
+    },
+    "cols": {
+      "account": "Аккаунт",
+      "sent": "Отправлено",
+      "failed": "Ошибок",
+      "skipped": "Пропущено",
+      "queued": "В очереди",
+      "success": "Успешность",
+      "flood": "FloodWait",
+      "chats": "Чаты",
+      "lastError": "Последняя ошибка",
+      "status": "Состояние",
+      "chat": "Группа",
+      "accounts": "Аккаунты",
+      "restrictions": "Ограничения",
+      "lastSuccess": "Последняя успешная",
+      "type": "Тип",
+      "campaign": "Кампания",
+      "nextRun": "Следующий запуск",
+      "state": "Состояние"
+    },
+    "sort": {
+      "label": "Сортировка",
+      "problems": "Сначала проблемные",
+      "name": "По имени",
+      "sent": "По отправленному",
+      "success_rate": "Худшая успешность",
+      "chat": {
+        "failed": "Больше ошибок",
+        "sent": "Больше отправлено",
+        "title": "По названию"
+      }
+    },
+    "flood": {
+      "summary": "{{count}} × · пауза {{time}}",
+      "none": "Не было",
+      "last": "последний {{time}}"
+    },
+    "chatsBlock": "Активных: {{active}} · исключено: {{excluded}} · проблемных: {{problem}}",
+    "chatAccounts": "Аккаунтов: {{total}}, постили: {{senders}}",
+    "excludedN": "Исключено в {{count}}",
+    "blockedN": "Не могут писать: {{count}}",
+    "slowmode": "Slow mode {{seconds}} с",
+    "restriction": {
+      "send_messages": "Запрещены сообщения",
+      "send_plain": "Запрещён текст",
+      "send_media": "Запрещены медиа",
+      "send_photos": "Запрещены фото",
+      "send_videos": "Запрещены видео",
+      "send_docs": "Запрещены файлы",
+      "send_audios": "Запрещено аудио",
+      "send_stickers": "Запрещены стикеры",
+      "send_gifs": "Запрещены GIF",
+      "embed_links": "Запрещены ссылки",
+      "send_polls": "Запрещены опросы"
+    },
+    "category": {
+      "retry": "Временная",
+      "account_pause": "Ограничение аккаунта",
+      "account_dead": "Аккаунт мёртв",
+      "chat_gone": "Нет доступа к группе",
+      "chat_forbidden": "Писать запрещено",
+      "content": "Проблема в посте",
+      "unknown": "Неизвестная"
+    },
+    "errors": {
+      "none": "Ошибок за этот период нет.",
+      "touches": "Аккаунтов: {{accounts}}, групп: {{chats}}",
+      "showAll": "Показать все",
+      "showJournal": "В журнале",
+      "topTitle": "Топ причин",
+      "topHint": "Всего ошибок: {{count}}",
+      "journal": "Журнал ошибок",
+      "filtered": "Только выбранная причина",
+      "time": "Время",
+      "reason": "Что произошло",
+      "ofTotal": "Всего записей: {{count}}",
+      "openHistory": "Вся история публикаций"
+    },
+    "dur": {
+      "s": "{{n}} с",
+      "m": "{{n}} мин",
+      "h": "{{n}} ч"
+    },
+    "account": {
+      "state": "Состояние аккаунта",
+      "lastConnected": "Последнее подключение",
+      "pausedUntil": "Пауза до",
+      "no": "Нет",
+      "checked": "проверено {{time}}",
+      "premiumHistory": "История Premium",
+      "gotPremium": "появился Premium",
+      "lostPremium": "Premium пропал",
+      "floodEvents": "Паузы FloodWait за период",
+      "chatsTitle": "Где работает аккаунт",
+      "chatsTruncated": "Показано {{count}} из {{total}}: самые проблемные первыми.",
+      "showAll": "Показать все ({{count}})",
+      "showFewer": "Свернуть"
+    },
+    "state": {
+      "left": "Вышел",
+      "excluded": "Исключена",
+      "problem": "Ошибок подряд: {{count}}",
+      "noWrite": "Не может писать",
+      "ok": "Работает"
+    },
+    "chat": {
+      "limits": "Ограничения группы",
+      "noLimits": "Ограничений нет",
+      "members": "участников: {{count}}",
+      "accountsTitle": "Аккаунты в группе"
+    },
+    "campaign": {
+      "progress": "Прогресс",
+      "progressHint": "За всё время кампании.",
+      "done": "Обработано {{done}} из {{planned}}",
+      "barLabel": "Отправлено {{sent}}, ошибок {{failed}}, пропущено {{skipped}}, в очереди {{queued}}",
+      "skippedLastRun": "При последнем запуске пропущено целей: {{count}} (причины — на странице кампании).",
+      "nextRuns": "Ближайшие запуски",
+      "noRuns": "Кампания не активна или запусков больше нет.",
+      "byChat": "По группам",
+      "byAccount": "По аккаунтам"
     }
   }
 }

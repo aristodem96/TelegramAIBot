@@ -1236,7 +1236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__accounts__AccountDetailOut"
+                  "$ref": "#/components/schemas/AccountDetailOut"
                 }
               }
             }
@@ -1322,7 +1322,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__accounts__AccountDetailOut"
+                  "$ref": "#/components/schemas/AccountDetailOut"
                 }
               }
             }
@@ -2581,7 +2581,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__analytics__AccountDetailOut"
+                  "$ref": "#/components/schemas/AccountStatsDetailOut"
                 }
               }
             }
@@ -2940,7 +2940,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatDetailOut"
+                  "$ref": "#/components/schemas/ChatStatsDetailOut"
                 }
               }
             }
@@ -3265,7 +3265,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__analytics__CampaignDetailOut"
+                  "$ref": "#/components/schemas/CampaignStatsDetailOut"
                 }
               }
             }
@@ -3692,7 +3692,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__campaigns__CampaignDetailOut"
+                  "$ref": "#/components/schemas/CampaignDetailOut"
                 }
               }
             }
@@ -4127,7 +4127,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__campaigns__CampaignDetailOut"
+                  "$ref": "#/components/schemas/CampaignDetailOut"
                 }
               }
             }
@@ -4213,7 +4213,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__campaigns__CampaignDetailOut"
+                  "$ref": "#/components/schemas/CampaignDetailOut"
                 }
               }
             }
@@ -9341,6 +9341,24 @@
             "description": "Search in the chat title and @username"
           },
           {
+            "name": "premium",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only sends from Premium (true) or regular (false) accounts",
+              "title": "Premium"
+            },
+            "description": "Only sends from Premium (true) or regular (false) accounts"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -9583,6 +9601,24 @@
               "title": "Q"
             },
             "description": "Search in the chat title and @username"
+          },
+          {
+            "name": "premium",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only sends from Premium (true) or regular (false) accounts",
+              "title": "Premium"
+            },
+            "description": "Only sends from Premium (true) or regular (false) accounts"
           }
         ],
         "responses": {
@@ -10259,6 +10295,273 @@
         "title": "AccountChatsBlock",
         "description": "Chats of an account by state of the sending pool."
       },
+      "AccountDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "tg_user_id": {
+            "type": "integer",
+            "title": "Tg User Id"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "is_premium": {
+            "type": "boolean",
+            "title": "Is Premium"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "spam_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpamStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spam_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spam Until"
+          },
+          "spam_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spam Checked At"
+          },
+          "has_own_api": {
+            "type": "boolean",
+            "title": "Has Own Api"
+          },
+          "has_proxy": {
+            "type": "boolean",
+            "title": "Has Proxy"
+          },
+          "send_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Interval Seconds"
+          },
+          "max_messages_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Messages Per Hour"
+          },
+          "max_messages_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Messages Per Day"
+          },
+          "max_comments_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Comments Per Hour"
+          },
+          "max_comments_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Comments Per Day"
+          },
+          "chats_count": {
+            "type": "integer",
+            "title": "Chats Count"
+          },
+          "last_connected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Connected At"
+          },
+          "chats_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chats Synced At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "api_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Id"
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lang_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lang Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tg_user_id",
+          "phone",
+          "username",
+          "first_name",
+          "is_premium",
+          "status",
+          "paused_until",
+          "last_error",
+          "spam_status",
+          "spam_until",
+          "spam_checked_at",
+          "has_own_api",
+          "has_proxy",
+          "send_interval_seconds",
+          "max_messages_per_hour",
+          "max_messages_per_day",
+          "max_comments_per_hour",
+          "max_comments_per_day",
+          "chats_count",
+          "last_connected_at",
+          "chats_synced_at",
+          "created_at",
+          "api_id",
+          "proxy",
+          "lang_code"
+        ],
+        "title": "AccountDetailOut"
+      },
       "AccountEventType": {
         "type": "string",
         "enum": [
@@ -10509,6 +10812,144 @@
         ],
         "title": "AccountOut",
         "description": "An account as the panel sees it. Never contains the session, api_hash or proxy credentials."
+      },
+      "AccountStatsDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "is_premium": {
+            "type": "boolean",
+            "title": "Is Premium"
+          },
+          "premium_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Checked At"
+          },
+          "last_connected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Connected At"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "flood": {
+            "$ref": "#/components/schemas/FloodStats"
+          },
+          "chats": {
+            "$ref": "#/components/schemas/AccountChatsBlock"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "premium_history": {
+            "items": {
+              "$ref": "#/components/schemas/PremiumChange"
+            },
+            "type": "array",
+            "title": "Premium History"
+          },
+          "flood_events": {
+            "items": {
+              "$ref": "#/components/schemas/FloodEvent"
+            },
+            "type": "array",
+            "title": "Flood Events"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorGroup"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "chat_stats": {
+            "items": {
+              "$ref": "#/components/schemas/AccountChatStatsOut"
+            },
+            "type": "array",
+            "title": "Chat Stats"
+          },
+          "chat_stats_total": {
+            "type": "integer",
+            "title": "Chat Stats Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "paused_until",
+          "is_premium",
+          "premium_checked_at",
+          "last_connected_at",
+          "totals",
+          "flood",
+          "chats",
+          "last_error",
+          "period",
+          "series",
+          "premium_history",
+          "flood_events",
+          "errors",
+          "chat_stats",
+          "chat_stats_total"
+        ],
+        "title": "AccountStatsDetailOut"
       },
       "AccountStatsOut": {
         "properties": {
@@ -11727,6 +12168,332 @@
         ],
         "title": "CampaignCreate"
       },
+      "CampaignDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "target_mode": {
+            "$ref": "#/components/schemas/TargetMode"
+          },
+          "sender_mode": {
+            "$ref": "#/components/schemas/SenderMode"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/ScheduleType"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "ai_mode": {
+            "$ref": "#/components/schemas/CampaignAiMode"
+          },
+          "posts_count": {
+            "type": "integer",
+            "title": "Posts Count"
+          },
+          "accounts_count": {
+            "type": "integer",
+            "title": "Accounts Count"
+          },
+          "targets_count": {
+            "type": "integer",
+            "title": "Targets Count"
+          },
+          "pending_review": {
+            "type": "integer",
+            "title": "Pending Review"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/PublicationStats"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "allow_fallback": {
+            "type": "boolean",
+            "title": "Allow Fallback"
+          },
+          "post_rotation": {
+            "$ref": "#/components/schemas/PostRotation"
+          },
+          "run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run At"
+          },
+          "interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Seconds"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "comment_post_offset": {
+            "type": "integer",
+            "title": "Comment Post Offset"
+          },
+          "skip_already_commented": {
+            "type": "boolean",
+            "title": "Skip Already Commented"
+          },
+          "pin": {
+            "type": "boolean",
+            "title": "Pin"
+          },
+          "silent": {
+            "type": "boolean",
+            "title": "Silent"
+          },
+          "delete_previous": {
+            "type": "boolean",
+            "title": "Delete Previous"
+          },
+          "pause_min_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Min Seconds"
+          },
+          "pause_max_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Max Seconds"
+          },
+          "idle_activity": {
+            "type": "boolean",
+            "title": "Idle Activity"
+          },
+          "activity_scope": {
+            "$ref": "#/components/schemas/ActivityScope"
+          },
+          "activity_reaction_chance": {
+            "type": "integer",
+            "title": "Activity Reaction Chance"
+          },
+          "activity_chat_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Chat Ids"
+          },
+          "ai_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Template Id"
+          },
+          "ai_buffer": {
+            "type": "integer",
+            "title": "Ai Buffer"
+          },
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignPostOut"
+            },
+            "type": "array",
+            "title": "Posts"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignAccountOut"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignTargetOut"
+            },
+            "type": "array",
+            "title": "Targets"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "target_mode",
+          "sender_mode",
+          "schedule_type",
+          "next_run_at",
+          "last_run_at",
+          "starts_at",
+          "ends_at",
+          "ai_mode",
+          "posts_count",
+          "accounts_count",
+          "targets_count",
+          "pending_review",
+          "stats",
+          "last_run",
+          "created_at",
+          "updated_at",
+          "allow_fallback",
+          "post_rotation",
+          "run_at",
+          "interval_seconds",
+          "cron",
+          "timezone",
+          "comment_post_offset",
+          "skip_already_commented",
+          "pin",
+          "silent",
+          "delete_previous",
+          "pause_min_seconds",
+          "pause_max_seconds",
+          "idle_activity",
+          "activity_scope",
+          "activity_reaction_chance",
+          "activity_chat_ids",
+          "ai_template_id",
+          "ai_buffer",
+          "posts",
+          "accounts",
+          "targets",
+          "problems",
+          "ai"
+        ],
+        "title": "CampaignDetailOut"
+      },
       "CampaignOut": {
         "properties": {
           "id": {
@@ -11944,6 +12711,119 @@
         ],
         "title": "CampaignProgress",
         "description": "All time: how much of what the campaign created has gone out."
+      },
+      "CampaignStatsDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/ScheduleType"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/CampaignProgress"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "by_chat": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignChatStats"
+            },
+            "type": "array",
+            "title": "By Chat",
+            "description": "Most problematic first; at most 200"
+          },
+          "by_account": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignAccountStats"
+            },
+            "type": "array",
+            "title": "By Account"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorGroup"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "next_runs": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Next Runs",
+            "description": "Upcoming runs by the schedule (up to 5); empty if not active"
+          },
+          "skipped_last_run": {
+            "type": "integer",
+            "title": "Skipped Last Run",
+            "description": "Targets the last planning skipped (reasons: the campaign page)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "schedule_type",
+          "next_run_at",
+          "last_run_at",
+          "totals",
+          "period",
+          "progress",
+          "series",
+          "by_chat",
+          "by_account",
+          "errors",
+          "next_runs",
+          "skipped_last_run"
+        ],
+        "title": "CampaignStatsDetailOut"
       },
       "CampaignStatsOut": {
         "properties": {
@@ -12678,141 +13558,6 @@
         ],
         "title": "ChatActionSkipped"
       },
-      "ChatDetailOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username"
-          },
-          "type": {
-            "$ref": "#/components/schemas/ChatType"
-          },
-          "members_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Members Count"
-          },
-          "slowmode_seconds": {
-            "type": "integer",
-            "title": "Slowmode Seconds"
-          },
-          "restrictions": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Restrictions"
-          },
-          "accounts": {
-            "type": "integer",
-            "title": "Accounts"
-          },
-          "senders": {
-            "type": "integer",
-            "title": "Senders"
-          },
-          "excluded": {
-            "type": "integer",
-            "title": "Excluded"
-          },
-          "blocked": {
-            "type": "integer",
-            "title": "Blocked"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/Totals"
-          },
-          "last_success_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Success At"
-          },
-          "last_error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "period": {
-            "$ref": "#/components/schemas/PeriodOut"
-          },
-          "series": {
-            "items": {
-              "$ref": "#/components/schemas/SeriesPoint"
-            },
-            "type": "array",
-            "title": "Series"
-          },
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/ErrorGroup"
-            },
-            "type": "array",
-            "title": "Errors"
-          },
-          "account_stats": {
-            "items": {
-              "$ref": "#/components/schemas/ChatAccountStatsOut"
-            },
-            "type": "array",
-            "title": "Account Stats"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "username",
-          "type",
-          "members_count",
-          "slowmode_seconds",
-          "restrictions",
-          "accounts",
-          "senders",
-          "excluded",
-          "blocked",
-          "totals",
-          "last_success_at",
-          "last_error",
-          "period",
-          "series",
-          "errors",
-          "account_stats"
-        ],
-        "title": "ChatDetailOut"
-      },
       "ChatLinkOut": {
         "properties": {
           "account_id": {
@@ -13078,6 +13823,141 @@
         ],
         "title": "ChatRef"
       },
+      "ChatStatsDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChatType"
+          },
+          "members_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members Count"
+          },
+          "slowmode_seconds": {
+            "type": "integer",
+            "title": "Slowmode Seconds"
+          },
+          "restrictions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Restrictions"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "senders": {
+            "type": "integer",
+            "title": "Senders"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "blocked": {
+            "type": "integer",
+            "title": "Blocked"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorGroup"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "account_stats": {
+            "items": {
+              "$ref": "#/components/schemas/ChatAccountStatsOut"
+            },
+            "type": "array",
+            "title": "Account Stats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "username",
+          "type",
+          "members_count",
+          "slowmode_seconds",
+          "restrictions",
+          "accounts",
+          "senders",
+          "excluded",
+          "blocked",
+          "totals",
+          "last_success_at",
+          "last_error",
+          "period",
+          "series",
+          "errors",
+          "account_stats"
+        ],
+        "title": "ChatStatsDetailOut"
+      },
       "ChatStatsOut": {
         "properties": {
           "id": {
@@ -13242,7 +14122,7 @@
       "ControlOut": {
         "properties": {
           "campaign": {
-            "$ref": "#/components/schemas/app__schemas__campaigns__CampaignDetailOut"
+            "$ref": "#/components/schemas/CampaignDetailOut"
           },
           "skipped_sends": {
             "type": "integer",
@@ -18843,850 +19723,6 @@
           "issues"
         ],
         "title": "VariantOut"
-      },
-      "app__schemas__accounts__AccountDetailOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "tg_user_id": {
-            "type": "integer",
-            "title": "Tg User Id"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username"
-          },
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "is_premium": {
-            "type": "boolean",
-            "title": "Is Premium"
-          },
-          "status": {
-            "$ref": "#/components/schemas/AccountStatus"
-          },
-          "paused_until": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paused Until"
-          },
-          "last_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Error"
-          },
-          "spam_status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpamStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "spam_until": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spam Until"
-          },
-          "spam_checked_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spam Checked At"
-          },
-          "has_own_api": {
-            "type": "boolean",
-            "title": "Has Own Api"
-          },
-          "has_proxy": {
-            "type": "boolean",
-            "title": "Has Proxy"
-          },
-          "send_interval_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Send Interval Seconds"
-          },
-          "max_messages_per_hour": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Messages Per Hour"
-          },
-          "max_messages_per_day": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Messages Per Day"
-          },
-          "max_comments_per_hour": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Comments Per Hour"
-          },
-          "max_comments_per_day": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Comments Per Day"
-          },
-          "chats_count": {
-            "type": "integer",
-            "title": "Chats Count"
-          },
-          "last_connected_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Connected At"
-          },
-          "chats_synced_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Chats Synced At"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "api_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Id"
-          },
-          "proxy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProxyOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "lang_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lang Code"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "tg_user_id",
-          "phone",
-          "username",
-          "first_name",
-          "is_premium",
-          "status",
-          "paused_until",
-          "last_error",
-          "spam_status",
-          "spam_until",
-          "spam_checked_at",
-          "has_own_api",
-          "has_proxy",
-          "send_interval_seconds",
-          "max_messages_per_hour",
-          "max_messages_per_day",
-          "max_comments_per_hour",
-          "max_comments_per_day",
-          "chats_count",
-          "last_connected_at",
-          "chats_synced_at",
-          "created_at",
-          "api_id",
-          "proxy",
-          "lang_code"
-        ],
-        "title": "AccountDetailOut"
-      },
-      "app__schemas__analytics__AccountDetailOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "status": {
-            "$ref": "#/components/schemas/AccountStatus"
-          },
-          "paused_until": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paused Until"
-          },
-          "is_premium": {
-            "type": "boolean",
-            "title": "Is Premium"
-          },
-          "premium_checked_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Premium Checked At"
-          },
-          "last_connected_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Connected At"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/Totals"
-          },
-          "flood": {
-            "$ref": "#/components/schemas/FloodStats"
-          },
-          "chats": {
-            "$ref": "#/components/schemas/AccountChatsBlock"
-          },
-          "last_error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "period": {
-            "$ref": "#/components/schemas/PeriodOut"
-          },
-          "series": {
-            "items": {
-              "$ref": "#/components/schemas/SeriesPoint"
-            },
-            "type": "array",
-            "title": "Series"
-          },
-          "premium_history": {
-            "items": {
-              "$ref": "#/components/schemas/PremiumChange"
-            },
-            "type": "array",
-            "title": "Premium History"
-          },
-          "flood_events": {
-            "items": {
-              "$ref": "#/components/schemas/FloodEvent"
-            },
-            "type": "array",
-            "title": "Flood Events"
-          },
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/ErrorGroup"
-            },
-            "type": "array",
-            "title": "Errors"
-          },
-          "chat_stats": {
-            "items": {
-              "$ref": "#/components/schemas/AccountChatStatsOut"
-            },
-            "type": "array",
-            "title": "Chat Stats"
-          },
-          "chat_stats_total": {
-            "type": "integer",
-            "title": "Chat Stats Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "status",
-          "paused_until",
-          "is_premium",
-          "premium_checked_at",
-          "last_connected_at",
-          "totals",
-          "flood",
-          "chats",
-          "last_error",
-          "period",
-          "series",
-          "premium_history",
-          "flood_events",
-          "errors",
-          "chat_stats",
-          "chat_stats_total"
-        ],
-        "title": "AccountDetailOut"
-      },
-      "app__schemas__analytics__CampaignDetailOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CampaignStatus"
-          },
-          "schedule_type": {
-            "$ref": "#/components/schemas/ScheduleType"
-          },
-          "next_run_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Run At"
-          },
-          "last_run_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Run At"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/Totals"
-          },
-          "period": {
-            "$ref": "#/components/schemas/PeriodOut"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/CampaignProgress"
-          },
-          "series": {
-            "items": {
-              "$ref": "#/components/schemas/SeriesPoint"
-            },
-            "type": "array",
-            "title": "Series"
-          },
-          "by_chat": {
-            "items": {
-              "$ref": "#/components/schemas/CampaignChatStats"
-            },
-            "type": "array",
-            "title": "By Chat",
-            "description": "Most problematic first; at most 200"
-          },
-          "by_account": {
-            "items": {
-              "$ref": "#/components/schemas/CampaignAccountStats"
-            },
-            "type": "array",
-            "title": "By Account"
-          },
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/ErrorGroup"
-            },
-            "type": "array",
-            "title": "Errors"
-          },
-          "next_runs": {
-            "items": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "type": "array",
-            "title": "Next Runs",
-            "description": "Upcoming runs by the schedule (up to 5); empty if not active"
-          },
-          "skipped_last_run": {
-            "type": "integer",
-            "title": "Skipped Last Run",
-            "description": "Targets the last planning skipped (reasons: the campaign page)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "status",
-          "schedule_type",
-          "next_run_at",
-          "last_run_at",
-          "totals",
-          "period",
-          "progress",
-          "series",
-          "by_chat",
-          "by_account",
-          "errors",
-          "next_runs",
-          "skipped_last_run"
-        ],
-        "title": "CampaignDetailOut"
-      },
-      "app__schemas__campaigns__CampaignDetailOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CampaignStatus"
-          },
-          "target_mode": {
-            "$ref": "#/components/schemas/TargetMode"
-          },
-          "sender_mode": {
-            "$ref": "#/components/schemas/SenderMode"
-          },
-          "schedule_type": {
-            "$ref": "#/components/schemas/ScheduleType"
-          },
-          "next_run_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Run At"
-          },
-          "last_run_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Run At"
-          },
-          "starts_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starts At"
-          },
-          "ends_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ends At"
-          },
-          "ai_mode": {
-            "$ref": "#/components/schemas/CampaignAiMode"
-          },
-          "posts_count": {
-            "type": "integer",
-            "title": "Posts Count"
-          },
-          "accounts_count": {
-            "type": "integer",
-            "title": "Accounts Count"
-          },
-          "targets_count": {
-            "type": "integer",
-            "title": "Targets Count"
-          },
-          "pending_review": {
-            "type": "integer",
-            "title": "Pending Review"
-          },
-          "stats": {
-            "$ref": "#/components/schemas/PublicationStats"
-          },
-          "last_run": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LastRunOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          },
-          "allow_fallback": {
-            "type": "boolean",
-            "title": "Allow Fallback"
-          },
-          "post_rotation": {
-            "$ref": "#/components/schemas/PostRotation"
-          },
-          "run_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run At"
-          },
-          "interval_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Interval Seconds"
-          },
-          "cron": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cron"
-          },
-          "timezone": {
-            "type": "string",
-            "title": "Timezone"
-          },
-          "comment_post_offset": {
-            "type": "integer",
-            "title": "Comment Post Offset"
-          },
-          "skip_already_commented": {
-            "type": "boolean",
-            "title": "Skip Already Commented"
-          },
-          "pin": {
-            "type": "boolean",
-            "title": "Pin"
-          },
-          "silent": {
-            "type": "boolean",
-            "title": "Silent"
-          },
-          "delete_previous": {
-            "type": "boolean",
-            "title": "Delete Previous"
-          },
-          "pause_min_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pause Min Seconds"
-          },
-          "pause_max_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pause Max Seconds"
-          },
-          "idle_activity": {
-            "type": "boolean",
-            "title": "Idle Activity"
-          },
-          "activity_scope": {
-            "$ref": "#/components/schemas/ActivityScope"
-          },
-          "activity_reaction_chance": {
-            "type": "integer",
-            "title": "Activity Reaction Chance"
-          },
-          "activity_chat_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activity Chat Ids"
-          },
-          "ai_template_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Template Id"
-          },
-          "ai_buffer": {
-            "type": "integer",
-            "title": "Ai Buffer"
-          },
-          "posts": {
-            "items": {
-              "$ref": "#/components/schemas/CampaignPostOut"
-            },
-            "type": "array",
-            "title": "Posts"
-          },
-          "accounts": {
-            "items": {
-              "$ref": "#/components/schemas/CampaignAccountOut"
-            },
-            "type": "array",
-            "title": "Accounts"
-          },
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/CampaignTargetOut"
-            },
-            "type": "array",
-            "title": "Targets"
-          },
-          "problems": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Problems"
-          },
-          "ai": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AiStateOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "status",
-          "target_mode",
-          "sender_mode",
-          "schedule_type",
-          "next_run_at",
-          "last_run_at",
-          "starts_at",
-          "ends_at",
-          "ai_mode",
-          "posts_count",
-          "accounts_count",
-          "targets_count",
-          "pending_review",
-          "stats",
-          "last_run",
-          "created_at",
-          "updated_at",
-          "allow_fallback",
-          "post_rotation",
-          "run_at",
-          "interval_seconds",
-          "cron",
-          "timezone",
-          "comment_post_offset",
-          "skip_already_commented",
-          "pin",
-          "silent",
-          "delete_previous",
-          "pause_min_seconds",
-          "pause_max_seconds",
-          "idle_activity",
-          "activity_scope",
-          "activity_reaction_chance",
-          "activity_chat_ids",
-          "ai_template_id",
-          "ai_buffer",
-          "posts",
-          "accounts",
-          "targets",
-          "problems",
-          "ai"
-        ],
-        "title": "CampaignDetailOut"
       }
     },
     "securitySchemes": {

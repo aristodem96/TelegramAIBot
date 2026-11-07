@@ -1741,6 +1741,61 @@ export interface components {
             /** Left */
             left: number;
         };
+        /** AccountDetailOut */
+        AccountDetailOut: {
+            /** Id */
+            id: number;
+            /** Tg User Id */
+            tg_user_id: number;
+            /** Phone */
+            phone: string | null;
+            /** Username */
+            username: string | null;
+            /** First Name */
+            first_name: string | null;
+            /** Is Premium */
+            is_premium: boolean;
+            status: components["schemas"]["AccountStatus"];
+            /** Paused Until */
+            paused_until: string | null;
+            /** Last Error */
+            last_error: string | null;
+            spam_status: components["schemas"]["SpamStatus"] | null;
+            /** Spam Until */
+            spam_until: string | null;
+            /** Spam Checked At */
+            spam_checked_at: string | null;
+            /** Has Own Api */
+            has_own_api: boolean;
+            /** Has Proxy */
+            has_proxy: boolean;
+            /** Send Interval Seconds */
+            send_interval_seconds: number | null;
+            /** Max Messages Per Hour */
+            max_messages_per_hour: number | null;
+            /** Max Messages Per Day */
+            max_messages_per_day: number | null;
+            /** Max Comments Per Hour */
+            max_comments_per_hour: number | null;
+            /** Max Comments Per Day */
+            max_comments_per_day: number | null;
+            /** Chats Count */
+            chats_count: number;
+            /** Last Connected At */
+            last_connected_at: string | null;
+            /** Chats Synced At */
+            chats_synced_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Api Id */
+            api_id: number | null;
+            proxy: components["schemas"]["ProxyOut"] | null;
+            /** Lang Code */
+            lang_code: string | null;
+        };
         /**
          * AccountEventType
          * @enum {string}
@@ -1798,6 +1853,39 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AccountStatsDetailOut */
+        AccountStatsDetailOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["AccountStatus"];
+            /** Paused Until */
+            paused_until: string | null;
+            /** Is Premium */
+            is_premium: boolean;
+            /** Premium Checked At */
+            premium_checked_at: string | null;
+            /** Last Connected At */
+            last_connected_at: string | null;
+            totals: components["schemas"]["Totals"];
+            flood: components["schemas"]["FloodStats"];
+            chats: components["schemas"]["AccountChatsBlock"];
+            last_error: components["schemas"]["ErrorRef"] | null;
+            period: components["schemas"]["PeriodOut"];
+            /** Series */
+            series: components["schemas"]["SeriesPoint"][];
+            /** Premium History */
+            premium_history: components["schemas"]["PremiumChange"][];
+            /** Flood Events */
+            flood_events: components["schemas"]["FloodEvent"][];
+            /** Errors */
+            errors: components["schemas"]["ErrorGroup"][];
+            /** Chat Stats */
+            chat_stats: components["schemas"]["AccountChatStatsOut"][];
+            /** Chat Stats Total */
+            chat_stats_total: number;
         };
         /** AccountStatsOut */
         AccountStatsOut: {
@@ -2164,6 +2252,91 @@ export interface components {
             /** Targets */
             targets?: components["schemas"]["TargetIn"][] | null;
         };
+        /** CampaignDetailOut */
+        CampaignDetailOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            target_mode: components["schemas"]["TargetMode"];
+            sender_mode: components["schemas"]["SenderMode"];
+            schedule_type: components["schemas"]["ScheduleType"];
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Starts At */
+            starts_at: string | null;
+            /** Ends At */
+            ends_at: string | null;
+            ai_mode: components["schemas"]["CampaignAiMode"];
+            /** Posts Count */
+            posts_count: number;
+            /** Accounts Count */
+            accounts_count: number;
+            /** Targets Count */
+            targets_count: number;
+            /** Pending Review */
+            pending_review: number;
+            stats: components["schemas"]["PublicationStats"];
+            last_run: components["schemas"]["LastRunOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Allow Fallback */
+            allow_fallback: boolean;
+            post_rotation: components["schemas"]["PostRotation"];
+            /** Run At */
+            run_at: string | null;
+            /** Interval Seconds */
+            interval_seconds: number | null;
+            /** Cron */
+            cron: string | null;
+            /** Timezone */
+            timezone: string;
+            /** Comment Post Offset */
+            comment_post_offset: number;
+            /** Skip Already Commented */
+            skip_already_commented: boolean;
+            /** Pin */
+            pin: boolean;
+            /** Silent */
+            silent: boolean;
+            /** Delete Previous */
+            delete_previous: boolean;
+            /** Pause Min Seconds */
+            pause_min_seconds: number | null;
+            /** Pause Max Seconds */
+            pause_max_seconds: number | null;
+            /** Idle Activity */
+            idle_activity: boolean;
+            activity_scope: components["schemas"]["ActivityScope"];
+            /** Activity Reaction Chance */
+            activity_reaction_chance: number;
+            /** Activity Chat Ids */
+            activity_chat_ids: number[] | null;
+            /** Ai Template Id */
+            ai_template_id: number | null;
+            /** Ai Buffer */
+            ai_buffer: number;
+            /** Posts */
+            posts: components["schemas"]["CampaignPostOut"][];
+            /** Accounts */
+            accounts: components["schemas"]["CampaignAccountOut"][];
+            /** Targets */
+            targets: components["schemas"]["CampaignTargetOut"][];
+            /** Problems */
+            problems: string[];
+            ai: components["schemas"]["AiStateOut"] | null;
+        };
         /** CampaignOut */
         CampaignOut: {
             /** Id */
@@ -2232,6 +2405,43 @@ export interface components {
             queued: number;
             /** Percent Done */
             percent_done: number | null;
+        };
+        /** CampaignStatsDetailOut */
+        CampaignStatsDetailOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            schedule_type: components["schemas"]["ScheduleType"];
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            totals: components["schemas"]["Totals"];
+            period: components["schemas"]["PeriodOut"];
+            progress: components["schemas"]["CampaignProgress"];
+            /** Series */
+            series: components["schemas"]["SeriesPoint"][];
+            /**
+             * By Chat
+             * @description Most problematic first; at most 200
+             */
+            by_chat: components["schemas"]["CampaignChatStats"][];
+            /** By Account */
+            by_account: components["schemas"]["CampaignAccountStats"][];
+            /** Errors */
+            errors: components["schemas"]["ErrorGroup"][];
+            /**
+             * Next Runs
+             * @description Upcoming runs by the schedule (up to 5); empty if not active
+             */
+            next_runs: string[];
+            /**
+             * Skipped Last Run
+             * @description Targets the last planning skipped (reasons: the campaign page)
+             */
+            skipped_last_run: number;
         };
         /** CampaignStatsOut */
         CampaignStatsOut: {
@@ -2415,41 +2625,6 @@ export interface components {
             /** Code */
             code: string;
         };
-        /** ChatDetailOut */
-        ChatDetailOut: {
-            /** Id */
-            id: number;
-            /** Title */
-            title: string;
-            /** Username */
-            username: string | null;
-            type: components["schemas"]["ChatType"];
-            /** Members Count */
-            members_count: number | null;
-            /** Slowmode Seconds */
-            slowmode_seconds: number;
-            /** Restrictions */
-            restrictions: string[];
-            /** Accounts */
-            accounts: number;
-            /** Senders */
-            senders: number;
-            /** Excluded */
-            excluded: number;
-            /** Blocked */
-            blocked: number;
-            totals: components["schemas"]["Totals"];
-            /** Last Success At */
-            last_success_at: string | null;
-            last_error: components["schemas"]["ErrorRef"] | null;
-            period: components["schemas"]["PeriodOut"];
-            /** Series */
-            series: components["schemas"]["SeriesPoint"][];
-            /** Errors */
-            errors: components["schemas"]["ErrorGroup"][];
-            /** Account Stats */
-            account_stats: components["schemas"]["ChatAccountStatsOut"][];
-        };
         /**
          * ChatLinkOut
          * @description One chat as one account sees it: membership, rights, sending-pool state and error streaks.
@@ -2528,6 +2703,41 @@ export interface components {
             /** Chat Id */
             chat_id: number;
         };
+        /** ChatStatsDetailOut */
+        ChatStatsDetailOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Username */
+            username: string | null;
+            type: components["schemas"]["ChatType"];
+            /** Members Count */
+            members_count: number | null;
+            /** Slowmode Seconds */
+            slowmode_seconds: number;
+            /** Restrictions */
+            restrictions: string[];
+            /** Accounts */
+            accounts: number;
+            /** Senders */
+            senders: number;
+            /** Excluded */
+            excluded: number;
+            /** Blocked */
+            blocked: number;
+            totals: components["schemas"]["Totals"];
+            /** Last Success At */
+            last_success_at: string | null;
+            last_error: components["schemas"]["ErrorRef"] | null;
+            period: components["schemas"]["PeriodOut"];
+            /** Series */
+            series: components["schemas"]["SeriesPoint"][];
+            /** Errors */
+            errors: components["schemas"]["ErrorGroup"][];
+            /** Account Stats */
+            account_stats: components["schemas"]["ChatAccountStatsOut"][];
+        };
         /** ChatStatsOut */
         ChatStatsOut: {
             /** Id */
@@ -2582,7 +2792,7 @@ export interface components {
         };
         /** ControlOut */
         ControlOut: {
-            campaign: components["schemas"]["app__schemas__campaigns__CampaignDetailOut"];
+            campaign: components["schemas"]["CampaignDetailOut"];
             /** Skipped Sends */
             skipped_sends: number;
         };
@@ -4533,216 +4743,6 @@ export interface components {
             /** Issues */
             issues: components["schemas"]["IssueOut"][];
         };
-        /** AccountDetailOut */
-        app__schemas__accounts__AccountDetailOut: {
-            /** Id */
-            id: number;
-            /** Tg User Id */
-            tg_user_id: number;
-            /** Phone */
-            phone: string | null;
-            /** Username */
-            username: string | null;
-            /** First Name */
-            first_name: string | null;
-            /** Is Premium */
-            is_premium: boolean;
-            status: components["schemas"]["AccountStatus"];
-            /** Paused Until */
-            paused_until: string | null;
-            /** Last Error */
-            last_error: string | null;
-            spam_status: components["schemas"]["SpamStatus"] | null;
-            /** Spam Until */
-            spam_until: string | null;
-            /** Spam Checked At */
-            spam_checked_at: string | null;
-            /** Has Own Api */
-            has_own_api: boolean;
-            /** Has Proxy */
-            has_proxy: boolean;
-            /** Send Interval Seconds */
-            send_interval_seconds: number | null;
-            /** Max Messages Per Hour */
-            max_messages_per_hour: number | null;
-            /** Max Messages Per Day */
-            max_messages_per_day: number | null;
-            /** Max Comments Per Hour */
-            max_comments_per_hour: number | null;
-            /** Max Comments Per Day */
-            max_comments_per_day: number | null;
-            /** Chats Count */
-            chats_count: number;
-            /** Last Connected At */
-            last_connected_at: string | null;
-            /** Chats Synced At */
-            chats_synced_at: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Api Id */
-            api_id: number | null;
-            proxy: components["schemas"]["ProxyOut"] | null;
-            /** Lang Code */
-            lang_code: string | null;
-        };
-        /** AccountDetailOut */
-        app__schemas__analytics__AccountDetailOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            status: components["schemas"]["AccountStatus"];
-            /** Paused Until */
-            paused_until: string | null;
-            /** Is Premium */
-            is_premium: boolean;
-            /** Premium Checked At */
-            premium_checked_at: string | null;
-            /** Last Connected At */
-            last_connected_at: string | null;
-            totals: components["schemas"]["Totals"];
-            flood: components["schemas"]["FloodStats"];
-            chats: components["schemas"]["AccountChatsBlock"];
-            last_error: components["schemas"]["ErrorRef"] | null;
-            period: components["schemas"]["PeriodOut"];
-            /** Series */
-            series: components["schemas"]["SeriesPoint"][];
-            /** Premium History */
-            premium_history: components["schemas"]["PremiumChange"][];
-            /** Flood Events */
-            flood_events: components["schemas"]["FloodEvent"][];
-            /** Errors */
-            errors: components["schemas"]["ErrorGroup"][];
-            /** Chat Stats */
-            chat_stats: components["schemas"]["AccountChatStatsOut"][];
-            /** Chat Stats Total */
-            chat_stats_total: number;
-        };
-        /** CampaignDetailOut */
-        app__schemas__analytics__CampaignDetailOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            status: components["schemas"]["CampaignStatus"];
-            schedule_type: components["schemas"]["ScheduleType"];
-            /** Next Run At */
-            next_run_at: string | null;
-            /** Last Run At */
-            last_run_at: string | null;
-            totals: components["schemas"]["Totals"];
-            period: components["schemas"]["PeriodOut"];
-            progress: components["schemas"]["CampaignProgress"];
-            /** Series */
-            series: components["schemas"]["SeriesPoint"][];
-            /**
-             * By Chat
-             * @description Most problematic first; at most 200
-             */
-            by_chat: components["schemas"]["CampaignChatStats"][];
-            /** By Account */
-            by_account: components["schemas"]["CampaignAccountStats"][];
-            /** Errors */
-            errors: components["schemas"]["ErrorGroup"][];
-            /**
-             * Next Runs
-             * @description Upcoming runs by the schedule (up to 5); empty if not active
-             */
-            next_runs: string[];
-            /**
-             * Skipped Last Run
-             * @description Targets the last planning skipped (reasons: the campaign page)
-             */
-            skipped_last_run: number;
-        };
-        /** CampaignDetailOut */
-        app__schemas__campaigns__CampaignDetailOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            status: components["schemas"]["CampaignStatus"];
-            target_mode: components["schemas"]["TargetMode"];
-            sender_mode: components["schemas"]["SenderMode"];
-            schedule_type: components["schemas"]["ScheduleType"];
-            /** Next Run At */
-            next_run_at: string | null;
-            /** Last Run At */
-            last_run_at: string | null;
-            /** Starts At */
-            starts_at: string | null;
-            /** Ends At */
-            ends_at: string | null;
-            ai_mode: components["schemas"]["CampaignAiMode"];
-            /** Posts Count */
-            posts_count: number;
-            /** Accounts Count */
-            accounts_count: number;
-            /** Targets Count */
-            targets_count: number;
-            /** Pending Review */
-            pending_review: number;
-            stats: components["schemas"]["PublicationStats"];
-            last_run: components["schemas"]["LastRunOut"] | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-            /** Allow Fallback */
-            allow_fallback: boolean;
-            post_rotation: components["schemas"]["PostRotation"];
-            /** Run At */
-            run_at: string | null;
-            /** Interval Seconds */
-            interval_seconds: number | null;
-            /** Cron */
-            cron: string | null;
-            /** Timezone */
-            timezone: string;
-            /** Comment Post Offset */
-            comment_post_offset: number;
-            /** Skip Already Commented */
-            skip_already_commented: boolean;
-            /** Pin */
-            pin: boolean;
-            /** Silent */
-            silent: boolean;
-            /** Delete Previous */
-            delete_previous: boolean;
-            /** Pause Min Seconds */
-            pause_min_seconds: number | null;
-            /** Pause Max Seconds */
-            pause_max_seconds: number | null;
-            /** Idle Activity */
-            idle_activity: boolean;
-            activity_scope: components["schemas"]["ActivityScope"];
-            /** Activity Reaction Chance */
-            activity_reaction_chance: number;
-            /** Activity Chat Ids */
-            activity_chat_ids: number[] | null;
-            /** Ai Template Id */
-            ai_template_id: number | null;
-            /** Ai Buffer */
-            ai_buffer: number;
-            /** Posts */
-            posts: components["schemas"]["CampaignPostOut"][];
-            /** Accounts */
-            accounts: components["schemas"]["CampaignAccountOut"][];
-            /** Targets */
-            targets: components["schemas"]["CampaignTargetOut"][];
-            /** Problems */
-            problems: string[];
-            ai: components["schemas"]["AiStateOut"] | null;
-        };
     };
     responses: never;
     parameters: never;
@@ -5658,7 +5658,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__accounts__AccountDetailOut"];
+                    "application/json": components["schemas"]["AccountDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -5720,7 +5720,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__accounts__AccountDetailOut"];
+                    "application/json": components["schemas"]["AccountDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -6456,7 +6456,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__analytics__AccountDetailOut"];
+                    "application/json": components["schemas"]["AccountStatsDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -6592,7 +6592,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatDetailOut"];
+                    "application/json": components["schemas"]["ChatStatsDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -6725,7 +6725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__analytics__CampaignDetailOut"];
+                    "application/json": components["schemas"]["CampaignStatsDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -6920,7 +6920,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__campaigns__CampaignDetailOut"];
+                    "application/json": components["schemas"]["CampaignDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -7165,7 +7165,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__campaigns__CampaignDetailOut"];
+                    "application/json": components["schemas"]["CampaignDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -7283,7 +7283,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__campaigns__CampaignDetailOut"];
+                    "application/json": components["schemas"]["CampaignDetailOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -10574,6 +10574,8 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Search in the chat title and @username */
                 q?: string | null;
+                /** @description Only sends from Premium (true) or regular (false) accounts */
+                premium?: boolean | null;
                 limit?: number;
                 offset?: number;
             };
@@ -10647,6 +10649,8 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Search in the chat title and @username */
                 q?: string | null;
+                /** @description Only sends from Premium (true) or regular (false) accounts */
+                premium?: boolean | null;
             };
             header?: never;
             path?: never;

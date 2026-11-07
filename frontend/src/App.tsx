@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AiPage } from '@/pages/ai/AiPage'
+import { AccountStatsPage } from '@/pages/analytics/AccountStatsPage'
+import { AnalyticsPage } from '@/pages/analytics/AnalyticsPage'
+import { CampaignStatsPage } from '@/pages/analytics/CampaignStatsPage'
+import { ChatStatsPage } from '@/pages/analytics/ChatStatsPage'
 import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
 import { CampaignFormPage } from '@/pages/campaigns/CampaignForm'
@@ -87,6 +91,11 @@ export default function App() {
           <Route path="profiles" element={<ProfilesPage />} />
           <Route path="profiles/new" element={<NewProfilesPage />} />
           <Route path="profiles/:id" element={<BatchPage />} />
+          <Route path="analytics" element={<Navigate to="/analytics/accounts" replace />} />
+          <Route path="analytics/accounts/:id" element={<AccountStatsPage />} />
+          <Route path="analytics/chats/:id" element={<ChatStatsPage />} />
+          <Route path="analytics/campaigns/:id" element={<CampaignStatsPage />} />
+          <Route path="analytics/:tab" element={<AnalyticsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

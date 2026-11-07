@@ -140,7 +140,7 @@ class AccountChatStatsOut(BaseModel):
     last_error: ErrorRef | None
 
 
-class AccountDetailOut(AccountStatsOut):
+class AccountStatsDetailOut(AccountStatsOut):
     period: PeriodOut
     series: list[SeriesPoint]
     premium_history: list[PremiumChange]  # newest first
@@ -184,7 +184,7 @@ class ChatAccountStatsOut(BaseModel):
     last_error_at: datetime | None
 
 
-class ChatDetailOut(ChatStatsOut):
+class ChatStatsDetailOut(ChatStatsOut):
     period: PeriodOut
     series: list[SeriesPoint]
     errors: list[ErrorGroup]
@@ -227,7 +227,7 @@ class CampaignProgress(BaseModel):
     percent_done: float | None  # (sent + failed + skipped) / planned, in %
 
 
-class CampaignDetailOut(CampaignStatsOut):
+class CampaignStatsDetailOut(CampaignStatsOut):
     period: PeriodOut
     progress: CampaignProgress
     series: list[SeriesPoint]

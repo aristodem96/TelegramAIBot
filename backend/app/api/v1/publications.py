@@ -51,6 +51,7 @@ def _filters(
     date_from: datetime | None,
     date_to: datetime | None,
     q: str | None,
+    premium: bool | None = None,
 ) -> list:
     """Conditions shared by the list and the summary. Time is `scheduled_at`: it is set for every row (the planned or
     retry time), unlike `sent_at`."""
@@ -67,6 +68,8 @@ def _filters(
         where.append(Publication.scheduled_at >= date_from)
     if date_to is not None:
         where.append(Publication.scheduled_at < date_to)
+    if premium is not None:
+        where.append(TgAccount.is_premium.is_(premium))  # every query that uses these conditions joins TgAccount
     if q and q.strip():
         needle = q.strip().lower()
         where.append(
@@ -83,6 +86,7 @@ AccountIds = Annotated[list[int] | None, Query(description="Only sends from thes
 DateFrom = Annotated[datetime | None, Query(description="Planned / retry time from (inclusive, with time zone)")]
 DateTo = Annotated[datetime | None, Query(description="Planned / retry time to (exclusive, with time zone)")]
 Search = Annotated[str | None, Query(max_length=64, description="Search in the chat title and @username")]
+PremiumOnly = Annotated[bool | None, Query(description="Only sends from Premium (true) or regular (false) accounts")]
 
 
 @router.get("")
@@ -99,9 +103,10 @@ async def list_publications(
     date_from: DateFrom = None,
     date_to: DateTo = None,
     q: Search = None,
+    premium: PremiumOnly = None,
 ) -> Page[PublicationRowOut]:
     """History of sends, newest first. Failed and skipped rows carry the error code and text the panel explains."""
-    where = _filters(user.id, campaign_id, account_id, chat_id, post_id, date_from, date_to, q)
+    where = _filters(user.id, campaign_id, account_id, chat_id, post_id, date_from, date_to, q, premium)
     if status:
         where.append(Publication.status.in_(status))
     if error_code:
@@ -116,7 +121,11 @@ async def list_publications(
     )
     total = (
         await db.scalar(
-            select(func.count()).select_from(Publication).join(Chat, Chat.id == Publication.chat_id).where(*where)
+            select(func.count())
+            .select_from(Publication)
+            .join(Chat, Chat.id == Publication.chat_id)
+            .join(TgAccount, TgAccount.id == Publication.account_id)
+            .where(*where)
         )
         or 0
     )
@@ -169,10 +178,16 @@ async def publications_summary(
     date_from: DateFrom = None,
     date_to: DateTo = None,
     q: Search = None,
+    premium: PremiumOnly = None,
 ) -> PublicationSummaryOut:
     """Counts per status and the error codes seen, for the filters above (status chips and the error filter)."""
-    where = _filters(user.id, campaign_id, account_id, chat_id, post_id, date_from, date_to, q)
-    base = select(Publication.status, func.count()).join(Chat, Chat.id == Publication.chat_id).where(*where)
+    where = _filters(user.id, campaign_id, account_id, chat_id, post_id, date_from, date_to, q, premium)
+    base = (
+        select(Publication.status, func.count())
+        .join(Chat, Chat.id == Publication.chat_id)
+        .join(TgAccount, TgAccount.id == Publication.account_id)
+        .where(*where)
+    )
     counts = {s: n for s, n in (await db.execute(base.group_by(Publication.status))).all()}
     errors_where = [*where, Publication.error_code.is_not(None)]
     if status:
@@ -181,6 +196,7 @@ async def publications_summary(
         await db.execute(
             select(Publication.error_code, func.count().label("n"))
             .join(Chat, Chat.id == Publication.chat_id)
+            .join(TgAccount, TgAccount.id == Publication.account_id)
             .where(*errors_where)
             .group_by(Publication.error_code)
             .order_by(func.count().desc(), Publication.error_code)

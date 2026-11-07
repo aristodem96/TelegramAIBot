@@ -27,17 +27,17 @@ from app.models.enums import (
 from app.schemas.analytics import (
     AccountChatsBlock,
     AccountChatStatsOut,
-    AccountDetailOut,
     AccountsBlock,
+    AccountStatsDetailOut,
     AccountStatsOut,
     CampaignAccountStats,
     CampaignChatStats,
-    CampaignDetailOut,
     CampaignProgress,
     CampaignsBlock,
+    CampaignStatsDetailOut,
     CampaignStatsOut,
     ChatAccountStatsOut,
-    ChatDetailOut,
+    ChatStatsDetailOut,
     ChatStatsOut,
     ErrorGroup,
     ErrorRef,
@@ -378,7 +378,7 @@ def sort_accounts(rows: list[AccountStatsOut], sort: str) -> list[AccountStatsOu
     return sorted(rows, key=lambda r: (_STATUS_RANK[r.status], -r.totals.failed, r.id))
 
 
-async def account_detail(db: AsyncSession, scope: Scope, account: TgAccount) -> AccountDetailOut:
+async def account_detail(db: AsyncSession, scope: Scope, account: TgAccount) -> AccountStatsDetailOut:
     own = Scope(scope.user_id, scope.period, [account.id], None, scope.campaign_ids, scope.chat_id)
     [row] = await account_rows(db, own, [account])
 
@@ -439,7 +439,7 @@ async def account_detail(db: AsyncSession, scope: Scope, account: TgAccount) -> 
     ]
     # Where something is wrong first, then where most failed, then by title.
     chat_stats.sort(key=lambda c: (not c.is_problem, c.is_excluded, -c.totals.failed, c.title.lower()))
-    return AccountDetailOut(
+    return AccountStatsDetailOut(
         **row.model_dump(),
         period=period_out(scope.period),
         series=await series(db, own),
@@ -547,7 +547,7 @@ async def chat_page(
     return items, total
 
 
-async def chat_detail(db: AsyncSession, scope: Scope, chat_id: int) -> ChatDetailOut | None:
+async def chat_detail(db: AsyncSession, scope: Scope, chat_id: int) -> ChatStatsDetailOut | None:
     """One chat; None when none of the user's accounts is a member of it (the API answers 404)."""
     own = Scope(scope.user_id, scope.period, scope.account_ids, scope.premium, scope.campaign_ids, chat_id)
     items, _ = await chat_page(db, own, limit=1)
@@ -583,7 +583,7 @@ async def chat_detail(db: AsyncSession, scope: Scope, chat_id: int) -> ChatDetai
         for link, chat, account in link_rows
     ]
     account_stats.sort(key=lambda a: (not a.is_member, not a.is_problem, -a.totals.failed, a.account_name.lower()))
-    return ChatDetailOut(
+    return ChatStatsDetailOut(
         **items[0].model_dump(),
         period=period_out(scope.period),
         series=await series(db, own),
@@ -638,7 +638,7 @@ def upcoming_runs(campaign: Campaign, now: datetime | None = None) -> list[datet
     return runs
 
 
-async def campaign_detail(db: AsyncSession, scope: Scope, campaign: Campaign) -> CampaignDetailOut:
+async def campaign_detail(db: AsyncSession, scope: Scope, campaign: Campaign) -> CampaignStatsDetailOut:
     own = Scope(scope.user_id, scope.period, scope.account_ids, scope.premium, [campaign.id], scope.chat_id)
     [row] = await campaign_rows(db, own, [campaign])
 
@@ -686,7 +686,7 @@ async def campaign_detail(db: AsyncSession, scope: Scope, campaign: Campaign) ->
         )
         for r in account_rows_
     ]
-    return CampaignDetailOut(
+    return CampaignStatsDetailOut(
         **row.model_dump(),
         period=period_out(scope.period),
         progress=progress,
