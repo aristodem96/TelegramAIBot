@@ -211,3 +211,62 @@ describe('errors tab', () => {
     await waitFor(() => expect(new URL(journal[journal.length - 1].url).searchParams.get('error_code')).toBeNull())
   })
 })
+
+describe('errors tab actions', () => {
+  const group = { code: 'CHAT_WRITE_FORBIDDEN', category: 'chat_forbidden', count: 2, accounts: 1, chats: 2, last_at: '2026-11-07T10:00:00Z' }
+  const sendRow = (id: number, chat: number, code = 'CHAT_WRITE_FORBIDDEN') => ({
+    id, status: 'failed', scheduled_at: '2026-11-07T10:00:00Z', sent_at: null, attempts: 1, error_code: code, error_text: null,
+    campaign_id: null, campaign_name: null, account_id: 1, account_name: 'Alice', chat_id: chat, chat_title: `Chat ${chat}`,
+    chat_type: 'supergroup', chat_username: null, post_id: 7, post_title: 'Promo', post_preview: '', is_comment: false,
+    tg_message_id: null, message_url: null, can_retry: true,
+  }) // fmt: skip
+
+  function setup(extraRows: unknown[] = []) {
+    const actions: Request[] = []
+    mockApi({
+      'GET /api/v1/analytics/errors': () => json(200, { period: periodOut, total: 2, groups: [group] }),
+      'GET /api/v1/publications': () => page([sendRow(1, 10), sendRow(2, 11), ...extraRows]),
+      'POST /api/v1/chats/actions': async (r) => {
+        actions.push(r)
+        const body = await r.clone().json()
+        return json(200, { done: body.items, skipped: [] })
+      },
+    })
+    renderApp(
+      <Routes>
+        <Route path="analytics/:tab" element={<AnalyticsPage />} />
+      </Routes>,
+      '/analytics/errors',
+    )
+    return actions
+  }
+
+  it('excludes one pair from the row, with a reason', async () => {
+    const actions = setup([sendRow(3, 12, 'FLOOD_WAIT')])
+    await screen.findByText('Chat 10')
+    expect(screen.getAllByRole('button', { name: 'Exclude from sending' })).toHaveLength(2) // none for the flood-wait row
+    await userEvent.click(screen.getAllByRole('button', { name: 'Exclude from sending' })[0])
+    await waitFor(() => expect(actions).toHaveLength(1))
+    const body = await actions[0].json()
+    expect(body).toMatchObject({ action: 'exclude', items: [{ account_id: 1, chat_id: 10 }] })
+    expect(body.reason).toBe('Send errors (from analytics)')
+    expect(await screen.findByText(/Done: 1\. Skipped: 0/)).toBeTruthy()
+  })
+
+  it('acts on the selected pairs at once and asks before leaving', async () => {
+    const actions = setup()
+    await screen.findByText('Chat 10')
+    await userEvent.click(screen.getByLabelText('Select all on the page'))
+    expect(screen.getByText('Selected: 2')).toBeTruthy()
+    const bar = screen.getByText('Selected: 2').parentElement!
+    await userEvent.click(within(bar).getByRole('button', { name: 'Leave the group' }))
+    expect(actions).toHaveLength(0) // the confirmation comes first
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(actions).toHaveLength(1))
+    expect(await actions[0].json()).toMatchObject({
+      action: 'leave',
+      items: [{ account_id: 1, chat_id: 10 }, { account_id: 1, chat_id: 11 }],
+    })
+    await waitFor(() => expect(screen.queryByText('Selected: 2')).toBeNull())
+  })
+})

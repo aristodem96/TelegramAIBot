@@ -1591,7 +1591,12 @@
       "time": "Time",
       "reason": "What happened",
       "ofTotal": "Total entries: {{count}}",
-      "openHistory": "Full send history"
+      "openHistory": "Full send history",
+      "exclude": "Exclude from sending",
+      "leave": "Leave the group",
+      "selected": "Selected: {{count}}",
+      "excludeReason": "Send errors (from analytics)",
+      "actionDone": "Done: {{done}}. Skipped: {{skipped}} (the account is no longer in the group or the pair was not found)."
     },
     "dur": {
       "s": "{{n}} s",
