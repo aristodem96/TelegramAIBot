@@ -213,6 +213,10 @@ class Publisher:
         pub, account, chat, post, link = await self._load(publication_id)
         if pub.status == PublicationStatus.SENT:
             return PublishOutcome(PublicationStatus.SENT)
+        if pub.status == PublicationStatus.SKIPPED:
+            # Stopped / paused / deleted campaign (or the owner's choice) while the job waited for the account's pause:
+            # the row was re-read after the wait, so a skip made meanwhile must win. Never send a skipped publication.
+            return PublishOutcome(PublicationStatus.SKIPPED, pub.error_code)
         pub.attempts += 1
 
         if post.is_blocked:

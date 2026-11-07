@@ -95,3 +95,24 @@ async def test_publisher_waits_when_limit_reached(db) -> None:
     assert outcome.status == PublicationStatus.RETRY and outcome.code == "ACCOUNT_LIMIT"
     wait = outcome.retry_at - datetime.now(UTC)
     assert timedelta(minutes=39) < wait < timedelta(minutes=41)  # the send 20 min ago leaves the hour window
+
+
+async def test_publisher_never_sends_a_publication_skipped_while_it_waited(db) -> None:
+    """The job waits for the account's pause with the row loaded earlier; stopping the campaign meanwhile skips the row.
+    The publisher reads it fresh after the wait and must not send (it used to: only SENT was checked)."""
+    from app.services.posting.campaigns import stop_campaign
+    from app.services.telegram.publisher import Publisher
+
+    camp, _, _, _ = await seed(db)
+    await plan_campaign(db, camp, NOW)
+    await db.commit()
+    pub = (await db.scalars(select(Publication))).first()
+    await stop_campaign(db, camp)
+    await db.commit()
+    await db.refresh(pub)
+    assert pub.status == PublicationStatus.SKIPPED and pub.error_code == "CAMPAIGN_STOPPED"
+
+    outcome = await Publisher(db).publish(pub.id, client=object())  # any use of the client would raise
+    assert outcome.status == PublicationStatus.SKIPPED and outcome.code == "CAMPAIGN_STOPPED"
+    await db.refresh(pub)
+    assert pub.attempts == 0 and pub.status == PublicationStatus.SKIPPED and pub.sent_at is None
