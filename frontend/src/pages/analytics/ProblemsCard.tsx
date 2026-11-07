@@ -1,0 +1,110 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Ban, DoorOpen, Info, Loader2, OctagonAlert, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+
+import { errorMessage } from '@/api/errors'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { formatRelative } from '@/lib/format'
+import { LeaveDialog } from '@/pages/chats/LeaveDialog'
+import { useChatAction } from '@/pages/chats/queries'
+
+import { Section } from './common'
+import { useProblems, type Problem, type ProblemSeverity } from './problems'
+
+const SEVERITY = {
+  critical: { variant: 'danger', Icon: OctagonAlert },
+  serious: { variant: 'warning', Icon: TriangleAlert },
+  warning: { variant: 'muted', Icon: Info },
+} as const satisfies Record<ProblemSeverity, { variant: 'danger' | 'warning' | 'muted'; Icon: typeof Info }>
+
+/** Where to look at the cause: the page of the account / campaign / group the problem is about. */
+function target(p: Problem, keep: (path: string) => string): { to: string; label: string } | null {
+  if (p.campaign_id && p.campaign_name) return { to: keep(`/analytics/campaigns/${p.campaign_id}`), label: p.campaign_name }
+  if (p.account_id && p.account_name) return { to: keep(`/analytics/accounts/${p.account_id}`), label: p.account_name }
+  return null
+}
+
+/** The "Problems" block: everything that needs attention, the most critical first. Problems close by themselves. */
+export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const problems = useProblems()
+  const action = useChatAction()
+  const [leaving, setLeaving] = useState<{ account_id: number; chat_id: number }[] | null>(null)
+  const items = problems.data ?? []
+
+  const refresh = () => client.invalidateQueries({ queryKey: ['problems'] })
+  const pairOf = (p: Problem) => ({ account_id: p.account_id as number, chat_id: p.chat_id as number })
+  const canAct = (p: Problem) => (p.type === 'chat_access_lost' || p.type === 'chat_media_forbidden') && p.account_id && p.chat_id
+
+  return (
+    <Section title={t('problems.title')} hint={t('problems.hint')}>
+      {problems.error && <Alert>{errorMessage(t, problems.error)}</Alert>}
+      {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
+      {problems.isPending ? (
+        <Loader2 className="size-4 animate-spin" aria-label={t('common.loading')} />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('problems.none')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y">
+          {items.map((p) => {
+            const { variant, Icon } = SEVERITY[p.severity]
+            const link = target(p, keep)
+            return (
+              <li key={p.id} className="flex flex-col gap-2 py-3">
+                <div className="flex flex-wrap items-start gap-2">
+                  <Badge variant={variant}>
+                    <Icon className="size-3.5" aria-hidden />
+                    {t(`problems.severity.${p.severity}`)}
+                  </Badge>
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="font-medium">
+                      {t(`problems.type.${p.type}`, {
+                        account: p.account_name ?? '',
+                        chat: p.chat_title ?? '',
+                        campaign: p.campaign_name ?? '',
+                        count: Number((p.details as { count?: number } | null)?.count ?? 0),
+                      })}
+                    </p>
+                    <p className="text-muted-foreground">{t(`problems.advice.${p.type}`)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t('problems.since', { time: formatRelative(p.opened_at) })}
+                      {link && (
+                        <>
+                          {' · '}
+                          <Link to={link.to} className="text-primary hover:underline">
+                            {link.label}
+                          </Link>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                {canAct(p) && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={action.isPending}
+                      onClick={() => action.mutate({ action: 'exclude', items: [pairOf(p)], reason: t('problems.excludeReason') }, { onSuccess: refresh })}>
+                      <Ban />
+                      {t('analytics.errors.exclude')}
+                    </Button>
+                    {p.type === 'chat_access_lost' && (
+                      <Button size="sm" variant="outline" onClick={() => setLeaving([pairOf(p)])}>
+                        <DoorOpen />
+                        {t('analytics.errors.leave')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {leaving && <LeaveDialog open items={leaving} onOpenChange={(o) => !o && setLeaving(null)} onDone={refresh} />}
+    </Section>
+  )
+}

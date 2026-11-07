@@ -6,6 +6,7 @@ from app.models.interaction import InteractionGroup, InteractionMember, Interact
 from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
 from app.models.posting import Post, Publication
+from app.models.problems import Problem
 from app.models.profiles import ProfileBatch, ProfileItem
 from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, TgAccount
 from app.models.user import RefreshToken, User
@@ -33,6 +34,7 @@ __all__ = [
     "MediaFile",
     "MediaUploadCache",
     "Post",
+    "Problem",
     "ProfileBatch",
     "ProfileItem",
     "Publication",

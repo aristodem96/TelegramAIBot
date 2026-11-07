@@ -187,3 +187,22 @@ JOIN_ITEM_FINAL = {
     JoinItemStatus.FAILED,
     JoinItemStatus.SKIPPED,
 }
+
+
+class ProblemType(StrEnum):
+    """Automatically detected problems (docs/modules/analytics.md, ADR-025)."""
+
+    ACCOUNT_DEAD = "account_dead"
+    PEER_FLOOD = "peer_flood"
+    CHAT_ACCESS_LOST = "chat_access_lost"  # (account, chat): banned / restricted / cannot write
+    CHAT_MEDIA_FORBIDDEN = "chat_media_forbidden"  # (account, chat): posts with media / links are refused
+    CAMPAIGN_ERROR_STREAK = "campaign_error_streak"
+    PREMIUM_LOST = "premium_lost"  # (campaign, account): lost Premium, the campaign has Premium posts
+    PREMIUM_MISMATCH = "premium_mismatch"  # (campaign, account): Premium post assigned to an account without Premium
+    FLOOD_WAIT_FREQUENT = "flood_wait_frequent"
+
+
+class ProblemSeverity(StrEnum):
+    CRITICAL = "critical"  # red
+    SERIOUS = "serious"  # orange
+    WARNING = "warning"  # yellow

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatNumber } from '@/lib/format'
 
 import { Section, useDuration } from './analytics/common'
+import { ProblemsCard } from './analytics/ProblemsCard'
 import { FilterBar } from './analytics/FilterBar'
 import { usePeriod } from './analytics/period'
 import { useAccountStats, useOverview } from './analytics/queries'
@@ -86,6 +87,7 @@ export function DashboardPage() {
         <h1 className="text-2xl font-semibold">{t('nav.dashboard')}</h1>
         <p className="text-sm text-muted-foreground">{t('dashboard.subtitle')}</p>
       </div>
+      <ProblemsCard keep={period.keep} />
       <FilterBar period={period} />
       {overview.error && <Alert>{errorMessage(t, overview.error)}</Alert>}
       {!data ? (

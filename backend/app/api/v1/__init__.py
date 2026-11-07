@@ -12,6 +12,7 @@ from app.api.v1 import (
     me,
     media,
     posts,
+    problems,
     profiles,
     publications,
     saved,
@@ -38,6 +39,7 @@ router.include_router(interaction.router)
 router.include_router(joining.router)
 router.include_router(media.router)
 router.include_router(posts.router)
+router.include_router(problems.router)
 router.include_router(profiles.router)
 router.include_router(publications.router)
 router.include_router(saved.router)

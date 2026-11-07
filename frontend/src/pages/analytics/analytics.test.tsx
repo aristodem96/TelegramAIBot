@@ -8,6 +8,7 @@ import i18n from '@/i18n'
 import { json, mockApi, renderApp } from '@/test-utils'
 
 import { DashboardPage } from '../DashboardPage'
+import { ProblemsCard } from './ProblemsCard'
 import { AnalyticsPage } from './AnalyticsPage'
 import { addDays, rangeFor, todayIn } from './period'
 import { SeriesChart, niceScale } from './SeriesChart'
@@ -268,5 +269,41 @@ describe('errors tab actions', () => {
       items: [{ account_id: 1, chat_id: 10 }, { account_id: 1, chat_id: 11 }],
     })
     await waitFor(() => expect(screen.queryByText('Selected: 2')).toBeNull())
+  })
+})
+
+describe('problems block', () => {
+  const problem = (over: Record<string, unknown>) => ({
+    id: 1, type: 'account_dead', severity: 'critical', account_id: 1, account_name: 'Alice', chat_id: null, chat_title: null,
+    campaign_id: null, campaign_name: null, details: null, opened_at: '2026-11-07T10:00:00Z', ...over,
+  }) // fmt: skip
+
+  it('lists problems with advice and acts on a chat problem', async () => {
+    const actions: Request[] = []
+    mockApi({
+      'GET /api/v1/problems': () =>
+        json(200, [
+          problem({}),
+          problem({ id: 2, type: 'chat_access_lost', severity: 'serious', account_id: 2, account_name: 'Bob', chat_id: 10, chat_title: 'Crypto Chat' }),
+          problem({ id: 3, type: 'campaign_error_streak', severity: 'serious', account_id: null, account_name: null, campaign_id: 4, campaign_name: 'Spring', details: { count: 5 } }),
+        ]),
+      'POST /api/v1/chats/actions': (r) => (actions.push(r), json(200, { done: [{ account_id: 2, chat_id: 10 }], skipped: [] })),
+    })
+    renderApp(<ProblemsCard keep={(path) => path} />)
+    expect(await screen.findByText('Account Alice: the session was revoked or the account deleted')).toBeTruthy()
+    expect(screen.getByText('Account Bob cannot write in the group “Crypto Chat”')).toBeTruthy()
+    expect(screen.getByText('Campaign “Spring”: the last 5 sends in a row failed')).toBeTruthy()
+    expect(screen.getByText('Reconnect the account or remove it from the list.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Spring' }).getAttribute('href')).toBe('/analytics/campaigns/4')
+    expect(screen.getAllByRole('button', { name: 'Exclude from sending' })).toHaveLength(1) // only the group problem has actions
+    await userEvent.click(screen.getByRole('button', { name: 'Exclude from sending' }))
+    await waitFor(() => expect(actions).toHaveLength(1))
+    expect(await actions[0].json()).toMatchObject({ action: 'exclude', items: [{ account_id: 2, chat_id: 10 }] })
+  })
+
+  it('says so when there are none', async () => {
+    mockApi({ 'GET /api/v1/problems': () => json(200, []) })
+    renderApp(<ProblemsCard keep={(path) => path} />)
+    expect(await screen.findByText('No problems.')).toBeTruthy()
   })
 })

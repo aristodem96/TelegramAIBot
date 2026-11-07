@@ -1642,5 +1642,38 @@
       "byChat": "By group",
       "byAccount": "By account"
     }
+  },
+  "problems": {
+    "title": "Problems",
+    "hint": "Everything that needs attention. They close by themselves once the cause is gone (checked every 5 minutes).",
+    "none": "No problems.",
+    "since": "since {{time}}",
+    "badge": "Problems: {{count}}",
+    "excludeReason": "Problem from analytics",
+    "severity": {
+      "critical": "Critical",
+      "serious": "Serious",
+      "warning": "Attention"
+    },
+    "type": {
+      "account_dead": "Account {{account}}: the session was revoked or the account deleted",
+      "peer_flood": "Account {{account}}: Telegram restricted it for spam (PeerFlood)",
+      "chat_access_lost": "Account {{account}} cannot write in the group “{{chat}}”",
+      "chat_media_forbidden": "Account {{account}}: the group “{{chat}}” refuses media or links (refusals: {{count}})",
+      "campaign_error_streak": "Campaign “{{campaign}}”: the last {{count}} sends in a row failed",
+      "premium_lost": "Account {{account}} lost Premium, and campaign “{{campaign}}” has Premium posts",
+      "premium_mismatch": "In campaign “{{campaign}}” a Premium post is assigned to account {{account}} without Premium",
+      "flood_wait_frequent": "Account {{account}}: frequent FloodWait pauses (in 24 h: {{count}})"
+    },
+    "advice": {
+      "account_dead": "Reconnect the account or remove it from the list.",
+      "peer_flood": "Let the account rest, check it in @SpamBot, reduce the sending volume.",
+      "chat_access_lost": "Exclude the group from this account's sending or leave it.",
+      "chat_media_forbidden": "Send posts without media and links here, or exclude the group.",
+      "campaign_error_streak": "Open the campaign's errors and fix the cause, or the sends are wasted.",
+      "premium_lost": "Turn on the plain-emoji replacement in the posts or remove the account from the campaign.",
+      "premium_mismatch": "Turn on the plain-emoji replacement or assign an account with Premium.",
+      "flood_wait_frequent": "Increase the pause between sends and lower the account's limits."
+    }
   }
 }

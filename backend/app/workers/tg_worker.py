@@ -33,6 +33,7 @@ from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
+from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
@@ -367,6 +368,14 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
             await lock.release()
 
 
+async def problems_scan(ctx: dict[str, Any]) -> dict[str, int]:
+    """Open / refresh / close the automatic problems (ADR-025); every 5 minutes."""
+    async with SessionFactory() as db:
+        opened, resolved = await reconcile_problems(db, _now())
+        await db.commit()
+    return {"opened": opened, "resolved": resolved}
+
+
 async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     now = _now()
     planned = enqueued = joins = interactions = 0
@@ -473,8 +482,12 @@ class WorkerSettings:
         profile_apply,
         account_import,
         account_refresh,
+        problems_scan,
     ]
-    cron_jobs = [cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True)]
+    cron_jobs = [
+        cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
+        cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

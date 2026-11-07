@@ -9,10 +9,12 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { NAV } from '@/nav'
+import { useProblemSummary } from '@/pages/analytics/problems'
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const problems = useProblemSummary().data
   const items = NAV.filter((item) => !item.roles || (user !== null && (item.roles as string[]).includes(user.role)))
   return (
     <nav className="flex flex-col gap-1 p-3" aria-label={t('common.menu')}>
@@ -31,7 +33,15 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             }
           >
             <Icon className="size-4" aria-hidden />
-            {t(`nav.${key}`)}
+            <span className="flex-1">{t(`nav.${key}`)}</span>
+            {key === 'dashboard' && problems && problems.total > 0 && (
+              <span
+                className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white', problems.critical > 0 ? 'bg-destructive' : 'bg-amber-600')}
+                aria-label={t('problems.badge', { count: problems.total })}
+              >
+                {problems.total}
+              </span>
+            )}
           </NavLink>
         ) : (
           <span
