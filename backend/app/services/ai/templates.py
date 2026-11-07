@@ -18,6 +18,17 @@ from app.services.ai.generator import (
 MAX_BRAND_LENGTH = 8000
 
 
+def _check(task: str, brand: str | None) -> tuple[str, str | None]:
+    task, brand = task.strip(), (brand or "").strip() or None
+    if not task:
+        raise AiError("EMPTY_TASK", "Task is empty")
+    if len(task) > MAX_TASK_LENGTH:
+        raise AiError("TASK_TOO_LONG", f"Task is longer than {MAX_TASK_LENGTH} characters")
+    if brand and len(brand) > MAX_BRAND_LENGTH:
+        raise AiError("BRAND_TOO_LONG", f"Brand description is longer than {MAX_BRAND_LENGTH} characters")
+    return task, brand
+
+
 async def create_template(
     db: AsyncSession,
     user_id: int,
@@ -29,18 +40,36 @@ async def create_template(
     with_media: bool = False,
     premium_emoji: bool = False,
 ) -> AiTemplate:
-    task, brand = task.strip(), (brand or "").strip() or None
-    if not task:
-        raise AiError("EMPTY_TASK", "Task is empty")
-    if len(task) > MAX_TASK_LENGTH:
-        raise AiError("TASK_TOO_LONG", f"Task is longer than {MAX_TASK_LENGTH} characters")
-    if brand and len(brand) > MAX_BRAND_LENGTH:
-        raise AiError("BRAND_TOO_LONG", f"Brand description is longer than {MAX_BRAND_LENGTH} characters")
+    task, brand = _check(task, brand)
     template = AiTemplate(user_id=user_id, name=name.strip()[:255] or "Template", task=task, brand=brand,
                           variants=max(1, min(variants, MAX_VARIANTS)), with_media=with_media,
                           premium_emoji=premium_emoji)  # fmt: skip
     db.add(template)
     await db.flush()
+    return template
+
+
+async def update_template(
+    template: AiTemplate,
+    *,
+    name: str | None = None,
+    task: str | None = None,
+    brand: str | None = ...,  # type: ignore[assignment]  # Ellipsis = unchanged, None = clear
+    variants: int | None = None,
+    with_media: bool | None = None,
+    premium_emoji: bool | None = None,
+) -> AiTemplate:
+    """Change the given parts of a template; what is not given stays."""
+    new_task, new_brand = _check(task if task is not None else template.task, template.brand if brand is ... else brand)
+    template.task, template.brand = new_task, new_brand
+    if name is not None:
+        template.name = name.strip()[:255] or template.name
+    if variants is not None:
+        template.variants = max(1, min(variants, MAX_VARIANTS))
+    if with_media is not None:
+        template.with_media = with_media
+    if premium_emoji is not None:
+        template.premium_emoji = premium_emoji
     return template
 
 

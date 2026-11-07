@@ -123,7 +123,21 @@
     "POST_BLOCKED": "The post is blocked by moderation.",
     "POST_IN_USE": "The post is used in a campaign or in the send queue.",
     "POST_HAS_HISTORY": "The post has been published: deleting it with its history needs confirmation.",
-    "TITLE_TOO_LONG": "The title is too long (up to {{max}} characters)."
+    "TITLE_TOO_LONG": "The title is too long (up to {{max}} characters).",
+    "AI_NOT_CONFIGURED": "AI is not set up on the server.",
+    "AI_AUTH": "The AI key is invalid. Contact support.",
+    "AI_BAD_REQUEST": "The AI did not accept the request: {{message}}",
+    "AI_RATE_LIMIT": "The AI is busy right now. Try again in a minute.",
+    "AI_UNAVAILABLE": "The AI is temporarily unavailable. Try again later.",
+    "AI_REFUSED": "The AI declined this task. Try wording it differently.",
+    "AI_TRUNCATED": "The AI answer was cut off. Ask for shorter posts or fewer variants.",
+    "AI_BAD_OUTPUT": "The AI answered in an unexpected format. Try again.",
+    "EMPTY_TASK": "Describe the task.",
+    "TASK_TOO_LONG": "The task is too long (up to 4000 characters).",
+    "BRAND_TOO_LONG": "The brand description is too long (up to 8000 characters).",
+    "BAD_ACTION": "Unknown action.",
+    "NO_LANGUAGE": "Give the target language.",
+    "EMPTY_POST": "The post has no text to edit."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -596,5 +610,89 @@
     "TEXT_FORBIDDEN": "The account cannot write to this group.",
     "LINKS_FORBIDDEN": "The group does not allow links.",
     "SLOW_MODE": "Slow mode: the next message in {{retry_after}} s."
+  },
+  "ai": {
+    "variantOk": "Fits",
+    "variantBad": "Does not fit",
+    "saved": "Saved",
+    "saveAsPost": "Save as a post",
+    "openPost": "Open post #{{id}}",
+    "generateTitle": "Write a post",
+    "generateHint": "Say what the post is about, its style and language — the AI writes several variants. Every variant is checked against Telegram's limits.",
+    "template": "Task template",
+    "noTemplate": "No template — my own task",
+    "hasBrand": "The template includes a brand description.",
+    "task": "Task",
+    "taskPlaceholder": "E.g.: a post about a cafe promo: 20% off all drinks until Sunday, friendly tone, up to 400 characters, invite people in",
+    "variants": "Variants",
+    "withMedia": "The post will have media (caption limit)",
+    "noEmoji": "Premium emoji appear after your first post with them",
+    "useEmoji": "My Premium emoji ({{count}})",
+    "generate": "Generate",
+    "wait": "Usually a few seconds…",
+    "spent": "Tokens spent: {{tokens}} · {{model}}",
+    "noVariants": "The AI returned no variants. Try changing the task.",
+    "templates": {
+      "title": "Task templates",
+      "description": "Saved tasks with a brand description: use them here and in campaigns.",
+      "new": "New template",
+      "edit": "Template",
+      "hint": "The brand description is cached: repeated generations cost less.",
+      "name": "Name",
+      "brand": "About the brand, product, audience",
+      "brandHint": "Optional. The more specific, the better the texts.",
+      "premium": "Allow my Premium emoji",
+      "media": "with media",
+      "brandLength": "Brand description: {{count}} characters",
+      "delete": "Delete",
+      "deleteTitle": "Delete template “{{name}}”?",
+      "deleteText": "Campaigns that used it keep running without AI generation.",
+      "empty": "No templates yet."
+    },
+    "emoji": {
+      "title": "My Premium emoji",
+      "description": "The AI can only use emoji from your own posts: their code cannot be guessed.",
+      "empty": "Empty so far. Import or write a post with Premium emoji — they appear here."
+    },
+    "usage": {
+      "title": "Token usage",
+      "description": "All AI requests: writing, editing, profiles, personas, account interaction.",
+      "period": "Period",
+      "lastDays": "Last {{count}} days",
+      "empty": "No AI use in this period.",
+      "total": "Total tokens",
+      "requests": "Requests",
+      "input": "Input",
+      "output": "Output",
+      "cached": "{{percent}}% from cache ({{tokens}})",
+      "byKind": "By kind of request",
+      "kinds": {
+        "generate": "Writing",
+        "edit": "Editing",
+        "profile": "Account profiles",
+        "persona": "Personas",
+        "interaction": "Account interaction"
+      },
+      "times": "requests: {{count}}",
+      "byDay": "By day"
+    },
+    "edit": {
+      "title": "AI editing",
+      "hint": "Works on the text in the editor (even unsaved). Premium emoji and links are kept.",
+      "action": "Action",
+      "language": "Target language",
+      "languagePlaceholder": "Language, e.g. Ukrainian",
+      "actions": {
+        "rewrite": "Rewrite",
+        "shorten": "Shorten",
+        "expand": "Expand",
+        "translate": "Translate"
+      },
+      "versions": "Versions: {{count}}",
+      "instruction": "Wish",
+      "instructionPlaceholder": "Wish (optional): more formal, add a question at the end…",
+      "run": "Edit with AI",
+      "use": "Use in the editor"
+    }
   }
 }

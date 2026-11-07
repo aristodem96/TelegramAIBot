@@ -24,6 +24,7 @@ from app.schemas.posts import (
     PublicationOut,
     SendIn,
     ValidationOut,
+    entities_out,
 )
 from app.services.ai.emoji import user_premium_emoji
 from app.services.auth import Throttle
@@ -37,12 +38,6 @@ router = APIRouter(prefix="/posts", tags=["posts"])
 
 SENDS_PER_HOUR = 60  # test sends go to real groups: keep a typo in a script from flooding them
 PREVIEW_CHARS = 200
-_ID_FIELDS = ("document_id", "user_id")
-
-
-def _entities_out(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Telegram ids (Premium emoji, mentions) are 64-bit: as JSON numbers a browser would round them."""
-    return [{k: (str(v) if k in _ID_FIELDS else v) for k, v in e.items()} for e in entities]
 
 
 def _out(post: Post) -> PostOut:
@@ -61,7 +56,7 @@ def _detail(post: Post) -> PostDetailOut:
             **_out(post).model_dump(),
             "html": to_html(post.text, post.entities),
             "text": post.text,
-            "entities": _entities_out(post.entities),
+            "entities": entities_out(post.entities),
         }
     )
 
@@ -133,7 +128,7 @@ async def validate_draft(body: DraftIn, user: CurrentUser, db: Db) -> DraftRepor
     return DraftReport(
         format_errors=[],
         text=parsed.text,
-        entities=_entities_out(parsed.entities),
+        entities=entities_out(parsed.entities),
         length=utf16_len(parsed.text),
         has_premium_content=has_custom_emoji(parsed.entities),
         regular=_validation_out(validate_post(parsed.text, parsed.entities, media, is_premium=False, **kwargs)),
@@ -151,7 +146,13 @@ async def list_emoji(user: CurrentUser, db: Db) -> list[EmojiOut]:
 @router.post("", status_code=201)
 async def create_post(body: PostCreate, user: CurrentUser, db: Db) -> PostDetailOut:
     post = await post_service.create_post(
-        db, user.id, body.html, title=body.title, media_ids=body.media_ids, premium_fallback=body.premium_fallback
+        db,
+        user.id,
+        body.html,
+        title=body.title,
+        media_ids=body.media_ids,
+        premium_fallback=body.premium_fallback,
+        source=PostSource(body.source),
     )
     await db.commit()
     return _detail(post)

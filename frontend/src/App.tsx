@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
+import { AiPage } from '@/pages/ai/AiPage'
 import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
 import { ChatsPage } from '@/pages/chats/ChatsPage'
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="posts/new" element={<PostEditorPage />} />
           <Route path="posts/media" element={<MediaPage />} />
           <Route path="posts/:id" element={<PostEditorPage />} />
+          <Route path="ai" element={<AiPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

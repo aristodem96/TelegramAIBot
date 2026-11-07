@@ -28,7 +28,7 @@ export const NAV: NavItem[] = [
   { key: 'chats', path: '/chats', icon: MessagesSquare, ready: true },
   { key: 'joining', path: '/joining', icon: UserPlus, ready: true },
   { key: 'posts', path: '/posts', icon: FileText, ready: true },
-  { key: 'ai', path: '/ai', icon: Bot, ready: false },
+  { key: 'ai', path: '/ai', icon: Bot, ready: true },
   { key: 'campaigns', path: '/campaigns', icon: Megaphone, ready: false },
   { key: 'history', path: '/history', icon: History, ready: false },
   { key: 'profiles', path: '/profiles', icon: UserCog, ready: false },

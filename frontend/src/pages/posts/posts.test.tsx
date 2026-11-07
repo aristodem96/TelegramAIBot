@@ -224,7 +224,7 @@ describe('post editor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Post #9')).toBeTruthy()
     const post = calls.find((c) => c.method === 'POST' && new URL(c.url).pathname === '/api/v1/posts')!
-    expect(await post.json()).toEqual({ html: 'Hello', title: 'Spring', media_ids: [], premium_fallback: true })
+    expect(await post.json()).toEqual({ html: 'Hello', title: 'Spring', media_ids: [], premium_fallback: true, source: 'editor' })
   })
 
   it('shows why saving was refused', async () => {

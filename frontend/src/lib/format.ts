@@ -24,3 +24,12 @@ export function formatRelative(value: string | null | undefined, now: Date = new
   }
   return rtf.format(Math.round(seconds), 'second')
 }
+
+export function formatNumber(value: number): string {
+  return new Intl.NumberFormat(locale()).format(value)
+}
+
+/** "7 Nov" in the interface language, for a date given as `YYYY-MM-DD`. */
+export function formatDay(value: string): string {
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(`${value}T00:00:00Z`))
+}

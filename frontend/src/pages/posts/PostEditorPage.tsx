@@ -12,6 +12,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+import { AiEditPanel } from '@/pages/ai/AiEditPanel'
+
 import { DeletePostDialog } from './DeletePostDialog'
 import { HtmlEditor } from './HtmlEditor'
 import { IssueList } from './IssueList'
@@ -94,7 +96,7 @@ function Editor({ post }: { post: PostDetail | undefined }) {
   function submit() {
     setJustSaved(false)
     save.mutate(
-      { html, title: title.trim() || null, media_ids: mediaIds, premium_fallback: fallback },
+      { html, title: title.trim() || null, media_ids: mediaIds, premium_fallback: fallback, source: 'editor' },
       {
         onSuccess: (p) => {
           setJustSaved(true)
@@ -251,6 +253,8 @@ function Editor({ post }: { post: PostDetail | undefined }) {
               )}
             </CardContent>
           </Card>
+
+          <AiEditPanel html={html} hasMedia={media.length > 0} mediaIds={mediaIds} title={title} onUse={setHtml} />
 
           {post && <SendPanel postId={post.id} disabled={dirty || post.is_blocked} />}
         </div>

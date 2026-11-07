@@ -40,6 +40,12 @@ def test_error_codes_are_translated_in_every_language():
     codes = set().union(*(_codes(f) for f in files))
     codes |= {"VALIDATION_ERROR", "NOT_FOUND", "INTERNAL_ERROR", "ACCOUNT_ERROR", "PASSWORD_REQUIRED"}
     codes |= {"INVALID_SESSION_FILE", "INVALID_JSON_FILE"}  # chosen by a conditional expression in imports.py
+    # Raised by the AI services (generate / edit / templates); api/v1/ai.py hands them to the panel as they are.
+    codes |= {
+        "AI_NOT_CONFIGURED", "AI_AUTH", "AI_BAD_REQUEST", "AI_RATE_LIMIT", "AI_UNAVAILABLE", "AI_REFUSED",
+        "AI_TRUNCATED", "AI_BAD_OUTPUT", "EMPTY_TASK", "TASK_TOO_LONG", "BRAND_TOO_LONG", "BAD_ACTION", "NO_LANGUAGE",
+        "EMPTY_POST", "TOO_MANY_ATTEMPTS",
+    }  # fmt: skip
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]

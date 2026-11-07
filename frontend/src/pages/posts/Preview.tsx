@@ -32,7 +32,7 @@ function SegmentView({ segment, premiumHint }: { segment: Segment; premiumHint: 
 }
 
 /** The post as Telegram shows it, drawn from the parsed text and entities (never from raw HTML). */
-export function Preview({ report, media }: { report: DraftReport | undefined; media: PostMedia[] }) {
+export function Preview({ report, media }: { report: Pick<DraftReport, 'text' | 'entities'> | undefined; media: PostMedia[] }) {
   const { t } = useTranslation()
   const segments = report ? toSegments(report.text, report.entities) : []
   const visual = media.filter((m) => m.type === 'photo' || m.type === 'video' || m.type === 'animation')

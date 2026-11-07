@@ -9,6 +9,13 @@ from app.schemas.media import MediaKind
 
 HTML_MAX = 30000  # a post is at most 4096 characters; the rest is markup
 
+_ID_FIELDS = ("document_id", "user_id")
+
+
+def entities_out(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Telegram ids (Premium emoji, mentions) are 64-bit: as JSON numbers a browser would round them."""
+    return [{k: (str(v) if k in _ID_FIELDS else v) for k, v in e.items()} for e in entities]
+
 
 class PostMediaOut(BaseModel):
     media_id: int
@@ -45,6 +52,7 @@ class PostCreate(BaseModel):
     title: str | None = Field(default=None, max_length=300)
     media_ids: list[int] = Field(default_factory=list, max_length=10, description="Order = order in the album")
     premium_fallback: bool = False
+    source: Literal["editor", "ai"] = Field(default="editor", description="`ai` when the text was written by the AI")
 
 
 class PostUpdate(BaseModel):
