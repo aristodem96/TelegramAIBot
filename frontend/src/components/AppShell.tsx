@@ -12,9 +12,11 @@ import { NAV } from '@/nav'
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
+  const items = NAV.filter((item) => !item.roles || (user !== null && (item.roles as string[]).includes(user.role)))
   return (
     <nav className="flex flex-col gap-1 p-3" aria-label={t('common.menu')}>
-      {NAV.map(({ key, path, icon: Icon, ready }) =>
+      {items.map(({ key, path, icon: Icon, ready }) =>
         ready ? (
           <NavLink
             key={key}

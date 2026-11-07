@@ -111,7 +111,8 @@ export interface paths {
         head?: never;
         /**
          * Update Me
-         * @description Own settings. Auto-leave makes the worker leave a group after repeated "write forbidden" errors.
+         * @description Own settings; only the sent fields change. Auto-leave makes the worker leave a group after repeated "write
+         *     forbidden" errors. The time zone is what new campaigns and interaction groups start with.
          */
         patch: operations["update_me"];
         trace?: never;
@@ -4065,6 +4066,11 @@ export interface components {
         UserUpdate: {
             /** Auto Leave Forbidden Chats */
             auto_leave_forbidden_chats?: boolean | null;
+            /**
+             * Timezone
+             * @description IANA name, e.g. Europe/Kyiv; the default for schedules
+             */
+            timezone?: string | null;
         };
         /** ValidationOut */
         ValidationOut: {

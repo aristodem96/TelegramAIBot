@@ -211,3 +211,19 @@ async def test_auto_leave_setting(world):
     assert w.b.auto_leave_forbidden_chats is False  # per user
     r = await w.c.patch("/api/v1/me", json={}, headers=auth(w.a))
     assert r.json()["auto_leave_forbidden_chats"] is True  # nothing sent, nothing changed
+
+
+async def test_timezone_setting(world):
+    w = world
+    r = await w.c.patch("/api/v1/me", json={"timezone": " Europe/Kyiv "}, headers=auth(w.a))
+    assert r.status_code == 200 and r.json()["timezone"] == "Europe/Kyiv"
+    await w.db.refresh(w.a)
+    assert w.a.timezone == "Europe/Kyiv"
+    await w.db.refresh(w.b)
+    assert w.b.timezone != "Europe/Kyiv"  # per user
+    for bad in ("Mars/Base", "../etc/passwd", "   "):
+        r = await w.c.patch("/api/v1/me", json={"timezone": bad}, headers=auth(w.a))
+        assert (r.status_code, r.json()["code"]) == (422, "INVALID_TIMEZONE"), bad
+    assert (await w.c.get("/api/v1/me", headers=auth(w.a))).json()["timezone"] == "Europe/Kyiv"  # unchanged
+    r = await w.c.patch("/api/v1/me", json={"timezone": ""}, headers=auth(w.a))
+    assert r.status_code == 422  # empty is not a name

@@ -32,7 +32,8 @@
     "interaction": "Взаимодействие аккаунтов",
     "analytics": "Аналитика",
     "billing": "Подписка",
-    "settings": "Настройки"
+    "settings": "Настройки",
+    "admin": "Админка"
   },
   "auth": {
     "loginTitle": "Вход",
@@ -57,7 +58,27 @@
     "currentPassword": "Текущий пароль",
     "newPassword": "Новый пароль",
     "changePassword": "Сменить пароль",
-    "passwordChanged": "Пароль изменён."
+    "passwordChanged": "Пароль изменён.",
+    "profileTitle": "Профиль",
+    "email": "Почта",
+    "role": "Роль",
+    "roles": {
+      "user": "Пользователь",
+      "admin": "Администратор",
+      "owner": "Владелец сервиса"
+    },
+    "registered": "Зарегистрирован",
+    "lastLogin": "Последний вход",
+    "interfaceTitle": "Интерфейс",
+    "interfaceDescription": "Язык и тема сохраняются в этом браузере.",
+    "timezoneTitle": "Часовой пояс",
+    "timezoneDescription": "С него начинаются новые кампании и группы взаимодействия; у каждой можно указать свой. Так же показываем время запусков.",
+    "timezone": "Часовой пояс",
+    "timezoneNow": "Сейчас там: {{time}}",
+    "timezoneUnknown": "Неизвестный часовой пояс. Выберите из подсказок, например Europe/Kyiv.",
+    "useDevice": "Как на этом устройстве: {{zone}}",
+    "saved": "Сохранено.",
+    "safetyTitle": "Безопасность аккаунтов"
   },
   "dashboard": {
     "welcome": "Добро пожаловать, {{email}}",

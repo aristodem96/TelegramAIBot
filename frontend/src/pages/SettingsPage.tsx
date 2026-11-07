@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+import { InterfaceCard, ProfileCard, SafetyCard, TimezoneCard } from './settings/cards'
+
 const PASSWORD_MIN = 8
 
 export function SettingsPage() {
@@ -32,7 +34,13 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{t('settings.title')}</h1>
-      <Card className="max-w-md">
+      <div className="grid max-w-3xl gap-6">
+        <ProfileCard />
+        <InterfaceCard />
+        <TimezoneCard />
+        <SafetyCard />
+      </div>
+      <Card className="max-w-3xl">
         <CardHeader>
           <CardTitle>{t('settings.passwordTitle')}</CardTitle>
           <CardDescription>{t('settings.passwordDescription')}</CardDescription>

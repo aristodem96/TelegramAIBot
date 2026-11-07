@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.enums import UserRole
 from app.schemas.common import ApiModel
@@ -22,3 +22,6 @@ class UserUpdate(BaseModel):
     """Settings the user changes themselves; only the fields that are sent change."""
 
     auto_leave_forbidden_chats: bool | None = None  # ADR-021: leave groups where writing is forbidden
+    timezone: str | None = Field(
+        default=None, min_length=1, max_length=64, description="IANA name, e.g. Europe/Kyiv; the default for schedules"
+    )

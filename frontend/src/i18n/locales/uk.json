@@ -32,7 +32,8 @@
     "interaction": "Взаємодія акаунтів",
     "analytics": "Аналітика",
     "billing": "Підписка",
-    "settings": "Налаштування"
+    "settings": "Налаштування",
+    "admin": "Адмінка"
   },
   "auth": {
     "loginTitle": "Вхід",
@@ -57,7 +58,27 @@
     "currentPassword": "Поточний пароль",
     "newPassword": "Новий пароль",
     "changePassword": "Змінити пароль",
-    "passwordChanged": "Пароль змінено."
+    "passwordChanged": "Пароль змінено.",
+    "profileTitle": "Профіль",
+    "email": "Пошта",
+    "role": "Роль",
+    "roles": {
+      "user": "Користувач",
+      "admin": "Адміністратор",
+      "owner": "Власник сервісу"
+    },
+    "registered": "Зареєстровано",
+    "lastLogin": "Останній вхід",
+    "interfaceTitle": "Інтерфейс",
+    "interfaceDescription": "Мова й тема зберігаються в цьому браузері.",
+    "timezoneTitle": "Часовий пояс",
+    "timezoneDescription": "З нього починають нові кампанії та групи взаємодії; у кожної можна вказати свій. Так само показуємо час запусків.",
+    "timezone": "Часовий пояс",
+    "timezoneNow": "Зараз там: {{time}}",
+    "timezoneUnknown": "Невідомий часовий пояс. Оберіть із підказок, наприклад Europe/Kyiv.",
+    "useDevice": "Як на цьому пристрої: {{zone}}",
+    "saved": "Збережено.",
+    "safetyTitle": "Безпека акаунтів"
   },
   "dashboard": {
     "welcome": "Вітаємо, {{email}}",

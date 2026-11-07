@@ -32,7 +32,8 @@
     "interaction": "Account interaction",
     "analytics": "Analytics",
     "billing": "Subscription",
-    "settings": "Settings"
+    "settings": "Settings",
+    "admin": "Admin"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -57,7 +58,27 @@
     "currentPassword": "Current password",
     "newPassword": "New password",
     "changePassword": "Change password",
-    "passwordChanged": "Password changed."
+    "passwordChanged": "Password changed.",
+    "profileTitle": "Profile",
+    "email": "Email",
+    "role": "Role",
+    "roles": {
+      "user": "User",
+      "admin": "Administrator",
+      "owner": "Service owner"
+    },
+    "registered": "Registered",
+    "lastLogin": "Last login",
+    "interfaceTitle": "Interface",
+    "interfaceDescription": "Language and theme are kept in this browser.",
+    "timezoneTitle": "Time zone",
+    "timezoneDescription": "New campaigns and interaction groups start with it; each can still use its own. We also show run times by it.",
+    "timezone": "Time zone",
+    "timezoneNow": "It is {{time}} there now",
+    "timezoneUnknown": "Unknown time zone. Choose from the suggestions, e.g. Europe/Kyiv.",
+    "useDevice": "Like this device: {{zone}}",
+    "saved": "Saved.",
+    "safetyTitle": "Account safety"
   },
   "dashboard": {
     "welcome": "Welcome, {{email}}",

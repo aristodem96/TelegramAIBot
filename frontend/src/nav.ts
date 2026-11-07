@@ -9,6 +9,7 @@ import {
   Megaphone,
   MessagesSquare,
   Settings,
+  Shield,
   UserCog,
   UserPlus,
   Users,
@@ -20,6 +21,7 @@ export type NavItem = {
   path: string
   icon: LucideIcon
   ready: boolean // sections appear as their roadmap steps are done (4.2 …)
+  roles?: ('admin' | 'owner')[] // shown only to these roles (the admin area, Phase 7)
 }
 
 export const NAV: NavItem[] = [
@@ -35,5 +37,6 @@ export const NAV: NavItem[] = [
   { key: 'interaction', path: '/interaction', icon: Workflow, ready: true },
   { key: 'analytics', path: '/analytics', icon: BarChart3, ready: false },
   { key: 'billing', path: '/billing', icon: CreditCard, ready: false },
+  { key: 'admin', path: '/admin', icon: Shield, ready: false, roles: ['admin', 'owner'] },
   { key: 'settings', path: '/settings', icon: Settings, ready: true },
 ]

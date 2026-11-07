@@ -446,7 +446,7 @@
           "me"
         ],
         "summary": "Update Me",
-        "description": "Own settings. Auto-leave makes the worker leave a group after repeated \"write forbidden\" errors.",
+        "description": "Own settings; only the sent fields change. Auto-leave makes the worker leave a group after repeated \"write\nforbidden\" errors. The time zone is what new campaigns and interaction groups start with.",
         "operationId": "update_me",
         "requestBody": {
           "content": {
@@ -16641,6 +16641,20 @@
               }
             ],
             "title": "Auto Leave Forbidden Chats"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone",
+            "description": "IANA name, e.g. Europe/Kyiv; the default for schedules"
           }
         },
         "type": "object",
