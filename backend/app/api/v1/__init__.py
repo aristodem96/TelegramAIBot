@@ -6,6 +6,7 @@ from app.api.v1 import (
     auth,
     campaigns,
     chats,
+    interaction,
     joining,
     me,
     media,
@@ -31,6 +32,7 @@ router.include_router(accounts.router)
 router.include_router(ai.router)
 router.include_router(campaigns.router)
 router.include_router(chats.router)
+router.include_router(interaction.router)
 router.include_router(joining.router)
 router.include_router(media.router)
 router.include_router(posts.router)

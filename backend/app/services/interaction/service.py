@@ -7,6 +7,8 @@ import random
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import anthropic
 from sqlalchemy import or_, select
@@ -25,6 +27,7 @@ from app.models.enums import (
     InteractionPairStatus,
 )
 from app.services.ai.generator import AiError, record_usage
+from app.services.errors import ServiceError
 from app.services.interaction.ai import compose_line, generate_persona, pick_topic
 from app.services.interaction.messaging import (
     DialogView,
@@ -42,8 +45,10 @@ from app.services.telegram.reactions import ReactionLimiter, can_react_to, choos
 log = logging.getLogger(__name__)
 
 
-class InteractionError(Exception):
-    pass
+class InteractionError(ServiceError):
+    """Interaction errors; `code` is what the panel translates."""
+
+    code = "INTERACTION_ERROR"
 
 
 def _now() -> datetime:
@@ -67,7 +72,7 @@ def normalize_language(value: str | None) -> str | None:
         return None
     code = value.strip().lower().replace("_", "-").split("-")[0]
     if not _LANGUAGE.match(code):
-        raise InteractionError(f"Invalid language code: {value!r}")
+        raise InteractionError(f"Invalid language code: {value!r}", code="INVALID_LANGUAGE")
     return code
 
 
@@ -87,7 +92,9 @@ async def create_group(
     ids = list(dict.fromkeys(account_ids))
     accounts = list(await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids), TgAccount.user_id == user_id)))
     if len(accounts) != len(ids):
-        raise InteractionError("Some accounts do not exist or belong to another user")
+        raise InteractionError(
+            "Some accounts do not exist or belong to another user", code="NOT_FOUND", kind="not_found"
+        )
     group = InteractionGroup(
         user_id=user_id, name=name.strip()[:255] or "Group", intensity=intensity, language=normalize_language(language)
     )
@@ -98,6 +105,65 @@ async def create_group(
     await db.flush()
     await db.refresh(group, ["members"])
     return group
+
+
+def _check_zone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise InteractionError(
+            f"Unknown time zone {name!r}", code="INVALID_TIMEZONE", params={"timezone": name}
+        ) from exc
+    return name
+
+
+def _check_hour(value: int) -> int:
+    if not 0 <= value <= 23:
+        raise InteractionError("Hour must be 0-23", code="VALUE_OUT_OF_RANGE", params={"min": 0, "max": 23})
+    return value
+
+
+_UNSET: Any = object()
+
+
+async def configure_group(
+    group: InteractionGroup,
+    *,
+    name: str | None = None,
+    intensity: InteractionIntensity | None = None,
+    active_from_hour: int | None = None,
+    active_to_hour: int | None = None,
+    timezone: str | None = None,
+    language: str | None = _UNSET,
+    ends_at: datetime | None = _UNSET,
+) -> None:
+    """Change the settings of a group; only the given arguments change (`language=None` and `ends_at=None` are values:
+    "each account its own language" and "until stopped"). A running group picks them up on the next step."""
+    if name is not None:
+        if not name.strip():
+            raise InteractionError("The name is empty", code="GROUP_NAME_REQUIRED")
+        group.name = name.strip()[:255]
+    if intensity is not None:
+        group.intensity = intensity
+    if active_from_hour is not None:
+        group.active_from_hour = _check_hour(active_from_hour)
+    if active_to_hour is not None:
+        group.active_to_hour = _check_hour(active_to_hour)
+    if timezone is not None:
+        group.timezone = _check_zone(timezone)
+    if language is not _UNSET:
+        group.language = normalize_language(language)
+    if ends_at is not _UNSET:
+        if ends_at is not None and ends_at.tzinfo is None:
+            raise InteractionError("The end time needs a time zone", code="NAIVE_DATETIME")
+        group.ends_at = ends_at
+
+
+async def delete_group(db: AsyncSession, group: InteractionGroup) -> None:
+    """Delete a group with its members, dialogs and journal. A running group must be stopped or paused first."""
+    if group.status == InteractionGroupStatus.ACTIVE:
+        raise InteractionError("Stop the group first", code="GROUP_ACTIVE", kind="conflict")
+    await db.delete(group)
 
 
 PERSONA_LENGTHS = ("very short", "short", "medium")
@@ -111,28 +177,40 @@ def clean_persona(changes: dict) -> dict:
     allowed = {"language", "style", "interests", "message_length", "emoji", "quirks"}
     unknown = set(changes) - allowed
     if unknown:
-        raise InteractionError(f"Unknown persona fields: {sorted(unknown)}")
+        raise InteractionError(f"Unknown persona fields: {sorted(unknown)}", code="INVALID_PERSONA")
     out: dict = {}
     for key in ("style", "quirks"):
         if key in changes:
             value = str(changes[key] or "").strip()
             if len(value) > PERSONA_TEXT_MAX:
-                raise InteractionError(f"Persona field {key!r} is longer than {PERSONA_TEXT_MAX} characters")
+                raise InteractionError(
+                    f"Persona field {key!r} is longer than {PERSONA_TEXT_MAX} characters",
+                    code="INVALID_PERSONA",
+                    params={"field": key, "max": PERSONA_TEXT_MAX},
+                )
             out[key] = value
     if "language" in changes:
         language = normalize_language(changes["language"])
         if language is None:
-            raise InteractionError("Persona language is required")
+            raise InteractionError("Persona language is required", code="INVALID_PERSONA", params={"field": "language"})
         out["language"] = language
     if "interests" in changes:
         interests = [str(i).strip() for i in (changes["interests"] or []) if str(i).strip()]
         if len(interests) > PERSONA_INTERESTS_MAX or any(len(i) > 64 for i in interests):
-            raise InteractionError(f"At most {PERSONA_INTERESTS_MAX} interests, up to 64 characters each")
+            raise InteractionError(
+                f"At most {PERSONA_INTERESTS_MAX} interests, up to 64 characters each",
+                code="INVALID_PERSONA",
+                params={"field": "interests", "max": PERSONA_INTERESTS_MAX},
+            )
         out["interests"] = interests
     for key, options in (("message_length", PERSONA_LENGTHS), ("emoji", PERSONA_EMOJI)):
         if key in changes:
             if changes[key] not in options:
-                raise InteractionError(f"Persona field {key!r} must be one of: {', '.join(options)}")
+                raise InteractionError(
+                    f"Persona field {key!r} must be one of: {', '.join(options)}",
+                    code="INVALID_PERSONA",
+                    params={"field": key},
+                )
             out[key] = changes[key]
     return out
 
@@ -152,7 +230,9 @@ async def add_members(db: AsyncSession, group: InteractionGroup, account_ids: li
     ids = list(dict.fromkeys(account_ids))
     owned = set(await db.scalars(select(TgAccount.id).where(TgAccount.id.in_(ids), TgAccount.user_id == group.user_id)))
     if owned != set(ids):
-        raise InteractionError("Some accounts do not exist or belong to another user")
+        raise InteractionError(
+            "Some accounts do not exist or belong to another user", code="NOT_FOUND", kind="not_found"
+        )
     existing = {m.account_id: m for m in group.members}
     now, rng = _now(), random.Random()
     changed = []
@@ -179,7 +259,7 @@ async def remove_member(db: AsyncSession, group: InteractionGroup, account_id: i
     """Take an account out of the group and close its open dialogs. Returns the number of closed dialogs."""
     member = next((m for m in group.members if m.account_id == account_id), None)
     if member is None:
-        raise InteractionError("The account is not in the group")
+        raise InteractionError("The account is not in the group", code="NOT_FOUND", kind="not_found")
     pairs = list(
         await db.scalars(
             select(InteractionPair).where(
@@ -371,7 +451,7 @@ async def dialog_step(
         return StepResult("not_ready", code="ACCOUNT_NOT_ACTIVE")
     group = await db.get(InteractionGroup, group_id)
     if group is None:
-        raise InteractionError(f"Interaction group #{group_id} not found")
+        raise InteractionError(f"Interaction group #{group_id} not found", code="NOT_FOUND", kind="not_found")
     pair = await open_pair(db, group_id, sender.id, receiver.id, rng, language=group.language)
     peer = await _partner_peer(db, pair, sender, receiver, client)
     if peer is None:
@@ -441,7 +521,7 @@ async def react_step(
         return StepResult("not_ready", code="ACCOUNT_NOT_ACTIVE")
     group = await db.get(InteractionGroup, group_id)
     if group is None:
-        raise InteractionError(f"Interaction group #{group_id} not found")
+        raise InteractionError(f"Interaction group #{group_id} not found", code="NOT_FOUND", kind="not_found")
     pair = await open_pair(db, group_id, sender.id, receiver.id, rng, language=group.language)
     peer = await _partner_peer(db, pair, sender, receiver, client)
     if peer is None:

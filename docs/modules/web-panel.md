@@ -219,6 +219,21 @@ CLI лишається інструментом розробника й пере
   опитування раз на 3 с, «Зупинити»; готово — «було → стало» й «Відкотити»). Спільні компоненти: `AccountPicker` (вибір акаунтів із
   пошуком), `MediaPicker` з `kinds` (аватари — лише фото).
 
+## Взаємодія акаунтів (реалізовано в 4.10)
+- **Ендпоінти** (`api/v1/interaction.py`): `GET/POST /interaction/groups`, `GET/PATCH/DELETE /interaction/groups/{id}`, `POST …/start|pause|stop`,
+  `POST …/members`, `DELETE …/members/{account_id}`, `GET …/dialogs` (фільтри `status`, `account_id`, `with_messages`), `GET /interaction/dialogs/{id}`
+  (репліки), `GET|PATCH /interaction/personas/{account_id}`, `POST …/personas/{account_id}/generate` (AI, з побажанням `hint`).
+  Група створюється на паузі; часовий пояс за замовчуванням — користувача. У `PATCH` змінюється лише надіслане: `language: null` = «мова
+  кожного акаунта», `ends_at: null` = «до зупинки».
+- **Що видно в групі**: `members_active` (учасник не вийшов і не на паузі, акаунт працює), `pair_actions` (їх ≥ 2 — інакше діалоги й реакції
+  на співрозмовника вимкнені, працює лише гортання), `working_now`, реплік за добу, відкритих діалогів; у кожного учасника — причина, чому він
+  не діє (`left` / пауза взаємодії / акаунт на паузі, мертвий, вимкнений), час наступної дії, ліміт за добу.
+- **Коди**: `GROUP_EMPTY` (409, немає кого запускати), `ENDS_AT_IN_PAST` (422 при старті), `GROUP_ACTIVE` (409, видалення працюючої групи),
+  `INVALID_LANGUAGE`, `INVALID_TIMEZONE`, `INVALID_PERSONA` (`params.field`). `InteractionError` і `ProfileError` тепер нащадки `ServiceError`
+  з власними кодами.
+- **Сторінки**: `/interaction` (список зі стартом / паузою / зупинкою), `/interaction/new`, `/interaction/:id` (керування, учасники з
+  персонами, журнал діалогів, налаштування). Персона також у картці акаунта. Зупинка питає підтвердження (діалоги закриваються).
+
 ## Сторінки та функції
 
 ### Вхід / реєстрація

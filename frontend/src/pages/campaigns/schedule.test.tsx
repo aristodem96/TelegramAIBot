@@ -116,3 +116,12 @@ describe('schedule step: date and time pickers', () => {
     expect(screen.getAllByText('Right after “Start”').length).toBeGreaterThan(0)
   })
 })
+
+describe('time zone helpers with a name that is not finished', () => {
+  it('fall back to UTC instead of throwing', async () => {
+    const { utcToZoned, zonedToUtc } = await import('./state')
+    expect(utcToZoned('2026-11-07T10:00:00Z', '')).toBe('2026-11-07T10:00')
+    expect(utcToZoned('2026-11-07T10:00:00Z', 'Київ')).toBe('2026-11-07T10:00')
+    expect(zonedToUtc('2026-11-07T10:00', 'Ki')).toBe('2026-11-07T10:00:00.000Z')
+  })
+})

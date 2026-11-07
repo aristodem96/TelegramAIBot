@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select } from '@/components/ui/select'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { ChatsList } from '@/pages/chats/ChatsList'
+import { AccountPersonaCard } from '@/pages/interaction/AccountPersonaCard'
 import { AccountProfileCard } from '@/pages/profiles/AccountProfileCard'
 
 import { apiFrom, ConnectionFields, emptyConnection, proxyFrom, type ConnectionValue } from './ConnectionFields'
@@ -339,6 +340,7 @@ export function AccountPage() {
         </CardContent>
       </Card>
       <AccountProfileCard accountId={a.id} />
+      <AccountPersonaCard accountId={a.id} />
       <EventsCard id={a.id} />
 
       {dialog === 'limits' && (

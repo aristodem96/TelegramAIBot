@@ -101,16 +101,25 @@ export const CRON_PRESETS = [
 
 // ---- time zones ----
 
-function parts(ms: number, timeZone: string) {
-  const f = new Intl.DateTimeFormat('en-US', {
-    timeZone,
+function formatter(timeZone: string): Intl.DateTimeFormat {
+  const options: Intl.DateTimeFormatOptions = {
     hourCycle: 'h23',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-  })
+  }
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone })
+  } catch {
+    // A zone that is being typed ("", "Ki") is not a name yet: UTC keeps the page alive; the forms flag the name itself.
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' })
+  }
+}
+
+function parts(ms: number, timeZone: string) {
+  const f = formatter(timeZone)
   const get = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]))
   return { y: +get.year, mo: +get.month, d: +get.day, h: +get.hour, mi: +get.minute }
 }

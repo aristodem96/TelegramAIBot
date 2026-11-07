@@ -79,6 +79,10 @@
 `interaction_history_window` (скільки повідомлень діалогу давати AI), `interaction_typing_speed`, `interaction_step_delay_min/max`,
 `interaction_max_concurrency`, `interaction_max_active_dialogs`, `interaction_max_messages_per_group_day`, `interaction_ai_concurrency`.
 
+## Веб-панель (4.10)
+Групи, учасники, персони й журнал діалогів керуються з кабінету — `modules/web-panel.md`, «Взаємодія акаунтів». Сервіс: `configure_group`,
+`delete_group`, коди помилок у `InteractionError`.
+
 ## Рішення власника (2026-11-06)
 1. **Учасники**: листування лише між акаунтами групи; усі запущені акаунти групи листуються між собою.
 2. **Персона акаунта** (стиль, мова, інтереси): генерує AI; користувач править поля вручну (`update_persona`: мова, стиль, інтереси ≤10,

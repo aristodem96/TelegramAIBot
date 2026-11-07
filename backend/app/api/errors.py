@@ -15,7 +15,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.schemas.common import ErrorResponse
 from app.services.ai.generator import AiError
 from app.services.errors import ServiceError
-from app.services.interaction.service import InteractionError
 from app.services.media.storage import MediaError
 from app.services.posting.ai_campaign import AiCampaignError
 from app.services.posting.exclusions import ExclusionError
@@ -63,7 +62,6 @@ SERVICE_ERRORS: dict[type[Exception], tuple[int, str]] = {
     InvalidSessionFile: (422, "INVALID_SESSION_FILE"),
     ExclusionError: (400, "EXCLUSION_ERROR"),
     AiCampaignError: (400, "AI_CAMPAIGN_ERROR"),
-    InteractionError: (400, "INTERACTION_ERROR"),
     MediaError: (422, "MEDIA_ERROR"),
     ImportError_: (400, "SAVED_IMPORT_ERROR"),
     JoinTaskError: (400, "JOIN_TASK_ERROR"),

@@ -32,7 +32,7 @@ export const NAV: NavItem[] = [
   { key: 'campaigns', path: '/campaigns', icon: Megaphone, ready: true },
   { key: 'history', path: '/history', icon: History, ready: true },
   { key: 'profiles', path: '/profiles', icon: UserCog, ready: true },
-  { key: 'interaction', path: '/interaction', icon: Workflow, ready: false },
+  { key: 'interaction', path: '/interaction', icon: Workflow, ready: true },
   { key: 'analytics', path: '/analytics', icon: BarChart3, ready: false },
   { key: 'billing', path: '/billing', icon: CreditCard, ready: false },
   { key: 'settings', path: '/settings', icon: Settings, ready: true },

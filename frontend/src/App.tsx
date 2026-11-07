@@ -12,6 +12,9 @@ import { CampaignsPage } from '@/pages/campaigns/CampaignsPage'
 import { ChatsPage } from '@/pages/chats/ChatsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { HistoryPage } from '@/pages/history/HistoryPage'
+import { GroupPage } from '@/pages/interaction/GroupPage'
+import { InteractionPage } from '@/pages/interaction/InteractionPage'
+import { NewGroupPage } from '@/pages/interaction/NewGroupPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -78,6 +81,9 @@ export default function App() {
           <Route path="campaigns/:id" element={<CampaignPage />} />
           <Route path="campaigns/:id/edit" element={<CampaignFormPage />} />
           <Route path="history" element={<HistoryPage />} />
+          <Route path="interaction" element={<InteractionPage />} />
+          <Route path="interaction/new" element={<NewGroupPage />} />
+          <Route path="interaction/:id" element={<GroupPage />} />
           <Route path="profiles" element={<ProfilesPage />} />
           <Route path="profiles/new" element={<NewProfilesPage />} />
           <Route path="profiles/:id" element={<BatchPage />} />
