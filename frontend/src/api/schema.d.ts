@@ -460,6 +460,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/schedule-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Schedule
+         * @description Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per
+         *     pause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused
+         *     (`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved.
+         */
+        post: operations["check_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}": {
         parameters: {
             query?: never;
@@ -1392,8 +1414,11 @@ export interface components {
              * @description ONCE; with a time zone. Empty = start at once
              */
             run_at?: string | null;
-            /** Interval Minutes */
-            interval_minutes?: number | null;
+            /**
+             * Interval Seconds
+             * @description INTERVAL: seconds between runs, from 30 s to a year
+             */
+            interval_seconds?: number | null;
             /**
              * Cron
              * @description e.g. `0 9,18 * * 1-5`, in `timezone`
@@ -1482,8 +1507,8 @@ export interface components {
             post_rotation: components["schemas"]["PostRotation"];
             /** Run At */
             run_at: string | null;
-            /** Interval Minutes */
-            interval_minutes: number | null;
+            /** Interval Seconds */
+            interval_seconds: number | null;
             /** Cron */
             cron: string | null;
             /** Timezone */
@@ -1612,8 +1637,11 @@ export interface components {
              * @description ONCE; with a time zone. Empty = start at once
              */
             run_at?: string | null;
-            /** Interval Minutes */
-            interval_minutes?: number | null;
+            /**
+             * Interval Seconds
+             * @description INTERVAL: seconds between runs, from 30 s to a year
+             */
+            interval_seconds?: number | null;
             /**
              * Cron
              * @description e.g. `0 9,18 * * 1-5`, in `timezone`
@@ -2752,6 +2780,67 @@ export interface components {
             preview: string;
             /** Media */
             media: string[];
+        };
+        /**
+         * ScheduleCheckIn
+         * @description The parts of the form that decide whether the schedule fits the accounts' pace (nothing is saved).
+         */
+        ScheduleCheckIn: {
+            /** Account Ids */
+            account_ids?: number[];
+            /** Targets */
+            targets?: components["schemas"]["TargetIn"][];
+            /** @default groups */
+            target_mode: components["schemas"]["TargetMode"];
+            /** @default any */
+            sender_mode: components["schemas"]["SenderMode"];
+            /**
+             * Allow Fallback
+             * @default true
+             */
+            allow_fallback: boolean;
+            /** Pause Min Seconds */
+            pause_min_seconds?: number | null;
+            /** Pause Max Seconds */
+            pause_max_seconds?: number | null;
+            /**
+             * Idle Activity
+             * @default false
+             */
+            idle_activity: boolean;
+            /** @default once */
+            schedule_type: components["schemas"]["ScheduleType"];
+            /** Interval Seconds */
+            interval_seconds?: number | null;
+            /** Cron */
+            cron?: string | null;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /**
+         * ScheduleCheckOut
+         * @description `ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up.
+         */
+        ScheduleCheckOut: {
+            /** Ok */
+            ok: boolean;
+            /** Repeating */
+            repeating: boolean;
+            /** Required Seconds */
+            required_seconds: number;
+            /** Current Seconds */
+            current_seconds: number | null;
+            /** Sends Per Account */
+            sends_per_account: number;
+            /** Pause Seconds */
+            pause_seconds: number;
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name: string | null;
         };
         /**
          * ScheduleType
@@ -4859,6 +4948,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatOptionOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleCheckOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

@@ -35,7 +35,7 @@ class Campaign(TimestampMixin, Base):
     # Schedule (times in UTC; `timezone` is used to interpret cron and for display)
     schedule_type: Mapped[ScheduleType] = mapped_column(str_enum(ScheduleType), default=ScheduleType.ONCE)
     run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # ONCE
-    interval_minutes: Mapped[int | None] = mapped_column(Integer)  # INTERVAL
+    interval_seconds: Mapped[int | None] = mapped_column(Integer)  # INTERVAL, >= MIN_INTERVAL_SECONDS
     cron: Mapped[str | None] = mapped_column(String(64))  # CRON, e.g. "0 9,18 * * 1-5"
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

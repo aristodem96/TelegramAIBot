@@ -54,7 +54,7 @@ async def full(db, w, **extra) -> Campaign:
         account_ids=[w.a1.id, w.a2.id],
         targets=[TargetInput(w.g1.id), {"chat_id": w.g2.id, "enabled": False}],
         schedule_type="interval",
-        interval_minutes=60,
+        interval_seconds=3600,
         **extra,
     )
 
@@ -177,7 +177,7 @@ async def test_update_keeps_unmentioned_fields_and_clears_nullable(db, w):
     await campaigns.update_campaign(db, c, silent=True, pause_min_seconds=None, pause_max_seconds=None, pin=None)
     assert c.silent is True and c.pin is True  # None for a required field = not given
     assert c.pause_min_seconds is None and c.pause_max_seconds is None  # None for a nullable field clears it
-    assert c.interval_minutes == 60
+    assert c.interval_seconds == 3600
 
 
 async def test_removing_account_clears_its_fixed_targets(db, w):
@@ -196,7 +196,7 @@ async def test_removing_account_clears_its_fixed_targets(db, w):
 async def test_update_schedule_of_active_campaign_moves_next_run(db, w):
     c = await full(db, w)
     await campaigns.start_campaign(db, c, NOW)
-    await campaigns.update_campaign(db, c, interval_minutes=5)
+    await campaigns.update_campaign(db, c, interval_seconds=300)
     assert c.next_run_at is not None and c.next_run_at > datetime.now(UTC) - timedelta(minutes=1)
 
 

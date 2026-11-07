@@ -2,7 +2,7 @@
 
 Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in parallel)
 
-- tick (every minute, one run across all workers): plan due campaigns, enqueue due publications.
+- tick (every 30 s, one run across all workers): plan due campaigns, enqueue due publications.
 - publish(publication_id): send through the shared ClientPool, schedule retries and fallbacks.
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
 - join_preview(preview_id): check join links for the panel with one account (result in Redis).
@@ -39,6 +39,7 @@ from app.services.job_results import ResultStore
 from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
+from app.services.posting.schedule import TICK_SECONDS
 from app.services.telegram import imports as account_imports
 from app.services.telegram import profiles
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
@@ -473,7 +474,7 @@ class WorkerSettings:
         account_import,
         account_refresh,
     ]
-    cron_jobs = [cron(tick, second=0, unique=True, run_at_startup=True)]
+    cron_jobs = [cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True)]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

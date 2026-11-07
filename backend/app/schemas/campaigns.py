@@ -17,6 +17,7 @@ from app.models.enums import (
     TargetMode,
 )
 from app.schemas.common import ApiModel
+from app.services.posting.schedule import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS
 
 
 class TargetIn(BaseModel):
@@ -30,7 +31,7 @@ class TargetIn(BaseModel):
 
 class CampaignFields(BaseModel):
     """Everything a campaign has. On create, what is not sent gets the default; on update, only what is sent changes
-    (`null` clears the nullable fields: run_at, interval_minutes, cron, starts_at, ends_at, pauses, template ...).
+    (`null` clears the nullable fields: run_at, interval_seconds, cron, starts_at, ends_at, pauses, template ...).
     Lists replace the old ones."""
 
     name: str | None = Field(default=None, max_length=255)
@@ -41,7 +42,12 @@ class CampaignFields(BaseModel):
 
     schedule_type: ScheduleType | None = None
     run_at: datetime | None = Field(default=None, description="ONCE; with a time zone. Empty = start at once")
-    interval_minutes: int | None = Field(default=None, ge=1, le=525600)
+    interval_seconds: int | None = Field(
+        default=None,
+        ge=MIN_INTERVAL_SECONDS,
+        le=MAX_INTERVAL_SECONDS,
+        description="INTERVAL: seconds between runs, from 30 s to a year",
+    )
     cron: str | None = Field(default=None, max_length=64, description="e.g. `0 9,18 * * 1-5`, in `timezone`")
     timezone: str | None = Field(default=None, max_length=64)
     starts_at: datetime | None = None
@@ -157,7 +163,7 @@ class CampaignDetailOut(CampaignOut):
     allow_fallback: bool
     post_rotation: PostRotation
     run_at: datetime | None
-    interval_minutes: int | None
+    interval_seconds: int | None
     cron: str | None
     timezone: str
     comment_post_offset: int
@@ -229,3 +235,33 @@ class GenerateOut(BaseModel):
     created: int  # new posts (0 = the buffer is full)
     ready: int
     pending: int
+
+
+class ScheduleCheckIn(BaseModel):
+    """The parts of the form that decide whether the schedule fits the accounts' pace (nothing is saved)."""
+
+    account_ids: list[int] = Field(default_factory=list, max_length=500)
+    targets: list[TargetIn] = Field(default_factory=list, max_length=5000)
+    target_mode: TargetMode = TargetMode.GROUPS
+    sender_mode: SenderMode = SenderMode.ANY
+    allow_fallback: bool = True
+    pause_min_seconds: int | None = Field(default=None, ge=0, le=86400)
+    pause_max_seconds: int | None = Field(default=None, ge=0, le=86400)
+    idle_activity: bool = False
+    schedule_type: ScheduleType = ScheduleType.ONCE
+    interval_seconds: int | None = Field(default=None, ge=1, le=MAX_INTERVAL_SECONDS)
+    cron: str | None = Field(default=None, max_length=64)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+class ScheduleCheckOut(BaseModel):
+    """`ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up."""
+
+    ok: bool
+    repeating: bool  # false for a one-time campaign: nothing to check
+    required_seconds: int  # per run, for the busiest account
+    current_seconds: int | None  # the shortest gap between runs of the schedule
+    sends_per_account: int
+    pause_seconds: int
+    account_id: int | None
+    account_name: str | None

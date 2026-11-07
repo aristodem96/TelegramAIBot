@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
 import { Problems } from './fields'
-import { useCampaign, useControl, useSaveCampaign, type CampaignDetail } from './queries'
+import { useCampaign, useControl, useSaveCampaign, useScheduleCheck, type CampaignDetail } from './queries'
 import { ReviewStep } from './ReviewStep'
-import { emptyForm, firstBadStep, fromCampaign, STEPS, stepProblems, toPayload, type FormState, type StepKey } from './state'
+import { emptyForm, firstBadStep, fromCampaign, STEPS, stepProblems, toPayload, toScheduleCheck, type FormState, type StepKey } from './state'
 import { AccountsStep, BasicsStep, ContentStep } from './steps1'
 import { OptionsStep, ScheduleStep } from './steps2'
 import { TargetsStep } from './TargetsStep'
@@ -28,7 +28,10 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
   const control = useControl()
 
   const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }))
+  // The server knows which accounts sit in which chats: it says whether the schedule leaves them time between runs.
+  const load = useScheduleCheck(toScheduleCheck(form)).data
   const problems = stepProblems(form)
+  if (load && !load.ok) problems.schedule = [...problems.schedule, 'SCHEDULE_TOO_DENSE']
   const index = STEPS.indexOf(step)
   const last = step === 'review'
   const firstBad = firstBadStep(problems)
@@ -77,8 +80,8 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
           {step === 'content' && <ContentStep form={form} set={set} />}
           {step === 'accounts' && <AccountsStep form={form} set={set} />}
           {step === 'targets' && <TargetsStep form={form} set={set} />}
-          {step === 'schedule' && <ScheduleStep form={form} set={set} />}
-          {step === 'options' && <OptionsStep form={form} set={set} />}
+          {step === 'schedule' && <ScheduleStep form={form} set={set} load={load} />}
+          {step === 'options' && <OptionsStep form={form} set={set} load={load} />}
           {step === 'review' && <ReviewStep form={form} problems={problems} goTo={setStep} />}
           {!last && <Problems codes={problems[step]} prefix="campaignForm.problems" />}
         </CardContent>

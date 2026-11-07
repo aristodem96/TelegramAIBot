@@ -6,13 +6,18 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 
 import { Check, Choices, Field } from './fields'
-import { CRON_PRESETS, timeZones, type IntervalUnit } from './state'
+import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, timeZones, type IntervalUnit } from './state'
+import { LoadNotice } from './LoadNotice'
+import type { ScheduleCheck } from './queries'
 import type { StepProps } from './steps1'
 
-export function ScheduleStep({ form, set }: StepProps) {
+export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
   const zones = useMemo(timeZones, [])
   const once = form.scheduleType === 'once'
+  const seconds = intervalSeconds(form.intervalValue, form.intervalUnit)
+  const tooShort = form.scheduleType === 'interval' && seconds !== null && seconds < MIN_INTERVAL_SECONDS
+  const runs = estimateRuns(form)
   return (
     <div className="flex flex-col gap-6">
       <Choices
@@ -38,20 +43,29 @@ export function ScheduleStep({ form, set }: StepProps) {
       )}
 
       {form.scheduleType === 'interval' && (
-        <div className="flex max-w-sm flex-col gap-2">
+        <div className="flex max-w-md flex-col gap-2">
           <p className="text-sm font-medium">{t('campaignForm.every')}</p>
           <div className="flex gap-2">
-            <Input type="number" min={1} aria-label={t('campaignForm.every')} value={form.intervalValue} onChange={(e) => set({ intervalValue: e.target.value })} />
+            <Input type="number" min={form.intervalUnit === 'seconds' ? MIN_INTERVAL_SECONDS : 1} aria-label={t('campaignForm.every')} aria-invalid={tooShort} value={form.intervalValue} onChange={(e) => set({ intervalValue: e.target.value })} />
             <Select aria-label={t('campaignForm.unit')} className="w-40" value={form.intervalUnit} onChange={(e) => set({ intervalUnit: e.target.value as IntervalUnit })}>
-              {(['minutes', 'hours', 'days'] as const).map((u) => (
+              {(['seconds', 'minutes', 'hours', 'days'] as const).map((u) => (
                 <option key={u} value={u}>
                   {t(`campaignForm.units.${u}`)}
                 </option>
               ))}
             </Select>
           </div>
+          {tooShort ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t('campaignForm.problems.INTERVAL_TOO_SHORT')}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t('campaignForm.intervalHint')}</p>
+          )}
         </div>
       )}
+
+      {!once && <LoadNotice check={load} />}
 
       {form.scheduleType === 'cron' && (
         <div className="flex max-w-xl flex-col gap-2">
@@ -76,13 +90,16 @@ export function ScheduleStep({ form, set }: StepProps) {
           <Field label={t('campaignForm.endsAt')} htmlFor="c-end" hint={t('campaignForm.endsAtHint')}>
             <Input id="c-end" type="datetime-local" value={form.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
           </Field>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            {form.endsAt ? (runs !== null ? t('campaignForm.scheduleRuns', { count: runs }) : null) : t('campaignForm.scheduleNoEnd')}
+          </p>
         </div>
       )}
     </div>
   )
 }
 
-export function OptionsStep({ form, set }: StepProps) {
+export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
   const comments = form.targetMode !== 'groups'
   return (
@@ -126,6 +143,7 @@ export function OptionsStep({ form, set }: StepProps) {
             <Input id="c-pmax" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMax} onChange={(e) => set({ pauseMax: e.target.value })} />
           </Field>
         </div>
+        <LoadNotice check={load} />
       </section>
 
       <section className="flex flex-col gap-3">

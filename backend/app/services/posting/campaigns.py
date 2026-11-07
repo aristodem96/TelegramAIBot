@@ -7,6 +7,7 @@ nullable fields, absent keys stay unchanged); lists (`post_ids`, `account_ids`, 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -36,7 +37,14 @@ from app.models.enums import (
 )
 from app.services.errors import ServiceError
 from app.services.events import audit
-from app.services.posting.schedule import ScheduleError, next_run
+from app.services.posting.load import TargetPlan, estimate_load
+from app.services.posting.schedule import (
+    MAX_INTERVAL_SECONDS,
+    MIN_INTERVAL_SECONDS,
+    ScheduleError,
+    next_run,
+    shortest_gap_seconds,
+)
 
 NAME_MAX = 255
 AI_BUFFER_MAX = 10
@@ -54,7 +62,7 @@ _ENUMS: dict[str, type] = {
 _PLAIN = {
     "allow_fallback",
     "run_at",
-    "interval_minutes",
+    "interval_seconds",
     "cron",
     "timezone",
     "starts_at",
@@ -74,11 +82,16 @@ _PLAIN = {
 }
 # Fields where None is a real value (cleared); for the others None means "not given".
 _NULLABLE = {
-    "run_at", "interval_minutes", "cron", "starts_at", "ends_at", "pause_min_seconds", "pause_max_seconds",
+    "run_at", "interval_seconds", "cron", "starts_at", "ends_at", "pause_min_seconds", "pause_max_seconds",
     "activity_chat_ids", "ai_template_id",
 }  # fmt: skip
-_SCHEDULE_FIELDS = {"schedule_type", "run_at", "interval_minutes", "cron", "timezone", "starts_at", "ends_at"}
+_SCHEDULE_FIELDS = {"schedule_type", "run_at", "interval_seconds", "cron", "timezone", "starts_at", "ends_at"}
 _LISTS = {"post_ids", "account_ids", "targets"}
+# What decides how many sends one run gives each account and how often runs come: checked together (SCHEDULE_TOO_DENSE).
+_LOAD_FIELDS = _SCHEDULE_FIELDS | {
+    "account_ids", "targets", "target_mode", "sender_mode", "allow_fallback",
+    "pause_min_seconds", "pause_max_seconds", "idle_activity",
+}  # fmt: skip
 FIELDS = {"name", *_ENUMS, *_PLAIN, *_LISTS}
 
 
@@ -120,7 +133,7 @@ def _check_scalars(values: Mapping[str, Any]) -> None:
         ("activity_reaction_chance", 0, 100),
         ("pause_min_seconds", 0, 86400),
         ("pause_max_seconds", 0, 86400),
-        ("interval_minutes", 1, 525600),
+        ("interval_seconds", MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS),
     ):
         value = values.get(key)
         if value is not None and not low <= value <= high:
@@ -139,7 +152,7 @@ def _check_scalars(values: Mapping[str, Any]) -> None:
 def _schedule_kwargs(campaign: Campaign) -> dict[str, Any]:
     return {
         "run_at": campaign.run_at,
-        "interval_minutes": campaign.interval_minutes,
+        "interval_seconds": campaign.interval_seconds,
         "cron": campaign.cron,
         "timezone": campaign.timezone,
         "starts_at": campaign.starts_at,
@@ -155,6 +168,63 @@ def _check_schedule(campaign: Campaign) -> None:
         next_run(campaign.schedule_type, _now(), **_schedule_kwargs(campaign))
     except ScheduleError as exc:
         raise CampaignError(str(exc), code="INVALID_SCHEDULE") from exc
+
+
+@dataclass(slots=True)
+class LoadReport:
+    gap_seconds: int | None  # the shortest time between runs; None: the schedule does not repeat
+    required_seconds: int  # what the busiest account needs per run
+    sends_per_account: int
+    pause_seconds: int
+    account_id: int | None
+
+    @property
+    def too_dense(self) -> bool:
+        return self.gap_seconds is not None and self.required_seconds > self.gap_seconds
+
+
+async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadReport:
+    """The schedule against the accounts' pace. `campaign` may be a transient object (the form's draft)."""
+    try:
+        gap = shortest_gap_seconds(
+            campaign.schedule_type,
+            interval_seconds=campaign.interval_seconds,
+            cron=campaign.cron,
+            timezone=campaign.timezone,
+        )
+    except ScheduleError as exc:
+        raise CampaignError(str(exc), code="INVALID_SCHEDULE") from exc
+    load = await estimate_load(
+        db,
+        campaign.user_id,
+        account_ids=[ca.account_id for ca in campaign.accounts],
+        targets=[TargetPlan(t.chat_id, t.enabled, t.account_id) for t in campaign.targets],
+        target_mode=campaign.target_mode,
+        sender_mode=campaign.sender_mode,
+        allow_fallback=campaign.allow_fallback,
+        pause_min_seconds=campaign.pause_min_seconds,
+        pause_max_seconds=campaign.pause_max_seconds,
+        idle_activity=campaign.idle_activity,
+    )
+    return LoadReport(gap, load.required_seconds, load.busiest_sends, ceil(load.pause_seconds), load.busiest_account_id)
+
+
+async def check_schedule_load(db: AsyncSession, campaign: Campaign) -> None:
+    """Refuse a repeating schedule that starts runs faster than the accounts can send them: the planned sends would
+    pile up in a queue. The busiest account needs `sends x pause` seconds per run (see services/posting/load.py)."""
+    report = await evaluate_schedule_load(db, campaign)
+    if report.too_dense:
+        raise CampaignError(
+            "The schedule is too dense for the accounts: sends would pile up in a queue",
+            code="SCHEDULE_TOO_DENSE",
+            params={
+                "required_seconds": report.required_seconds,
+                "current_seconds": report.gap_seconds,
+                "sends_per_account": report.sends_per_account,
+                "pause_seconds": report.pause_seconds,
+                "account_id": report.account_id,
+            },
+        )
 
 
 async def _owned_accounts(db: AsyncSession, user_id: int, ids: list[int]) -> list[int]:
@@ -305,6 +375,8 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
         await _set_accounts(db, campaign, values["account_ids"])
     if values.get("targets") is not None:
         await _set_targets(db, campaign, values["targets"])
+    if _LOAD_FIELDS & set(values):
+        await check_schedule_load(db, campaign)
 
 
 async def create_campaign(db: AsyncSession, user_id: int, name: str, **values: Any) -> Campaign:
@@ -387,6 +459,7 @@ async def start_campaign(db: AsyncSession, campaign: Campaign, now: datetime | N
         raise CampaignError(
             "The campaign is not ready to start", code="CAMPAIGN_NOT_READY", params={"problems": problems}
         )
+    await check_schedule_load(db, campaign)  # chats / accounts may have changed since the campaign was saved
     restart = campaign.status in (CampaignStatus.DRAFT, CampaignStatus.FINISHED)
     if campaign.schedule_type == ScheduleType.ONCE:
         past = campaign.run_at is not None and campaign.run_at < now - RUN_AT_TOLERANCE

@@ -110,7 +110,7 @@ async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode
         sender_mode=sender_mode,
         target_mode=target_mode,
         schedule_type=ScheduleType.INTERVAL,
-        interval_minutes=60,
+        interval_seconds=3600,
         next_run_at=NOW,
     )
     db.add(camp)

@@ -26,6 +26,9 @@ from app.services.posting.schedule import ScheduleError, next_run
 log = logging.getLogger(__name__)
 
 DUE_TOLERANCE = timedelta(seconds=2)  # a run due a moment after the tick is taken by this tick
+# A planned send still waiting this long after its time means the account cannot keep up (or the worker is down):
+# the account gets no new sends from this campaign until it has caught up, so a queue never piles up.
+BACKLOG_GRACE = timedelta(seconds=60)
 
 
 SKIPPED_KEPT = 300  # reasons kept per run for the panel (a campaign may have thousands of targets)
@@ -56,13 +59,16 @@ def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
 
 
 def send_pause_range(campaign: Campaign) -> tuple[float, float]:
-    """Pause between two sends of one account in this campaign, seconds: (min, max), never below the global minimum.
-    Campaign values win; with idle activity and no own values the activity defaults (30–40 s) are used."""
+    """Pause between two sends of one account in this campaign, seconds: (min, max), never below the global minimum."""
+    return pause_range(campaign.pause_min_seconds, campaign.pause_max_seconds, campaign.idle_activity)
+
+
+def pause_range(lo: int | None, hi: int | None, idle_activity: bool) -> tuple[float, float]:
+    """Campaign values win; with idle activity and no own values the activity defaults (30–40 s) are used."""
     settings = get_settings()
     floor = settings.tg_min_send_interval
-    lo, hi = campaign.pause_min_seconds, campaign.pause_max_seconds
     if lo is None and hi is None:
-        if not campaign.idle_activity:
+        if not idle_activity:
             return floor, floor
         lo, hi = settings.activity_pause_min_seconds, settings.activity_pause_max_seconds
     lo = hi if lo is None else lo
@@ -118,6 +124,20 @@ def choose_sender(
         start = candidates.index(last) + 1
         candidates = candidates[start:] + candidates[: start - 1]  # rotation order, without the previous sender
     return min(candidates, key=lambda a: load.get(a, 0))  # ties keep the order: lowest id / rotation
+
+
+async def overdue_accounts(db: AsyncSession, campaign_id: int, now: datetime) -> set[int]:
+    """Accounts of the campaign with a planned send that is long overdue (they cannot keep up with the schedule)."""
+    rows = await db.scalars(
+        select(Publication.account_id)
+        .where(
+            Publication.campaign_id == campaign_id,
+            Publication.status == PublicationStatus.PENDING,
+            Publication.scheduled_at < now - BACKLOG_GRACE,
+        )
+        .distinct()
+    )
+    return set(rows)
 
 
 async def queued_sends(db: AsyncSession, account_ids: list[int]) -> dict[int, int]:
@@ -216,6 +236,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         post = pick_post(campaign, posts)
     used = await limits.usage(db, list(accounts), now, include_planned=True)
     load = await queued_sends(db, list(accounts))
+    backlog = await overdue_accounts(db, campaign.id, now)
     # Sends of one account are spread over time by its pause, so the worker queues them gradually
     # and every send waits (with idle activity) inside the pool, not in a long queue.
     step = timedelta(seconds=sum(send_pause_range(campaign)) / 2)
@@ -234,6 +255,10 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
                 continue
             candidates = candidate_accounts(target, accounts, links, now)
+            if candidates and all(a in backlog for a in candidates):
+                result.skipped.append((target.chat_id, "RUN_BACKLOG"))
+                continue
+            candidates = [a for a in candidates if a not in backlog]
             kind = limits.kind_of(chat)
             free = [a for a in candidates if limits.can_send(accounts[a], kind, used)]
             if candidates and not free:
@@ -278,7 +303,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
             campaign.schedule_type,
             now,
             run_at=campaign.run_at,
-            interval_minutes=campaign.interval_minutes,
+            interval_seconds=campaign.interval_seconds,
             cron=campaign.cron,
             timezone=campaign.timezone,
             starts_at=campaign.starts_at,

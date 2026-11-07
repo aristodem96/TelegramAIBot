@@ -7,6 +7,12 @@ from cronsim import CronSim, CronSimError
 
 from app.models.enums import ScheduleType
 
+# The planner looks at campaigns every TICK_SECONDS (workers/tg_worker.py), so a shorter interval could not be kept;
+# and posting more often than every 30 s only invites FloodWait / spam blocks.
+MIN_INTERVAL_SECONDS = 30
+MAX_INTERVAL_SECONDS = 365 * 24 * 3600
+TICK_SECONDS = 30
+
 
 class ScheduleError(ValueError):
     pass
@@ -24,7 +30,7 @@ def next_run(
     after: datetime,
     *,
     run_at: datetime | None = None,
-    interval_minutes: int | None = None,
+    interval_seconds: int | None = None,
     cron: str | None = None,
     timezone: str = "UTC",
     starts_at: datetime | None = None,
@@ -41,9 +47,9 @@ def next_run(
             raise ScheduleError("run_at is required for a one-time campaign")
         result = run_at if last_run_at is None else None
     elif schedule_type == ScheduleType.INTERVAL:
-        if not interval_minutes or interval_minutes < 1:
-            raise ScheduleError("interval_minutes must be >= 1")
-        step = timedelta(minutes=interval_minutes)
+        if not interval_seconds or interval_seconds < MIN_INTERVAL_SECONDS:
+            raise ScheduleError(f"interval_seconds must be >= {MIN_INTERVAL_SECONDS}")
+        step = timedelta(seconds=interval_seconds)
         if last_run_at is None:
             result = starts_at if starts_at and starts_at > after else after
         else:
@@ -64,3 +70,31 @@ def next_run(
     if result is None or (ends_at and result > ends_at):
         return None
     return result.astimezone(UTC)
+
+
+def shortest_gap_seconds(
+    schedule_type: ScheduleType,
+    *,
+    interval_seconds: int | None = None,
+    cron: str | None = None,
+    timezone: str = "UTC",
+    now: datetime | None = None,
+    samples: int = 60,
+) -> int | None:
+    """The shortest time between two runs of a repeating schedule (None: one-time / unknown). For cron it is the
+    smallest gap among the next `samples` runs (`* * * * *` -> 60 s, `0 9 * * 1-5` -> a day)."""
+    if schedule_type == ScheduleType.INTERVAL:
+        return interval_seconds
+    if schedule_type != ScheduleType.CRON or not cron:
+        return None
+    start = (now or datetime.now(UTC)).astimezone(ZoneInfo(timezone))
+    try:
+        runs = []
+        for run in CronSim(cron, start):
+            runs.append(run)
+            if len(runs) > samples:
+                break
+    except CronSimError as exc:
+        raise ScheduleError(f"Invalid cron expression: {exc}") from exc
+    gaps = [int((b - a).total_seconds()) for a, b in zip(runs, runs[1:], strict=False)]
+    return min(gaps) if gaps else None

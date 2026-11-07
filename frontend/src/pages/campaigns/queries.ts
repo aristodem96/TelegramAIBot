@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -11,6 +12,8 @@ export type ChatOption = Schemas['ChatOptionOut']
 export type TargetMode = Schemas['TargetMode']
 export type AiPost = Schemas['AiPostOut']
 export type CampaignPayload = Schemas['CampaignCreate']
+export type ScheduleCheckBody = Schemas['ScheduleCheckIn']
+export type ScheduleCheck = Schemas['ScheduleCheckOut']
 
 const KEY = ['campaigns'] as const
 
@@ -138,5 +141,22 @@ export function useGenerateAiPosts(id: number) {
     mutationFn: async () =>
       unwrap(await api.POST('/api/v1/campaigns/{campaign_id}/ai-posts/generate', { params: { path: { campaign_id: id } } })),
     onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+}
+
+/** Does the schedule leave the accounts enough time between runs? Asked while the form is filled in (not saved). */
+export function useScheduleCheck(body: ScheduleCheckBody | null) {
+  const key = body === null ? null : JSON.stringify(body)
+  const [settled, setSettled] = useState(key)
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(key), 400)
+    return () => clearTimeout(id)
+  }, [key])
+  return useQuery({
+    queryKey: [...KEY, 'schedule-check', settled],
+    enabled: settled !== null,
+    queryFn: async () => unwrap(await api.POST('/api/v1/campaigns/schedule-check', { body: JSON.parse(settled as string) })),
+    placeholderData: (previous) => previous,
+    staleTime: 10_000,
   })
 }

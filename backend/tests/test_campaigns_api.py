@@ -101,7 +101,7 @@ def ready_body(w, **extra):
         "account_ids": [w.a1.id, w.a2.id],
         "targets": [{"chat_id": w.g1.id}, {"chat_id": w.g2.id, "enabled": False}],
         "schedule_type": "interval",
-        "interval_minutes": 60,
+        "interval_seconds": 3600,
         **extra,
     }
 
@@ -152,8 +152,10 @@ async def test_create_validation_reports_codes(world):
     assert await code(targets=[{"chat_id": w.g1.id, "account_id": w.b1.id}]) == (422, "TARGET_ACCOUNT_NOT_IN_CAMPAIGN")
     assert await code(ai_mode="auto") == (422, "AI_TEMPLATE_REQUIRED")
     assert await code(ai_template_id=99999) == (404, "TEMPLATE_NOT_FOUND")
-    schema = await w.c.post("/api/v1/campaigns", json={"name": "", "interval_minutes": 0}, headers=auth(w.a))
+    schema = await w.c.post("/api/v1/campaigns", json={"name": "", "interval_seconds": 0}, headers=auth(w.a))
     assert (schema.status_code, schema.json()["code"]) == (422, "VALIDATION_ERROR")
+    too_short = await w.c.post("/api/v1/campaigns", json={"name": "x", "interval_seconds": 29}, headers=auth(w.a))
+    assert (too_short.status_code, too_short.json()["code"]) == (422, "VALIDATION_ERROR")  # 30 s is the floor
     other = await w.c.post("/api/v1/campaigns", json={"name": "x", "target_mode": "everywhere"}, headers=auth(w.a))
     assert other.status_code == 422
     assert (await w.db.scalar(select(Campaign.id))) is None  # nothing half-created is left behind
@@ -181,7 +183,7 @@ async def test_update_changes_only_what_is_sent_and_replaces_lists(world):
     body = r.json()
     assert r.status_code == 200, r.text
     assert (body["name"], body["posts_count"], body["targets_count"], body["accounts_count"]) == ("Autumn", 1, 1, 2)
-    assert body["interval_minutes"] == 60 and body["pause_min_seconds"] == 30  # untouched
+    assert body["interval_seconds"] == 3600 and body["pause_min_seconds"] == 30  # untouched
     cleared = (await w.c.patch(url, json={"pause_min_seconds": None}, headers=auth(w.a))).json()
     assert cleared["pause_min_seconds"] is None and cleared["name"] == "Autumn"
     bad = await w.c.patch(url, json={"cron": "nope", "schedule_type": "cron"}, headers=auth(w.a))
@@ -232,7 +234,7 @@ async def test_start_says_what_is_missing(world):
 async def test_one_time_campaign_in_the_past_is_refused(world):
     w = world
     past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
-    c = (await create(w, schedule_type="once", interval_minutes=None, run_at=past)).json()
+    c = (await create(w, schedule_type="once", interval_seconds=None, run_at=past)).json()
     r = await w.c.post(f"/api/v1/campaigns/{c['id']}/start", headers=auth(w.a))
     assert (r.status_code, r.json()["code"]) == (422, "RUN_AT_IN_PAST")
 

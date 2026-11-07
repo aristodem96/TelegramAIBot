@@ -38,6 +38,8 @@ from app.schemas.campaigns import (
     PublicationStats,
     ReviewIn,
     ReviewOut,
+    ScheduleCheckIn,
+    ScheduleCheckOut,
     SkippedOut,
 )
 from app.schemas.common import Page
@@ -171,7 +173,7 @@ async def _detail(db: Db, campaign_id: int) -> CampaignDetailOut:
         allow_fallback=c.allow_fallback,
         post_rotation=c.post_rotation,
         run_at=c.run_at,
-        interval_minutes=c.interval_minutes,
+        interval_seconds=c.interval_seconds,
         cron=c.cron,
         timezone=c.timezone,
         comment_post_offset=c.comment_post_offset,
@@ -405,6 +407,42 @@ async def all_chat_options(
 
 
 # ---- one campaign ----
+
+
+@router.post("/schedule-check")
+async def check_schedule(body: ScheduleCheckIn, user: CurrentUser, db: Db) -> ScheduleCheckOut:
+    """Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per
+    pause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused
+    (`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved."""
+    draft = Campaign(
+        user_id=user.id,
+        schedule_type=body.schedule_type,
+        interval_seconds=body.interval_seconds,
+        cron=body.cron,
+        timezone=body.timezone,
+        target_mode=body.target_mode,
+        sender_mode=body.sender_mode,
+        allow_fallback=body.allow_fallback,
+        pause_min_seconds=body.pause_min_seconds,
+        pause_max_seconds=body.pause_max_seconds,
+        idle_activity=body.idle_activity,
+    )
+    draft.accounts = [CampaignAccount(account_id=i) for i in dict.fromkeys(body.account_ids)]
+    draft.targets = [
+        CampaignTarget(chat_id=t.chat_id, enabled=t.enabled, account_id=t.account_id) for t in body.targets
+    ]
+    report = await service.evaluate_schedule_load(db, draft)
+    account = await db.get(TgAccount, report.account_id) if report.account_id else None
+    return ScheduleCheckOut(
+        ok=not report.too_dense,
+        repeating=report.gap_seconds is not None,
+        required_seconds=report.required_seconds,
+        current_seconds=report.gap_seconds,
+        sends_per_account=report.sends_per_account,
+        pause_seconds=report.pause_seconds,
+        account_id=report.account_id,
+        account_name=account_name(account) if account and account.user_id == user.id else None,
+    )
 
 
 @router.get("/{campaign_id}")

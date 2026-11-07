@@ -162,7 +162,8 @@
     "CAMPAIGN_ACTIVE": "Stop the campaign first.",
     "CAMPAIGN_ERROR": "Campaign error: {{message}}",
     "AI_CAMPAIGN_ERROR": "AI generation is unavailable: {{message}}",
-    "PUBLICATION_NOT_RETRYABLE": "This send cannot be retried: it is already queued or sent."
+    "PUBLICATION_NOT_RETRYABLE": "This send cannot be retried: it is already queued or sent.",
+    "SCHEDULE_TOO_DENSE": "The schedule is too dense for the accounts: sends would pile up in a queue. At least {{required_seconds}} s between runs are needed, now it is {{current_seconds}} s."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -805,6 +806,7 @@
     "every": "Every",
     "unit": "Unit",
     "units": {
+      "seconds": "seconds",
       "minutes": "minutes",
       "hours": "hours",
       "days": "days"
@@ -817,21 +819,21 @@
       "twice": "Twice a day",
       "hourly": "Hourly"
     },
-    "startsAt": "Not before",
-    "startsAtHint": "Optional.",
-    "endsAt": "Not after",
-    "endsAtHint": "Optional: the campaign finishes after this time.",
+    "startsAt": "Start",
+    "startsAtHint": "Optional. The campaign sends nothing before this time. Empty — it starts right after “Start”.",
+    "endsAt": "End",
+    "endsAtHint": "Optional. After this time there are no new runs and the campaign becomes “Finished” (the status appears after the last run that fits before this time, so it can be a little earlier). Sends already in the queue may still go out. Empty — it runs until you stop it.",
     "senderTitle": "Who sends",
     "senders": {
       "any": "Any free account",
-      "anyHint": "The least busy account that is in the chat.",
+      "anyHint": "Each chat gets the account with the shortest send queue. When queues are empty it is always the one with the lowest number, so in one chat the account usually stays the same. Different chats are spread over the accounts. To alternate accounts, choose “In turn”.",
       "round_robin": "In turn",
-      "round_robinHint": "The next account of the chat each time.",
+      "round_robinHint": "In each chat the accounts take turns in a circle: the first post comes from one account, the next from another, and so on.",
       "fixed": "Fixed",
-      "fixedHint": "Its own account for each target (picked in the “Where” step)."
+      "fixedHint": "You assign an account to each target in the “Where” step. A chat always gets its messages from that account."
     },
     "fallback": "If an account fails, try another",
-    "fallbackHint": "The same post goes out from another campaign account that is in the chat.",
+    "fallbackHint": "If the chosen account cannot write (paused, restricted, left the chat), the same post goes out from another campaign account that is in the chat. Without this, the post is skipped in that case.",
     "commentsTitle": "Channel comments",
     "commentOffsetDefault": "Which post to comment",
     "commentOffsetHint": "1 — the channel's latest post, 2 — the one before, and so on. Can be changed per channel in the “Where” step.",
@@ -874,11 +876,23 @@
       "NO_ACCOUNTS": "Pick at least one account.",
       "NO_TARGETS": "Add at least one enabled target.",
       "FIXED_WITHOUT_ACCOUNT": "With a fixed sender every target needs an account.",
-      "INTERVAL": "Give an interval (1 or more).",
+      "INTERVAL": "Give an interval as a number above zero.",
       "CRON": "Give a cron expression.",
       "END_BEFORE_START": "The end must be after the start.",
-      "PAUSE_RANGE": "The minimal pause is greater than the maximal."
-    }
+      "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
+      "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often.",
+      "SCHEDULE_TOO_DENSE": "The interval is too short for the accounts: see the explanation in the “Schedule” step."
+    },
+    "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set separately in the options.",
+    "scheduleRuns": "About {{count}} runs fit in this period.",
+    "scheduleNoEnd": "There is no end time: the campaign runs until you stop it.",
+    "dur": {
+      "hours": "{{count}} h",
+      "minutes": "{{count}} min",
+      "seconds": "{{count}} s"
+    },
+    "loadTooDense": "The interval is too short for these accounts and targets: the send queue would pile up. Account {{account}} must make {{sends}} sends per run, with a pause of up to {{pause}} between them — at least {{required}} in all, while runs come every {{current}}. Raise the interval to {{required}} or more, shorten the pause (the “Options” step), add accounts or remove targets.",
+    "loadOk": "Account {{account}} needs {{required}} per run ({{sends}} sends, pause up to {{pause}}). The interval is fine."
   },
   "campaignView": {
     "new": "New campaign",
@@ -951,6 +965,7 @@
     "onceAt": "Once: {{time}}",
     "onceNow": "Once, right after the start",
     "every": {
+      "seconds": "Every {{count}} s",
       "minutes": "Every {{count}} min",
       "hours": "Every {{count}} h",
       "days": "Every {{count}} day(s)"
@@ -982,14 +997,16 @@
     "ACCOUNT_LIMIT": "Account limit",
     "COMMENTS_DISABLED": "Comments are off",
     "AI_POST_NOT_READY": "No AI post ready",
-    "NO_POSTS": "No posts"
+    "NO_POSTS": "No posts",
+    "RUN_BACKLOG": "Account cannot keep up"
   },
   "skipHint": {
     "NO_AVAILABLE_ACCOUNT": "None of the campaign's accounts can write to this chat right now: left it, the chat is excluded, the account is paused or switched off.",
     "ACCOUNT_LIMIT": "All accounts of this chat used up their hourly or daily message limit. Raise the limit or add accounts.",
     "COMMENTS_DISABLED": "The channel has no discussion group, or comments are off.",
     "AI_POST_NOT_READY": "The run is postponed to the next minute: approve the generated posts or wait for new ones.",
-    "NO_POSTS": "The campaign has no posts to publish."
+    "NO_POSTS": "The campaign has no posts to publish.",
+    "RUN_BACKLOG": "The account has not yet sent this campaign’s earlier messages, so no new ones are planned for it, to keep a queue from piling up. Raise the interval or shorten the pause between messages."
   },
   "history": {
     "title": "Publication history",

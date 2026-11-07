@@ -2585,6 +2585,83 @@
         }
       }
     },
+    "/api/v1/campaigns/schedule-check": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Check Schedule",
+        "description": "Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per\npause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused\n(`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved.",
+        "operationId": "check_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleCheckOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/campaigns/{campaign_id}": {
       "get": {
         "tags": [
@@ -7449,18 +7526,19 @@
             "title": "Run At",
             "description": "ONCE; with a time zone. Empty = start at once"
           },
-          "interval_minutes": {
+          "interval_seconds": {
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 525600.0,
-                "minimum": 1.0
+                "maximum": 31536000.0,
+                "minimum": 30.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Interval Minutes"
+            "title": "Interval Seconds",
+            "description": "INTERVAL: seconds between runs, from 30 s to a year"
           },
           "cron": {
             "anyOf": [
@@ -7860,7 +7938,7 @@
             ],
             "title": "Run At"
           },
-          "interval_minutes": {
+          "interval_seconds": {
             "anyOf": [
               {
                 "type": "integer"
@@ -7869,7 +7947,7 @@
                 "type": "null"
               }
             ],
-            "title": "Interval Minutes"
+            "title": "Interval Seconds"
           },
           "cron": {
             "anyOf": [
@@ -8031,7 +8109,7 @@
           "allow_fallback",
           "post_rotation",
           "run_at",
-          "interval_minutes",
+          "interval_seconds",
           "cron",
           "timezone",
           "comment_post_offset",
@@ -8383,18 +8461,19 @@
             "title": "Run At",
             "description": "ONCE; with a time zone. Empty = start at once"
           },
-          "interval_minutes": {
+          "interval_seconds": {
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 525600.0,
-                "minimum": 1.0
+                "maximum": 31536000.0,
+                "minimum": 30.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Interval Minutes"
+            "title": "Interval Seconds",
+            "description": "INTERVAL: seconds between runs, from 30 s to a year"
           },
           "cron": {
             "anyOf": [
@@ -11779,6 +11858,178 @@
           "media"
         ],
         "title": "SavedMessageOut"
+      },
+      "ScheduleCheckIn": {
+        "properties": {
+          "account_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Account Ids"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Targets"
+          },
+          "target_mode": {
+            "$ref": "#/components/schemas/TargetMode",
+            "default": "groups"
+          },
+          "sender_mode": {
+            "$ref": "#/components/schemas/SenderMode",
+            "default": "any"
+          },
+          "allow_fallback": {
+            "type": "boolean",
+            "title": "Allow Fallback",
+            "default": true
+          },
+          "pause_min_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Min Seconds"
+          },
+          "pause_max_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Max Seconds"
+          },
+          "idle_activity": {
+            "type": "boolean",
+            "title": "Idle Activity",
+            "default": false
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/ScheduleType",
+            "default": "once"
+          },
+          "interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31536000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Seconds"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Timezone",
+            "default": "UTC"
+          }
+        },
+        "type": "object",
+        "title": "ScheduleCheckIn",
+        "description": "The parts of the form that decide whether the schedule fits the accounts' pace (nothing is saved)."
+      },
+      "ScheduleCheckOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "repeating": {
+            "type": "boolean",
+            "title": "Repeating"
+          },
+          "required_seconds": {
+            "type": "integer",
+            "title": "Required Seconds"
+          },
+          "current_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Seconds"
+          },
+          "sends_per_account": {
+            "type": "integer",
+            "title": "Sends Per Account"
+          },
+          "pause_seconds": {
+            "type": "integer",
+            "title": "Pause Seconds"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "repeating",
+          "required_seconds",
+          "current_seconds",
+          "sends_per_account",
+          "pause_seconds",
+          "account_id",
+          "account_name"
+        ],
+        "title": "ScheduleCheckOut",
+        "description": "`ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up."
       },
       "ScheduleType": {
         "type": "string",

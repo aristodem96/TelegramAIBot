@@ -1,6 +1,6 @@
 import type { components } from '@/api/schema'
 
-import type { CampaignDetail, CampaignPayload } from './queries'
+import type { CampaignDetail, CampaignPayload, ScheduleCheckBody } from './queries'
 
 type Schemas = components['schemas']
 export type ChatType = Schemas['ChatType']
@@ -16,7 +16,10 @@ export type FormTarget = {
 }
 
 export type FormPost = { id: number; title: string | null; preview: string }
-export type IntervalUnit = 'minutes' | 'hours' | 'days'
+export type IntervalUnit = 'seconds' | 'minutes' | 'hours' | 'days'
+
+/** The planner looks at campaigns every 30 s (ADR-024): a shorter interval cannot be kept. Same floor as the API. */
+export const MIN_INTERVAL_SECONDS = 30
 
 export type FormState = {
   name: string
@@ -143,24 +146,61 @@ export function timeZones(): string[] {
 
 // ---- interval ----
 
-const UNIT_MINUTES: Record<IntervalUnit, number> = { minutes: 1, hours: 60, days: 1440 }
+const UNIT_SECONDS: Record<IntervalUnit, number> = { seconds: 1, minutes: 60, hours: 3600, days: 86400 }
 
-export function intervalMinutes(value: string, unit: IntervalUnit): number | null {
+/** The interval in seconds, or null when it is not a positive number. It can still be below the floor: see `stepProblems`. */
+export function intervalSeconds(value: string, unit: IntervalUnit): number | null {
   const n = Number(value)
-  return Number.isFinite(n) && n >= 1 ? Math.round(n * UNIT_MINUTES[unit]) : null
+  return value.trim() !== '' && Number.isFinite(n) && n > 0 ? Math.round(n * UNIT_SECONDS[unit]) : null
 }
 
-export function splitInterval(minutes: number | null): { value: string; unit: IntervalUnit } {
-  if (!minutes) return { value: '1', unit: 'days' }
-  if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: 'days' }
-  if (minutes % 60 === 0) return { value: String(minutes / 60), unit: 'hours' }
-  return { value: String(minutes), unit: 'minutes' }
+export function splitInterval(seconds: number | null): { value: string; unit: IntervalUnit } {
+  if (!seconds) return { value: '1', unit: 'days' }
+  if (seconds % 86400 === 0) return { value: String(seconds / 86400), unit: 'days' }
+  if (seconds % 3600 === 0) return { value: String(seconds / 3600), unit: 'hours' }
+  if (seconds % 60 === 0) return { value: String(seconds / 60), unit: 'minutes' }
+  return { value: String(seconds), unit: 'seconds' }
+}
+
+/** How many runs fit between the start and the end of an interval schedule (null when it cannot be told). */
+export function estimateRuns(f: Pick<FormState, 'scheduleType' | 'intervalValue' | 'intervalUnit' | 'startsAt' | 'endsAt' | 'timezone'>): number | null {
+  if (f.scheduleType !== 'interval' || !f.startsAt || !f.endsAt) return null
+  const seconds = intervalSeconds(f.intervalValue, f.intervalUnit)
+  if (seconds === null || seconds < MIN_INTERVAL_SECONDS) return null
+  const start = zonedToUtc(f.startsAt, f.timezone)
+  const end = zonedToUtc(f.endsAt, f.timezone)
+  if (!start || !end) return null
+  const span = (new Date(end).getTime() - new Date(start).getTime()) / 1000
+  return span >= 0 ? Math.floor(span / seconds) + 1 : null
+}
+
+/** What the server needs to tell whether the schedule fits the accounts' pace; null while there is nothing to check. */
+export function toScheduleCheck(f: FormState): ScheduleCheckBody | null {
+  if (f.scheduleType === 'once') return null
+  const interval = f.scheduleType === 'interval' ? intervalSeconds(f.intervalValue, f.intervalUnit) : null
+  if (f.scheduleType === 'interval' && (interval === null || interval < MIN_INTERVAL_SECONDS)) return null
+  if (f.scheduleType === 'cron' && f.cron.trim() === '') return null
+  if (f.accountIds.length === 0 || !f.targets.some((t) => t.enabled)) return null
+  return {
+    account_ids: f.accountIds,
+    targets: f.targets.map((t) => ({ chat_id: t.chatId, enabled: t.enabled, account_id: f.senderMode === 'fixed' ? t.accountId : null })),
+    target_mode: f.targetMode,
+    sender_mode: f.senderMode,
+    allow_fallback: f.allowFallback,
+    pause_min_seconds: num(f.pauseMin),
+    pause_max_seconds: num(f.pauseMax),
+    idle_activity: f.idleActivity,
+    schedule_type: f.scheduleType,
+    interval_seconds: interval,
+    cron: f.scheduleType === 'cron' ? f.cron.trim() : null,
+    timezone: f.timezone,
+  }
 }
 
 // ---- form <-> API ----
 
 export function fromCampaign(c: CampaignDetail): FormState {
-  const interval = splitInterval(c.interval_minutes)
+  const interval = splitInterval(c.interval_seconds)
   return {
     name: c.name,
     targetMode: c.target_mode,
@@ -231,7 +271,7 @@ export function toPayload(f: FormState): CampaignPayload {
 
     schedule_type: f.scheduleType,
     run_at: once && f.runAt ? zonedToUtc(f.runAt, f.timezone) : null,
-    interval_minutes: f.scheduleType === 'interval' ? intervalMinutes(f.intervalValue, f.intervalUnit) : null,
+    interval_seconds: f.scheduleType === 'interval' ? intervalSeconds(f.intervalValue, f.intervalUnit) : null,
     cron: f.scheduleType === 'cron' ? f.cron.trim() : null,
     timezone: f.timezone,
     starts_at: !once && f.startsAt ? zonedToUtc(f.startsAt, f.timezone) : null,
@@ -263,7 +303,11 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
   const pauseMax = num(f.pauseMax)
   const enabled = f.targets.filter((t) => t.enabled)
   const schedule: string[] = []
-  if (f.scheduleType === 'interval' && intervalMinutes(f.intervalValue, f.intervalUnit) === null) schedule.push('INTERVAL')
+  if (f.scheduleType === 'interval') {
+    const seconds = intervalSeconds(f.intervalValue, f.intervalUnit)
+    if (seconds === null) schedule.push('INTERVAL')
+    else if (seconds < MIN_INTERVAL_SECONDS) schedule.push('INTERVAL_TOO_SHORT')
+  }
   if (f.scheduleType === 'cron' && f.cron.trim() === '') schedule.push('CRON')
   if (f.startsAt && f.endsAt && f.endsAt <= f.startsAt) schedule.push('END_BEFORE_START')
   return {

@@ -10,13 +10,15 @@ import { account, failure, json, mockApi, renderApp } from '@/test-utils'
 import { CampaignFormPage } from './CampaignForm'
 import { CampaignPage } from './CampaignPage'
 import { CampaignsPage } from './CampaignsPage'
-import { describeSchedule } from './labels'
+import { describeSchedule, formatDuration } from './labels'
 import {
   emptyForm,
   firstBadStep,
   fromCampaign,
-  intervalMinutes,
+  estimateRuns,
+  intervalSeconds,
   splitInterval,
+  toScheduleCheck,
   stepProblems,
   toPayload,
   utcToZoned,
@@ -56,7 +58,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   allow_fallback: true,
   post_rotation: 'sequential',
   run_at: null,
-  interval_minutes: 120,
+  interval_seconds: 7200,
   cron: null,
   timezone: 'Europe/Kyiv',
   comment_post_offset: 1,
@@ -104,14 +106,28 @@ describe('time zones and intervals', () => {
       expect(zonedToUtc(utcToZoned('2026-03-15T12:30:00Z', tz), tz)).toBe('2026-03-15T12:30:00.000Z')
     }
   })
-  it('converts an interval to minutes and back to the biggest whole unit', () => {
-    expect(intervalMinutes('2', 'hours')).toBe(120)
-    expect(intervalMinutes('1', 'days')).toBe(1440)
-    expect(intervalMinutes('0', 'minutes')).toBeNull()
-    expect(intervalMinutes('', 'minutes')).toBeNull()
-    expect(splitInterval(2880)).toEqual({ value: '2', unit: 'days' })
-    expect(splitInterval(180)).toEqual({ value: '3', unit: 'hours' })
-    expect(splitInterval(45)).toEqual({ value: '45', unit: 'minutes' })
+  it('converts an interval to seconds and back to the biggest whole unit', () => {
+    expect(intervalSeconds('2', 'hours')).toBe(7200)
+    expect(intervalSeconds('1', 'days')).toBe(86400)
+    expect(intervalSeconds('45', 'seconds')).toBe(45)
+    expect(intervalSeconds('0.5', 'minutes')).toBe(30)
+    expect(intervalSeconds('0', 'minutes')).toBeNull()
+    expect(intervalSeconds('', 'minutes')).toBeNull()
+    expect(intervalSeconds('-3', 'seconds')).toBeNull()
+    expect(splitInterval(172800)).toEqual({ value: '2', unit: 'days' })
+    expect(splitInterval(10800)).toEqual({ value: '3', unit: 'hours' })
+    expect(splitInterval(2700)).toEqual({ value: '45', unit: 'minutes' })
+    expect(splitInterval(30)).toEqual({ value: '30', unit: 'seconds' })
+    expect(splitInterval(90)).toEqual({ value: '90', unit: 'seconds' })
+  })
+  it('counts how many runs fit between the start and the end', () => {
+    const base = { scheduleType: 'interval', intervalValue: '30', intervalUnit: 'seconds', startsAt: '2026-12-01T10:00', endsAt: '2026-12-01T10:05', timezone: 'UTC' } as const
+    expect(estimateRuns(base)).toBe(11) // 10:00:00, 10:00:30 ... 10:05:00
+    expect(estimateRuns({ ...base, intervalValue: '1', intervalUnit: 'hours' })).toBe(1)
+    expect(estimateRuns({ ...base, endsAt: '' })).toBeNull()
+    expect(estimateRuns({ ...base, endsAt: '2026-11-30T10:00' })).toBeNull()
+    expect(estimateRuns({ ...base, intervalValue: '10' })).toBeNull() // below the floor
+    expect(estimateRuns({ ...base, scheduleType: 'cron' })).toBeNull()
   })
 })
 
@@ -130,11 +146,11 @@ describe('form <-> API', () => {
 
   it('builds the whole body: schedule fields only for their type, times as UTC', () => {
     const once = toPayload(filled({ scheduleType: 'once', runAt: '2026-12-01T10:00', intervalValue: '5', cron: 'x', startsAt: '2026-11-01T00:00' }))
-    expect(once).toMatchObject({ name: 'Spring', run_at: '2026-12-01T08:00:00.000Z', interval_minutes: null, cron: null, starts_at: null, ends_at: null, timezone: 'Europe/Kyiv' })
+    expect(once).toMatchObject({ name: 'Spring', run_at: '2026-12-01T08:00:00.000Z', interval_seconds: null, cron: null, starts_at: null, ends_at: null, timezone: 'Europe/Kyiv' })
     const interval = toPayload(filled({ scheduleType: 'interval', intervalValue: '3', intervalUnit: 'hours', startsAt: '2026-12-01T10:00' }))
-    expect(interval).toMatchObject({ run_at: null, interval_minutes: 180, cron: null, starts_at: '2026-12-01T08:00:00.000Z' })
+    expect(interval).toMatchObject({ run_at: null, interval_seconds: 10800, cron: null, starts_at: '2026-12-01T08:00:00.000Z' })
     const cron = toPayload(filled({ scheduleType: 'cron', cron: ' 0 9 * * 1-5 ' }))
-    expect(cron).toMatchObject({ cron: '0 9 * * 1-5', interval_minutes: null })
+    expect(cron).toMatchObject({ cron: '0 9 * * 1-5', interval_seconds: null })
     expect(toPayload(filled({ scheduleType: 'once', runAt: '' })).run_at).toBeNull() // start at once
   })
 
@@ -158,7 +174,7 @@ describe('form <-> API', () => {
   })
 
   it('fills the form from a saved campaign (times back in its zone)', () => {
-    const form = fromCampaign(detail({ run_at: '2026-12-01T08:00:00Z', schedule_type: 'once', ai_mode: 'approval', ai_template_id: 4, interval_minutes: 180 }) as never)
+    const form = fromCampaign(detail({ run_at: '2026-12-01T08:00:00Z', schedule_type: 'once', ai_mode: 'approval', ai_template_id: 4, interval_seconds: 10800 }) as never)
     expect(form).toMatchObject({ name: 'Spring', runAt: '2026-12-01T10:00', contentMode: 'ai', aiMode: 'approval', aiTemplateId: 4, intervalValue: '3', intervalUnit: 'hours', timezone: 'Europe/Kyiv' })
     expect(form.posts).toEqual([{ id: 11, title: 'First', preview: 'Hello' }])
   })
@@ -174,13 +190,37 @@ describe('form <-> API', () => {
     expect(stepProblems(filled({ contentMode: 'ai' })).content).toEqual(['AI_TEMPLATE'])
     expect(stepProblems(filled({ senderMode: 'fixed', targets: [{ chatId: 1, title: 'x', type: 'supergroup', hasComments: false, enabled: true, accountId: null, offset: '' }] })).targets).toEqual(['FIXED_WITHOUT_ACCOUNT'])
     expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '0' })).schedule).toEqual(['INTERVAL'])
+    expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '29', intervalUnit: 'seconds' })).schedule).toEqual(['INTERVAL_TOO_SHORT'])
+    expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '0.4', intervalUnit: 'minutes' })).schedule).toEqual(['INTERVAL_TOO_SHORT'])
+    expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '30', intervalUnit: 'seconds' })).schedule).toEqual([])
     expect(stepProblems(filled({ startsAt: '2026-12-02T00:00', endsAt: '2026-12-01T00:00' })).schedule).toEqual(['END_BEFORE_START'])
     expect(stepProblems(filled({ pauseMin: '60', pauseMax: '30' })).options).toEqual(['PAUSE_RANGE'])
   })
 
+  it('asks the server about the schedule only when there is something to check', () => {
+    const base = filled({ scheduleType: 'interval', intervalValue: '1', intervalUnit: 'minutes' })
+    expect(toScheduleCheck(base)).toMatchObject({ schedule_type: 'interval', interval_seconds: 60, account_ids: [1], timezone: 'Europe/Kyiv' })
+    expect(toScheduleCheck(filled({ scheduleType: 'once' }))).toBeNull()
+    expect(toScheduleCheck({ ...base, intervalValue: '10', intervalUnit: 'seconds' })).toBeNull() // below the floor: the form says so itself
+    expect(toScheduleCheck({ ...base, accountIds: [] })).toBeNull()
+    expect(toScheduleCheck({ ...base, targets: base.targets.map((t) => ({ ...t, enabled: false })) })).toBeNull()
+    expect(toScheduleCheck(filled({ scheduleType: 'cron', cron: ' ' }))).toBeNull()
+    expect(toScheduleCheck(filled({ scheduleType: 'cron', cron: '* * * * *' }))).toMatchObject({ cron: '* * * * *', interval_seconds: null })
+    expect(toScheduleCheck({ ...base, senderMode: 'fixed' })?.targets?.[0]?.account_id).toBe(1)
+    expect(toScheduleCheck(base)?.targets?.[0]?.account_id).toBeNull() // only the fixed mode has a sender per target
+  })
+  it('writes seconds as hours, minutes and seconds', () => {
+    const t = i18n.t.bind(i18n)
+    expect(formatDuration(t, 45)).toBe('45 s')
+    expect(formatDuration(t, 150)).toBe('2 min 30 s')
+    expect(formatDuration(t, 3600)).toBe('1 h')
+    expect(formatDuration(t, 3725)).toBe('1 h 2 min 5 s')
+  })
+
   it('describes a schedule in words', () => {
     const t = i18n.t.bind(i18n)
-    expect(describeSchedule({ schedule_type: 'interval', interval_minutes: 120 }, t)).toBe('Every 2 h')
+    expect(describeSchedule({ schedule_type: 'interval', interval_seconds: 7200 }, t)).toBe('Every 2 h')
+    expect(describeSchedule({ schedule_type: 'interval', interval_seconds: 45 }, t)).toBe('Every 45 s')
     expect(describeSchedule({ schedule_type: 'cron', cron: '0 9 * * *', timezone: 'Europe/Kyiv' }, t)).toBe('On schedule 0 9 * * * (Europe/Kyiv)')
     expect(describeSchedule({ schedule_type: 'once', run_at: null }, t)).toBe('Once, right after the start')
   })
@@ -373,6 +413,8 @@ describe('campaign wizard', () => {
     'GET /api/v1/chats/folders': () => json(200, []),
     'GET /api/v1/campaigns/chat-options': () => page([option(21, 'Alpha chat'), option(22, 'Beta chat')]),
     'GET /api/v1/campaigns/chat-options/all': () => json(200, [option(21, 'Alpha chat'), option(22, 'Beta chat')]),
+    'POST /api/v1/campaigns/schedule-check': () =>
+      json(200, { ok: true, repeating: true, required_seconds: 10, current_seconds: 7200, sends_per_account: 2, pause_seconds: 5, account_id: 1, account_name: 'Alice' }),
     ...extra,
   })
   const renderWizard = (path = '/campaigns/new') =>
@@ -431,13 +473,42 @@ describe('campaign wizard', () => {
       post_ids: [11],
       account_ids: [1],
       schedule_type: 'interval',
-      interval_minutes: 120,
+      interval_seconds: 7200,
       ai_mode: 'off',
       sender_mode: 'any',
       target_mode: 'groups',
     })
     expect(body.targets.map((t: { chat_id: number }) => t.chat_id)).toEqual([21, 22])
     expect(calls.some((c) => c.url.endsWith('/campaigns/9/start'))).toBe(true)
+  })
+
+  it('blocks saving a schedule that would pile up a queue, and says why', async () => {
+    const dense = { ok: false, repeating: true, required_seconds: 150, current_seconds: 60, sends_per_account: 5, pause_seconds: 30, account_id: 1, account_name: 'Alice' }
+    const calls = mockApi(wizardApi({ 'POST /api/v1/campaigns/schedule-check': () => json(200, dense) }))
+    renderWizard()
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Spring')
+    await userEvent.click(screen.getByRole('button', { name: /Content|What to post/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add post: First' }))
+    await userEvent.click(screen.getByRole('button', { name: /Accounts/ }))
+    await userEvent.click(await screen.findByLabelText(/Alice/))
+    await userEvent.click(screen.getByRole('button', { name: /Where/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add all (2)' }))
+    await userEvent.click(screen.getByRole('button', { name: /Schedule/ }))
+    await userEvent.click(screen.getByLabelText(/At an interval/))
+    await userEvent.clear(screen.getByLabelText('Every', { selector: 'input' }))
+    await userEvent.type(screen.getByLabelText('Every', { selector: 'input' }), '1')
+    await userEvent.selectOptions(screen.getByLabelText('Unit'), 'minutes')
+
+    const notice = await screen.findByText(/The interval is too short for these accounts and targets/, {}, { timeout: 3000 })
+    expect(notice.textContent).toContain('Account Alice must make 5 sends per run')
+    expect(notice.textContent).toContain('at least 2 min 30 s in all, while runs come every 1 min')
+    const check = calls.filter((c) => new URL(c.url).pathname.endsWith('/schedule-check')).at(-1)!
+    expect(await check.json()).toMatchObject({ schedule_type: 'interval', interval_seconds: 60, account_ids: [1] })
+
+    await userEvent.click(screen.getByRole('button', { name: /Review/ }))
+    expect((screen.getByRole('button', { name: 'Save and start' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Save as a draft' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/The interval is too short for the accounts/)).toBeTruthy()
   })
 
   it('keeps Next available but blocks saving until everything is filled in', async () => {
@@ -489,6 +560,6 @@ describe('campaign wizard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect((await screen.findByRole('alert')).textContent).toContain('The schedule is wrong')
     const patch = calls.find((c) => c.method === 'PATCH')!
-    expect(await patch.json()).toMatchObject({ name: 'Autumn', post_ids: [11], account_ids: [1], interval_minutes: 120, timezone: 'Europe/Kyiv' })
+    expect(await patch.json()).toMatchObject({ name: 'Autumn', post_ids: [11], account_ids: [1], interval_seconds: 7200, timezone: 'Europe/Kyiv' })
   })
 })

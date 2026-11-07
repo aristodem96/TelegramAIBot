@@ -56,6 +56,7 @@ def test_error_codes_are_translated_in_every_language():
     }  # fmt: skip
     # Retrying a send (api/v1/publications.py); POST_BLOCKED / ACCOUNT_NOT_ACTIVE come from the same service.
     codes |= {"PUBLICATION_NOT_RETRYABLE", "POST_BLOCKED", "ACCOUNT_NOT_ACTIVE"}
+    codes |= {"SCHEDULE_TOO_DENSE"}  # a schedule that would pile sends up in a queue (api/v1/campaigns.py)
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]
@@ -84,3 +85,15 @@ def test_publication_error_codes_have_a_plain_explanation_in_every_language():
         texts = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["pubError"]
         missing = sorted(codes - set(texts))
         assert not missing, f"{lang}.json lacks pubError texts for: {missing}"
+
+
+def test_campaign_skip_reasons_are_explained_in_every_language():
+    """The planner's reasons for skipping a target are shown with a name and a hint on the campaign page."""
+    source = (ROOT / "backend/app/services/posting/planner.py").read_text(encoding="utf-8")
+    reasons = set(re.findall(r'skipped\.append\(\([^,]+,\s*"([A-Z_]+)"\)\)', source))
+    assert {"NO_AVAILABLE_ACCOUNT", "ACCOUNT_LIMIT", "COMMENTS_DISABLED", "RUN_BACKLOG"} <= reasons
+    for lang in ("uk", "en", "ru"):
+        locale = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))
+        for section in ("skip", "skipHint"):
+            missing = sorted(reasons - set(locale[section]))
+            assert not missing, f"{lang}.json {section} lacks: {missing}"
