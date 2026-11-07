@@ -22,6 +22,7 @@ from app.schemas.chats import (
 )
 from app.schemas.common import Page
 from app.services.posting.exclusions import exclude_chats, include_chats
+from app.services.telegram.rights import can_send_text
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -29,10 +30,7 @@ LEAVE_STAGGER_SECONDS = 8  # between two groups left by one account: leaving in 
 
 
 def _can_write(chat: Chat, link: AccountChat) -> bool | None:
-    if chat.type == ChatType.CHANNEL or not link.rights:
-        return None
-    value = link.rights.get("send_text")
-    return None if value is None else bool(value)
+    return can_send_text(chat.type, link.rights)
 
 
 def _out(link: AccountChat, chat: Chat, account: TgAccount, folders: list[FolderRef], threshold: int) -> ChatLinkOut:

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     accounts,
     ai,
+    analytics,
     auth,
     campaigns,
     chats,
@@ -30,6 +31,7 @@ router.include_router(auth.router)
 router.include_router(me.router)
 router.include_router(accounts.router)
 router.include_router(ai.router)
+router.include_router(analytics.router)
 router.include_router(campaigns.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)

@@ -37,6 +37,9 @@ class Publication(TimestampMixin, Base):
         Index("ix_publications_user_created", "user_id", "created_at"),
         Index("ix_publications_account_created", "account_id", "created_at"),
         Index("ix_publications_status_scheduled", "status", "scheduled_at"),
+        # Analytics and history filter by the planned time inside one user / account (docs/modules/analytics.md).
+        Index("ix_publications_user_scheduled", "user_id", "scheduled_at"),
+        Index("ix_publications_account_scheduled", "account_id", "scheduled_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

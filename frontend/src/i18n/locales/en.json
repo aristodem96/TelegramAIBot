@@ -162,6 +162,7 @@
     "NAME_REQUIRED": "Give the campaign a name.",
     "NAME_TOO_LONG": "The name is too long (up to {{max}} characters).",
     "INVALID_TIMEZONE": "Unknown time zone: {{timezone}}.",
+    "INVALID_PERIOD": "Invalid period: the end must be after the start and the span at most {{max_days}} days.",
     "VALUE_OUT_OF_RANGE": "The value is out of range ({{min}}–{{max}}).",
     "PAUSE_RANGE_INVALID": "The minimal pause is greater than the maximal.",
     "END_BEFORE_START": "The end must be after the start.",

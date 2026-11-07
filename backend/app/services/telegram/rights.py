@@ -22,6 +22,14 @@ _BANNED_FLAGS: dict[str, tuple[str, ...]] = {
 RIGHT_NAMES = tuple(_BANNED_FLAGS)
 
 
+def can_send_text(chat_type: str, rights: dict[str, Any] | None) -> bool | None:
+    """Text allowed for the account in the chat; None = unknown, or a channel (it takes comments, not messages)."""
+    if chat_type == "channel" or not rights:
+        return None
+    value = rights.get("send_text")
+    return None if value is None else bool(value)
+
+
 def banned_rights_to_dict(rights: ChatBannedRights | None) -> dict[str, bool] | None:
     if rights is None:
         return None
