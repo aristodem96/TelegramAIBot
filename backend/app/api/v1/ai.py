@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, Db, get_owned_or_404, get_throttle
+from app.api.limits import check_ai_rate
 from app.models import AiTemplate, AiUsage, Post
 from app.schemas.ai import (
     EditIn,
@@ -27,8 +28,6 @@ from app.services.auth import Throttle
 from app.services.posting.formatting import to_html, utf16_len
 
 router = APIRouter(prefix="/ai", tags=["ai"])
-
-REQUESTS_PER_HOUR = 60  # a safety net against loops; the tariff limit on tokens comes with billing
 
 
 def _out(result: GenerationResult) -> GenerationOut:
@@ -60,12 +59,6 @@ def _out(result: GenerationResult) -> GenerationOut:
     )
 
 
-async def _limit(user_id: int, throttle: Throttle) -> None:
-    key = f"throttle:ai:{user_id}"
-    await throttle.check(key, REQUESTS_PER_HOUR)
-    await throttle.hit(key, 3600)
-
-
 # ---- generation and editing ----
 
 
@@ -76,7 +69,7 @@ async def generate(
     """Writes 1–5 variants of a post. Each is parsed and checked against Telegram's limits (those of a regular account,
     so it fits any sender). Nothing is saved: the panel saves the chosen variant as a post. 400 `AI_*` codes tell why
     the AI could not answer."""
-    await _limit(user.id, throttle)
+    await check_ai_rate(user.id, throttle)
     if body.template_id is not None:
         template = await get_owned_or_404(db, AiTemplate, body.template_id, user.id)
         result = await template_service.generate_from_template(db, template, variants=body.variants)
@@ -99,7 +92,7 @@ async def edit(
 ) -> GenerationOut:
     """Rewrites, shortens, expands or translates a post (1–3 versions). Premium emoji of the original are kept; a
     version with invented emoji comes back with `ok: false`. Save a version as a new post with the original's media."""
-    await _limit(user.id, throttle)
+    await check_ai_rate(user.id, throttle)
     if body.post_id is not None:
         post = await get_owned_or_404(db, Post, body.post_id, user.id)
         html, with_media, premium = to_html(post.text, post.entities), bool(post.media), post.has_premium_content

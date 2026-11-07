@@ -163,7 +163,18 @@
     "CAMPAIGN_ERROR": "Campaign error: {{message}}",
     "AI_CAMPAIGN_ERROR": "AI generation is unavailable: {{message}}",
     "PUBLICATION_NOT_RETRYABLE": "This send cannot be retried: it is already queued or sent.",
-    "SCHEDULE_TOO_DENSE": "The schedule is too dense for the accounts: sends would pile up in a queue. At least {{required_seconds}} s between runs are needed, now it is {{current_seconds}} s."
+    "SCHEDULE_TOO_DENSE": "The schedule is too dense for the accounts: sends would pile up in a queue. At least {{required_seconds}} s between runs are needed, now it is {{current_seconds}} s.",
+    "PROFILE_ERROR": "Profile change error: {{message}}",
+    "PROFILE_UNKNOWN_FIELD": "Unknown profile field.",
+    "PROFILE_NOT_DRAFT": "Only a draft can be changed.",
+    "PROFILE_BAD_AVATARS": "An avatar must be a photo you uploaded.",
+    "PROFILE_HAS_PROBLEMS": "The table has cells with errors: {{count}}. Fix them and try again.",
+    "PROFILE_NOT_ROLLBACKABLE": "Only a finished change can be rolled back.",
+    "PROFILE_ALREADY_ROLLED_BACK": "This change is already rolled back.",
+    "PROFILE_NOT_APPLYING": "Only a running change can be stopped.",
+    "PROFILE_NOTHING_TO_APPLY": "The draft changes nothing.",
+    "NOT_DRAFT": "Only a draft can be changed.",
+    "BAD_COUNT": "Invalid number of profiles."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1137,5 +1148,137 @@
     "plus1week": "+1 week",
     "inThePast": "This time has already passed.",
     "beforeStart": "The end is before the start."
+  },
+  "accountPicker": {
+    "accounts": "Accounts: {{count}}",
+    "all": "All",
+    "none": "None",
+    "search": "Search accounts",
+    "noAccounts": "No suitable accounts.",
+    "truncated": "Showing the first {{count}} accounts. Narrow the search to find others."
+  },
+  "profiles": {
+    "intro": "Change the name, bio, username and avatar of several accounts at once: from a template or by AI, with a preview and rollback.",
+    "new": "New change",
+    "newTitle": "New profile change",
+    "back": "Back to the list",
+    "steps": "Steps",
+    "step1": "Accounts",
+    "step2": "What to change",
+    "step1Hint": "Choose the accounts whose profile you want to change.",
+    "step2Hint": "Accounts chosen: {{count}}. Nothing changes in Telegram until you confirm the preview.",
+    "mode": "Method",
+    "mode_template": "From a template",
+    "mode_template_hint": "A name, bio or username with variables: “{brand} support #{n}”.",
+    "mode_ai": "By AI",
+    "mode_ai_hint": "Describe who the accounts are — AI writes different names and bios.",
+    "templateHint": "An empty field is not changed. Variables: {n} — the number of the account in the batch, {first_name} and {username} — current values; any others ({brand}, {city}) you set below.",
+    "field": {
+      "first_name": "First name",
+      "last_name": "Last name",
+      "bio": "Bio",
+      "username": "Username",
+      "avatar": "Avatar"
+    },
+    "placeholder": {
+      "first_name": "{brand} support #{n}",
+      "bio": "We reply every day, 9 am to 9 pm",
+      "username": "{brand}_support_{n}"
+    },
+    "sample": "E.g.: {{value}}",
+    "variables": "Values of the variables",
+    "aiDescription": "Who the accounts are",
+    "aiPlaceholder": "Managers of a coffee shop near the university, friendly tone",
+    "aiLanguage": "Language of the profiles",
+    "aiLanguageAuto": "Language of the description",
+    "aiUsernames": "Suggest usernames too",
+    "aiHint": "AI writes the first name, last name and bio; every account gets its own profile. You can fix them by hand in the preview. For 100 accounts it takes up to a minute.",
+    "aiWorking": "AI is writing profiles…",
+    "avatars": "Avatars: {{count}}",
+    "addAvatars": "Add photos",
+    "avatarsHint": "Photos from the library are handed out to the accounts in turn; you can change each one in the preview.",
+    "removeAvatar": "Remove {{name}}",
+    "setAvatar": "Choose an avatar for {{name}}",
+    "note": "Note (optional)",
+    "makePreview": "Create preview",
+    "batchTitle": "Change #{{id}}",
+    "status": {
+      "draft": "Draft",
+      "applying": "Applying",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "itemStatus": {
+      "draft": "Draft",
+      "pending": "Queued",
+      "done": "Changed",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "rollbackOf": "Rollback of change #{{id}}",
+    "rolledBackBy": "Rolled back in #{{id}}",
+    "accountsCount": "Accounts: {{count}}",
+    "counts": "Changed {{done}} of {{total}} · failed {{failed}} · skipped {{skipped}} · queued {{pending}}",
+    "warnings": "with a warning: {{count}}",
+    "empty_history": "No profile changes yet.",
+    "draftHint": "This is a draft. Check the table and fix any cell; an empty cell means no change. Edits are saved when you leave the field.",
+    "account": "Account",
+    "noUsername": "no username",
+    "keep": "No change",
+    "empty": "empty",
+    "cleared": "cleared",
+    "nothingToChange": "Nothing to change.",
+    "plannedAt": "Planned: {{time}}",
+    "problem": {
+      "EMPTY": "The first name cannot be empty.",
+      "TOO_LONG": "Longer than {{limit}} characters.",
+      "BAD_FORMAT": "Username: 5–32 characters, Latin letters, digits and _, starting with a letter.",
+      "VARIABLE": "A variable in curly braces is still unfilled.",
+      "NOT_ACTIVE": "Account not connected"
+    },
+    "problemsLeft": "Fix the cells with errors: {{count}}",
+    "apply": "Apply ({{count}})",
+    "deleteDraft": "Delete draft",
+    "aiRefill": "Rewrite with AI",
+    "aiRefillHint": "AI writes the names and bios of the whole table again; your edits in these fields will be replaced.",
+    "aiRun": "Write",
+    "pacing": "Accounts are changed one after another with a pause, which lowers the risk of Telegram limits. You can close the page.",
+    "cancel": "Stop",
+    "rollback": "Roll back",
+    "confirm": {
+      "apply": {
+        "title": "Apply the changes to {{count}} accounts?",
+        "text": "Profiles will really change in Telegram: account by account, with a pause. You can roll it back later.",
+        "button": "Apply"
+      },
+      "cancel": {
+        "title": "Stop the change?",
+        "text": "Accounts not yet changed are skipped. Those already changed stay as they are — you can roll them back.",
+        "button": "Stop"
+      },
+      "rollback": {
+        "title": "Roll back {{count}} changed accounts?",
+        "text": "Name, bio, username and photo return to the values before the change; the avatar that was uploaded is removed. A new change is created.",
+        "button": "Roll back"
+      },
+      "delete": {
+        "title": "Delete the draft?",
+        "text": "The draft will be deleted. Nothing was changed in Telegram.",
+        "button": "Delete"
+      }
+    },
+    "accountCard": "Profile",
+    "accountCardHint": "Changes of this account's name, bio, username and avatar.",
+    "changeProfile": "Change profile",
+    "accountCardEmpty": "This account's profile has not been changed through the panel yet.",
+    "allChanges": "All changes ({{count}})"
+  },
+  "profileErrors": {
+    "USERNAME_OCCUPIED": "The username is taken — the other changes were applied.",
+    "USERNAME_INVALID": "The username is not allowed — the other changes were applied.",
+    "ACCOUNT_DEAD": "The account session is dead, connect it again.",
+    "FirstNameInvalidError": "Telegram did not accept the first name.",
+    "AboutTooLongError": "The bio is too long for this account.",
+    "FloodWaitError": "Telegram asks to wait; the change will be repeated automatically."
   }
 }

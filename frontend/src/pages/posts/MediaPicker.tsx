@@ -29,18 +29,20 @@ type Props = {
   /** Files already in the post (they cannot be picked twice) and how many more fit. */
   taken: number[]
   room: number
+  /** Only these kinds can be chosen or uploaded as such (avatars: photos). The kind filter is fixed to them. */
+  kinds?: MediaKind[]
   onPick: (items: Media[]) => void
 }
 
 /** Choose files from the library, or upload new ones and pick them right away. */
-export function MediaPicker({ open, onOpenChange, taken, room, onPick }: Props) {
+export function MediaPicker({ open, onOpenChange, taken, room, kinds, onPick }: Props) {
   const { t } = useTranslation()
   const [kind, setKind] = useState('')
   const [q, setQ] = useState('')
   const [asDocument, setAsDocument] = useState(false)
   const [picked, setPicked] = useState<Media[]>([])
   const input = useRef<HTMLInputElement>(null)
-  const list = useMediaList({ kind: kind ? [kind as MediaKind] : undefined, q: q.trim() || undefined, limit: 60, offset: 0 }, open)
+  const list = useMediaList({ kind: kinds ?? (kind ? [kind as MediaKind] : undefined), q: q.trim() || undefined, limit: 60, offset: 0 }, open)
   const upload = useUploadMedia()
 
   function toggle(item: Media) {
@@ -57,7 +59,7 @@ export function MediaPicker({ open, onOpenChange, taken, room, onPick }: Props) 
     if (!files || files.length === 0) return
     upload.mutate(
       { files: Array.from(files), asDocument },
-      { onSuccess: (r) => setPicked((current) => [...current, ...r.items.filter((m) => !taken.includes(m.id) && !current.some((c) => c.id === m.id))].slice(0, room)) },
+      { onSuccess: (r) => setPicked((current) => [...current, ...r.items.filter((m) => !taken.includes(m.id) && !current.some((c) => c.id === m.id) && (!kinds || kinds.includes(m.kind)))].slice(0, room)) },
     )
     if (input.current) input.current.value = ''
   }
@@ -71,24 +73,30 @@ export function MediaPicker({ open, onOpenChange, taken, room, onPick }: Props) 
         </DialogHeader>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
           <Input type="search" aria-label={t('media.search')} placeholder={t('media.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <Select aria-label={t('media.kind')} className="sm:w-40" value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">{t('media.anyKind')}</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`media.kinds.${k}`)}
-              </option>
-            ))}
-          </Select>
+          {kinds ? (
+            <span className="hidden sm:block" />
+          ) : (
+            <Select aria-label={t('media.kind')} className="sm:w-40" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">{t('media.anyKind')}</option>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`media.kinds.${k}`)}
+                </option>
+              ))}
+            </Select>
+          )}
           <Button type="button" variant="outline" onClick={() => input.current?.click()} disabled={upload.isPending}>
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
             {t('media.upload')}
           </Button>
-          <input ref={input} type="file" multiple hidden data-testid="picker-input" onChange={(e) => onFiles(e.target.files)} />
+          <input ref={input} type="file" multiple hidden accept={kinds?.length === 1 && kinds[0] === 'photo' ? 'image/*' : undefined} data-testid="picker-input" onChange={(e) => onFiles(e.target.files)} />
         </div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Checkbox checked={asDocument} onChange={(e) => setAsDocument(e.target.checked)} />
-          {t('media.asDocument')}
-        </label>
+        {!kinds && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox checked={asDocument} onChange={(e) => setAsDocument(e.target.checked)} />
+            {t('media.asDocument')}
+          </label>
+        )}
         {upload.error && <Alert>{errorMessage(t, upload.error)}</Alert>}
         {upload.data?.failed.map((f) => (
           <Alert key={f.filename}>

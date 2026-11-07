@@ -25,7 +25,6 @@ from app.services.telegram.accounts import AccountError, PasswordRequired
 from app.services.telegram.join_links import LinkError
 from app.services.telegram.joiner import JoinTaskError
 from app.services.telegram.pool import AccountBusy
-from app.services.telegram.profiles import ProfileError
 from app.services.telegram.saved_import import ImportError_
 from app.services.telegram.sessions import InvalidSessionFile
 
@@ -66,7 +65,6 @@ SERVICE_ERRORS: dict[type[Exception], tuple[int, str]] = {
     AiCampaignError: (400, "AI_CAMPAIGN_ERROR"),
     InteractionError: (400, "INTERACTION_ERROR"),
     MediaError: (422, "MEDIA_ERROR"),
-    ProfileError: (400, "PROFILE_ERROR"),
     ImportError_: (400, "SAVED_IMPORT_ERROR"),
     JoinTaskError: (400, "JOIN_TASK_ERROR"),
     LinkError: (422, "INVALID_LINK"),

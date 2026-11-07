@@ -25,6 +25,7 @@ from app.models.enums import (
     ProfileBatchStatus,
     ProfileItemStatus,
 )
+from app.services.errors import ServiceError
 from app.services.events import account_event
 from app.services.media.storage import path_for
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
@@ -42,8 +43,10 @@ _USERNAME_ERRORS = {
 }
 
 
-class ProfileError(Exception):
-    pass
+class ProfileError(ServiceError):
+    """Profile batch errors; `code` is what the panel translates (default: a generic 400-like invalid input)."""
+
+    code = "PROFILE_ERROR"
 
 
 def _now() -> datetime:
@@ -63,23 +66,39 @@ def render(template: str, variables: dict[str, Any]) -> str:
     return string.Formatter().vformat(template, (), _Vars(variables)).strip()
 
 
-def problems(item: ProfileItem, account: TgAccount) -> list[str]:
-    """Why the item cannot be applied as is (lengths, username format, unknown variables)."""
-    found = []
+def problem_list(item: ProfileItem, account: TgAccount) -> list[tuple[str, str, int | None]]:
+    """Why the item cannot be applied as is: (field, code, limit). Codes: EMPTY, TOO_LONG (limit), BAD_FORMAT,
+    VARIABLE (an unfilled {variable}) and, for the pseudo-field "account", NOT_ACTIVE (the session is not connected).
+    The panel translates them next to the cell."""
+    found: list[tuple[str, str, int | None]] = []
+    if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        found.append(("account", "NOT_ACTIVE", None))
     if item.first_name is not None and not item.first_name.strip():
-        found.append("first name cannot be empty")
+        found.append(("first_name", "EMPTY", None))
     for name, limit in (("first_name", tg_limits.FIRST_NAME_MAX), ("last_name", tg_limits.LAST_NAME_MAX),
                         ("bio", tg_limits.bio_limit(account.is_premium))):  # fmt: skip
         value = getattr(item, name)
         if value and len(value) > limit:
-            found.append(f"{name} is longer than {limit}")
+            found.append((name, "TOO_LONG", limit))
     if item.username and not _USERNAME.match(item.username):
-        found.append("username: 5-32 letters, digits or _, starting with a letter")
+        found.append(("username", "BAD_FORMAT", None))
     for name in FIELDS:
         value = getattr(item, name)
         if value and re.search(r"\{\w+\}", value):
-            found.append(f"{name} has an unfilled variable")
+            found.append((name, "VARIABLE", None))
     return found
+
+
+def problems(item: ProfileItem, account: TgAccount) -> list[str]:
+    """The same as `problem_list`, as English sentences (CLI, error text)."""
+    texts = {
+        "EMPTY": lambda f, n: "first name cannot be empty",
+        "TOO_LONG": lambda f, n: f"{f} is longer than {n}",
+        "BAD_FORMAT": lambda f, n: "username: 5-32 letters, digits or _, starting with a letter",
+        "VARIABLE": lambda f, n: f"{f} has an unfilled variable",
+        "NOT_ACTIVE": lambda f, n: "the account is not connected",
+    }
+    return [texts[code](field, limit) for field, code, limit in problem_list(item, account)]
 
 
 async def create_batch(
@@ -96,10 +115,10 @@ async def create_batch(
     ids = list(dict.fromkeys(account_ids))
     accounts = {a.id: a for a in await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids)))}
     if len(accounts) != len(ids) or any(a.user_id != user_id for a in accounts.values()):
-        raise ProfileError("Some accounts do not exist or belong to another user")
+        raise ProfileError("Some accounts do not exist or belong to another user", code="NOT_FOUND", kind="not_found")
     unknown = set(templates or {}) - set(FIELDS)
     if unknown:
-        raise ProfileError(f"Unknown fields: {', '.join(sorted(unknown))}")
+        raise ProfileError(f"Unknown fields: {', '.join(sorted(unknown))}", code="PROFILE_UNKNOWN_FIELD")
     batch = ProfileBatch(user_id=user_id, note=note)
     db.add(batch)
     await db.flush()
@@ -122,24 +141,43 @@ async def create_batch(
 async def get_batch(db: AsyncSession, user_id: int, batch_id: int) -> ProfileBatch:
     batch = await db.get(ProfileBatch, batch_id)
     if batch is None or batch.user_id != user_id:
-        raise ProfileError(f"Batch #{batch_id} not found")
+        raise ProfileError(f"Batch #{batch_id} not found", code="NOT_FOUND", kind="not_found")
     return batch
 
 
 def _draft(batch: ProfileBatch) -> None:
     if batch.status != ProfileBatchStatus.DRAFT:
-        raise ProfileError("Only a draft can be changed")
+        raise ProfileError("Only a draft can be changed", code="PROFILE_NOT_DRAFT", kind="conflict")
+
+
+async def delete_draft(db: AsyncSession, batch: ProfileBatch) -> None:
+    """Throw away a draft that was not applied (applied batches stay in the history). Caller commits."""
+    _draft(batch)
+    await db.delete(batch)
 
 
 async def set_value(db: AsyncSession, batch: ProfileBatch, item_id: int, field: str, value: str | None) -> None:
     """Edit one cell of the preview. None = keep the account's current value. Caller commits."""
     _draft(batch)
     if field not in FIELDS:
-        raise ProfileError(f"Unknown field {field!r}")
+        raise ProfileError(f"Unknown field {field!r}", code="PROFILE_UNKNOWN_FIELD")
     item = next((i for i in batch.items if i.id == item_id), None)
     if item is None:
-        raise ProfileError(f"Item #{item_id} is not in the batch")
+        raise ProfileError(f"Item #{item_id} is not in the batch", code="NOT_FOUND", kind="not_found")
     setattr(item, field, value)
+
+
+async def set_avatar(db: AsyncSession, batch: ProfileBatch, item_id: int, media_id: int | None) -> None:
+    """The photo of one account in the preview (None = do not change the photo). Caller commits."""
+    _draft(batch)
+    item = next((i for i in batch.items if i.id == item_id), None)
+    if item is None:
+        raise ProfileError(f"Item #{item_id} is not in the batch", code="NOT_FOUND", kind="not_found")
+    if media_id is not None:
+        media = await db.get(MediaFile, media_id)
+        if media is None or media.user_id != batch.user_id or media.kind != "photo":
+            raise ProfileError("Avatars must be the user's uploaded photos", code="PROFILE_BAD_AVATARS")
+    item.avatar_media_id = media_id
 
 
 async def assign_avatars(db: AsyncSession, batch: ProfileBatch, media_ids: list[int]) -> None:
@@ -148,7 +186,7 @@ async def assign_avatars(db: AsyncSession, batch: ProfileBatch, media_ids: list[
     media = {m.id: m for m in await db.scalars(select(MediaFile).where(MediaFile.id.in_(media_ids)))}
     photos = [media[i] for i in media_ids if i in media and media[i].user_id == batch.user_id]
     if not photos or any(p.kind != "photo" for p in photos):
-        raise ProfileError("Avatars must be the user's uploaded photos")
+        raise ProfileError("Avatars must be the user's uploaded photos", code="PROFILE_BAD_AVATARS")
     for n, item in enumerate(batch.items):
         item.avatar_media_id = photos[n % len(photos)].id
 
@@ -170,7 +208,7 @@ async def start_batch(db: AsyncSession, batch: ProfileBatch, now: datetime | Non
     }
     errors = [f"account #{i.account_id}: {p}" for i in batch.items for p in problems(i, accounts[i.account_id])]
     if errors:
-        raise ProfileError("; ".join(errors))
+        raise ProfileError("; ".join(errors), code="PROFILE_HAS_PROBLEMS", params={"count": len(errors)})
     interval = timedelta(seconds=get_settings().profile_change_interval)
     order = 0
     for item in batch.items:
@@ -282,6 +320,18 @@ async def _finish(
     return f"{status.value} {code or ''}".strip()
 
 
+async def cancel_batch(db: AsyncSession, batch: ProfileBatch) -> None:
+    """Stop an applying batch: the accounts not yet changed are skipped, the changed ones stay (and can be rolled
+    back). Caller commits."""
+    if batch.status != ProfileBatchStatus.APPLYING:
+        raise ProfileError("Only an applying batch can be cancelled", code="PROFILE_NOT_APPLYING", kind="conflict")
+    for item in batch.items:
+        if item.status == ProfileItemStatus.PENDING:
+            item.status = ProfileItemStatus.SKIPPED
+    done = any(i.status == ProfileItemStatus.DONE for i in batch.items)
+    batch.status = ProfileBatchStatus.DONE if done else ProfileBatchStatus.CANCELLED
+
+
 # ---- rollback ----
 
 
@@ -289,7 +339,7 @@ async def rollback_batch(db: AsyncSession, batch: ProfileBatch, now: datetime | 
     """A new batch that brings back the old values of every applied account and removes avatars it uploaded.
     Started at once. Caller commits."""
     if batch.status not in (ProfileBatchStatus.DONE, ProfileBatchStatus.APPLYING):
-        raise ProfileError("Only an applied batch can be rolled back")
+        raise ProfileError("Only an applied batch can be rolled back", code="PROFILE_NOT_ROLLBACKABLE", kind="conflict")
     revert = ProfileBatch(user_id=batch.user_id, reverts_batch_id=batch.id, note=f"rollback of #{batch.id}")
     db.add(revert)
     await db.flush()

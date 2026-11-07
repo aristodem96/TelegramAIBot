@@ -15,6 +15,9 @@ import { HistoryPage } from '@/pages/history/HistoryPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { BatchPage } from '@/pages/profiles/BatchPage'
+import { NewProfilesPage } from '@/pages/profiles/NewProfilesPage'
+import { ProfilesPage } from '@/pages/profiles/ProfilesPage'
 import { MediaPage } from '@/pages/posts/MediaPage'
 import { PostEditorPage } from '@/pages/posts/PostEditorPage'
 import { PostsPage } from '@/pages/posts/PostsPage'
@@ -75,6 +78,9 @@ export default function App() {
           <Route path="campaigns/:id" element={<CampaignPage />} />
           <Route path="campaigns/:id/edit" element={<CampaignFormPage />} />
           <Route path="history" element={<HistoryPage />} />
+          <Route path="profiles" element={<ProfilesPage />} />
+          <Route path="profiles/new" element={<NewProfilesPage />} />
+          <Route path="profiles/:id" element={<BatchPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

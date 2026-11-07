@@ -49,6 +49,8 @@
 - Відкат: старі значення лише тих полів, що змінював пакет; завантажений аватар видаляється (головним стає попереднє фото).
 - CLI: `profile new|ai|avatars|set|show|apply|rollback` (`--now` — застосувати без воркера).
 - Перевірено вживу на тестовому акаунті: AI-профіль + аватар застосовано, відкат повернув усе як було (імʼя, bio, фото).
+- Веб-панель (4.9): майстер, таблиця-превʼю, прогрес, зупинка, історія й відкат — `modules/web-panel.md`, «Профілі акаунтів». Додано `cancel_batch`,
+  `delete_draft`, `set_avatar` і структуровані проблеми чернетки (`problem_list`); зайнятий username не ламає решту змін.
 
 ## Модель `AccountChat` (звʼязок акаунт ↔ група)
 `account_id, chat_id, rights (json), is_excluded, excluded_reason, excluded_at, consecutive_errors, last_success_at, last_error_at`
