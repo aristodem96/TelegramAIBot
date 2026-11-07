@@ -109,7 +109,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Me
+         * @description Own settings. Auto-leave makes the worker leave a group after repeated "write forbidden" errors.
+         */
+        patch: operations["update_me"];
         trace?: never;
     };
     "/api/v1/accounts": {
@@ -282,6 +286,67 @@ export interface paths {
         get: operations["list_account_events"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chats
+         * @description Chats of the user's accounts, one row per (account, chat), with rights, folders and sending-pool state.
+         */
+        get: operations["list_chats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description Telegram folders of the user's accounts (for the folder filter).
+         */
+        get: operations["list_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Chat Action
+         * @description Exclude from sending / return to the pool / leave the group, for one or many (account, chat) pairs.
+         *     Pairs that cannot take it are listed in `skipped`; leaving runs in the background, spaced out per account.
+         */
+        post: operations["run_chat_action"];
         delete?: never;
         options?: never;
         head?: never;
@@ -475,6 +540,105 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** ChatActionRequest */
+        ChatActionRequest: {
+            /** Items */
+            items: components["schemas"]["ChatRef"][];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "exclude" | "include" | "leave";
+            /**
+             * Reason
+             * @description exclude only: a note for the list
+             */
+            reason?: string | null;
+        };
+        /**
+         * ChatActionResult
+         * @description `done` = applied; leaving runs in the background (the account leaves one group after another).
+         */
+        ChatActionResult: {
+            /** Done */
+            done: components["schemas"]["ChatRef"][];
+            /** Skipped */
+            skipped: components["schemas"]["ChatActionSkipped"][];
+        };
+        /** ChatActionSkipped */
+        ChatActionSkipped: {
+            /** Account Id */
+            account_id: number;
+            /** Chat Id */
+            chat_id: number;
+            /** Code */
+            code: string;
+        };
+        /**
+         * ChatLinkOut
+         * @description One chat as one account sees it: membership, rights, sending-pool state and error streaks.
+         */
+        ChatLinkOut: {
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string;
+            /** Chat Id */
+            chat_id: number;
+            /** Tg Chat Id */
+            tg_chat_id: number;
+            type: components["schemas"]["ChatType"];
+            /** Title */
+            title: string;
+            /** Username */
+            username: string | null;
+            /** Members Count */
+            members_count: number | null;
+            /** Slowmode Seconds */
+            slowmode_seconds: number;
+            /** Has Comments */
+            has_comments: boolean;
+            /** Is Member */
+            is_member: boolean;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Can Write */
+            can_write: boolean | null;
+            /** Rights */
+            rights: {
+                [key: string]: unknown;
+            } | null;
+            /** Is Excluded */
+            is_excluded: boolean;
+            /** Excluded Reason */
+            excluded_reason: string | null;
+            /** Excluded At */
+            excluded_at: string | null;
+            /** Consecutive Errors */
+            consecutive_errors: number;
+            /** Write Forbidden Errors */
+            write_forbidden_errors: number;
+            /** Is Problem */
+            is_problem: boolean;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Last Error At */
+            last_error_at: string | null;
+            /** Folders */
+            folders: components["schemas"]["FolderRef"][];
+        };
+        /** ChatRef */
+        ChatRef: {
+            /** Account Id */
+            account_id: number;
+            /** Chat Id */
+            chat_id: number;
+        };
+        /**
+         * ChatType
+         * @enum {string}
+         */
+        ChatType: "channel" | "group" | "supergroup";
         /** Credentials */
         Credentials: {
             /** Email */
@@ -513,6 +677,33 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * FolderOut
+         * @description A Telegram folder of an account; `chats_count` = its chats the service knows (synced).
+         */
+        FolderOut: {
+            /** Id */
+            id: number;
+            /** Account Id */
+            account_id: number;
+            /** Title */
+            title: string;
+            /** Emoticon */
+            emoticon: string | null;
+            /** Is Chatlist */
+            is_chatlist: boolean;
+            /** Chats Count */
+            chats_count: number;
+            /** Synced At */
+            synced_at: string | null;
+        };
+        /** FolderRef */
+        FolderRef: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
         };
         /** ImportBatchOut */
         ImportBatchOut: {
@@ -604,6 +795,17 @@ export interface components {
         Page_AccountOut_: {
             /** Items */
             items: components["schemas"]["AccountOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ChatLinkOut] */
+        Page_ChatLinkOut_: {
+            /** Items */
+            items: components["schemas"]["ChatLinkOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -716,6 +918,14 @@ export interface components {
          * @enum {string}
          */
         UserRole: "user" | "admin" | "owner";
+        /**
+         * UserUpdate
+         * @description Settings the user changes themselves; only the fields that are sent change.
+         */
+        UserUpdate: {
+            /** Auto Leave Forbidden Chats */
+            auto_leave_forbidden_chats?: boolean | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1027,6 +1237,66 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -1696,6 +1966,193 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_EventOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_chats: {
+        parameters: {
+            query?: {
+                account_id?: number[] | null;
+                type?: components["schemas"]["ChatType"][] | null;
+                /** @description Only chats of this folder (of one account) */
+                folder_id?: number | null;
+                /** @description active = in the sending pool, excluded = member but excluded, problem = errors in a row, left = no longer a member. Without it: every chat the account is a member of. */
+                state?: string | null;
+                /** @description Text allowed / forbidden (channels are left out) */
+                can_write?: boolean | null;
+                /** @description Search in title and @username */
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ChatLinkOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_folders: {
+        parameters: {
+            query?: {
+                account_id?: number[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_chat_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatActionResult"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

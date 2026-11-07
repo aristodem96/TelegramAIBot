@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
+import { ChatsPage } from '@/pages/chats/ChatsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -53,6 +54,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="accounts/:id" element={<AccountPage />} />
+          <Route path="chats" element={<ChatsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

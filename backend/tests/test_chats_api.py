@@ -1,0 +1,213 @@
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.api.queue import Queue, get_queue
+from app.core import crypto
+from app.db.session import get_db
+from app.main import create_app
+from app.models import AccountChat, AccountFolder, Chat, TgAccount, User
+from app.models.enums import AccountStatus, ChatType
+
+from app.core.security import create_access_token  # isort: skip
+
+
+class FakePool:
+    def __init__(self) -> None:
+        self.jobs: list[tuple[str, tuple, str | None, float | None]] = []
+
+    async def enqueue_job(self, function, *args, _job_id=None, _defer_by=None):
+        self.jobs.append((function, args, _job_id, _defer_by))
+
+
+def auth(user) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
+
+
+@pytest.fixture
+async def world(db):
+    a, b = User(email="a@x.io"), User(email="b@x.io")
+    db.add_all([a, b])
+    await db.flush()
+
+    def acct(user, i, **kw) -> TgAccount:
+        return TgAccount(user_id=user.id, tg_user_id=i, session_enc=crypto.encrypt("S"), **kw)
+
+    a1 = acct(a, 1, username="alice", first_name="Alice")
+    a2 = acct(a, 2, username="bob", status=AccountStatus.DEAD)
+    b1 = acct(b, 3, username="mallory")
+    g1 = Chat(tg_chat_id=-1001, type=ChatType.SUPERGROUP, title="Crypto Chat", username="cryptochat")
+    g2 = Chat(tg_chat_id=-1002, type=ChatType.SUPERGROUP, title="Silent", slowmode_seconds=30)
+    ch = Chat(tg_chat_id=-1003, type=ChatType.CHANNEL, title="News", linked_chat_id=-1001)
+    old = Chat(tg_chat_id=-1004, type=ChatType.GROUP, title="Old")
+    db.add_all([a1, a2, b1, g1, g2, ch, old])
+    await db.flush()
+    link = lambda acc, chat, **kw: AccountChat(account_id=acc.id, chat_id=chat.id, **kw)  # noqa: E731
+    l11 = link(a1, g1, rights={"send_text": True}, consecutive_errors=3, write_forbidden_errors=2)
+    l12 = link(a1, g2, rights={"send_text": False}, is_excluded=True, excluded_reason="muted")
+    l1c = link(a1, ch)
+    l1_left = link(a1, old, is_member=False)
+    l21 = link(a2, g1, rights={"send_text": True})
+    lb = link(b1, g1)
+    db.add_all([l11, l12, l1c, l1_left, l21, lb])
+    await db.flush()
+    db.add(AccountFolder(account_id=a1.id, tg_filter_id=2, title="Work", chat_ids=[g1.id, ch.id]))
+    db.add(AccountFolder(account_id=b1.id, tg_filter_id=2, title="Secret", chat_ids=[g1.id]))
+    await db.commit()
+
+    app = create_app()
+    pool = FakePool()
+
+    async def override_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_queue] = lambda: Queue(pool)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        yield type("W", (), dict(c=client, a=a, b=b, a1=a1, a2=a2, b1=b1, g1=g1, g2=g2, ch=ch, pool=pool, db=db))
+
+
+async def titles(w, **params):
+    r = await w.c.get("/api/v1/chats", params=params, headers=auth(w.a))
+    assert r.status_code == 200, r.text
+    return [(x["account_id"], x["title"]) for x in r.json()["items"]]
+
+
+async def test_list_shows_only_own_member_chats_by_default(world):
+    w = world
+    got = await titles(w)
+    assert (w.a1.id, "Crypto Chat") in got and (w.a2.id, "Crypto Chat") in got
+    assert (w.a1.id, "Old") not in got  # left
+    assert all(acc != w.b1.id for acc, _ in got)  # another user's account never shows
+    assert (await w.c.get("/api/v1/chats")).status_code == 401
+
+
+async def test_filters(world):
+    w = world
+    assert await titles(w, state="left") == [(w.a1.id, "Old")]
+    assert await titles(w, state="excluded") == [(w.a1.id, "Silent")]
+    assert await titles(w, state="problem") == [(w.a1.id, "Crypto Chat")]
+    assert sorted(await titles(w, state="active")) == sorted(
+        [(w.a1.id, "Crypto Chat"), (w.a2.id, "Crypto Chat"), (w.a1.id, "News")]
+    )
+    assert await titles(w, type="channel") == [(w.a1.id, "News")]
+    assert await titles(w, account_id=w.a2.id) == [(w.a2.id, "Crypto Chat")]
+    assert await titles(w, q="CRYPTOCH", account_id=w.a1.id) == [(w.a1.id, "Crypto Chat")]  # title or @username
+    assert await titles(w, q="%") == []
+    assert await titles(w, can_write="false") == [(w.a1.id, "Silent")]
+    assert sorted(await titles(w, can_write="true")) == sorted([(w.a1.id, "Crypto Chat"), (w.a2.id, "Crypto Chat")])
+
+
+async def test_folder_filter_and_folder_refs(world):
+    w = world
+    folders = (await w.c.get("/api/v1/chats/folders", headers=auth(w.a))).json()
+    assert [(f["title"], f["chats_count"]) for f in folders] == [("Work", 2)]  # the other user's folder is not listed
+    work = folders[0]["id"]
+    assert sorted(await titles(w, folder_id=work)) == sorted([(w.a1.id, "Crypto Chat"), (w.a1.id, "News")])
+    secret = await w.db.scalar(select(AccountFolder.id).where(AccountFolder.title == "Secret"))
+    assert await titles(w, folder_id=secret) == []  # not mine: matches nothing
+
+    items = (await w.c.get("/api/v1/chats", params={"account_id": w.a1.id}, headers=auth(w.a))).json()["items"]
+    by_title = {i["title"]: i for i in items}
+    assert [f["title"] for f in by_title["Crypto Chat"]["folders"]] == ["Work"]
+    assert by_title["Silent"]["folders"] == []
+
+
+async def test_item_fields(world):
+    w = world
+    items = (await w.c.get("/api/v1/chats", params={"account_id": w.a1.id}, headers=auth(w.a))).json()["items"]
+    by_title = {i["title"]: i for i in items}
+    crypto_chat, silent, news = by_title["Crypto Chat"], by_title["Silent"], by_title["News"]
+    assert crypto_chat["is_problem"] is True and crypto_chat["write_forbidden_errors"] == 2
+    assert crypto_chat["account_name"] == "Alice" and crypto_chat["can_write"] is True
+    assert silent["can_write"] is False and silent["is_excluded"] and silent["excluded_reason"] == "muted"
+    assert silent["is_problem"] is False and silent["slowmode_seconds"] == 30
+    assert news["has_comments"] is True and news["can_write"] is None
+
+
+async def test_paging(world):
+    w = world
+    r = await w.c.get("/api/v1/chats", params={"limit": 2, "offset": 2}, headers=auth(w.a))
+    body = r.json()
+    assert body["total"] == 4 and len(body["items"]) == 2 and body["offset"] == 2
+
+
+async def test_exclude_and_include(world):
+    w = world
+    ref = {"account_id": w.a1.id, "chat_id": w.g1.id}
+    r = await w.c.post(
+        "/api/v1/chats/actions", json={"items": [ref], "action": "exclude", "reason": " spam "}, headers=auth(w.a)
+    )
+    assert r.status_code == 200 and r.json() == {"done": [ref], "skipped": []}
+    link = await w.db.scalar(
+        select(AccountChat).where(AccountChat.account_id == w.a1.id, AccountChat.chat_id == w.g1.id)
+    )
+    await w.db.refresh(link)
+    assert link.is_excluded and link.excluded_reason == "spam"
+
+    r = await w.c.post("/api/v1/chats/actions", json={"items": [ref], "action": "include"}, headers=auth(w.a))
+    assert r.json()["done"] == [ref]
+    await w.db.refresh(link)
+    assert not link.is_excluded and link.consecutive_errors == 0 and link.excluded_reason is None
+
+
+async def test_actions_skip_foreign_missing_and_left(world):
+    w = world
+    old = await w.db.scalar(select(Chat).where(Chat.title == "Old"))
+    items = [
+        {"account_id": w.b1.id, "chat_id": w.g1.id},  # someone else's account
+        {"account_id": w.a1.id, "chat_id": 99999},  # no such link
+        {"account_id": w.a1.id, "chat_id": old.id},  # already left
+        {"account_id": w.a1.id, "chat_id": w.g2.id},
+    ]
+    r = await w.c.post("/api/v1/chats/actions", json={"items": items, "action": "exclude"}, headers=auth(w.a))
+    body = r.json()
+    assert body["done"] == [{"account_id": w.a1.id, "chat_id": w.g2.id}]
+    assert [(s["chat_id"], s["code"]) for s in body["skipped"]] == [
+        (w.g1.id, "NOT_FOUND"),
+        (99999, "NOT_FOUND"),
+        (old.id, "NOT_MEMBER"),
+    ]
+    link = await w.db.scalar(select(AccountChat).where(AccountChat.account_id == w.b1.id))
+    await w.db.refresh(link)
+    assert not link.is_excluded  # the other user's link is untouched
+
+
+async def test_leave_is_queued_and_staggered(world):
+    w = world
+    items = [
+        {"account_id": w.a1.id, "chat_id": w.g1.id},
+        {"account_id": w.a1.id, "chat_id": w.g2.id},
+        {"account_id": w.a2.id, "chat_id": w.g1.id},  # the account is dead
+    ]
+    r = await w.c.post("/api/v1/chats/actions", json={"items": items, "action": "leave"}, headers=auth(w.a))
+    body = r.json()
+    assert [d["chat_id"] for d in body["done"]] == [w.g1.id, w.g2.id]
+    assert body["skipped"] == [{"account_id": w.a2.id, "chat_id": w.g1.id, "code": "ACCOUNT_NOT_ACTIVE"}]
+    first, second = w.pool.jobs
+    assert first[0] == "leave_chat" and first[1] == (w.a1.id, w.g1.id, "manual") and first[3] is None
+    assert second[3] and second[3] > 0  # the second group of the same account waits
+
+
+async def test_actions_validation(world):
+    w = world
+    r = await w.c.post("/api/v1/chats/actions", json={"items": [], "action": "leave"}, headers=auth(w.a))
+    assert r.status_code == 422 and r.json()["code"] == "VALIDATION_ERROR"
+    r = await w.c.post(
+        "/api/v1/chats/actions", json={"items": [{"account_id": 1, "chat_id": 1}], "action": "ban"}, headers=auth(w.a)
+    )
+    assert r.status_code == 422
+
+
+async def test_auto_leave_setting(world):
+    w = world
+    assert (await w.c.get("/api/v1/me", headers=auth(w.a))).json()["auto_leave_forbidden_chats"] is False
+    r = await w.c.patch("/api/v1/me", json={"auto_leave_forbidden_chats": True}, headers=auth(w.a))
+    assert r.status_code == 200 and r.json()["auto_leave_forbidden_chats"] is True
+    await w.db.refresh(w.a)
+    assert w.a.auto_leave_forbidden_chats is True
+    await w.db.refresh(w.b)
+    assert w.b.auto_leave_forbidden_chats is False  # per user
+    r = await w.c.patch("/api/v1/me", json={}, headers=auth(w.a))
+    assert r.json()["auto_leave_forbidden_chats"] is True  # nothing sent, nothing changed

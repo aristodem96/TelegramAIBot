@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { ChatsList } from '@/pages/chats/ChatsList'
 
 import { apiFrom, ConnectionFields, emptyConnection, proxyFrom, type ConnectionValue } from './ConnectionFields'
 import { DeleteDialog } from './DeleteDialog'
@@ -327,6 +328,15 @@ export function AccountPage() {
       </div>
 
       <ConnectionCard key={`${a.id}-${a.api_id}-${a.proxy?.host}-${a.proxy?.port}-${a.proxy?.type}`} account={a} />
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('account.chats')}</CardTitle>
+          <CardDescription>{t('account.chatsHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChatsList accountId={a.id} />
+        </CardContent>
+      </Card>
       <EventsCard id={a.id} />
 
       {dialog === 'limits' && (

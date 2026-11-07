@@ -104,6 +104,11 @@ export async function logout() {
   }
 }
 
+/** The user object changed on the server (a setting): keep the session, replace the profile. */
+export function updateUser(user: User) {
+  if (state.status === 'authenticated') setState({ status: 'authenticated', user })
+}
+
 export async function changePassword(currentPassword: string, newPassword: string) {
   applySession(
     unwrap(

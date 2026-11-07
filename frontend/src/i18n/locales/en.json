@@ -109,7 +109,8 @@
     "IMPORT_FAILED": "Could not connect the account. Try again.",
     "ACCOUNT_NOT_ACTIVE": "The account is not active.",
     "ACCOUNT_DEAD": "The account session is dead.",
-    "NOT_DISCONNECTED": "The account is not switched off."
+    "NOT_DISCONNECTED": "The account is not switched off.",
+    "NOT_MEMBER": "The account is no longer in this group."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -255,7 +256,9 @@
     "apiOwn": "Own api_id",
     "apiDefault": "service keys",
     "limits": "Pace & limits",
-    "limitsHint": "Empty values come from the service settings."
+    "limitsHint": "Empty values come from the service settings.",
+    "chats": "Chats and folders",
+    "chatsHint": "Groups and channels of this account, their rights and Telegram folders."
   },
   "events": {
     "connected": "Connected",
@@ -270,5 +273,62 @@
     "activity": "Activity in pauses",
     "interaction": "Account interaction",
     "error": "Error"
+  },
+  "chatType": {
+    "supergroup": "Supergroup",
+    "group": "Group",
+    "channel": "Channel"
+  },
+  "chats": {
+    "search": "Search by title or @username",
+    "account": "Account",
+    "anyAccount": "All accounts",
+    "folder": "Folder",
+    "anyFolder": "All folders",
+    "folderNeedsAccount": "Pick an account first: folders belong to an account",
+    "state": "State",
+    "anyState": "All with an account in them",
+    "type": "Type",
+    "anyType": "All types",
+    "rights": "Rights",
+    "anyRights": "Rights: any",
+    "canWrite": "Can write",
+    "cannotWrite": "Cannot write",
+    "chat": "Chat",
+    "folders": "Folders",
+    "members": "members: {{count}}",
+    "slowmode": "slow mode {{seconds}} s",
+    "admin": "admin",
+    "write": {
+      "yes": "Can write",
+      "no": "Cannot write",
+      "unknown": "Unknown",
+      "comments": "Comments"
+    },
+    "pool": {
+      "active": "In sending",
+      "excluded": "Excluded",
+      "problem": "Problem",
+      "left": "Left"
+    },
+    "errorsInRow": "errors in a row: {{count}}",
+    "lastSuccess": "last success {{time}}",
+    "exclude": "Exclude from sending",
+    "include": "Return to sending",
+    "leave": "Leave the group",
+    "leaveHint": "The account cannot write to this group",
+    "leaveTitle": "Leave {{count}} group(s)?",
+    "leaveDescription": "The accounts leave one group after another, with pauses. The groups are excluded from sending. You can only come back by joining again.",
+    "leaveConfirm": "Leave",
+    "done": {
+      "exclude": "Excluded: {{count}}",
+      "include": "Returned: {{count}}",
+      "leave": "Leaving started: {{count}}"
+    },
+    "nothingFound": "Nothing found",
+    "empty": "No chats yet",
+    "emptyHint": "Chats appear after an account sync (the \"Sync chats\" button on the accounts page).",
+    "autoLeave": "Automatically leave groups where writing is forbidden",
+    "autoLeaveHint": "After several \"write forbidden\" errors in a row the account leaves the group by itself. Channels without comments are left alone. Off by default."
   }
 }

@@ -17,9 +17,12 @@ class Queue:
     def __init__(self, pool: ArqRedis) -> None:
         self._pool = pool
 
-    async def enqueue(self, function: str, *args: Any, job_id: str | None = None) -> None:
+    async def enqueue(
+        self, function: str, *args: Any, job_id: str | None = None, defer_by: float | None = None
+    ) -> None:
+        extra = {} if defer_by is None else {"_defer_by": defer_by}
         try:
-            await self._pool.enqueue_job(function, *args, _job_id=job_id)
+            await self._pool.enqueue_job(function, *args, _job_id=job_id, **extra)
         except Exception as exc:  # noqa: BLE001 - Redis down, connection reset, ...
             raise ApiError(503, "QUEUE_UNAVAILABLE", "The job queue is not available, try again later") from exc
 
