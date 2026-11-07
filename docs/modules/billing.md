@@ -33,3 +33,13 @@
 - Перевірка лімітів тарифу в API (створення) і у воркері (публікація).
 - Після закінчення підписки кампанії ставляться на паузу; grace-період — налаштування.
 - Нагадування про закінчення підписки.
+
+## Реалізація
+- **Моделі**: `Plan` (тарифи, ліміти колонками, `NULL` = без ліміту; значення з таблиці вище лежать у БД і правляться без деплою;
+  `ensure_default_plans` лише додає відсутні), `Subscription` (один рядок на користувача: тариф, `started_at`, `active_until`, `is_trial`).
+  Стан `trial` / `active` / `grace` / `expired` не зберігається, а рахується з дат (ADR-026, `BILLING_GRACE_DAYS`).
+- **Тріал** — `grant_trial` при реєстрації (`BILLING_TRIAL_DAYS`, 3); повторно не видається, бо рядок підписки лишається назавжди.
+  Користувач без підписки вважається `expired` з лімітами Start.
+- **Права й використання**: `services/billing/subscription.py` (`get_entitlement`, `grant_plan`), `services/billing/usage.py` (облік за ADR-026).
+- **API**: `GET /billing/plans` (активні тарифи), `GET /billing/subscription` (тариф, стан, `active_until`, `grace_until`, по кожному ліміту
+  `limit` / `used` / `over`). CLI: `python -m app.cli user plan <id> [--plan pro --days 30]` — показати або видати тариф вручну.

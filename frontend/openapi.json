@@ -3538,6 +3538,144 @@
         }
       }
     },
+    "/api/v1/billing/plans": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Plans",
+        "description": "Tariffs the user can choose from, the cheapest first.",
+        "operationId": "plans",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanOut"
+                  },
+                  "type": "array",
+                  "title": "Response Plans"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/billing/subscription": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Subscription",
+        "description": "Current plan and state (trial / active / grace / expired) with the usage of every limit.",
+        "operationId": "subscription",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/campaigns": {
       "get": {
         "tags": [
@@ -16173,6 +16311,52 @@
         ],
         "title": "LastRunOut"
       },
+      "LimitKind": {
+        "type": "string",
+        "enum": [
+          "accounts",
+          "chats_per_account",
+          "publications_per_day",
+          "ai_generations",
+          "active_campaigns"
+        ],
+        "title": "LimitKind",
+        "description": "What a plan limits (ADR-026); the same names are used in the API and the panel texts."
+      },
+      "LimitUsageOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LimitKind"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "over": {
+            "type": "boolean",
+            "title": "Over"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "limit",
+          "used",
+          "over"
+        ],
+        "title": "LimitUsageOut"
+      },
       "LimitsUpdate": {
         "properties": {
           "ids": {
@@ -17314,6 +17498,100 @@
         "type": "object",
         "title": "PersonaUpdate",
         "description": "Only the sent fields change."
+      },
+      "PlanOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "price_usdt": {
+            "type": "number",
+            "title": "Price Usdt"
+          },
+          "period_days": {
+            "type": "integer",
+            "title": "Period Days"
+          },
+          "max_accounts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Accounts"
+          },
+          "max_chats_per_account": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Chats Per Account"
+          },
+          "max_publications_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Publications Per Day"
+          },
+          "max_ai_generations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Ai Generations"
+          },
+          "max_active_campaigns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Active Campaigns"
+          },
+          "analytics": {
+            "type": "string",
+            "title": "Analytics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "price_usdt",
+          "period_days",
+          "max_accounts",
+          "max_chats_per_account",
+          "max_publications_per_day",
+          "max_ai_generations",
+          "max_active_campaigns",
+          "analytics"
+        ],
+        "title": "PlanOut",
+        "description": "A tariff; `None` in a limit means unlimited."
       },
       "PostCreate": {
         "properties": {
@@ -19179,6 +19457,81 @@
           "group"
         ],
         "title": "StopOut"
+      },
+      "SubscriptionOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubscriptionState"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "active_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Until"
+          },
+          "grace_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Until"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitUsageOut"
+            },
+            "type": "array",
+            "title": "Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "state",
+          "started_at",
+          "active_until",
+          "grace_until",
+          "limits"
+        ],
+        "title": "SubscriptionOut",
+        "description": "The current plan, state and how much of each limit is used (ADR-026)."
+      },
+      "SubscriptionState": {
+        "type": "string",
+        "enum": [
+          "trial",
+          "active",
+          "grace",
+          "expired"
+        ],
+        "title": "SubscriptionState",
+        "description": "Derived from `Subscription` dates and the grace period, never stored (ADR-026)."
       },
       "TargetIn": {
         "properties": {

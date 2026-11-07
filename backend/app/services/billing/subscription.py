@@ -1,0 +1,117 @@
+"""Subscription state and rights of a user (ADR-026)."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.models import Plan, Subscription
+from app.models.enums import LimitKind, SubscriptionState
+from app.services.billing.plans import TRIAL_PLAN_CODE, ensure_default_plans, get_plan
+
+
+class BillingError(Exception):
+    pass
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def state_of(sub: Subscription, now: datetime, grace_days: int) -> SubscriptionState:
+    if now < sub.active_until:
+        return SubscriptionState.TRIAL if sub.is_trial else SubscriptionState.ACTIVE
+    if now < sub.active_until + timedelta(days=grace_days):
+        return SubscriptionState.GRACE
+    return SubscriptionState.EXPIRED
+
+
+@dataclass(frozen=True)
+class Entitlement:
+    """What the user may do right now: the plan whose limits apply and the state of the subscription."""
+
+    plan: Plan
+    state: SubscriptionState
+    started_at: datetime | None
+    active_until: datetime | None
+    grace_until: datetime | None
+
+    @property
+    def is_running(self) -> bool:
+        """Sending, running campaigns and creating things are allowed (trial, paid or grace)."""
+        return self.state != SubscriptionState.EXPIRED
+
+    def limit(self, kind: LimitKind) -> int | None:
+        """The numeric limit of the plan; `None` = unlimited."""
+        return {
+            LimitKind.ACCOUNTS: self.plan.max_accounts,
+            LimitKind.CHATS_PER_ACCOUNT: self.plan.max_chats_per_account,
+            LimitKind.PUBLICATIONS_PER_DAY: self.plan.max_publications_per_day,
+            LimitKind.AI_GENERATIONS: self.plan.max_ai_generations,
+            LimitKind.ACTIVE_CAMPAIGNS: self.plan.max_active_campaigns,
+        }[kind]
+
+
+async def get_entitlement(db: AsyncSession, user_id: int, now: datetime | None = None) -> Entitlement:
+    """The user's subscription state. A user without a subscription (never got a trial) counts as expired with the
+    limits of the trial plan, so nothing runs until a plan is granted or paid."""
+    now = now or _now()
+    sub = await db.scalar(select(Subscription).where(Subscription.user_id == user_id))
+    if sub is None:
+        await ensure_default_plans(db)
+        plan = await get_plan(db, TRIAL_PLAN_CODE)
+        assert plan is not None
+        return Entitlement(plan, SubscriptionState.EXPIRED, None, None, None)
+    plan = await db.get(Plan, sub.plan_id)
+    assert plan is not None
+    grace = timedelta(days=get_settings().billing_grace_days)
+    return Entitlement(
+        plan=plan,
+        state=state_of(sub, now, get_settings().billing_grace_days),
+        started_at=sub.started_at,
+        active_until=sub.active_until,
+        grace_until=sub.active_until + grace,
+    )
+
+
+async def grant_trial(db: AsyncSession, user_id: int, now: datetime | None = None) -> Subscription | None:
+    """The one-time trial (Start limits). Does nothing when the user already has a subscription row, so the trial
+    cannot be repeated."""
+    if await db.scalar(select(Subscription.id).where(Subscription.user_id == user_id)):
+        return None
+    days = get_settings().billing_trial_days
+    if days <= 0:
+        return None
+    await ensure_default_plans(db)
+    plan = await get_plan(db, TRIAL_PLAN_CODE)
+    assert plan is not None
+    now = now or _now()
+    sub = Subscription(
+        user_id=user_id, plan_id=plan.id, started_at=now, active_until=now + timedelta(days=days), is_trial=True
+    )
+    db.add(sub)
+    await db.flush()
+    return sub
+
+
+async def grant_plan(
+    db: AsyncSession, user_id: int, plan_code: str, days: int, now: datetime | None = None
+) -> Subscription:
+    """Give a plan manually (CLI now, admin panel in Phase 7): the same plan is extended, another one starts now."""
+    plan = await get_plan(db, plan_code)
+    if plan is None:
+        raise BillingError(f"Unknown plan: {plan_code}")
+    now = now or _now()
+    sub = await db.scalar(select(Subscription).where(Subscription.user_id == user_id).with_for_update())
+    if sub is None:
+        sub = Subscription(user_id=user_id, plan_id=plan.id, started_at=now, active_until=now + timedelta(days=days))
+        db.add(sub)
+    elif sub.plan_id == plan.id and not sub.is_trial:
+        sub.active_until = max(sub.active_until, now) + timedelta(days=days)
+    else:
+        sub.plan_id, sub.is_trial = plan.id, False
+        sub.started_at, sub.active_until = now, now + timedelta(days=days)
+    await db.flush()
+    return sub

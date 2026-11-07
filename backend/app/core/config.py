@@ -36,6 +36,9 @@ class Settings(BaseSettings):
 
     cryptobot_token: SecretStr | None = None
     cryptobot_testnet: bool = True
+    # Subscription (ADR-026): free trial for a new user (Start limits) and the grace period after a subscription ends.
+    billing_trial_days: int = Field(default=3, ge=0)
+    billing_grace_days: int = Field(default=3, ge=0)
 
     # Uploaded media files (local storage; relative to the backend dir, shared with containers via the mount).
     media_root: str = "data/media"

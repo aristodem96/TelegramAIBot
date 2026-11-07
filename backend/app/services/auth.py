@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.security import hash_password, verify_password
 from app.models import RefreshToken, User
 from app.models.enums import UserStatus
+from app.services.billing.subscription import grant_trial
 from app.services.errors import ServiceError
 
 PASSWORD_MIN, PASSWORD_MAX = 8, 128
@@ -108,6 +109,7 @@ async def register(db: AsyncSession, email: str, password: str, *, accept_terms:
     user = User(email=email, password_hash=hash_password(password), terms_accepted_at=now, last_login_at=now)
     db.add(user)
     await db.flush()
+    await grant_trial(db, user.id, now)  # once per user (ADR-026)
     return user
 
 

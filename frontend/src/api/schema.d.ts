@@ -558,6 +558,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plans
+         * @description Tariffs the user can choose from, the cheapest first.
+         */
+        get: operations["plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subscription
+         * @description Current plan and state (trial / active / grace / expired) with the usage of every limit.
+         */
+        get: operations["subscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns": {
         parameters: {
             query?: never;
@@ -3478,6 +3518,22 @@ export interface components {
             skipped_total: number;
         };
         /**
+         * LimitKind
+         * @description What a plan limits (ADR-026); the same names are used in the API and the panel texts.
+         * @enum {string}
+         */
+        LimitKind: "accounts" | "chats_per_account" | "publications_per_day" | "ai_generations" | "active_campaigns";
+        /** LimitUsageOut */
+        LimitUsageOut: {
+            kind: components["schemas"]["LimitKind"];
+            /** Limit */
+            limit: number | null;
+            /** Used */
+            used: number;
+            /** Over */
+            over: boolean;
+        };
+        /**
          * LimitsUpdate
          * @description Pace and limits of the chosen accounts. Only the fields that are sent change; `null` = back to the default,
          *     0 = no limit.
@@ -3851,6 +3907,32 @@ export interface components {
             emoji?: ("never" | "rarely" | "often") | null;
             /** Quirks */
             quirks?: string | null;
+        };
+        /**
+         * PlanOut
+         * @description A tariff; `None` in a limit means unlimited.
+         */
+        PlanOut: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Price Usdt */
+            price_usdt: number;
+            /** Period Days */
+            period_days: number;
+            /** Max Accounts */
+            max_accounts: number | null;
+            /** Max Chats Per Account */
+            max_chats_per_account: number | null;
+            /** Max Publications Per Day */
+            max_publications_per_day: number | null;
+            /** Max Ai Generations */
+            max_ai_generations: number | null;
+            /** Max Active Campaigns */
+            max_active_campaigns: number | null;
+            /** Analytics */
+            analytics: string;
         };
         /** PostCreate */
         PostCreate: {
@@ -4500,6 +4582,28 @@ export interface components {
             closed_dialogs: number;
             group: components["schemas"]["GroupDetail"];
         };
+        /**
+         * SubscriptionOut
+         * @description The current plan, state and how much of each limit is used (ADR-026).
+         */
+        SubscriptionOut: {
+            plan: components["schemas"]["PlanOut"];
+            state: components["schemas"]["SubscriptionState"];
+            /** Started At */
+            started_at: string | null;
+            /** Active Until */
+            active_until: string | null;
+            /** Grace Until */
+            grace_until: string | null;
+            /** Limits */
+            limits: components["schemas"]["LimitUsageOut"][];
+        };
+        /**
+         * SubscriptionState
+         * @description Derived from `Subscription` dates and the grace period, never stored (ADR-026).
+         * @enum {string}
+         */
+        SubscriptionState: "trial" | "active" | "grace" | "expired";
         /** TargetIn */
         TargetIn: {
             /** Chat Id */
@@ -6892,6 +6996,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorSummaryOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

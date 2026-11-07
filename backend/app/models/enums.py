@@ -206,3 +206,22 @@ class ProblemSeverity(StrEnum):
     CRITICAL = "critical"  # red
     SERIOUS = "serious"  # orange
     WARNING = "warning"  # yellow
+
+
+class SubscriptionState(StrEnum):
+    """Derived from `Subscription` dates and the grace period, never stored (ADR-026)."""
+
+    TRIAL = "trial"
+    ACTIVE = "active"
+    GRACE = "grace"  # expired, but everything still works for BILLING_GRACE_DAYS
+    EXPIRED = "expired"  # campaigns and interaction groups are paused, creating / starting is blocked
+
+
+class LimitKind(StrEnum):
+    """What a plan limits (ADR-026); the same names are used in the API and the panel texts."""
+
+    ACCOUNTS = "accounts"
+    CHATS_PER_ACCOUNT = "chats_per_account"
+    PUBLICATIONS_PER_DAY = "publications_per_day"
+    AI_GENERATIONS = "ai_generations"
+    ACTIVE_CAMPAIGNS = "active_campaigns"

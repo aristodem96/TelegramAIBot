@@ -1,5 +1,6 @@
 from app.models.ai import AiTemplate, AiUsage
 from app.models.audit import AuditLog
+from app.models.billing import Plan, Subscription
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
@@ -33,12 +34,14 @@ __all__ = [
     "JoinTask",
     "MediaFile",
     "MediaUploadCache",
+    "Plan",
     "Post",
     "Problem",
     "ProfileBatch",
     "ProfileItem",
     "Publication",
     "RefreshToken",
+    "Subscription",
     "TgAccount",
     "User",
 ]

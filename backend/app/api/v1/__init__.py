@@ -5,6 +5,7 @@ from app.api.v1 import (
     ai,
     analytics,
     auth,
+    billing,
     campaigns,
     chats,
     interaction,
@@ -33,6 +34,7 @@ router.include_router(me.router)
 router.include_router(accounts.router)
 router.include_router(ai.router)
 router.include_router(analytics.router)
+router.include_router(billing.router)
 router.include_router(campaigns.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)

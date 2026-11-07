@@ -85,6 +85,7 @@ from app.services.ai.templates import (
     get_template,
     list_templates,
 )
+from app.services.billing.subscription import BillingError, get_entitlement, grant_plan, grant_trial
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.interaction import service as interaction
 from app.services.media.storage import post_media_item, save_media
@@ -139,6 +140,8 @@ async def user_create(args: argparse.Namespace) -> None:
     async with SessionFactory() as db:
         user = User(email=args.email, password_hash=hash_password(password), role=UserRole(args.role))
         db.add(user)
+        await db.flush()
+        await grant_trial(db, user.id)
         await db.commit()
         print(f"Created user #{user.id} {user.email} ({user.role})")
 
@@ -866,6 +869,21 @@ async def user_settings(args: argparse.Namespace) -> None:
         print(f"user #{user.id}: auto_leave_forbidden_chats={user.auto_leave_forbidden_chats}")
 
 
+async def user_plan(args: argparse.Namespace) -> None:
+    """Show the subscription of a user; with --plan and --days give / extend a plan by hand (ADR-026)."""
+    async with SessionFactory() as db:
+        if await db.get(User, args.id) is None:
+            sys.exit("User not found")
+        if args.plan:
+            try:
+                await grant_plan(db, args.id, args.plan, args.days)
+            except BillingError as exc:
+                sys.exit(str(exc))
+            await db.commit()
+        ent = await get_entitlement(db, args.id)
+        print(f"user #{args.id}: plan={ent.plan.code} state={ent.state.value} active_until={ent.active_until}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(required=True)
@@ -879,6 +897,11 @@ def main() -> None:
     p.add_argument("id", type=int)
     p.add_argument("--auto-leave", choices=["on", "off"], help="leave chats after repeated 'write forbidden' errors")
     p.set_defaults(func=user_settings)
+    p = user.add_parser("plan", help="show the subscription; --plan / --days give or extend a plan by hand")
+    p.add_argument("id", type=int)
+    p.add_argument("--plan", help="plan code: start / pro / business")
+    p.add_argument("--days", type=int, default=30)
+    p.set_defaults(func=user_plan)
 
     account = sub.add_parser("account").add_subparsers(required=True)
 
