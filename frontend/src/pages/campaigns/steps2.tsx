@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { DateTimePicker, type Preset } from '@/components/DateTimePicker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { addMinutes, nextDayAt } from '@/lib/wallTime'
 
 import { Check, Choices, Field } from './fields'
-import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, timeZones, type IntervalUnit } from './state'
 import { LoadNotice } from './LoadNotice'
 import type { ScheduleCheck } from './queries'
+import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, timeZones, utcToZoned, type IntervalUnit } from './state'
 import type { StepProps } from './steps1'
 
 export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
@@ -18,6 +20,18 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
   const seconds = intervalSeconds(form.intervalValue, form.intervalUnit)
   const tooShort = form.scheduleType === 'interval' && seconds !== null && seconds < MIN_INTERVAL_SECONDS
   const runs = estimateRuns(form)
+  const now = utcToZoned(new Date().toISOString(), form.timezone)
+  const presets = (from: string): Preset[] => [
+    { label: t('picker.in5min'), value: addMinutes(from, 5) },
+    { label: t('picker.in1hour'), value: addMinutes(from, 60) },
+    { label: t('picker.tomorrow9'), value: nextDayAt(from, 9) },
+  ]
+  const endFrom = form.startsAt && form.startsAt > now ? form.startsAt : now
+  const endPresets: Preset[] = [
+    { label: t('picker.plus1hour'), value: addMinutes(endFrom, 60) },
+    { label: t('picker.plus1day'), value: addMinutes(endFrom, 24 * 60) },
+    { label: t('picker.plus1week'), value: addMinutes(endFrom, 7 * 24 * 60) },
+  ]
   return (
     <div className="flex flex-col gap-6">
       <Choices
@@ -38,7 +52,8 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
 
       {once && (
         <Field label={t('campaignForm.runAt')} htmlFor="c-run" hint={t('campaignForm.runAtHint')} className="max-w-sm">
-          <Input id="c-run" type="datetime-local" value={form.runAt} onChange={(e) => set({ runAt: e.target.value })} />
+          <DateTimePicker id="c-run" value={form.runAt} onChange={(runAt) => set({ runAt })} placeholder={t('campaignForm.runAtEmpty')} now={now} notBeforeNow presets={presets(now)} />
+          {form.runAt && form.runAt < now && <p className="text-xs text-destructive">{t('picker.inThePast')}</p>}
         </Field>
       )}
 
@@ -85,10 +100,13 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
       {!once && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <Field label={t('campaignForm.startsAt')} htmlFor="c-start" hint={t('campaignForm.startsAtHint')}>
-            <Input id="c-start" type="datetime-local" value={form.startsAt} onChange={(e) => set({ startsAt: e.target.value })} />
+            <DateTimePicker id="c-start" value={form.startsAt} onChange={(startsAt) => set({ startsAt })} placeholder={t('campaignForm.startsAtEmpty')} now={now} notBeforeNow presets={presets(now)} />
           </Field>
           <Field label={t('campaignForm.endsAt')} htmlFor="c-end" hint={t('campaignForm.endsAtHint')}>
-            <Input id="c-end" type="datetime-local" value={form.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+            <DateTimePicker id="c-end" value={form.endsAt} onChange={(endsAt) => set({ endsAt })} placeholder={t('campaignForm.endsAtEmpty')} now={now} notBeforeNow min={form.startsAt || undefined} presets={endPresets} />
+            {form.endsAt && form.endsAt < (form.startsAt && form.startsAt > now ? form.startsAt : now) && (
+              <p className="text-xs text-destructive">{form.startsAt && form.startsAt > now ? t('picker.beforeStart') : t('picker.inThePast')}</p>
+            )}
           </Field>
           <p className="text-xs text-muted-foreground sm:col-span-2">
             {form.endsAt ? (runs !== null ? t('campaignForm.scheduleRuns', { count: runs }) : null) : t('campaignForm.scheduleNoEnd')}

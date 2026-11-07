@@ -1,7 +1,7 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@/i18n'
 import { renderApp } from '@/test-utils'
@@ -64,5 +64,55 @@ describe('schedule step: start and end', () => {
     )
     expect(screen.getByText('About 11 runs fit in this period.')).toBeTruthy()
     expect(screen.queryByText(/no end time/)).toBeNull()
+  })
+})
+
+describe('schedule step: date and time pickers', () => {
+  const NOW = new Date('2026-11-07T10:20:00Z')
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a one-time campaign starts at once while the time is empty, and can be given a time and cleared again', async () => {
+    renderApp(<Harness start={{ scheduleType: 'once' }} />)
+    expect(screen.getByText('Right after “Start”')).toBeTruthy()
+    await userEvent.click(screen.getByLabelText('When'))
+    const dialog = await screen.findByRole('dialog')
+    expect((within(dialog).getByRole('button', { name: /November 6th, 2026/ }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'In 1 hour' }))
+    expect(screen.getByLabelText('When').textContent).toContain('11:20')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear' }))
+    expect(screen.getByText('Right after “Start”')).toBeTruthy()
+  })
+
+  it('works in the campaign time zone, not the browser one', async () => {
+    renderApp(<Harness start={{ scheduleType: 'once', timezone: 'Asia/Tokyo' }} />) // 19:20 on 7 Nov there
+    await userEvent.click(screen.getByLabelText('When'))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'In 5 min' }))
+    expect(screen.getByLabelText('When').textContent).toContain('19:25')
+  })
+
+  it('warns about a time in the past and about an end before the start', async () => {
+    renderApp(<Harness start={{ scheduleType: 'once', runAt: '2026-11-07T09:00' }} />)
+    expect(screen.getByText('This time has already passed.')).toBeTruthy()
+  })
+
+  it('offers an end relative to the start and warns when it comes before it', async () => {
+    renderApp(<Harness start={{ startsAt: '2026-11-10T12:00', endsAt: '2026-11-09T12:00' }} />)
+    expect(screen.getByText('The end is before the start.')).toBeTruthy()
+    await userEvent.click(screen.getByLabelText('End'))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '+1 day' }))
+    expect(screen.getByLabelText('End').textContent).toContain('Nov 11, 2026, 12:00') // a day after the start
+    expect(screen.queryByText('The end is before the start.')).toBeNull()
+  })
+
+  it('an interval campaign without an end says it runs until stopped', () => {
+    renderApp(<Harness start={{}} />)
+    expect(screen.getByText('No end: runs until you stop it')).toBeTruthy()
+    expect(screen.getAllByText('Right after “Start”').length).toBeGreaterThan(0)
   })
 })

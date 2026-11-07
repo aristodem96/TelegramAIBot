@@ -78,3 +78,29 @@
     min-height: 100dvh;
   }
 }
+
+/* The date picker (react-day-picker) in the colours of the app, light and dark. `:root` outranks the library's own
+   defaults whatever the order the stylesheets load in. */
+:root .rdp-root {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--accent);
+  --rdp-today-color: var(--primary);
+  --rdp-day-width: 40px;
+  --rdp-day-height: 40px;
+  --rdp-day_button-width: 38px;
+  --rdp-day_button-height: 38px;
+  --rdp-selected-border: 2px solid var(--primary);
+  --rdp-disabled-opacity: 0.35;
+  font-size: 0.875rem;
+}
+.rdp-root .rdp-selected .rdp-day_button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: inherit;
+}
+.rdp-root .rdp-day_button:hover:not(:disabled) {
+  background: var(--accent);
+}
+.rdp-root .rdp-selected .rdp-day_button:hover:not(:disabled) {
+  background: var(--primary);
+}

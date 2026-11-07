@@ -802,7 +802,7 @@
     "timezone": "Time zone",
     "timezoneHint": "The run time and cron are read in it. Yours by default.",
     "runAt": "When",
-    "runAtHint": "Empty — run right after the campaign starts.",
+    "runAtHint": "Empty — it runs right after the campaign is started. The time is in the campaign’s time zone.",
     "every": "Every",
     "unit": "Unit",
     "units": {
@@ -892,7 +892,10 @@
       "seconds": "{{count}} s"
     },
     "loadTooDense": "The interval is too short for these accounts and targets: the send queue would pile up. Account {{account}} must make {{sends}} sends per run, with a pause of up to {{pause}} between them — at least {{required}} in all, while runs come every {{current}}. Raise the interval to {{required}} or more, shorten the pause (the “Options” step), add accounts or remove targets.",
-    "loadOk": "Account {{account}} needs {{required}} per run ({{sends}} sends, pause up to {{pause}}). The interval is fine."
+    "loadOk": "Account {{account}} needs {{required}} per run ({{sends}} sends, pause up to {{pause}}). The interval is fine.",
+    "runAtEmpty": "Right after “Start”",
+    "startsAtEmpty": "Right after “Start”",
+    "endsAtEmpty": "No end: runs until you stop it"
   },
   "campaignView": {
     "new": "New campaign",
@@ -1118,5 +1121,21 @@
     "CAMPAIGN_PAUSED": "The campaign was paused, so the send was skipped. You can retry it by hand.",
     "CAMPAIGN_STOPPED": "The campaign was stopped, so the send was skipped. You can retry it by hand.",
     "CAMPAIGN_DELETED": "The campaign was deleted, so the send was skipped. You can retry it by hand."
+  },
+  "picker": {
+    "time": "Time",
+    "hour": "Hours",
+    "minute": "Minutes",
+    "done": "Done",
+    "clear": "Clear",
+    "pickDayFirst": "Pick a day first.",
+    "in5min": "In 5 min",
+    "in1hour": "In 1 hour",
+    "tomorrow9": "Tomorrow at 09:00",
+    "plus1hour": "+1 hour",
+    "plus1day": "+1 day",
+    "plus1week": "+1 week",
+    "inThePast": "This time has already passed.",
+    "beforeStart": "The end is before the start."
   }
 }
