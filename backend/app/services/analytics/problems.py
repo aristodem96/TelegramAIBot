@@ -29,6 +29,7 @@ from app.models.enums import (
     ProblemType,
     PublicationStatus,
 )
+from app.services.billing.alerts import detect_billing
 
 T = ProblemType
 SEVERITY = {
@@ -40,6 +41,9 @@ SEVERITY = {
     T.PREMIUM_LOST: ProblemSeverity.SERIOUS,
     T.PREMIUM_MISMATCH: ProblemSeverity.SERIOUS,
     T.FLOOD_WAIT_FREQUENT: ProblemSeverity.WARNING,
+    T.SUBSCRIPTION_EXPIRED: ProblemSeverity.CRITICAL,
+    T.SUBSCRIPTION_EXPIRING: ProblemSeverity.WARNING,
+    T.PLAN_LIMIT: ProblemSeverity.WARNING,
 }
 SEVERITY_ORDER = {ProblemSeverity.CRITICAL: 0, ProblemSeverity.SERIOUS: 1, ProblemSeverity.WARNING: 2}
 PEER_FLOOD_CODES = ("PEER_FLOOD", "ACCOUNT_RESTRICTED")
@@ -54,11 +58,13 @@ class Found:
     account_id: int | None = None
     chat_id: int | None = None
     campaign_id: int | None = None
+    variant: str = ""  # tells apart problems of one type that share the ids (billing: the limit kind)
     details: dict[str, Any] = field(default_factory=dict)
 
     @property
     def key(self) -> str:
-        return f"{self.type.value}:{self.user_id}:{self.account_id or 0}:{self.chat_id or 0}:{self.campaign_id or 0}"
+        key = f"{self.type.value}:{self.user_id}:{self.account_id or 0}:{self.chat_id or 0}:{self.campaign_id or 0}"
+        return f"{key}:{self.variant}" if self.variant else key
 
 
 async def detect(db: AsyncSession, now: datetime) -> list[Found]:
@@ -174,6 +180,10 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
     )
     for user_id, account_id, count in rows:
         found.append(Found(user_id, T.FLOOD_WAIT_FREQUENT, account_id, details={"count": count}))
+
+    # Subscription and plan limits (ADR-026).
+    for b in await detect_billing(db, now):
+        found.append(Found(b.user_id, b.type, variant=b.variant, details=b.details))
     return found
 
 

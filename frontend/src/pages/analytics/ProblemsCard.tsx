@@ -15,6 +15,8 @@ import { useChatAction } from '@/pages/chats/queries'
 import { Section } from './common'
 import { useProblems, type Problem, type ProblemSeverity } from './problems'
 
+const BILLING_TYPES = new Set<string>(['subscription_expired', 'subscription_expiring', 'plan_limit'])
+
 const SEVERITY = {
   critical: { variant: 'danger', Icon: OctagonAlert },
   serious: { variant: 'warning', Icon: TriangleAlert },
@@ -25,8 +27,15 @@ const SEVERITY = {
 function target(p: Problem, keep: (path: string) => string): { to: string; label: string } | null {
   if (p.campaign_id && p.campaign_name) return { to: keep(`/analytics/campaigns/${p.campaign_id}`), label: p.campaign_name }
   if (p.account_id && p.account_name) return { to: keep(`/analytics/accounts/${p.account_id}`), label: p.account_name }
+  if (BILLING_TYPES.has(p.type)) return { to: '/billing', label: '' }
   return null
 }
+
+/** "Subscription ends" reads differently for a trial, a paid plan and the grace period. */
+const textKey = (p: Problem) =>
+  p.type === 'subscription_expiring' ? `subscription_expiring_${details(p).trial ? 'trial' : details(p).state}` : p.type
+
+const details = (p: Problem) => (p.details ?? {}) as Record<string, unknown>
 
 /** The "Problems" block: everything that needs attention, the most critical first. Problems close by themselves. */
 export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
@@ -63,21 +72,25 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
                   </Badge>
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">
-                      {t(`problems.type.${p.type}`, {
+                      {t(`problems.type.${textKey(p)}`, {
                         account: p.account_name ?? '',
                         chat: p.chat_title ?? '',
                         campaign: p.campaign_name ?? '',
-                        count: Number((p.details as { count?: number } | null)?.count ?? 0),
+                        count: Number(details(p).count ?? 0),
+                        days: Number(details(p).days ?? 0),
+                        used: Number(details(p).used ?? 0),
+                        limit: Number(details(p).limit ?? 0),
+                        kind: details(p).kind ? t(`billing.limit.${details(p).kind}`) : '',
                       })}
                     </p>
-                    <p className="text-muted-foreground">{t(`problems.advice.${p.type}`)}</p>
+                    <p className="text-muted-foreground">{t(`problems.advice.${textKey(p)}`)}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {t('problems.since', { time: formatRelative(p.opened_at) })}
                       {link && (
                         <>
                           {' · '}
                           <Link to={link.to} className="text-primary hover:underline">
-                            {link.label}
+                            {link.label || t('nav.billing')}
                           </Link>
                         </>
                       )}

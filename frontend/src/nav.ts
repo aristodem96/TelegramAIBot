@@ -36,7 +36,7 @@ export const NAV: NavItem[] = [
   { key: 'profiles', path: '/profiles', icon: UserCog, ready: true },
   { key: 'interaction', path: '/interaction', icon: Workflow, ready: true },
   { key: 'analytics', path: '/analytics', icon: BarChart3, ready: true },
-  { key: 'billing', path: '/billing', icon: CreditCard, ready: false },
+  { key: 'billing', path: '/billing', icon: CreditCard, ready: true },
   { key: 'admin', path: '/admin', icon: Shield, ready: false, roles: ['admin', 'owner'] },
   { key: 'settings', path: '/settings', icon: Settings, ready: true },
 ]
