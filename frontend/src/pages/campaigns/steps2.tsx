@@ -1,0 +1,153 @@
+import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+
+import { Check, Choices, Field } from './fields'
+import { CRON_PRESETS, timeZones, type IntervalUnit } from './state'
+import type { StepProps } from './steps1'
+
+export function ScheduleStep({ form, set }: StepProps) {
+  const { t } = useTranslation()
+  const zones = useMemo(timeZones, [])
+  const once = form.scheduleType === 'once'
+  return (
+    <div className="flex flex-col gap-6">
+      <Choices
+        name={t('campaignForm.schedule')}
+        value={form.scheduleType}
+        onChange={(scheduleType) => set({ scheduleType })}
+        options={(['once', 'interval', 'cron'] as const).map((v) => ({ value: v, label: t(`campaignForm.schedules.${v}`), hint: t(`campaignForm.schedules.${v}Hint`) }))}
+      />
+
+      <Field label={t('campaignForm.timezone')} htmlFor="c-tz" hint={t('campaignForm.timezoneHint')} className="max-w-sm">
+        <Input id="c-tz" list="c-tz-list" value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+        <datalist id="c-tz-list">
+          {zones.map((z) => (
+            <option key={z} value={z} />
+          ))}
+        </datalist>
+      </Field>
+
+      {once && (
+        <Field label={t('campaignForm.runAt')} htmlFor="c-run" hint={t('campaignForm.runAtHint')} className="max-w-sm">
+          <Input id="c-run" type="datetime-local" value={form.runAt} onChange={(e) => set({ runAt: e.target.value })} />
+        </Field>
+      )}
+
+      {form.scheduleType === 'interval' && (
+        <div className="flex max-w-sm flex-col gap-2">
+          <p className="text-sm font-medium">{t('campaignForm.every')}</p>
+          <div className="flex gap-2">
+            <Input type="number" min={1} aria-label={t('campaignForm.every')} value={form.intervalValue} onChange={(e) => set({ intervalValue: e.target.value })} />
+            <Select aria-label={t('campaignForm.unit')} className="w-40" value={form.intervalUnit} onChange={(e) => set({ intervalUnit: e.target.value as IntervalUnit })}>
+              {(['minutes', 'hours', 'days'] as const).map((u) => (
+                <option key={u} value={u}>
+                  {t(`campaignForm.units.${u}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      )}
+
+      {form.scheduleType === 'cron' && (
+        <div className="flex max-w-xl flex-col gap-2">
+          <Field label={t('campaignForm.cron')} htmlFor="c-cron" hint={t('campaignForm.cronHint')}>
+            <Input id="c-cron" className="font-mono" value={form.cron} onChange={(e) => set({ cron: e.target.value })} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {CRON_PRESETS.map((p) => (
+              <Button key={p.key} type="button" variant="outline" size="sm" onClick={() => set({ cron: p.cron })}>
+                {t(`campaignForm.cronPresets.${p.key}`)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!once && (
+        <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+          <Field label={t('campaignForm.startsAt')} htmlFor="c-start" hint={t('campaignForm.startsAtHint')}>
+            <Input id="c-start" type="datetime-local" value={form.startsAt} onChange={(e) => set({ startsAt: e.target.value })} />
+          </Field>
+          <Field label={t('campaignForm.endsAt')} htmlFor="c-end" hint={t('campaignForm.endsAtHint')}>
+            <Input id="c-end" type="datetime-local" value={form.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+          </Field>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function OptionsStep({ form, set }: StepProps) {
+  const { t } = useTranslation()
+  const comments = form.targetMode !== 'groups'
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-3">
+        <h3 className="text-sm font-medium">{t('campaignForm.senderTitle')}</h3>
+        <Choices
+          name={t('campaignForm.senderTitle')}
+          value={form.senderMode}
+          onChange={(senderMode) => set({ senderMode })}
+          options={(['any', 'round_robin', 'fixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.senders.${v}`), hint: t(`campaignForm.senders.${v}Hint`) }))}
+        />
+        <Check checked={form.allowFallback} onChange={(allowFallback) => set({ allowFallback })} label={t('campaignForm.fallback')} hint={t('campaignForm.fallbackHint')} />
+      </section>
+
+      {comments && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-sm font-medium">{t('campaignForm.commentsTitle')}</h3>
+          <Field label={t('campaignForm.commentOffsetDefault')} htmlFor="c-offset" hint={t('campaignForm.commentOffsetHint')} className="max-w-xs">
+            <Input id="c-offset" type="number" min={1} max={100} value={form.commentPostOffset} onChange={(e) => set({ commentPostOffset: e.target.value })} />
+          </Field>
+          <Check checked={form.skipAlreadyCommented} onChange={(skipAlreadyCommented) => set({ skipAlreadyCommented })} label={t('campaignForm.skipCommented')} hint={t('campaignForm.skipCommentedHint')} />
+        </section>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-sm font-medium">{t('campaignForm.messageTitle')}</h3>
+        <Check checked={form.pin} onChange={(pin) => set({ pin })} label={t('campaignForm.pin')} hint={t('campaignForm.pinHint')} />
+        <Check checked={form.silent} onChange={(silent) => set({ silent })} label={t('campaignForm.silent')} />
+        <Check checked={form.deletePrevious} onChange={(deletePrevious) => set({ deletePrevious })} label={t('campaignForm.deletePrevious')} hint={t('campaignForm.deletePreviousHint')} />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-sm font-medium">{t('campaignForm.pauseTitle')}</h3>
+        <p className="text-xs text-muted-foreground">{t('campaignForm.pauseHint')}</p>
+        <div className="grid max-w-sm gap-4 sm:grid-cols-2">
+          <Field label={t('campaignForm.pauseMin')} htmlFor="c-pmin">
+            <Input id="c-pmin" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMin} onChange={(e) => set({ pauseMin: e.target.value })} />
+          </Field>
+          <Field label={t('campaignForm.pauseMax')} htmlFor="c-pmax">
+            <Input id="c-pmax" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMax} onChange={(e) => set({ pauseMax: e.target.value })} />
+          </Field>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-sm font-medium">{t('campaignForm.activityTitle')}</h3>
+        <Check checked={form.idleActivity} onChange={(idleActivity) => set({ idleActivity })} label={t('campaignForm.activity')} hint={t('campaignForm.activityHint')} />
+        {form.idleActivity && (
+          <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+            <Field label={t('campaignForm.activityScope')} htmlFor="c-scope">
+              <Select id="c-scope" value={form.activityScope} onChange={(e) => set({ activityScope: e.target.value as typeof form.activityScope })}>
+                {(['both', 'groups', 'channels', 'selected'] as const).map((s) => (
+                  <option key={s} value={s}>
+                    {t(`campaignForm.scopes.${s}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('campaignForm.reactionChance')} htmlFor="c-chance" hint={t('campaignForm.reactionChanceHint')}>
+              <Input id="c-chance" type="number" min={0} max={100} value={form.activityReactionChance} onChange={(e) => set({ activityReactionChance: e.target.value })} />
+            </Field>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

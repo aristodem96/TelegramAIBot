@@ -46,6 +46,14 @@ def test_error_codes_are_translated_in_every_language():
         "AI_TRUNCATED", "AI_BAD_OUTPUT", "EMPTY_TASK", "TASK_TOO_LONG", "BRAND_TOO_LONG", "BAD_ACTION", "NO_LANGUAGE",
         "EMPTY_POST", "TOO_MANY_ATTEMPTS",
     }  # fmt: skip
+    # Raised by the campaign service (posting/campaigns.py) through api/v1/campaigns.py.
+    codes |= {
+        "NAME_REQUIRED", "NAME_TOO_LONG", "INVALID_TIMEZONE", "VALUE_OUT_OF_RANGE", "PAUSE_RANGE_INVALID",
+        "END_BEFORE_START", "NAIVE_DATETIME", "INVALID_SCHEDULE", "ACCOUNT_NOT_FOUND", "POST_NOT_FOUND",
+        "CHAT_NOT_FOUND", "TARGET_ACCOUNT_NOT_IN_CAMPAIGN", "TEMPLATE_NOT_FOUND", "AI_TEMPLATE_REQUIRED",
+        "UNKNOWN_FIELDS", "INVALID_VALUE", "NOTHING_TO_RUN", "CAMPAIGN_NOT_READY", "CAMPAIGN_ALREADY_ACTIVE",
+        "RUN_AT_IN_PAST", "CAMPAIGN_NOT_ACTIVE", "CAMPAIGN_ACTIVE", "CAMPAIGN_ERROR", "AI_CAMPAIGN_ERROR",
+    }  # fmt: skip
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]

@@ -395,6 +395,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaigns
+         * @description Campaigns, newest first, with counters, the last run's skipped targets and AI posts waiting for approval.
+         */
+        get: operations["list_campaigns"];
+        put?: never;
+        /**
+         * Create Campaign
+         * @description A new campaign in DRAFT. Problems with the data are reported by code (`CampaignError`); start it separately.
+         */
+        post: operations["create_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/chat-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Options
+         * @description Chats the campaign can send to: the ones its accounts are members of and may write in (channels without
+         *     comments and chats where nobody can write are left out). One row per chat, however many accounts are in it.
+         */
+        get: operations["chat_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/chat-options/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All Chat Options
+         * @description Everything `chat-options` matches in one answer (up to 5000): for "add all of these" without paging.
+         */
+        get: operations["all_chat_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign */
+        get: operations["get_campaign"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Campaign
+         * @description A running campaign must be stopped first (409 `CAMPAIGN_ACTIVE`). Its publications stay in the history.
+         */
+        delete: operations["delete_campaign"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Campaign
+         * @description Changes the fields that are sent; lists (posts, accounts, targets) are replaced as a whole. A running campaign
+         *     re-counts its next run when the schedule changed.
+         */
+        patch: operations["update_campaign"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Campaign
+         * @description Draft / paused / finished -> running. 422 `CAMPAIGN_NOT_READY` lists what is missing in `params.problems`.
+         */
+        post: operations["start_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Campaign */
+        post: operations["pause_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Campaign */
+        post: operations["stop_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/ai-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ai Posts
+         * @description Posts the AI wrote for this campaign, oldest first. Edit one with `PATCH /posts/{id}`.
+         */
+        get: operations["list_ai_posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/ai-posts/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Ai Posts
+         * @description Approves (later runs use them) or rejects posts that wait for approval. Other campaigns' posts are ignored.
+         */
+        post: operations["review_ai_posts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/ai-posts/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Ai Posts
+         * @description Fills the buffer of AI posts now (they are otherwise made by the worker while the campaign runs), so they can be
+         *     approved before the start. Takes a few seconds; `created: 0` = the buffer is already full.
+         */
+        post: operations["generate_ai_posts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chats": {
         parameters: {
             query?: never;
@@ -1024,6 +1230,49 @@ export interface components {
             /** Code */
             code: string;
         };
+        /**
+         * ActivityScope
+         * @description Where an account shows idle-time activity (ADR-018).
+         * @enum {string}
+         */
+        ActivityScope: "channels" | "groups" | "both" | "selected";
+        /** AiPostOut */
+        AiPostOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string | null;
+            /** Html */
+            html: string;
+            /** Text */
+            text: string;
+            /** Entities */
+            entities: {
+                [key: string]: unknown;
+            }[];
+            /** Length */
+            length: number;
+            /** Has Premium Content */
+            has_premium_content: boolean;
+            review_status: components["schemas"]["PostReview"] | null;
+            source: components["schemas"]["PostSource"];
+            /** Used At */
+            used_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AiStateOut */
+        AiStateOut: {
+            /** Template Name */
+            template_name: string | null;
+            /** Ready */
+            ready: number;
+            /** Pending */
+            pending: number;
+        };
         /** Body_start_import */
         Body_start_import: {
             /**
@@ -1050,6 +1299,303 @@ export interface components {
              * @default false
              */
             as_document: boolean;
+        };
+        /** CampaignAccountOut */
+        CampaignAccountOut: {
+            /** Account Id */
+            account_id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["AccountStatus"];
+            /** Is Premium */
+            is_premium: boolean;
+        };
+        /**
+         * CampaignAiMode
+         * @description AI generation in a campaign (ADR-015): a new post from the campaign's template for every run.
+         * @enum {string}
+         */
+        CampaignAiMode: "off" | "approval" | "auto";
+        /** CampaignCreate */
+        CampaignCreate: {
+            /** Name */
+            name: string;
+            target_mode?: components["schemas"]["TargetMode"] | null;
+            sender_mode?: components["schemas"]["SenderMode"] | null;
+            /** Allow Fallback */
+            allow_fallback?: boolean | null;
+            post_rotation?: components["schemas"]["PostRotation"] | null;
+            schedule_type?: components["schemas"]["ScheduleType"] | null;
+            /**
+             * Run At
+             * @description ONCE; with a time zone. Empty = start at once
+             */
+            run_at?: string | null;
+            /** Interval Minutes */
+            interval_minutes?: number | null;
+            /**
+             * Cron
+             * @description e.g. `0 9,18 * * 1-5`, in `timezone`
+             */
+            cron?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Comment Post Offset */
+            comment_post_offset?: number | null;
+            /** Skip Already Commented */
+            skip_already_commented?: boolean | null;
+            /** Pin */
+            pin?: boolean | null;
+            /** Silent */
+            silent?: boolean | null;
+            /** Delete Previous */
+            delete_previous?: boolean | null;
+            /** Pause Min Seconds */
+            pause_min_seconds?: number | null;
+            /** Pause Max Seconds */
+            pause_max_seconds?: number | null;
+            /** Idle Activity */
+            idle_activity?: boolean | null;
+            activity_scope?: components["schemas"]["ActivityScope"] | null;
+            /** Activity Reaction Chance */
+            activity_reaction_chance?: number | null;
+            /** Activity Chat Ids */
+            activity_chat_ids?: number[] | null;
+            /** Ai Template Id */
+            ai_template_id?: number | null;
+            ai_mode?: components["schemas"]["CampaignAiMode"] | null;
+            /** Ai Buffer */
+            ai_buffer?: number | null;
+            /** Post Ids */
+            post_ids?: number[] | null;
+            /** Account Ids */
+            account_ids?: number[] | null;
+            /** Targets */
+            targets?: components["schemas"]["TargetIn"][] | null;
+        };
+        /** CampaignDetailOut */
+        CampaignDetailOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            target_mode: components["schemas"]["TargetMode"];
+            sender_mode: components["schemas"]["SenderMode"];
+            schedule_type: components["schemas"]["ScheduleType"];
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Starts At */
+            starts_at: string | null;
+            /** Ends At */
+            ends_at: string | null;
+            ai_mode: components["schemas"]["CampaignAiMode"];
+            /** Posts Count */
+            posts_count: number;
+            /** Accounts Count */
+            accounts_count: number;
+            /** Targets Count */
+            targets_count: number;
+            /** Pending Review */
+            pending_review: number;
+            stats: components["schemas"]["PublicationStats"];
+            last_run: components["schemas"]["LastRunOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Allow Fallback */
+            allow_fallback: boolean;
+            post_rotation: components["schemas"]["PostRotation"];
+            /** Run At */
+            run_at: string | null;
+            /** Interval Minutes */
+            interval_minutes: number | null;
+            /** Cron */
+            cron: string | null;
+            /** Timezone */
+            timezone: string;
+            /** Comment Post Offset */
+            comment_post_offset: number;
+            /** Skip Already Commented */
+            skip_already_commented: boolean;
+            /** Pin */
+            pin: boolean;
+            /** Silent */
+            silent: boolean;
+            /** Delete Previous */
+            delete_previous: boolean;
+            /** Pause Min Seconds */
+            pause_min_seconds: number | null;
+            /** Pause Max Seconds */
+            pause_max_seconds: number | null;
+            /** Idle Activity */
+            idle_activity: boolean;
+            activity_scope: components["schemas"]["ActivityScope"];
+            /** Activity Reaction Chance */
+            activity_reaction_chance: number;
+            /** Activity Chat Ids */
+            activity_chat_ids: number[] | null;
+            /** Ai Template Id */
+            ai_template_id: number | null;
+            /** Ai Buffer */
+            ai_buffer: number;
+            /** Posts */
+            posts: components["schemas"]["CampaignPostOut"][];
+            /** Accounts */
+            accounts: components["schemas"]["CampaignAccountOut"][];
+            /** Targets */
+            targets: components["schemas"]["CampaignTargetOut"][];
+            /** Problems */
+            problems: string[];
+            ai: components["schemas"]["AiStateOut"] | null;
+        };
+        /** CampaignOut */
+        CampaignOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            target_mode: components["schemas"]["TargetMode"];
+            sender_mode: components["schemas"]["SenderMode"];
+            schedule_type: components["schemas"]["ScheduleType"];
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Starts At */
+            starts_at: string | null;
+            /** Ends At */
+            ends_at: string | null;
+            ai_mode: components["schemas"]["CampaignAiMode"];
+            /** Posts Count */
+            posts_count: number;
+            /** Accounts Count */
+            accounts_count: number;
+            /** Targets Count */
+            targets_count: number;
+            /** Pending Review */
+            pending_review: number;
+            stats: components["schemas"]["PublicationStats"];
+            last_run: components["schemas"]["LastRunOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CampaignPostOut */
+        CampaignPostOut: {
+            /** Post Id */
+            post_id: number;
+            /** Title */
+            title: string | null;
+            /** Text Preview */
+            text_preview: string;
+            /** Media Count */
+            media_count: number;
+        };
+        /**
+         * CampaignStatus
+         * @enum {string}
+         */
+        CampaignStatus: "draft" | "active" | "paused" | "finished";
+        /** CampaignTargetOut */
+        CampaignTargetOut: {
+            /** Chat Id */
+            chat_id: number;
+            /** Title */
+            title: string;
+            /** Username */
+            username: string | null;
+            type: components["schemas"]["ChatType"];
+            /** Has Comments */
+            has_comments: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Account Id */
+            account_id: number | null;
+            /** Comment Post Offset */
+            comment_post_offset: number | null;
+        };
+        /** CampaignUpdate */
+        CampaignUpdate: {
+            /** Name */
+            name?: string | null;
+            target_mode?: components["schemas"]["TargetMode"] | null;
+            sender_mode?: components["schemas"]["SenderMode"] | null;
+            /** Allow Fallback */
+            allow_fallback?: boolean | null;
+            post_rotation?: components["schemas"]["PostRotation"] | null;
+            schedule_type?: components["schemas"]["ScheduleType"] | null;
+            /**
+             * Run At
+             * @description ONCE; with a time zone. Empty = start at once
+             */
+            run_at?: string | null;
+            /** Interval Minutes */
+            interval_minutes?: number | null;
+            /**
+             * Cron
+             * @description e.g. `0 9,18 * * 1-5`, in `timezone`
+             */
+            cron?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Comment Post Offset */
+            comment_post_offset?: number | null;
+            /** Skip Already Commented */
+            skip_already_commented?: boolean | null;
+            /** Pin */
+            pin?: boolean | null;
+            /** Silent */
+            silent?: boolean | null;
+            /** Delete Previous */
+            delete_previous?: boolean | null;
+            /** Pause Min Seconds */
+            pause_min_seconds?: number | null;
+            /** Pause Max Seconds */
+            pause_max_seconds?: number | null;
+            /** Idle Activity */
+            idle_activity?: boolean | null;
+            activity_scope?: components["schemas"]["ActivityScope"] | null;
+            /** Activity Reaction Chance */
+            activity_reaction_chance?: number | null;
+            /** Activity Chat Ids */
+            activity_chat_ids?: number[] | null;
+            /** Ai Template Id */
+            ai_template_id?: number | null;
+            ai_mode?: components["schemas"]["CampaignAiMode"] | null;
+            /** Ai Buffer */
+            ai_buffer?: number | null;
+            /** Post Ids */
+            post_ids?: number[] | null;
+            /** Account Ids */
+            account_ids?: number[] | null;
+            /** Targets */
+            targets?: components["schemas"]["TargetIn"][] | null;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -1145,6 +1691,24 @@ export interface components {
             /** Folders */
             folders: components["schemas"]["FolderRef"][];
         };
+        /** ChatOptionOut */
+        ChatOptionOut: {
+            /** Chat Id */
+            chat_id: number;
+            /** Title */
+            title: string;
+            /** Username */
+            username: string | null;
+            type: components["schemas"]["ChatType"];
+            /** Members Count */
+            members_count: number | null;
+            /** Has Comments */
+            has_comments: boolean;
+            /** Accounts */
+            accounts: number;
+            /** Usable Accounts */
+            usable_accounts: number;
+        };
         /** ChatRef */
         ChatRef: {
             /** Account Id */
@@ -1175,6 +1739,12 @@ export interface components {
             retryable: boolean;
             content: components["schemas"]["ValidationOut"];
             preflight: components["schemas"]["ValidationOut"];
+        };
+        /** ControlOut */
+        ControlOut: {
+            campaign: components["schemas"]["CampaignDetailOut"];
+            /** Skipped Sends */
+            skipped_sends: number;
         };
         /** Credentials */
         Credentials: {
@@ -1344,6 +1914,15 @@ export interface components {
              */
             premium_emoji: boolean;
         };
+        /** GenerateOut */
+        GenerateOut: {
+            /** Created */
+            created: number;
+            /** Ready */
+            ready: number;
+            /** Pending */
+            pending: number;
+        };
         /** GenerationOut */
         GenerationOut: {
             /** Model */
@@ -1452,6 +2031,20 @@ export interface components {
          * @enum {string}
          */
         JoinTaskStatus: "active" | "done" | "cancelled";
+        /** LastRunOut */
+        LastRunOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Created */
+            created: number;
+            /** Skipped */
+            skipped: components["schemas"]["SkippedOut"][];
+            /** Skipped Total */
+            skipped_total: number;
+        };
         /**
          * LimitsUpdate
          * @description Pace and limits of the chosen accounts. Only the fields that are sent change; `null` = back to the default,
@@ -1532,10 +2125,43 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[AiPostOut] */
+        Page_AiPostOut_: {
+            /** Items */
+            items: components["schemas"]["AiPostOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[CampaignOut] */
+        Page_CampaignOut_: {
+            /** Items */
+            items: components["schemas"]["CampaignOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[ChatLinkOut] */
         Page_ChatLinkOut_: {
             /** Items */
             items: components["schemas"]["ChatLinkOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ChatOptionOut] */
+        Page_ChatOptionOut_: {
+            /** Items */
+            items: components["schemas"]["ChatOptionOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -1708,6 +2334,16 @@ export interface components {
             updated_at: string;
         };
         /**
+         * PostReview
+         * @enum {string}
+         */
+        PostReview: "pending" | "approved" | "rejected";
+        /**
+         * PostRotation
+         * @enum {string}
+         */
+        PostRotation: "sequential" | "random";
+        /**
          * PostSource
          * @enum {string}
          */
@@ -1848,6 +2484,17 @@ export interface components {
             /** Error Text */
             error_text: string | null;
         };
+        /** PublicationStats */
+        PublicationStats: {
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Pending */
+            pending: number;
+            /** Skipped */
+            skipped: number;
+        };
         /**
          * PublicationStatus
          * @enum {string}
@@ -1861,6 +2508,21 @@ export interface components {
             password: string;
             /** Accept Terms */
             accept_terms: boolean;
+        };
+        /** ReviewIn */
+        ReviewIn: {
+            /** Post Ids */
+            post_ids: number[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Changed */
+            changed: number;
         };
         /** SavedImportIn */
         SavedImportIn: {
@@ -1922,6 +2584,11 @@ export interface components {
             /** Media */
             media: string[];
         };
+        /**
+         * ScheduleType
+         * @enum {string}
+         */
+        ScheduleType: "once" | "interval" | "cron";
         /** SendIn */
         SendIn: {
             /** Account Id */
@@ -1930,11 +2597,50 @@ export interface components {
             chat_id: number;
         };
         /**
+         * SenderMode
+         * @enum {string}
+         */
+        SenderMode: "fixed" | "any" | "round_robin";
+        /** SkippedOut */
+        SkippedOut: {
+            /** Chat Id */
+            chat_id: number;
+            /** Chat Title */
+            chat_title: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * SpamStatus
          * @description Last @SpamBot answer for an account (ADR-019).
          * @enum {string}
          */
         SpamStatus: "free" | "limited" | "unknown";
+        /** TargetIn */
+        TargetIn: {
+            /** Chat Id */
+            chat_id: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Account Id
+             * @description sender_mode=fixed: the account that writes to this chat
+             */
+            account_id?: number | null;
+            /**
+             * Comment Post Offset
+             * @description Channels: which post to comment (1 = latest); null = the campaign's
+             */
+            comment_post_offset?: number | null;
+        };
+        /**
+         * TargetMode
+         * @enum {string}
+         */
+        TargetMode: "groups" | "channels" | "mixed";
         /** TaskCreate */
         TaskCreate: {
             /** Account Ids */
@@ -3735,6 +4441,788 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_campaigns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CampaignStatus"] | null;
+                /** @description Search in the name */
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CampaignOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    chat_options: {
+        parameters: {
+            query: {
+                /** @description The campaign's accounts */
+                account_id: number[];
+                /** @description groups = groups only, channels = channels with comments */
+                mode?: components["schemas"]["TargetMode"];
+                /** @description Only chats of this folder */
+                folder_id?: number | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ChatOptionOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    all_chat_options: {
+        parameters: {
+            query: {
+                account_id: number[];
+                mode?: components["schemas"]["TargetMode"];
+                folder_id?: number | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOptionOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pause_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_ai_posts: {
+        parameters: {
+            query?: {
+                /** @description pending = waiting for approval */
+                review?: components["schemas"]["PostReview"];
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AiPostOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    review_ai_posts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    generate_ai_posts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

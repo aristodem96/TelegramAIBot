@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import accounts, ai, auth, chats, joining, me, media, posts, publications, saved
+from app.api.v1 import accounts, ai, auth, campaigns, chats, joining, me, media, posts, publications, saved
 from app.schemas.common import ErrorResponse
 
 # Documented on every endpoint, so the generated TS client knows the error body.
@@ -16,6 +16,7 @@ router.include_router(auth.router)
 router.include_router(me.router)
 router.include_router(accounts.router)
 router.include_router(ai.router)
+router.include_router(campaigns.router)
 router.include_router(chats.router)
 router.include_router(joining.router)
 router.include_router(media.router)

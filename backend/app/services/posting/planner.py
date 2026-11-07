@@ -28,11 +28,22 @@ log = logging.getLogger(__name__)
 DUE_TOLERANCE = timedelta(seconds=2)  # a run due a moment after the tick is taken by this tick
 
 
+SKIPPED_KEPT = 300  # reasons kept per run for the panel (a campaign may have thousands of targets)
+
+
 @dataclass
 class PlanResult:
     campaign_id: int
     created: int = 0
     skipped: list[tuple[int, str]] = field(default_factory=list)  # (chat_id, reason)
+
+    def summary(self, now: datetime) -> dict[str, object]:
+        return {
+            "at": now.isoformat(),
+            "created": self.created,
+            "skipped": [{"chat_id": c, "reason": r} for c, r in self.skipped[:SKIPPED_KEPT]],
+            "skipped_total": len(self.skipped),
+        }
 
 
 def _now() -> datetime:
@@ -198,6 +209,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         post = await ai_campaign.next_post(db, campaign)
         if post is None:
             result.skipped.append((0, "AI_POST_NOT_READY"))
+            campaign.last_run_result = result.summary(now)
             return result
         post.used_at = now
     else:
@@ -260,6 +272,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
             result.created += 1
 
     campaign.last_run_at = now
+    campaign.last_run_result = result.summary(now)
     try:
         campaign.next_run_at = next_run(
             campaign.schedule_type,

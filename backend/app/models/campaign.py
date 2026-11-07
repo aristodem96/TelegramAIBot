@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -41,6 +42,9 @@ class Campaign(TimestampMixin, Base):
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the last planning of a run did, for the panel: {"at", "created", "skipped": [{"chat_id", "reason"}],
+    # "skipped_total"}; chat_id 0 = the whole run (e.g. AI_POST_NOT_READY, NO_POSTS).
+    last_run_result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     # Channel comments
     comment_post_offset: Mapped[int] = mapped_column(Integer, default=1)  # 1 = latest post, 2 = previous...

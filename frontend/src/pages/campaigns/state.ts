@@ -1,0 +1,291 @@
+import type { components } from '@/api/schema'
+
+import type { CampaignDetail, CampaignPayload } from './queries'
+
+type Schemas = components['schemas']
+export type ChatType = Schemas['ChatType']
+
+export type FormTarget = {
+  chatId: number
+  title: string
+  type: ChatType
+  hasComments: boolean
+  enabled: boolean
+  accountId: number | null
+  offset: string // '' = the campaign's value
+}
+
+export type FormPost = { id: number; title: string | null; preview: string }
+export type IntervalUnit = 'minutes' | 'hours' | 'days'
+
+export type FormState = {
+  name: string
+  targetMode: Schemas['TargetMode']
+  senderMode: Schemas['SenderMode']
+  allowFallback: boolean
+  postRotation: Schemas['PostRotation']
+
+  contentMode: 'posts' | 'ai'
+  posts: FormPost[] // in sending order
+  aiTemplateId: number | null
+  aiMode: 'approval' | 'auto'
+  aiBuffer: string
+
+  accountIds: number[]
+  targets: FormTarget[]
+
+  scheduleType: Schemas['ScheduleType']
+  runAt: string // local wall time in `timezone`, 'YYYY-MM-DDTHH:mm'; '' = start at once
+  intervalValue: string
+  intervalUnit: IntervalUnit
+  cron: string
+  timezone: string
+  startsAt: string
+  endsAt: string
+
+  commentPostOffset: string
+  skipAlreadyCommented: boolean
+  pin: boolean
+  silent: boolean
+  deletePrevious: boolean
+
+  pauseMin: string
+  pauseMax: string
+  idleActivity: boolean
+  activityScope: Schemas['ActivityScope']
+  activityReactionChance: string
+}
+
+export const emptyForm = (timezone: string): FormState => ({
+  name: '',
+  targetMode: 'groups',
+  senderMode: 'any',
+  allowFallback: true,
+  postRotation: 'sequential',
+  contentMode: 'posts',
+  posts: [],
+  aiTemplateId: null,
+  aiMode: 'approval',
+  aiBuffer: '2',
+  accountIds: [],
+  targets: [],
+  scheduleType: 'once',
+  runAt: '',
+  intervalValue: '1',
+  intervalUnit: 'days',
+  cron: '0 9 * * *',
+  timezone,
+  startsAt: '',
+  endsAt: '',
+  commentPostOffset: '1',
+  skipAlreadyCommented: true,
+  pin: false,
+  silent: false,
+  deletePrevious: false,
+  pauseMin: '',
+  pauseMax: '',
+  idleActivity: false,
+  activityScope: 'both',
+  activityReactionChance: '15',
+})
+
+export const CRON_PRESETS = [
+  { key: 'daily', cron: '0 9 * * *' },
+  { key: 'weekdays', cron: '0 9 * * 1-5' },
+  { key: 'twice', cron: '0 9,18 * * *' },
+  { key: 'hourly', cron: '0 * * * *' },
+] as const
+
+// ---- time zones ----
+
+function parts(ms: number, timeZone: string) {
+  const f = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  const get = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]))
+  return { y: +get.year, mo: +get.month, d: +get.day, h: +get.hour, mi: +get.minute }
+}
+
+/** Offset of `timeZone` from UTC at an instant, in ms. */
+function offsetAt(ms: number, timeZone: string): number {
+  const p = parts(ms, timeZone)
+  return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - Math.floor(ms / 60000) * 60000
+}
+
+/** "2026-12-01T10:00" read as wall time in `timeZone` -> the UTC instant as ISO. */
+export function zonedToUtc(local: string, timeZone: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local)
+  if (!m) return null
+  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])
+  let utc = guess - offsetAt(guess, timeZone)
+  utc = guess - offsetAt(utc, timeZone) // the offset at the real instant (across a DST change)
+  return new Date(utc).toISOString()
+}
+
+/** A UTC instant as wall time in `timeZone`, for a datetime-local input. */
+export function utcToZoned(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return ''
+  const p = parts(new Date(iso).getTime(), timeZone)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${p.y}-${two(p.mo)}-${two(p.d)}T${two(p.h)}:${two(p.mi)}`
+}
+
+export function timeZones(): string[] {
+  const list = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone')
+  return list && list.length > 0 ? ['UTC', ...list.filter((z) => z !== 'UTC')] : ['UTC', 'Europe/Kyiv', 'Europe/London']
+}
+
+// ---- interval ----
+
+const UNIT_MINUTES: Record<IntervalUnit, number> = { minutes: 1, hours: 60, days: 1440 }
+
+export function intervalMinutes(value: string, unit: IntervalUnit): number | null {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 1 ? Math.round(n * UNIT_MINUTES[unit]) : null
+}
+
+export function splitInterval(minutes: number | null): { value: string; unit: IntervalUnit } {
+  if (!minutes) return { value: '1', unit: 'days' }
+  if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: 'days' }
+  if (minutes % 60 === 0) return { value: String(minutes / 60), unit: 'hours' }
+  return { value: String(minutes), unit: 'minutes' }
+}
+
+// ---- form <-> API ----
+
+export function fromCampaign(c: CampaignDetail): FormState {
+  const interval = splitInterval(c.interval_minutes)
+  return {
+    name: c.name,
+    targetMode: c.target_mode,
+    senderMode: c.sender_mode,
+    allowFallback: c.allow_fallback,
+    postRotation: c.post_rotation,
+    contentMode: c.ai_mode === 'off' ? 'posts' : 'ai',
+    posts: c.posts.map((p) => ({ id: p.post_id, title: p.title, preview: p.text_preview })),
+    aiTemplateId: c.ai_template_id,
+    aiMode: c.ai_mode === 'auto' ? 'auto' : 'approval',
+    aiBuffer: String(c.ai_buffer),
+    accountIds: c.accounts.map((a) => a.account_id),
+    targets: c.targets.map((t) => ({
+      chatId: t.chat_id,
+      title: t.title,
+      type: t.type,
+      hasComments: t.has_comments,
+      enabled: t.enabled,
+      accountId: t.account_id,
+      offset: t.comment_post_offset === null ? '' : String(t.comment_post_offset),
+    })),
+    scheduleType: c.schedule_type,
+    runAt: utcToZoned(c.run_at, c.timezone),
+    intervalValue: interval.value,
+    intervalUnit: interval.unit,
+    cron: c.cron ?? '0 9 * * *',
+    timezone: c.timezone,
+    startsAt: utcToZoned(c.starts_at, c.timezone),
+    endsAt: utcToZoned(c.ends_at, c.timezone),
+    commentPostOffset: String(c.comment_post_offset),
+    skipAlreadyCommented: c.skip_already_commented,
+    pin: c.pin,
+    silent: c.silent,
+    deletePrevious: c.delete_previous,
+    pauseMin: c.pause_min_seconds === null ? '' : String(c.pause_min_seconds),
+    pauseMax: c.pause_max_seconds === null ? '' : String(c.pause_max_seconds),
+    idleActivity: c.idle_activity,
+    activityScope: c.activity_scope,
+    activityReactionChance: String(c.activity_reaction_chance),
+  }
+}
+
+const num = (v: string): number | null => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)))
+
+/** The whole form as an API body. Sent in full on update too, so a cleared field really clears. */
+export function toPayload(f: FormState): CampaignPayload {
+  const once = f.scheduleType === 'once'
+  const enabled = f.targets.filter((t) => t.enabled)
+  return {
+    name: f.name.trim(),
+    target_mode: f.targetMode,
+    sender_mode: f.senderMode,
+    allow_fallback: f.allowFallback,
+    post_rotation: f.postRotation,
+
+    post_ids: f.contentMode === 'posts' ? f.posts.map((p) => p.id) : [],
+    ai_mode: f.contentMode === 'ai' ? f.aiMode : 'off',
+    ai_template_id: f.contentMode === 'ai' ? f.aiTemplateId : null,
+    ai_buffer: num(f.aiBuffer) ?? 2,
+
+    account_ids: f.accountIds,
+    targets: f.targets.map((t) => ({
+      chat_id: t.chatId,
+      enabled: t.enabled,
+      account_id: f.senderMode === 'fixed' ? t.accountId : null,
+      comment_post_offset: t.type === 'channel' ? num(t.offset) : null,
+    })),
+
+    schedule_type: f.scheduleType,
+    run_at: once && f.runAt ? zonedToUtc(f.runAt, f.timezone) : null,
+    interval_minutes: f.scheduleType === 'interval' ? intervalMinutes(f.intervalValue, f.intervalUnit) : null,
+    cron: f.scheduleType === 'cron' ? f.cron.trim() : null,
+    timezone: f.timezone,
+    starts_at: !once && f.startsAt ? zonedToUtc(f.startsAt, f.timezone) : null,
+    ends_at: !once && f.endsAt ? zonedToUtc(f.endsAt, f.timezone) : null,
+
+    comment_post_offset: num(f.commentPostOffset) ?? 1,
+    skip_already_commented: f.skipAlreadyCommented,
+    pin: f.pin,
+    silent: f.silent,
+    delete_previous: f.deletePrevious,
+
+    pause_min_seconds: num(f.pauseMin),
+    pause_max_seconds: num(f.pauseMax),
+    idle_activity: f.idleActivity,
+    activity_scope: f.activityScope,
+    activity_reaction_chance: num(f.activityReactionChance) ?? 15,
+    activity_chat_ids: f.idleActivity && f.activityScope === 'selected' ? enabled.map((t) => t.chatId) : null,
+  }
+}
+
+// ---- steps ----
+
+export const STEPS = ['basics', 'content', 'accounts', 'targets', 'schedule', 'options', 'review'] as const
+export type StepKey = (typeof STEPS)[number]
+
+/** Codes of what is missing in each step (translated as `campaignForm.problems.<code>`); empty = the step is fine. */
+export function stepProblems(f: FormState): Record<StepKey, string[]> {
+  const pauseMin = num(f.pauseMin)
+  const pauseMax = num(f.pauseMax)
+  const enabled = f.targets.filter((t) => t.enabled)
+  const schedule: string[] = []
+  if (f.scheduleType === 'interval' && intervalMinutes(f.intervalValue, f.intervalUnit) === null) schedule.push('INTERVAL')
+  if (f.scheduleType === 'cron' && f.cron.trim() === '') schedule.push('CRON')
+  if (f.startsAt && f.endsAt && f.endsAt <= f.startsAt) schedule.push('END_BEFORE_START')
+  return {
+    basics: f.name.trim() === '' ? ['NAME'] : [],
+    content:
+      f.contentMode === 'posts'
+        ? f.posts.length === 0
+          ? ['NO_POSTS']
+          : []
+        : f.aiTemplateId === null
+          ? ['AI_TEMPLATE']
+          : [],
+    accounts: f.accountIds.length === 0 ? ['NO_ACCOUNTS'] : [],
+    targets: [
+      ...(enabled.length === 0 ? ['NO_TARGETS'] : []),
+      ...(f.senderMode === 'fixed' && enabled.some((t) => t.accountId === null) ? ['FIXED_WITHOUT_ACCOUNT'] : []),
+    ],
+    schedule,
+    options: pauseMin !== null && pauseMax !== null && pauseMin > pauseMax ? ['PAUSE_RANGE'] : [],
+    review: [],
+  }
+}
+
+export const firstBadStep = (problems: Record<StepKey, string[]>): StepKey | null =>
+  STEPS.find((s) => problems[s].length > 0) ?? null

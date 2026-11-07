@@ -6,6 +6,9 @@ import { AppShell } from '@/components/AppShell'
 import { AiPage } from '@/pages/ai/AiPage'
 import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
+import { CampaignFormPage } from '@/pages/campaigns/CampaignForm'
+import { CampaignPage } from '@/pages/campaigns/CampaignPage'
+import { CampaignsPage } from '@/pages/campaigns/CampaignsPage'
 import { ChatsPage } from '@/pages/chats/ChatsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
@@ -66,6 +69,10 @@ export default function App() {
           <Route path="posts/media" element={<MediaPage />} />
           <Route path="posts/:id" element={<PostEditorPage />} />
           <Route path="ai" element={<AiPage />} />
+          <Route path="campaigns" element={<CampaignsPage />} />
+          <Route path="campaigns/new" element={<CampaignFormPage />} />
+          <Route path="campaigns/:id" element={<CampaignPage />} />
+          <Route path="campaigns/:id/edit" element={<CampaignFormPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
