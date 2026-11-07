@@ -5,6 +5,7 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - tick (every minute, one run across all workers): plan due campaigns, enqueue due publications.
 - publish(publication_id): send through the shared ClientPool, schedule retries and fallbacks.
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
+- join_preview(preview_id): check join links for the panel with one account (result in Redis).
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
@@ -40,6 +41,7 @@ from app.services.telegram import profiles
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
+from app.services.telegram.join_preview import PreviewStore, run_preview
 from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
 from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
@@ -142,6 +144,25 @@ async def join(ctx: dict[str, Any], item_id: int) -> str:
         if run.sync_account:
             await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=f"sync_chats:{account.id}:{item.task_id}")
         return f"{run.result} {item.error_code or ''}".strip()
+
+
+async def join_preview(ctx: dict[str, Any], preview_id: str) -> str:
+    """Check the links of a panel preview with one account (title, type, members, folder chats); the panel polls."""
+    pool: ClientPool = ctx["pool"]
+    store = PreviewStore(ctx["redis"])
+    state = await store.get(preview_id)
+    if state is None:
+        return "expired"
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, state.account_id)
+    if account is None:
+        return "no account"
+    try:
+        async with pool.client(account) as client:
+            await run_preview(store, state, client)
+    except AccountBusy as exc:
+        raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+    return f"checked {len(state.entries)}"
 
 
 async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
@@ -378,6 +399,7 @@ class WorkerSettings:
     functions = [
         publish,
         join,
+        join_preview,
         func(sync_chats, timeout=1800),
         spam_check,
         interaction_step,

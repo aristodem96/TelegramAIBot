@@ -42,6 +42,9 @@
 - Пошук за username (`ResolveUsername`) у Telegram має окремий жорсткий ліміт — краще посилання-запрошення
   або папки.
 
+## Веб-панель
+Сторінка `/joining`, ендпоінти й перевірка посилань воркером — `web-panel.md`, розділ «Вступ у групи та папки (реалізовано в 4.4)».
+
 ## CLI (до панелі)
 - `join check <account> <link>`
 - `join start --user N --accounts 1 2 --links <link>... [--chats <tg_chat_id>...] [--interval 120]`

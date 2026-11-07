@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, Db, Paging
+from app.api.naming import account_name
 from app.api.queue import Queue, get_queue
 from app.core.config import get_settings
 from app.models import AccountChat, AccountFolder, Chat, TgAccount
@@ -27,10 +28,6 @@ router = APIRouter(prefix="/chats", tags=["chats"])
 LEAVE_STAGGER_SECONDS = 8  # between two groups left by one account: leaving in a burst invites FloodWait
 
 
-def _account_name(a: TgAccount) -> str:
-    return a.first_name or (f"@{a.username}" if a.username else a.phone) or f"#{a.id}"
-
-
 def _can_write(chat: Chat, link: AccountChat) -> bool | None:
     if chat.type == ChatType.CHANNEL or not link.rights:
         return None
@@ -41,7 +38,7 @@ def _can_write(chat: Chat, link: AccountChat) -> bool | None:
 def _out(link: AccountChat, chat: Chat, account: TgAccount, folders: list[FolderRef], threshold: int) -> ChatLinkOut:
     return ChatLinkOut(
         account_id=account.id,
-        account_name=_account_name(account),
+        account_name=account_name(account),
         chat_id=chat.id,
         tg_chat_id=chat.tg_chat_id,
         type=chat.type,

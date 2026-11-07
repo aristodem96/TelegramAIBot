@@ -7,6 +7,7 @@ import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
 import { ChatsPage } from '@/pages/chats/ChatsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { JoiningPage } from '@/pages/joining/JoiningPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RegisterPage } from '@/pages/RegisterPage'
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="accounts/:id" element={<AccountPage />} />
           <Route path="chats" element={<ChatsPage />} />
+          <Route path="joining" element={<JoiningPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

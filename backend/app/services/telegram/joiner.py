@@ -150,7 +150,10 @@ def _text(value: Any) -> str:
 
 
 async def _resolve_chat(client: TelegramClient, username: str) -> Any:
-    entity = await client.get_entity(username)
+    try:
+        entity = await client.get_entity(username)
+    except ValueError as exc:  # Telethon: 'No user has "x" as username' — the name is free, there is no such chat
+        raise JoinFailure(_BY_CLASS["UsernameNotOccupiedError"]) from exc
     if isinstance(entity, tl.User):
         raise JoinFailure(NOT_A_GROUP)
     return entity

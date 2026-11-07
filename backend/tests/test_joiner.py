@@ -68,6 +68,16 @@ async def test_join_public_group_and_already_member() -> None:
     assert not client.requests
 
 
+async def test_unknown_username_is_not_found_not_a_network_error() -> None:
+    # Telethon raises a plain ValueError for a free username; retrying it would be pointless.
+    client = FakeClient(entities={"nochat": ValueError('No user has "nochat" as username')})
+    for call in (preview_link(client, parse_link("@nochat")), join_link(client, parse_link("@nochat"))):
+        with pytest.raises(Exception) as caught:
+            await call
+        info = classify_join_error(caught.value)
+        assert (info.code, info.action) == ("NOT_FOUND", "item")
+
+
 async def test_join_username_of_user_fails() -> None:
     client = FakeClient(entities={"bob_user": tl.User(id=5)})
     with pytest.raises(Exception) as exc:
