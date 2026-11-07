@@ -200,6 +200,9 @@ class ProblemType(StrEnum):
     PREMIUM_LOST = "premium_lost"  # (campaign, account): lost Premium, the campaign has Premium posts
     PREMIUM_MISMATCH = "premium_mismatch"  # (campaign, account): Premium post assigned to an account without Premium
     FLOOD_WAIT_FREQUENT = "flood_wait_frequent"
+    SUBSCRIPTION_EXPIRED = "subscription_expired"  # ended for good: campaigns and groups are paused
+    SUBSCRIPTION_EXPIRING = "subscription_expiring"  # a few days left, or already in the grace period
+    PLAN_LIMIT = "plan_limit"  # one limit of the plan is used up / exceeded (details.kind)
 
 
 class ProblemSeverity(StrEnum):
@@ -225,3 +228,9 @@ class LimitKind(StrEnum):
     PUBLICATIONS_PER_DAY = "publications_per_day"
     AI_GENERATIONS = "ai_generations"
     ACTIVE_CAMPAIGNS = "active_campaigns"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "pending"  # the invoice waits for payment
+    PAID = "paid"  # paid and applied to the subscription
+    EXPIRED = "expired"  # the invoice ran out unpaid

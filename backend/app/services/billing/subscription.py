@@ -115,3 +115,19 @@ async def grant_plan(
         sub.started_at, sub.active_until = now, now + timedelta(days=days)
     await db.flush()
     return sub
+
+
+def apply_payment(sub: Subscription | None, old_plan: Plan | None, plan: Plan, now: datetime) -> tuple[datetime, float]:
+    """The subscription end after paying `plan` once, and the days added on top of its period (ADR-026).
+
+    The same running paid plan is extended from its end. Another running paid plan starts now and the unused rest of the
+    old one is converted by price into days of the new one. A trial, an ended subscription or none start now."""
+    period = float(plan.period_days)
+    if sub is None or old_plan is None or sub.is_trial or sub.active_until <= now:
+        return now + timedelta(days=period), 0.0
+    if sub.plan_id == plan.id:
+        return sub.active_until + timedelta(days=period), 0.0
+    left_days = (sub.active_until - now).total_seconds() / 86400
+    value = left_days / old_plan.period_days * float(old_plan.price_usdt)
+    extra = value / float(plan.price_usdt) * plan.period_days
+    return now + timedelta(days=period + extra), round(extra, 2)

@@ -36,9 +36,13 @@ class Settings(BaseSettings):
 
     cryptobot_token: SecretStr | None = None
     cryptobot_testnet: bool = True
+    # How long a CryptoBot invoice can be paid, minutes (ADR-026).
+    cryptobot_invoice_minutes: int = Field(default=60, ge=5, le=1440)
     # Subscription (ADR-026): free trial for a new user (Start limits) and the grace period after a subscription ends.
     billing_trial_days: int = Field(default=3, ge=0)
     billing_grace_days: int = Field(default=3, ge=0)
+    # "Subscription ends soon" problem appears this many days before the end (ADR-026).
+    billing_reminder_days: int = Field(default=3, ge=1)
     # Plan limits and the expired state are enforced; off only for local tests and demos (the API shows the state).
     billing_enforce: bool = True
 

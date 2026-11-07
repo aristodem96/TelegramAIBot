@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from app.models.enums import LimitKind, SubscriptionState
+from pydantic import BaseModel, Field
+
+from app.models.enums import LimitKind, PaymentStatus, SubscriptionState
 from app.schemas.common import ApiModel
 
 
@@ -35,3 +37,24 @@ class SubscriptionOut(ApiModel):
     active_until: datetime | None
     grace_until: datetime | None
     limits: list[LimitUsageOut]
+
+
+class CheckoutIn(BaseModel):
+    plan_code: str = Field(min_length=1, max_length=32, description="start / pro / business")
+
+
+class PaymentOut(ApiModel):
+    """An invoice. Open `pay_url` to pay in @CryptoBot; the status changes to `paid` once the payment is confirmed."""
+
+    id: int
+    plan_code: str
+    plan_name: str
+    amount: float
+    currency: str
+    status: PaymentStatus
+    pay_url: str | None
+    expires_at: datetime | None
+    paid_at: datetime | None
+    applied_until: datetime | None  # the subscription end after this payment
+    credited_days: float | None  # days added for the unused rest of the previous plan
+    created_at: datetime

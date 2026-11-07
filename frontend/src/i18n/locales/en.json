@@ -208,7 +208,10 @@
     "ENDS_AT_IN_PAST": "The end time of the group has passed — change or remove it.",
     "GROUP_NAME_REQUIRED": "Enter a name for the group.",
     "PLAN_LIMIT": "Your plan limit is reached ({{used}} of {{limit}}). Switch to a higher plan.",
-    "SUBSCRIPTION_EXPIRED": "Your subscription has ended. Pay for a plan to create and start new things."
+    "SUBSCRIPTION_EXPIRED": "Your subscription has ended. Pay for a plan to create and start new things.",
+    "PLAN_NOT_FOUND": "This plan does not exist or is not available.",
+    "PAYMENTS_UNAVAILABLE": "Payments are temporarily unavailable. Try again later.",
+    "PAYMENT_PROVIDER_ERROR": "The payment service did not answer. Try again in a minute."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1671,7 +1674,12 @@
       "campaign_error_streak": "Campaign “{{campaign}}”: the last {{count}} sends in a row failed",
       "premium_lost": "Account {{account}} lost Premium, and campaign “{{campaign}}” has Premium posts",
       "premium_mismatch": "In campaign “{{campaign}}” a Premium post is assigned to account {{account}} without Premium",
-      "flood_wait_frequent": "Account {{account}}: frequent FloodWait pauses (in 24 h: {{count}})"
+      "flood_wait_frequent": "Account {{account}}: frequent FloodWait pauses (in 24 h: {{count}})",
+      "subscription_expired": "The subscription has ended: campaigns and interaction groups are paused",
+      "subscription_expiring_trial": "The trial ends soon (days left: {{days}})",
+      "subscription_expiring_active": "The subscription ends soon (days left: {{days}})",
+      "subscription_expiring_grace": "The subscription has ended, the grace period is running",
+      "plan_limit": "Plan limit used up: {{kind}} ({{used}} of {{limit}})"
     },
     "advice": {
       "account_dead": "Reconnect the account or remove it from the list.",
@@ -1681,7 +1689,86 @@
       "campaign_error_streak": "Open the campaign's errors and fix the cause, or the sends are wasted.",
       "premium_lost": "Turn on the plain-emoji replacement in the posts or remove the account from the campaign.",
       "premium_mismatch": "Turn on the plain-emoji replacement or assign an account with Premium.",
-      "flood_wait_frequent": "Increase the pause between sends and lower the account's limits."
+      "flood_wait_frequent": "Increase the pause between sends and lower the account's limits.",
+      "subscription_expired": "Pay for a plan and start the campaigns again.",
+      "subscription_expiring_trial": "Choose a plan so campaigns do not stop.",
+      "subscription_expiring_active": "Extend the subscription so campaigns do not stop.",
+      "subscription_expiring_grace": "Pay for a plan or campaigns will be paused.",
+      "plan_limit": "Switch to a higher plan or use less."
+    }
+  },
+  "billing": {
+    "title": "Subscription",
+    "currentPlan": "{{plan}} plan",
+    "state": {
+      "trial": "Trial",
+      "active": "Active",
+      "grace": "Grace period",
+      "expired": "Ended"
+    },
+    "until": {
+      "trial": "The trial lasts until {{date}}.",
+      "active": "Paid until {{date}}.",
+      "grace": "The subscription ended on {{date}}. Everything works until {{grace}}.",
+      "expired": "The subscription ended on {{date}}.",
+      "none": "No subscription."
+    },
+    "notice": {
+      "grace": "The subscription has ended, but campaigns still run. Pay for a plan before the grace period ends, or they will be paused.",
+      "expired": "Campaigns and interaction groups are paused and nothing new can be created. Pay for a plan and start them again."
+    },
+    "usageTitle": "Usage",
+    "usageHint": "The limits of your plan and how much of them is used.",
+    "overHint": "More than the plan allows: what exists keeps working, nothing new can be added.",
+    "limit": {
+      "accounts": "Accounts",
+      "chats_per_account": "Groups per account (the most)",
+      "publications_per_day": "Publications in 24 hours",
+      "ai_generations": "AI requests in 30 days",
+      "active_campaigns": "Active campaigns"
+    },
+    "unlimited": "unlimited",
+    "plansTitle": "Plans",
+    "switchHint": "Another plan starts at once; the unused rest of the current one is converted into days of the new one.",
+    "price": "{{price}} USDT / {{days}} days",
+    "yourPlan": "Your plan",
+    "pay": "Pay",
+    "extend": "Extend",
+    "switch": "Switch to this plan",
+    "analytics": "Analytics",
+    "analyticsLevel": {
+      "basic": "basic",
+      "full": "full",
+      "full_export": "full + export"
+    },
+    "paying": {
+      "title": "Payment",
+      "for": "{{plan}} plan, {{amount}} {{currency}}",
+      "waiting": "Waiting for the payment in @CryptoBot. You can keep this page open — the plan turns on by itself.",
+      "open": "Open @CryptoBot",
+      "paid": "Paid. The subscription is valid until {{date}}.",
+      "expired": "The invoice expired. Press “Pay” to create a new one."
+    },
+    "history": {
+      "title": "Payment history",
+      "none": "No payments yet.",
+      "date": "Date",
+      "plan": "Plan",
+      "amount": "Amount",
+      "status": "Status",
+      "until": "Valid until"
+    },
+    "payStatus": {
+      "pending": "Waiting for payment",
+      "paid": "Paid",
+      "expired": "Expired"
+    },
+    "banner": {
+      "trial": "Trial: {{days}} days left.",
+      "ending": "The subscription ends soon: {{days}} days left.",
+      "grace": "The subscription has ended. Pay for it or campaigns will stop soon.",
+      "expired": "The subscription has ended, campaigns are stopped.",
+      "action": "Choose a plan"
     }
   }
 }

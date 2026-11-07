@@ -34,7 +34,9 @@ from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.analytics.problems import reconcile as reconcile_problems
+from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
+from app.services.billing.payments import pending_payments, sync_invoices
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
@@ -387,6 +389,22 @@ async def billing_expiry(ctx: dict[str, Any]) -> dict[str, int]:
     return {"campaigns": campaigns, "groups": groups}
 
 
+async def billing_sync(ctx: dict[str, Any]) -> dict[str, int]:
+    """Ask Crypto Pay about unpaid invoices: the safety net for missed webhooks and for setups without a public URL."""
+    token = get_settings().cryptobot_token
+    if token is None or not token.get_secret_value():
+        return {"paid": 0}
+    async with SessionFactory() as db:
+        waiting = await pending_payments(db)
+        try:
+            paid = await sync_invoices(db, CryptoPayClient.from_settings(), waiting)
+        except CryptoPayError as exc:
+            log.warning("Payment sync failed: %s", exc)
+            return {"paid": 0}
+        await db.commit()
+    return {"paid": paid}
+
+
 async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     now = _now()
     planned = enqueued = joins = interactions = 0
@@ -495,10 +513,12 @@ class WorkerSettings:
         account_refresh,
         problems_scan,
         billing_expiry,
+        billing_sync,
     ]
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
         cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
+        cron(billing_sync, second=15, unique=True),
         cron(billing_expiry, minute=set(range(0, 60, 5)), second=30, unique=True, run_at_startup=True),
     ]
     on_startup = startup

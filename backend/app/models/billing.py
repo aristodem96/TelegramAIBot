@@ -1,10 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
+from app.models.enums import PaymentStatus, str_enum
 
 
 class Plan(TimestampMixin, Base):
@@ -39,3 +41,25 @@ class Subscription(TimestampMixin, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     active_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Payment(TimestampMixin, Base):
+    """One CryptoBot invoice for a plan. Paid exactly once: the row is locked while the subscription is extended."""
+
+    __tablename__ = "payments"
+    __table_args__ = (Index("ix_payments_user_created", "user_id", "created_at"), Index("ix_payments_status", "status"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # the plan price at the moment of the invoice
+    currency: Mapped[str] = mapped_column(String(8), default="USDT")
+    status: Mapped[PaymentStatus] = mapped_column(str_enum(PaymentStatus), default=PaymentStatus.PENDING)
+    invoice_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)  # Crypto Pay invoice
+    pay_url: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What paying did (filled when paid): the subscription end and the days added on top of the plan period.
+    applied_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    credited_days: Mapped[float | None] = mapped_column(Numeric(8, 2))
+    raw: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # the invoice as the API last returned it
