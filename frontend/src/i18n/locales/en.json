@@ -206,7 +206,9 @@
     "GROUP_ACTIVE": "Pause or stop the group first.",
     "GROUP_EMPTY": "The group has no members that can act.",
     "ENDS_AT_IN_PAST": "The end time of the group has passed — change or remove it.",
-    "GROUP_NAME_REQUIRED": "Enter a name for the group."
+    "GROUP_NAME_REQUIRED": "Enter a name for the group.",
+    "PLAN_LIMIT": "Your plan limit is reached ({{used}} of {{limit}}). Switch to a higher plan.",
+    "SUBSCRIPTION_EXPIRED": "Your subscription has ended. Pay for a plan to create and start new things."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1044,7 +1046,9 @@
     "COMMENTS_DISABLED": "Comments are off",
     "AI_POST_NOT_READY": "No AI post ready",
     "NO_POSTS": "No posts",
-    "RUN_BACKLOG": "Account cannot keep up"
+    "RUN_BACKLOG": "Account cannot keep up",
+    "PLAN_LIMIT": "Plan limit",
+    "SUBSCRIPTION_EXPIRED": "Subscription ended"
   },
   "skipHint": {
     "NO_AVAILABLE_ACCOUNT": "None of the campaign's accounts can write to this chat right now: left it, the chat is excluded, the account is paused or switched off.",
@@ -1052,7 +1056,9 @@
     "COMMENTS_DISABLED": "The channel has no discussion group, or comments are off.",
     "AI_POST_NOT_READY": "The run is postponed to the next minute: approve the generated posts or wait for new ones.",
     "NO_POSTS": "The campaign has no posts to publish.",
-    "RUN_BACKLOG": "The account has not yet sent this campaign’s earlier messages, so no new ones are planned for it, to keep a queue from piling up. Raise the interval or shorten the pause between messages."
+    "RUN_BACKLOG": "The account has not yet sent this campaign’s earlier messages, so no new ones are planned for it, to keep a queue from piling up. Raise the interval or shorten the pause between messages.",
+    "PLAN_LIMIT": "The daily publication limit of your plan is used up. Switch to a higher plan or wait.",
+    "SUBSCRIPTION_EXPIRED": "The subscription has ended and sending is stopped. Pay for a plan and start the campaign again."
   },
   "history": {
     "title": "Publication history",
@@ -1163,7 +1169,9 @@
     "MEDIA_MISSING": "The media file is gone from storage. Upload it to the post again.",
     "CAMPAIGN_PAUSED": "The campaign was paused, so the send was skipped. You can retry it by hand.",
     "CAMPAIGN_STOPPED": "The campaign was stopped, so the send was skipped. You can retry it by hand.",
-    "CAMPAIGN_DELETED": "The campaign was deleted, so the send was skipped. You can retry it by hand."
+    "CAMPAIGN_DELETED": "The campaign was deleted, so the send was skipped. You can retry it by hand.",
+    "PLAN_LIMIT": "The plan's daily publication limit is used up. The send moved to the time when a slot frees up.",
+    "SUBSCRIPTION_EXPIRED": "The subscription has ended, the send was cancelled. Pay for a plan and start the campaign again."
   },
   "picker": {
     "time": "Time",

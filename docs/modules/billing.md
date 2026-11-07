@@ -43,3 +43,15 @@
 - **Права й використання**: `services/billing/subscription.py` (`get_entitlement`, `grant_plan`), `services/billing/usage.py` (облік за ADR-026).
 - **API**: `GET /billing/plans` (активні тарифи), `GET /billing/subscription` (тариф, стан, `active_until`, `grace_until`, по кожному ліміту
   `limit` / `used` / `over`). CLI: `python -m app.cli user plan <id> [--plan pro --days 30]` — показати або видати тариф вручну.
+- **Перевірки** (`services/billing/limits.py`, вимикаються `BILLING_ENFORCE=false`): `check_limit` / `require_running` кидають
+  `PlanLimitError` (`PLAN_LIMIT`, `params`: `kind`, `limit`, `used`, `plan`) або `SubscriptionExpired` (`SUBSCRIPTION_EXPIRED`) — HTTP **402**.
+  Де: створення й запуск кампаній (`posting/campaigns.py`), підключення нового акаунта (`telegram/accounts.py`; у пакетному імпорті
+  елемент отримує помилку `PLAN_LIMIT`), `POST /accounts/imports` і `/accounts/login/start` (завчасно), вступи (`telegram/joiner.py`: чати
+  акаунта + черга + нові посилання), запуск групи взаємодії (API), AI-запити (`api/limits.check_ai_rate`) і автонаповнення AI-кампаній.
+  Перегляд, пауза й зупинка завжди доступні.
+- **Відправки**: планувальник бере `send_budget` (ліміт на добу − відправлено за 24 год − уже в черзі) і пропускає цілі з причиною
+  `PLAN_LIMIT` / `SUBSCRIPTION_EXPIRED`; `Publisher` перед відправкою ще раз питає `send_gate` — на ліміті відправка переноситься (`RETRY`) до
+  моменту, коли найстаріша відправка вікна «старішає» на 24 год, після закінчення підписки пропускається (`SKIPPED`).
+- **Пауза після закінчення**: cron `billing_expiry` (`services/billing/expiry.py`) раз на 5 хв ставить на паузу активні кампанії (черга
+  відправок пропускається, як при ручній паузі) і групи взаємодії користувачів, у яких кінець підписки + grace у минулому. Відновлення —
+  вручну, після оплати.

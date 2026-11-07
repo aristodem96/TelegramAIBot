@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import crypto
 from app.models import AccountImportBatch, AccountImportItem
 from app.models.enums import ImportItemStatus
+from app.services.billing.limits import BillingLimitError
 from app.services.errors import ServiceError
 from app.services.telegram import accounts as account_service
 from app.services.telegram.accounts import AccountError
@@ -206,6 +207,8 @@ async def run_item(db: AsyncSession, item_id: int) -> str:
             decrypt_proxy(batch.proxy_enc),
             crypto.decrypt(item.json_enc).encode("utf-8") if item.json_enc else None,
         )
+    except BillingLimitError as exc:
+        _fail(item, exc.code, str(exc))
     except InvalidSessionFile as exc:
         _fail(item, "INVALID_JSON_FILE", str(exc))
     except AccountError as exc:

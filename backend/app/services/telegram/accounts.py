@@ -10,7 +10,8 @@ from telethon.tl.types import User as TgUser
 
 from app.core import crypto
 from app.models import TgAccount
-from app.models.enums import AccountEventType, AccountStatus
+from app.models.enums import AccountEventType, AccountStatus, LimitKind
+from app.services.billing.limits import check_limit
 from app.services.events import account_event, audit
 from app.services.telegram.client import (
     DeviceInfo,
@@ -71,6 +72,7 @@ async def _save_account(
     account = await db.scalar(select(TgAccount).where(TgAccount.user_id == user_id, TgAccount.tg_user_id == me.id))
     is_new = account is None
     if account is None:
+        await check_limit(db, user_id, LimitKind.ACCOUNTS)  # a reconnect of a known account is free
         account = TgAccount(user_id=user_id, tg_user_id=me.id)
         db.add(account)
 

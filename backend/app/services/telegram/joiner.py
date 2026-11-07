@@ -20,7 +20,9 @@ from app.models.enums import (
     AccountStatus,
     JoinItemStatus,
     JoinTaskStatus,
+    LimitKind,
 )
+from app.services.billing.limits import check_limit
 from app.services.events import account_event
 from app.services.telegram import spam
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
@@ -285,6 +287,8 @@ async def create_join_task(
     missing = set(ids) - {a.id for a in accounts}
     if missing or not ids:
         raise JoinTaskError(f"Accounts not found: {sorted(missing)}" if missing else "No accounts")
+    for account in accounts:  # groups of the account plus queued joins must stay within the plan
+        await check_limit(db, user_id, LimitKind.CHATS_PER_ACCOUNT, add=len(parsed), account_id=account.id)
 
     interval = int(get_settings().tg_join_interval if interval_seconds is None else interval_seconds)
     task = JoinTask(

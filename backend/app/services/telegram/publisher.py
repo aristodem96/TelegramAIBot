@@ -15,6 +15,7 @@ from telethon.tl.types import InputPeerChannel, InputPeerChat, PeerChannel, Peer
 from app.core.config import get_settings
 from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
+from app.services.billing.limits import send_gate
 from app.services.events import account_event
 from app.services.posting import limits
 from app.services.posting.formatting import entities_to_tl
@@ -240,6 +241,14 @@ class Publisher:
             outcome = self._from_validation(check)
             outcome.fallback = outcome.status == PublicationStatus.FAILED and outcome.code in PREFLIGHT_FALLBACK_CODES
             return await self._finish(pub, outcome)
+        gate = await send_gate(self.db, pub.user_id, _now())  # plan: subscription over / sends per day (ADR-026)
+        if gate is not None and gate.retry_at is None:
+            return await self._finish(
+                pub, PublishOutcome(PublicationStatus.SKIPPED, gate.code, "The subscription has ended")
+            )
+        if gate is not None:
+            message = "The plan's daily limit of sends is reached; the publication waits"
+            return await self._finish(pub, PublishOutcome(PublicationStatus.RETRY, gate.code, message, gate.retry_at))
         retry_at = await limits.retry_time(self.db, account, limits.kind_of(chat), _now())
         if retry_at is not None:  # hourly / daily limit of the account: send when the window frees up
             message = "Account sending limit reached; the publication waits"

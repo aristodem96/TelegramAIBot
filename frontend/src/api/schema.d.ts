@@ -147,6 +147,8 @@ export interface paths {
         /**
          * Start Import
          * @description Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress.
+         *     402 `PLAN_LIMIT` / `SUBSCRIPTION_EXPIRED` when the plan has no room for another account (the worker checks every
+         *     session again, so a batch larger than the free room imports only what fits).
          */
         post: operations["start_import"];
         delete?: never;
@@ -183,7 +185,7 @@ export interface paths {
         put?: never;
         /**
          * Start Login
-         * @description Sends the login code to the phone (Telegram app / SMS).
+         * @description Sends the login code to the phone (Telegram app / SMS). 402 when the plan has no room for another account.
          */
         post: operations["start_login"];
         delete?: never;

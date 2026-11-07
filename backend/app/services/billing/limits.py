@@ -1,0 +1,161 @@
+"""Plan limits and the expired state, checked before something is created or started (ADR-026).
+
+Over-limit use is never removed: only a *new* account / campaign / join / AI request is refused. Turned off with
+`BILLING_ENFORCE=false` (local demos, most tests)."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.models import Publication
+from app.models.enums import LimitKind, PublicationStatus
+from app.services.billing import usage
+from app.services.billing.subscription import Entitlement, get_entitlement
+from app.services.errors import ServiceError
+
+SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
+PLAN_LIMIT = "PLAN_LIMIT"
+
+
+class BillingLimitError(ServiceError):
+    kind = "payment_required"
+
+
+class SubscriptionExpired(BillingLimitError):
+    code = SUBSCRIPTION_EXPIRED
+
+
+class PlanLimitError(BillingLimitError):
+    code = PLAN_LIMIT
+
+
+def enforced() -> bool:
+    return get_settings().billing_enforce
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def require_running(db: AsyncSession, user_id: int, now: datetime | None = None) -> Entitlement | None:
+    """The user may start things (trial, paid or grace); `SubscriptionExpired` otherwise."""
+    if not enforced():
+        return None
+    ent = await get_entitlement(db, user_id, now)
+    if not ent.is_running:
+        raise SubscriptionExpired("The subscription has ended", params={"active_until": str(ent.active_until)})
+    return ent
+
+
+async def _used(db: AsyncSession, user_id: int, kind: LimitKind, account_id: int | None, now: datetime | None) -> int:
+    match kind:
+        case LimitKind.ACCOUNTS:
+            return await usage.count_accounts(db, user_id)
+        case LimitKind.CHATS_PER_ACCOUNT:
+            assert account_id is not None
+            return await usage.chats_of_account(db, account_id)
+        case LimitKind.PUBLICATIONS_PER_DAY:
+            return await usage.count_publications(db, user_id, now)
+        case LimitKind.AI_GENERATIONS:
+            return await usage.count_ai_generations(db, user_id, now)
+        case LimitKind.ACTIVE_CAMPAIGNS:
+            return await usage.count_active_campaigns(db, user_id)
+
+
+async def check_limit(
+    db: AsyncSession,
+    user_id: int,
+    kind: LimitKind,
+    *,
+    add: int = 1,
+    account_id: int | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Refuse when `add` more would pass the plan limit (or the subscription is over)."""
+    ent = await require_running(db, user_id, now)
+    if ent is None:
+        return
+    limit = ent.limit(kind)
+    if limit is None:
+        return
+    used = await _used(db, user_id, kind, account_id, now)
+    if used + add > limit:
+        raise PlanLimitError(
+            f"The plan limit is reached: {kind.value}",
+            params={"kind": kind.value, "limit": limit, "used": used, "plan": ent.plan.code},
+        )
+
+
+# ---- sending (planner / publisher) ----
+
+
+async def queued_publications(db: AsyncSession, user_id: int) -> int:
+    """Planned sends that are not made yet: they will use the day's limit too."""
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(Publication)
+            .where(
+                Publication.user_id == user_id,
+                Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+            )
+        )
+        or 0
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SendBudget:
+    """How many more sends the planner may queue now for a user."""
+
+    room: int | None  # None = unlimited
+    blocked: str | None  # why `room` is 0: SUBSCRIPTION_EXPIRED / PLAN_LIMIT
+
+
+async def send_budget(db: AsyncSession, user_id: int, now: datetime | None = None) -> SendBudget:
+    """Daily publication limit minus what was sent in the last 24 h and what is already queued."""
+    if not enforced():
+        return SendBudget(None, None)
+    ent = await get_entitlement(db, user_id, now)
+    if not ent.is_running:
+        return SendBudget(0, SUBSCRIPTION_EXPIRED)
+    limit = ent.limit(LimitKind.PUBLICATIONS_PER_DAY)
+    if limit is None:
+        return SendBudget(None, None)
+    room = limit - await usage.count_publications(db, user_id, now) - await queued_publications(db, user_id)
+    return SendBudget(max(room, 0), PLAN_LIMIT if room <= 0 else None)
+
+
+@dataclass(frozen=True, slots=True)
+class SendGate:
+    code: str
+    retry_at: datetime | None  # None = do not send at all (the subscription is over)
+
+
+async def send_gate(db: AsyncSession, user_id: int, now: datetime | None = None) -> SendGate | None:
+    """The last check before a send: `None` = go on. The daily limit delays the send until the oldest send of the
+    window ages out; an ended subscription skips it."""
+    if not enforced():
+        return None
+    now = now or _now()
+    ent = await get_entitlement(db, user_id, now)
+    if not ent.is_running:
+        return SendGate(SUBSCRIPTION_EXPIRED, None)
+    limit = ent.limit(LimitKind.PUBLICATIONS_PER_DAY)
+    if limit is None or await usage.count_publications(db, user_id, now) < limit:
+        return None
+    edge = await db.scalar(
+        select(Publication.sent_at)
+        .where(
+            Publication.user_id == user_id,
+            Publication.status == PublicationStatus.SENT,
+            Publication.sent_at >= now - usage.PUBLICATIONS_WINDOW,
+        )
+        .order_by(Publication.sent_at.desc())
+        .offset(max(limit - 1, 0))
+        .limit(1)
+    )
+    return SendGate(PLAN_LIMIT, (edge or now) + usage.PUBLICATIONS_WINDOW)

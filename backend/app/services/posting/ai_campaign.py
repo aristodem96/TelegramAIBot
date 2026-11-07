@@ -14,9 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AiTemplate, Campaign, Post
-from app.models.enums import CampaignAiMode, CampaignStatus, PostReview, PostSource
+from app.models.enums import CampaignAiMode, CampaignStatus, LimitKind, PostReview, PostSource
 from app.services.ai.generator import MAX_VARIANTS, AiError
 from app.services.ai.templates import generate_from_template
+from app.services.billing.limits import BillingLimitError, check_limit
 from app.services.posting.formatting import has_custom_emoji
 
 log = logging.getLogger(__name__)
@@ -165,7 +166,11 @@ async def fill_campaign(db: AsyncSession, campaign_id: int, client: anthropic.As
     if campaign is None or campaign.status != CampaignStatus.ACTIVE or campaign.ai_mode == CampaignAiMode.OFF:
         return "noop"
     try:
+        await check_limit(db, campaign.user_id, LimitKind.AI_GENERATIONS)  # the plan's quota (ADR-026)
         created = await generate_campaign_posts(db, campaign, client=client)
+    except BillingLimitError as exc:
+        await db.rollback()
+        return f"blocked {exc.code}"
     except (AiError, AiCampaignError) as exc:
         await db.rollback()
         log.warning("Campaign %s: AI generation failed: %s", campaign_id, exc)

@@ -27,6 +27,7 @@ from app.schemas.interaction import (
     StopOut,
 )
 from app.services.auth import Throttle
+from app.services.billing.limits import require_running
 from app.services.interaction import scheduler, service
 
 router = APIRouter(prefix="/interaction", tags=["interaction"])
@@ -232,6 +233,7 @@ async def delete_group(group_id: int, user: CurrentUser, db: Db) -> None:
 async def start_group(group_id: int, user: CurrentUser, db: Db) -> GroupDetail:
     """Members begin acting inside the working hours, spread over a few minutes."""
     group = await _group(db, user.id, group_id)
+    await require_running(db, user.id)  # 402 SUBSCRIPTION_EXPIRED after the grace period
     if not any(m.status == InteractionMemberStatus.ACTIVE for m in group.members):
         raise ApiError(409, "GROUP_EMPTY", "The group has no active members")
     if group.ends_at is not None and group.ends_at <= _now():
@@ -318,7 +320,7 @@ async def generate_persona(
 ) -> PersonaOut:
     """The AI writes a new persona (replacing the old one); `hint` is your wish, e.g. "a calm book lover"."""
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
-    await check_ai_rate(user.id, throttle)
+    await check_ai_rate(user.id, throttle, db)
     await service.ensure_persona(db, account, regenerate=True, hint=(body.hint or "").strip() or None)
     await db.commit()
     return await _persona_out(db, user.id, account_id)

@@ -13,7 +13,7 @@ from app.api.errors import ApiError
 from app.api.queue import Queue, get_queue
 from app.core import crypto
 from app.models import AccountChat, AccountImportBatch, TgAccount, User
-from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus
+from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus, LimitKind
 from app.schemas.accounts import (
     AccountDetailOut,
     AccountOut,
@@ -35,6 +35,7 @@ from app.schemas.accounts import (
 from app.schemas.common import Page
 from app.services import events as event_service
 from app.services.auth import Throttle
+from app.services.billing.limits import check_limit
 from app.services.telegram import accounts as acc
 from app.services.telegram import imports as import_service
 from app.services.telegram.accounts import AccountError
@@ -195,7 +196,10 @@ async def start_import(
     files: Annotated[list[UploadFile], File(description=".session files, their .json files, or .zip archives")],
     options: Annotated[str | None, Form(description="JSON of ImportOptions: own api_id / api_hash, proxy")] = None,
 ) -> ImportBatchOut:
-    """Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress."""
+    """Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress.
+    402 `PLAN_LIMIT` / `SUBSCRIPTION_EXPIRED` when the plan has no room for another account (the worker checks every
+    session again, so a batch larger than the free room imports only what fits)."""
+    await check_limit(db, user.id, LimitKind.ACCOUNTS)
     try:
         opts = ImportOptions.model_validate(json.loads(options)) if options else ImportOptions()
     except (ValueError, ValidationError) as exc:
@@ -241,10 +245,12 @@ async def get_import(batch_id: int, user: CurrentUser, db: Db) -> ImportBatchOut
 async def start_login(
     body: LoginStart,
     user: CurrentUser,
+    db: Db,
     store: Annotated[LoginStore, Depends(get_login_store)],
     throttle: Annotated[Throttle, Depends(get_throttle)],
 ) -> LoginStarted:
-    """Sends the login code to the phone (Telegram app / SMS)."""
+    """Sends the login code to the phone (Telegram app / SMS). 402 when the plan has no room for another account."""
+    await check_limit(db, user.id, LimitKind.ACCOUNTS)
     _check_own_api(body.api_id, body.api_hash)
     phone = re.sub(r"[\s\-()]", "", body.phone)
     if not _PHONE.match(phone):

@@ -172,7 +172,7 @@ async def create_batch(
     """A draft for the accounts from templates (or filled by AI) and avatars; nothing is changed in Telegram until
     `apply`. With `ai`, names and bio are written by AI (a few seconds, up to a minute for 100 accounts)."""
     if body.ai is not None:
-        await check_ai_rate(user.id, throttle)
+        await check_ai_rate(user.id, throttle, db)
     templates = {f: v for f, v in body.templates.model_dump().items() if v}
     batch = await profiles.create_batch(
         db, user.id, body.account_ids, templates=templates, variables=dict(body.variables), note=body.note
@@ -197,7 +197,7 @@ async def ai_fill_batch(
 ) -> BatchDetail:
     """Writes names and bio of the draft again by AI (replaces what is in the table)."""
     batch = await _batch(db, user.id, batch_id)
-    await check_ai_rate(user.id, throttle)
+    await check_ai_rate(user.id, throttle, db)
     await ai_profiles.ai_fill(db, batch, body.description, language=body.language, with_username=body.with_username)
     await db.commit()
     return await _detail(db, batch)

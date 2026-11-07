@@ -20,6 +20,7 @@ from app.models.enums import (
     SenderMode,
     TargetMode,
 )
+from app.services.billing.limits import PLAN_LIMIT, send_budget
 from app.services.posting import ai_campaign, limits
 from app.services.posting.schedule import ScheduleError, next_run
 
@@ -234,6 +235,8 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         post.used_at = now
     else:
         post = pick_post(campaign, posts)
+    budget = await send_budget(db, campaign.user_id, now)  # plan limit of sends per day (ADR-026)
+    room = budget.room
     used = await limits.usage(db, list(accounts), now, include_planned=True)
     load = await queued_sends(db, list(accounts))
     backlog = await overdue_accounts(db, campaign.id, now)
@@ -253,6 +256,9 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 continue
             if not accepts_posts(chat):
                 result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
+                continue
+            if room is not None and room <= 0:
+                result.skipped.append((target.chat_id, budget.blocked or PLAN_LIMIT))
                 continue
             candidates = candidate_accounts(target, accounts, links, now)
             if candidates and all(a in backlog for a in candidates):
@@ -295,6 +301,8 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
                 )
             )
             result.created += 1
+            if room is not None:
+                room -= 1
 
     campaign.last_run_at = now
     campaign.last_run_result = result.summary(now)

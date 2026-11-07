@@ -121,6 +121,7 @@ _KIND_STATUS = {
     "unauthorized": 401,
     "forbidden": 403,
     "rate_limited": 429,
+    "payment_required": 402,
 }
 
 

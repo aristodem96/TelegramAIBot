@@ -29,12 +29,14 @@ from app.models.enums import (
     ActivityScope,
     CampaignAiMode,
     CampaignStatus,
+    LimitKind,
     PostRotation,
     PublicationStatus,
     ScheduleType,
     SenderMode,
     TargetMode,
 )
+from app.services.billing.limits import check_limit, require_running
 from app.services.errors import ServiceError
 from app.services.events import audit
 from app.services.posting.load import TargetPlan, estimate_load
@@ -381,6 +383,7 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
 
 async def create_campaign(db: AsyncSession, user_id: int, name: str, **values: Any) -> Campaign:
     """A new campaign in DRAFT. On a validation error nothing is left in the session (the caller's other work stays)."""
+    await require_running(db, user_id)
     normalized = _normalize({"name": name, **values})
     campaign = Campaign(
         user_id=user_id,
@@ -454,6 +457,7 @@ async def start_campaign(db: AsyncSession, campaign: Campaign, now: datetime | N
     now = now or _now()
     if campaign.status == CampaignStatus.ACTIVE:
         raise CampaignError("The campaign is already running", code="CAMPAIGN_ALREADY_ACTIVE", kind="conflict")
+    await check_limit(db, campaign.user_id, LimitKind.ACTIVE_CAMPAIGNS)
     problems = readiness_problems(campaign)
     if problems:
         raise CampaignError(

@@ -69,7 +69,7 @@ async def generate(
     """Writes 1–5 variants of a post. Each is parsed and checked against Telegram's limits (those of a regular account,
     so it fits any sender). Nothing is saved: the panel saves the chosen variant as a post. 400 `AI_*` codes tell why
     the AI could not answer."""
-    await check_ai_rate(user.id, throttle)
+    await check_ai_rate(user.id, throttle, db)
     if body.template_id is not None:
         template = await get_owned_or_404(db, AiTemplate, body.template_id, user.id)
         result = await template_service.generate_from_template(db, template, variants=body.variants)
@@ -92,7 +92,7 @@ async def edit(
 ) -> GenerationOut:
     """Rewrites, shortens, expands or translates a post (1–3 versions). Premium emoji of the original are kept; a
     version with invented emoji comes back with `ok: false`. Save a version as a new post with the original's media."""
-    await check_ai_rate(user.id, throttle)
+    await check_ai_rate(user.id, throttle, db)
     if body.post_id is not None:
         post = await get_owned_or_404(db, Post, body.post_id, user.id)
         html, with_media, premium = to_html(post.text, post.entities), bool(post.media), post.has_premium_content

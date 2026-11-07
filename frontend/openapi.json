@@ -665,7 +665,7 @@
           "accounts"
         ],
         "summary": "Start Import",
-        "description": "Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress.",
+        "description": "Queues the sessions for the worker and returns the batch; poll `GET /accounts/imports/{id}` for progress.\n402 `PLAN_LIMIT` / `SUBSCRIPTION_EXPIRED` when the plan has no room for another account (the worker checks every\nsession again, so a batch larger than the free room imports only what fits).",
         "operationId": "start_import",
         "security": [
           {
@@ -901,7 +901,7 @@
           "accounts"
         ],
         "summary": "Start Login",
-        "description": "Sends the login code to the phone (Telegram app / SMS).",
+        "description": "Sends the login code to the phone (Telegram app / SMS). 402 when the plan has no room for another account.",
         "operationId": "start_login",
         "requestBody": {
           "content": {

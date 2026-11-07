@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # Subscription (ADR-026): free trial for a new user (Start limits) and the grace period after a subscription ends.
     billing_trial_days: int = Field(default=3, ge=0)
     billing_grace_days: int = Field(default=3, ge=0)
+    # Plan limits and the expired state are enforced; off only for local tests and demos (the API shows the state).
+    billing_enforce: bool = True
 
     # Uploaded media files (local storage; relative to the backend dir, shared with containers via the mount).
     media_root: str = "data/media"
