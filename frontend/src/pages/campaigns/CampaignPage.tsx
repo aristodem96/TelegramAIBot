@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, History, Loader2, Pencil, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -107,6 +107,12 @@ export function CampaignPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <ControlButtons id={c.id} status={c.status} size="default" onResult={setNotice} />
+          <Button asChild variant="outline">
+            <Link to={`/history?campaign_id=${c.id}`}>
+              <History />
+              {t('campaignView.history')}
+            </Link>
+          </Button>
           <Button asChild variant="outline">
             <Link to={`/campaigns/${c.id}/edit`}>
               <Pencil />

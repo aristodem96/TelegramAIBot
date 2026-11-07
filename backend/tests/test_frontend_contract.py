@@ -54,8 +54,33 @@ def test_error_codes_are_translated_in_every_language():
         "UNKNOWN_FIELDS", "INVALID_VALUE", "NOTHING_TO_RUN", "CAMPAIGN_NOT_READY", "CAMPAIGN_ALREADY_ACTIVE",
         "RUN_AT_IN_PAST", "CAMPAIGN_NOT_ACTIVE", "CAMPAIGN_ACTIVE", "CAMPAIGN_ERROR", "AI_CAMPAIGN_ERROR",
     }  # fmt: skip
+    # Retrying a send (api/v1/publications.py); POST_BLOCKED / ACCOUNT_NOT_ACTIVE come from the same service.
+    codes |= {"PUBLICATION_NOT_RETRYABLE", "POST_BLOCKED", "ACCOUNT_NOT_ACTIVE"}
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]
         missing = sorted(codes - set(errors))
         assert not missing, f"{lang}.json lacks translations for error codes: {missing}"
+
+
+def _publication_error_codes() -> set[str]:
+    """Every `Publication.error_code` the code base can write, found in the places that write it."""
+    from app.services.telegram.errors import CATALOG
+    from app.services.telegram.spam import SUSPECTED
+
+    codes = {info.code for info in CATALOG.values()} | {SUSPECTED, "NETWORK"}
+    read = lambda path: (ROOT / "backend" / path).read_text(encoding="utf-8")  # noqa: E731
+    codes |= set(re.findall(r'result\.error\(\s*"([A-Z_]+)"', read("app/services/posting/validator.py")))
+    codes |= set(re.findall(r'PublishOutcome\(\s*[\w.]+,\s*"([A-Z_]+)"', read("app/services/telegram/publisher.py")))
+    codes |= set(re.findall(r'_skip_queued\([^,]+,[^,]+,\s*"([A-Z_]+)"', read("app/services/posting/campaigns.py")))
+    return codes
+
+
+def test_publication_error_codes_have_a_plain_explanation_in_every_language():
+    """The history page explains every code of a failed / skipped / delayed send: a new code needs `pubError.<CODE>`."""
+    codes = _publication_error_codes()
+    assert {"CHAT_WRITE_FORBIDDEN", "ACCOUNT_LIMIT", "CAMPAIGN_PAUSED", "SLOW_MODE", "SPAM_SUSPECTED"} <= codes
+    for lang in ("uk", "en", "ru"):
+        texts = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["pubError"]
+        missing = sorted(codes - set(texts))
+        assert not missing, f"{lang}.json lacks pubError texts for: {missing}"

@@ -968,6 +968,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Publications
+         * @description History of sends, newest first. Failed and skipped rows carry the error code and text the panel explains.
+         */
+        get: operations["list_publications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Publications Summary
+         * @description Counts per status and the error codes seen, for the filters above (status chips and the error filter).
+         */
+        get: operations["publications_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Publications
+         * @description Queue failed / skipped sends again (same account, chat and post). Sends that cannot be retried are listed in
+         *     `skipped` with the reason; the rest go out with the worker's next tick.
+         */
+        post: operations["retry_publications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publications/{publication_id}": {
         parameters: {
             query?: never;
@@ -1825,6 +1886,13 @@ export interface components {
             /** Char */
             char: string;
         };
+        /** ErrorCount */
+        ErrorCount: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+        };
         /**
          * ErrorResponse
          * @description The only error format of the API. `code` is stable (the panel translates it); `message` is a fallback.
@@ -2213,6 +2281,17 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[PublicationRowOut] */
+        Page_PublicationRowOut_: {
+            /** Items */
+            items: components["schemas"]["PublicationRowOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[TaskOut] */
         Page_TaskOut_: {
             /** Items */
@@ -2455,6 +2534,12 @@ export interface components {
             /** Has Auth */
             has_auth: boolean;
         };
+        /** PublicationCount */
+        PublicationCount: {
+            status: components["schemas"]["PublicationStatus"];
+            /** Count */
+            count: number;
+        };
         /** PublicationOut */
         PublicationOut: {
             /** Id */
@@ -2484,6 +2569,57 @@ export interface components {
             /** Error Text */
             error_text: string | null;
         };
+        /**
+         * PublicationRowOut
+         * @description One send of a post by an account to a chat, with names instead of bare ids (for the history list).
+         */
+        PublicationRowOut: {
+            /** Id */
+            id: number;
+            status: components["schemas"]["PublicationStatus"];
+            /**
+             * Scheduled At
+             * Format: date-time
+             */
+            scheduled_at: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Attempts */
+            attempts: number;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Text */
+            error_text: string | null;
+            /** Campaign Id */
+            campaign_id: number | null;
+            /** Campaign Name */
+            campaign_name: string | null;
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string;
+            /** Chat Id */
+            chat_id: number;
+            /** Chat Title */
+            chat_title: string;
+            chat_type: components["schemas"]["ChatType"];
+            /** Chat Username */
+            chat_username: string | null;
+            /** Post Id */
+            post_id: number;
+            /** Post Title */
+            post_title: string | null;
+            /** Post Preview */
+            post_preview: string;
+            /** Is Comment */
+            is_comment: boolean;
+            /** Tg Message Id */
+            tg_message_id: number | null;
+            /** Message Url */
+            message_url: string | null;
+            /** Can Retry */
+            can_retry: boolean;
+        };
         /** PublicationStats */
         PublicationStats: {
             /** Sent */
@@ -2500,6 +2636,17 @@ export interface components {
          * @enum {string}
          */
         PublicationStatus: "pending" | "sent" | "failed" | "skipped" | "retry";
+        /**
+         * PublicationSummaryOut
+         * @description Counts for the same filters as the list, except `status` / `error_code`: they feed the status chips and the
+         *     error filter.
+         */
+        PublicationSummaryOut: {
+            /** By Status */
+            by_status: components["schemas"]["PublicationCount"][];
+            /** Errors */
+            errors: components["schemas"]["ErrorCount"][];
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Email */
@@ -2508,6 +2655,28 @@ export interface components {
             password: string;
             /** Accept Terms */
             accept_terms: boolean;
+        };
+        /** RetryRequest */
+        RetryRequest: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * RetryResult
+         * @description `done` are queued again and go out with the worker's next tick (about a minute).
+         */
+        RetryResult: {
+            /** Done */
+            done: number[];
+            /** Skipped */
+            skipped: components["schemas"]["RetrySkipped"][];
+        };
+        /** RetrySkipped */
+        RetrySkipped: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
         };
         /** ReviewIn */
         ReviewIn: {
@@ -6663,6 +6832,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_publications: {
+        parameters: {
+            query?: {
+                /** @description Only sends of these campaigns */
+                campaign_id?: number[] | null;
+                /** @description Only sends from these accounts */
+                account_id?: number[] | null;
+                /** @description Only sends to this chat */
+                chat_id?: number | null;
+                /** @description Only sends of this post */
+                post_id?: number | null;
+                status?: components["schemas"]["PublicationStatus"][] | null;
+                error_code?: string | null;
+                /** @description Planned / retry time from (inclusive, with time zone) */
+                date_from?: string | null;
+                /** @description Planned / retry time to (exclusive, with time zone) */
+                date_to?: string | null;
+                /** @description Search in the chat title and @username */
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PublicationRowOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publications_summary: {
+        parameters: {
+            query?: {
+                /** @description Only sends of these campaigns */
+                campaign_id?: number[] | null;
+                /** @description Only sends from these accounts */
+                account_id?: number[] | null;
+                chat_id?: number | null;
+                post_id?: number | null;
+                /** @description Narrows the error list only */
+                status?: components["schemas"]["PublicationStatus"][] | null;
+                /** @description Planned / retry time from (inclusive, with time zone) */
+                date_from?: string | null;
+                /** @description Planned / retry time to (exclusive, with time zone) */
+                date_to?: string | null;
+                /** @description Search in the chat title and @username */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationSummaryOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_publications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryResult"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
