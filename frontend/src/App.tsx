@@ -10,6 +10,9 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { MediaPage } from '@/pages/posts/MediaPage'
+import { PostEditorPage } from '@/pages/posts/PostEditorPage'
+import { PostsPage } from '@/pages/posts/PostsPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 
@@ -57,6 +60,10 @@ export default function App() {
           <Route path="accounts/:id" element={<AccountPage />} />
           <Route path="chats" element={<ChatsPage />} />
           <Route path="joining" element={<JoiningPage />} />
+          <Route path="posts" element={<PostsPage />} />
+          <Route path="posts/new" element={<PostEditorPage />} />
+          <Route path="posts/media" element={<MediaPage />} />
+          <Route path="posts/:id" element={<PostEditorPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

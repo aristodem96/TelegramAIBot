@@ -11,6 +11,11 @@ from app.services.errors import ServiceError
 RETRYABLE_STATUSES = (PublicationStatus.FAILED, PublicationStatus.SKIPPED)
 
 
+def publication_job_id(pub: Publication) -> str:
+    # One job per publication attempt: arq ignores enqueue with an existing job id -> no duplicates.
+    return f"publish:{pub.id}:{pub.attempts}:{int(pub.scheduled_at.timestamp())}"
+
+
 class PublicationError(ServiceError):
     code = "PUBLICATION_ERROR"
 

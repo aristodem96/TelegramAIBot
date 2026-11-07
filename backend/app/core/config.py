@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Uploaded media files (local storage; relative to the backend dir, shared with containers via the mount).
     media_root: str = "data/media"
+    # Largest file the panel accepts per upload, MB (Telegram itself allows 2 GB, Premium 4 GB).
+    media_upload_max_mb: int = Field(default=200, ge=1)
 
     # Suggest excluding a chat from an account's sending pool after this many errors in a row.
     exclusion_suggest_threshold: int = Field(default=3, ge=1)

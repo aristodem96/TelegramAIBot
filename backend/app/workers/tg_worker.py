@@ -6,6 +6,7 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - publish(publication_id): send through the shared ClientPool, schedule retries and fallbacks.
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
 - join_preview(preview_id): check join links for the panel with one account (result in Redis).
+- saved_list(result_id) / saved_import(result_id): the panel's import of a post from an account's Saved Messages.
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
@@ -34,19 +35,22 @@ from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
+from app.services.job_results import ResultStore
 from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
+from app.services.posting.publications import publication_job_id
 from app.services.telegram import imports as account_imports
 from app.services.telegram import profiles
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
 from app.services.telegram.join_preview import PreviewStore, run_preview
-from app.services.telegram.joiner import due_join_items, join_job_id, run_join_item
+from app.services.telegram.joiner import classify_join_error, due_join_items, join_job_id, run_join_item
 from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
 from app.services.telegram.reactions import ReactionLimiter
+from app.services.telegram.saved_import import ImportError_, import_saved_message, list_saved
 from app.services.telegram.spam import (
     FLOOD_CHECK_MARGIN,
     FLOOD_SUFFIX,
@@ -78,11 +82,6 @@ async def enqueue_spam_check(redis: Any, account_id: int, trigger: str, delay: i
     window = int((time.time() + delay) // SPAM_CHECK_DEDUP)
     await redis.enqueue_job("spam_check", account_id, trigger, _job_id=f"spam_check:{account_id}:{window}",
                             _defer_by=delay or None)  # fmt: skip
-
-
-def publication_job_id(pub: Publication) -> str:
-    # One job per publication attempt: arq ignores enqueue with an existing job id -> no duplicates.
-    return f"publish:{pub.id}:{pub.attempts}:{int(pub.scheduled_at.timestamp())}"
 
 
 async def publish(ctx: dict[str, Any], publication_id: int) -> str:
@@ -163,6 +162,69 @@ async def join_preview(ctx: dict[str, Any], preview_id: str) -> str:
     except AccountBusy as exc:
         raise Retry(defer=BUSY_RETRY_SECONDS) from exc
     return f"checked {len(state.entries)}"
+
+
+def _saved_failure(exc: BaseException) -> dict[str, str]:
+    if isinstance(exc, ImportError_):
+        return {"error_code": "MESSAGE_NOT_FOUND", "error_text": str(exc)}
+    info = classify_join_error(exc)  # FloodWait, dead session, network ... have the same codes as in joins
+    return {"error_code": info.code, "error_text": info.message}
+
+
+async def saved_list(ctx: dict[str, Any], result_id: str) -> str:
+    """The latest Saved Messages of an account for the panel's "import a post" dialog (result in Redis)."""
+    pool: ClientPool = ctx["pool"]
+    store = ResultStore(ctx["redis"])
+    data = await store.get("saved_list", result_id)
+    if data is None:
+        return "expired"
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, data["account_id"])
+    if account is None:
+        await store.finish("saved_list", result_id, "failed", error_code="NOT_FOUND")
+        return "no account"
+    try:
+        async with pool.client(account) as client:
+            items = await list_saved(client, 30)
+    except AccountBusy as exc:
+        raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+    except Exception as exc:  # noqa: BLE001 - reported to the panel with a code
+        await store.finish("saved_list", result_id, "failed", **_saved_failure(exc))
+        return f"failed {type(exc).__name__}"
+    await store.finish(
+        "saved_list",
+        result_id,
+        items=[{"message_id": i.message_id, "date": i.date.isoformat(), "preview": i.preview, "media": i.media}
+               for i in items],
+    )  # fmt: skip
+    return f"{len(items)} items"
+
+
+async def saved_import(ctx: dict[str, Any], result_id: str) -> str:
+    """Turn one Saved Messages entry into a post (downloads its media); the panel polls for the post id."""
+    pool: ClientPool = ctx["pool"]
+    store = ResultStore(ctx["redis"])
+    data = await store.get("saved_import", result_id)
+    if data is None:
+        return "expired"
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, data["account_id"])
+        if account is None or account.user_id != data["user_id"]:
+            await store.finish("saved_import", result_id, "failed", error_code="NOT_FOUND")
+            return "no account"
+        try:
+            async with pool.client(account) as client:
+                post = await import_saved_message(db, client, account.user_id, data["message_id"], data.get("title"))
+            await db.commit()
+        except AccountBusy as exc:
+            await db.rollback()
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except Exception as exc:  # noqa: BLE001 - reported to the panel with a code
+            await db.rollback()
+            await store.finish("saved_import", result_id, "failed", **_saved_failure(exc))
+            return f"failed {type(exc).__name__}"
+        await store.finish("saved_import", result_id, post_id=post.id)
+        return f"post {post.id}"
 
 
 async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
@@ -400,6 +462,8 @@ class WorkerSettings:
         publish,
         join,
         join_preview,
+        saved_list,
+        func(saved_import, timeout=900),
         func(sync_chats, timeout=1800),
         spam_check,
         interaction_step,
