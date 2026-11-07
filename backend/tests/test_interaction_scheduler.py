@@ -102,11 +102,13 @@ async def test_due_members_out_of_hours_and_end(db) -> None:
     assert g.status == InteractionGroupStatus.STOPPED
 
 
-async def add_pair(db, g, a, b, last_sender, minutes_ago=5, status=InteractionPairStatus.ACTIVE):
+async def add_pair(db, g, a, b, last_sender, minutes_ago=5, status=InteractionPairStatus.ACTIVE, now=NOW):
+    """`now`: the clock the test plans with. `run_step` reads the real clock, so its tests pass `datetime.now(UTC)`:
+    with the fixed NOW the dialog would be hours old by then and closed as stale."""
     first, second = sorted((a.id, b.id))
     pair = InteractionPair(group_id=g.id, account_a_id=first, account_b_id=second, status=status, topic="t",
-                           last_sender_id=last_sender.id if last_sender else None, created_at=NOW - timedelta(hours=1),
-                           last_message_at=NOW - timedelta(minutes=minutes_ago))  # fmt: skip
+                           last_sender_id=last_sender.id if last_sender else None, created_at=now - timedelta(hours=1),
+                           last_message_at=now - timedelta(minutes=minutes_ago))  # fmt: skip
     db.add(pair)
     await db.flush()
     return pair
@@ -183,7 +185,7 @@ class FakePool:
 
 async def test_run_step_reply_wakes_partner_and_browse(db, monkeypatch) -> None:
     g, (a, b, _) = await seed(db, status=InteractionGroupStatus.ACTIVE)
-    await add_pair(db, g, a, b, last_sender=b)
+    await add_pair(db, g, a, b, last_sender=b, now=datetime.now(UTC))
     member_of(g, b).next_action_at = datetime.now(UTC) + timedelta(hours=3)
     await db.commit()
 
@@ -221,7 +223,7 @@ async def test_run_step_skips_inactive(db) -> None:
 
 async def test_run_step_keeps_wake_up_set_during_the_step(db, monkeypatch) -> None:
     g, (a, b, _) = await seed(db, status=InteractionGroupStatus.ACTIVE)
-    await add_pair(db, g, a, b, last_sender=b)
+    await add_pair(db, g, a, b, last_sender=b, now=datetime.now(UTC))
     member_a = member_of(g, a)
     member_a.next_action_at = datetime.now(UTC) + scheduler.LEASE  # leased by the tick
     await db.commit()
@@ -263,7 +265,7 @@ def failing_dialog(exc):
 
 async def run_with_error(db, monkeypatch, exc, setup=None):
     g, (a, b, _) = await seed(db, status=InteractionGroupStatus.ACTIVE)
-    await add_pair(db, g, a, b, last_sender=b)
+    await add_pair(db, g, a, b, last_sender=b, now=datetime.now(UTC))
     if setup:
         setup(a)
     await db.commit()
