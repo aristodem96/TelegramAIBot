@@ -28,6 +28,7 @@ from app.schemas.posts import (
 )
 from app.services.ai.emoji import user_premium_emoji
 from app.services.auth import Throttle
+from app.services.moderation.stopwords import STOP_WORD, find_in_content
 from app.services.posting import posts as post_service
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html, to_html, utf16_len
 from app.services.posting.posts import PostError, media_items
@@ -125,14 +126,20 @@ async def validate_draft(body: DraftIn, user: CurrentUser, db: Db) -> DraftRepor
         )
     media = await media_items(db, user.id, body.media_ids)
     kwargs = {"premium_fallback": body.premium_fallback}
+    regular = validate_post(parsed.text, parsed.entities, media, is_premium=False, **kwargs)
+    premium = validate_post(parsed.text, parsed.entities, media, is_premium=True, **kwargs)
+    hit = await find_in_content(db, parsed.text, parsed.entities)
+    if hit is not None:  # a stop word fails the check for any sender (ADR-027)
+        for result in (regular, premium):
+            result.error(STOP_WORD, "The text contains a forbidden word or link", word=hit.pattern, kind=hit.kind.value)
     return DraftReport(
         format_errors=[],
         text=parsed.text,
         entities=entities_out(parsed.entities),
         length=utf16_len(parsed.text),
         has_premium_content=has_custom_emoji(parsed.entities),
-        regular=_validation_out(validate_post(parsed.text, parsed.entities, media, is_premium=False, **kwargs)),
-        premium=_validation_out(validate_post(parsed.text, parsed.entities, media, is_premium=True, **kwargs)),
+        regular=_validation_out(regular),
+        premium=_validation_out(premium),
     )
 
 

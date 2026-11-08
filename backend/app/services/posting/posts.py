@@ -13,6 +13,7 @@ from app.models import Campaign, CampaignPost, MediaFile, Post, Publication
 from app.models.enums import CampaignStatus, PostSource, PublicationStatus
 from app.services.errors import ServiceError
 from app.services.media.storage import post_media_item
+from app.services.moderation.stopwords import ensure_clean
 from app.services.posting.formatting import has_custom_emoji, parse_html
 
 _TITLE_MAX = 255
@@ -55,6 +56,7 @@ async def create_post(
 ) -> Post:
     """Raises FormatError for broken HTML. Validation against an account / limits is `validate_post`'s job."""
     parsed = parse_html(html)
+    await ensure_clean(db, parsed.text, parsed.entities)
     media = await media_items(db, user_id, media_ids)
     if not parsed.text.strip() and not media:
         raise PostError("A post needs text or media", code="POST_EMPTY")
@@ -87,6 +89,7 @@ async def update_post(
         raise PostError("The post is blocked by moderation", code="POST_BLOCKED", kind="conflict")
     if html is not None:
         parsed = parse_html(html)
+        await ensure_clean(db, parsed.text, parsed.entities)
         post.text, post.entities = parsed.text, parsed.entities
         post.has_premium_content = has_custom_emoji(parsed.entities)
     if title is not ...:

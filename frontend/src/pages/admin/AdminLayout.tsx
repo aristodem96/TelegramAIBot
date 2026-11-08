@@ -9,7 +9,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 export const ADMIN_TABS = [
   { key: 'audit', path: '/admin/audit', ready: true },
   { key: 'users', path: '/admin/users', ready: true },
-  { key: 'moderation', path: '/admin/moderation', ready: false },
+  { key: 'moderation', path: '/admin/moderation', ready: true },
   { key: 'settings', path: '/admin/settings', ready: true },
   { key: 'overview', path: '/admin/overview', ready: false },
 ] as const

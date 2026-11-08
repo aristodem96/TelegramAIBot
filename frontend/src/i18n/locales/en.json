@@ -217,7 +217,10 @@
     "CANNOT_CHANGE_SELF": "You cannot do this to yourself.",
     "OWNER_ONLY": "Only an owner can do this.",
     "FEATURE_RESTRICTED": "This feature is turned off for your account. Contact support.",
-    "ANNOUNCEMENT_EMPTY": "Write the announcement text in at least one language."
+    "ANNOUNCEMENT_EMPTY": "Write the announcement text in at least one language.",
+    "STOP_WORD": "The post contains a forbidden word or link: “{{word}}”. Remove it.",
+    "STOP_WORD_EXISTS": "This stop word is already in the list.",
+    "INVALID_STOP_WORD": "Invalid value: a word needs at least 2 characters, a domain looks like example.com."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -689,7 +692,8 @@
     "MEDIA_FORBIDDEN": "The group does not allow this media type.",
     "TEXT_FORBIDDEN": "The account cannot write to this group.",
     "LINKS_FORBIDDEN": "The group does not allow links.",
-    "SLOW_MODE": "Slow mode: the next message in {{retry_after}} s."
+    "SLOW_MODE": "Slow mode: the next message in {{retry_after}} s.",
+    "STOP_WORD": "Forbidden word or link: “{{word}}”. Such a post is not saved and not sent."
   },
   "ai": {
     "variantOk": "Fits",
@@ -1183,7 +1187,8 @@
     "CAMPAIGN_DELETED": "The campaign was deleted, so the send was skipped. You can retry it by hand.",
     "PLAN_LIMIT": "The plan's daily publication limit is used up. The send moved to the time when a slot frees up.",
     "SUBSCRIPTION_EXPIRED": "The subscription has ended, the send was cancelled. Pay for a plan and start the campaign again.",
-    "MAINTENANCE": "The service is under maintenance, the send was postponed. It goes as soon as the work is over."
+    "MAINTENANCE": "The service is under maintenance, the send was postponed. It goes as soon as the work is over.",
+    "STOP_WORD": "The post contains a forbidden word or link, the send was cancelled. Change the post text."
   },
   "picker": {
     "time": "Time",
@@ -1915,6 +1920,29 @@
       "usersOn": "Users: {{count}}",
       "planSaved": "Plan saved.",
       "hidden": "Hidden"
+    },
+    "moderation": {
+      "stop-words": "Stop words"
+    },
+    "stopWords": {
+      "addTitle": "Add a stop word",
+      "hint": "A post with a word, phrase or link from this list is not saved and not sent; the user sees why. Words are matched whole and without regard to case; a domain means any link to it and its subdomains.",
+      "kind": "Type",
+      "word": "Word / phrase",
+      "domain": "Domain",
+      "pattern": "Value",
+      "wordHint": "a word or phrase",
+      "note": "Note",
+      "add": "Add",
+      "none": "The list is empty.",
+      "added": "Added",
+      "remove": "Remove “{{word}}”",
+      "removeConfirm": "Remove “{{word}}” from the list?",
+      "testTitle": "Check a text",
+      "testHint": "Paste a text (Telegram-HTML is fine) to see whether the list catches it.",
+      "test": "Check",
+      "hit": "Found: “{{word}}”. Such a post will not pass.",
+      "clean": "No forbidden words."
     }
   },
   "service": {

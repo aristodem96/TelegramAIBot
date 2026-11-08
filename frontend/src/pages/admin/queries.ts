@@ -213,3 +213,43 @@ export function pickText(text: LocalizedText | undefined, language: string): str
   const own = (text as Record<string, string>)[language.slice(0, 2)]
   return own?.trim() || text.uk.trim() || text.en.trim() || text.ru.trim()
 }
+
+// ---- stop words (7.4) ----
+
+export type StopWord = components['schemas']['StopWordOut']
+export type StopWordKind = components['schemas']['StopWordKind']
+
+export function useStopWords() {
+  return useQuery({
+    queryKey: ['admin', 'stop-words'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stop-words')),
+  })
+}
+
+export function useAddStopWord() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['StopWordIn']) => unwrap(await api.POST('/api/v1/admin/stop-words', { body })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['admin', 'stop-words'] })
+      void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+    },
+  })
+}
+
+export function useRemoveStopWord() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => unwrap(await api.DELETE('/api/v1/admin/stop-words/{word_id}', { params: { path: { word_id: id } } })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['admin', 'stop-words'] })
+      void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+    },
+  })
+}
+
+export function useTestStopWords() {
+  return useMutation({
+    mutationFn: async (html: string) => unwrap(await api.POST('/api/v1/admin/stop-words/test', { body: { html } })),
+  })
+}

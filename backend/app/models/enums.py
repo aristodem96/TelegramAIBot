@@ -242,3 +242,8 @@ class PaymentStatus(StrEnum):
     PENDING = "pending"  # the invoice waits for payment
     PAID = "paid"  # paid and applied to the subscription
     EXPIRED = "expired"  # the invoice ran out unpaid
+
+
+class StopWordKind(StrEnum):
+    WORD = "word"  # a word or a phrase, matched whole and without regard to case
+    DOMAIN = "domain"  # a site: any link to it or to its subdomains

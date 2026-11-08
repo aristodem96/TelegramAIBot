@@ -5,7 +5,9 @@ import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AdminLayout } from '@/pages/admin/AdminLayout'
 import { AuditPage } from '@/pages/admin/AuditPage'
+import { ModerationLayout } from '@/pages/admin/ModerationLayout'
 import { SettingsPage as AdminSettingsPage } from '@/pages/admin/SettingsPage'
+import { StopWordsPage } from '@/pages/admin/StopWordsPage'
 import { UserPage } from '@/pages/admin/UserPage'
 import { UsersPage } from '@/pages/admin/UsersPage'
 import { AiPage } from '@/pages/ai/AiPage'
@@ -107,6 +109,10 @@ export default function App() {
             <Route path="audit" element={<AuditPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="moderation" element={<ModerationLayout />}>
+              <Route index element={<Navigate to="/admin/moderation/stop-words" replace />} />
+              <Route path="stop-words" element={<StopWordsPage />} />
+            </Route>
             <Route path="users/:id" element={<UserPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

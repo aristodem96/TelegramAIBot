@@ -18,6 +18,7 @@ from app.models.enums import CampaignAiMode, CampaignStatus, LimitKind, PostRevi
 from app.services.ai.generator import MAX_VARIANTS, AiError
 from app.services.ai.templates import generate_from_template
 from app.services.billing.limits import BillingLimitError, check_limit
+from app.services.moderation.stopwords import flag_variants
 from app.services.posting.formatting import has_custom_emoji
 
 log = logging.getLogger(__name__)
@@ -87,6 +88,7 @@ async def generate_campaign_posts(
     if template is None:
         raise AiCampaignError("The campaign's AI template was deleted")
     result = await generate_from_template(db, template, variants=min(need, MAX_VARIANTS), client=client)
+    await flag_variants(db, result.variants)  # a variant with a stop word is dropped like an invalid one
     review = PostReview.APPROVED if campaign.ai_mode == CampaignAiMode.AUTO else PostReview.PENDING
     created = 0
     for variant in result.variants:

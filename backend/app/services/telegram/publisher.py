@@ -17,6 +17,7 @@ from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Public
 from app.models.enums import AccountEventType, AccountStatus, ChatType, PublicationStatus
 from app.services.billing.limits import send_gate
 from app.services.events import account_event
+from app.services.moderation.stopwords import STOP_WORD, find_in_content
 from app.services.posting import limits
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import RETRYABLE_CODES, ValidationResult, preflight, validate_post
@@ -224,6 +225,10 @@ class Publisher:
             return await self._finish(
                 pub, PublishOutcome(PublicationStatus.SKIPPED, "POST_BLOCKED", "Blocked by moderation")
             )
+        hit = await find_in_content(self.db, post.text, post.entities)
+        if hit is not None:  # added to the stop list after the post was saved (ADR-027)
+            message = f"The post contains a forbidden {hit.kind.value}: {hit.pattern}"
+            return await self._finish(pub, PublishOutcome(PublicationStatus.SKIPPED, STOP_WORD, message))
         if link is None:
             return await self._finish(
                 pub,

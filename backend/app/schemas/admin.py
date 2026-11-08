@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import LimitKind, Restriction, SubscriptionState, UserRole, UserStatus
+from app.models.enums import LimitKind, Restriction, StopWordKind, SubscriptionState, UserRole, UserStatus
 from app.schemas.billing import PaymentOut, SubscriptionOut
 from app.schemas.common import ApiModel
 
@@ -176,3 +176,35 @@ class PlanUpdate(BaseModel):
     analytics: Literal["basic", "full", "full_export"] | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)
     is_active: bool | None = None
+
+
+# ---- stop words (7.4) ----
+
+
+class StopWordOut(ApiModel):
+    id: int
+    kind: StopWordKind
+    pattern: str
+    note: str | None
+    created_by: int | None
+    created_by_email: str | None
+    created_at: datetime
+
+
+class StopWordIn(BaseModel):
+    kind: StopWordKind
+    pattern: str = Field(min_length=1, max_length=255, description="A word, a phrase or a domain; stored in lower case")
+    note: str | None = Field(default=None, max_length=255)
+
+
+class StopWordTestIn(BaseModel):
+    html: str = Field(max_length=20000, description="Telegram-HTML of a text to check against the list")
+
+
+class StopWordHit(BaseModel):
+    kind: StopWordKind
+    pattern: str
+
+
+class StopWordTestOut(BaseModel):
+    hit: StopWordHit | None

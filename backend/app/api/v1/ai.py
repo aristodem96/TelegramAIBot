@@ -25,6 +25,7 @@ from app.services.ai import templates as template_service
 from app.services.ai.emoji import user_premium_emoji
 from app.services.ai.generator import GenerationResult, edit_post, generate_posts, record_usage
 from app.services.auth import Throttle
+from app.services.moderation.stopwords import flag_variants
 from app.services.posting.formatting import to_html, utf16_len
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -73,6 +74,7 @@ async def generate(
     if body.template_id is not None:
         template = await get_owned_or_404(db, AiTemplate, body.template_id, user.id)
         result = await template_service.generate_from_template(db, template, variants=body.variants)
+        await flag_variants(db, result.variants)
     else:
         emoji = await user_premium_emoji(db, user.id) if body.premium_emoji else None
         result = await generate_posts(
@@ -81,6 +83,7 @@ async def generate(
             with_media=body.with_media,
             premium_emoji=emoji,
         )
+        await flag_variants(db, result.variants)
         await record_usage(db, user.id, "generate", result.model, result.usage)
     await db.commit()
     return _out(result)
@@ -107,6 +110,7 @@ async def edit(
         with_media=with_media,
         premium=premium,
     )
+    await flag_variants(db, result.variants)
     await record_usage(db, user.id, "edit", result.model, result.usage)
     await db.commit()
     return _out(result)

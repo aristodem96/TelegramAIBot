@@ -67,3 +67,9 @@
   `admin.plan.update` (`old` / `new`). Режим обслуговування (ADR-027) читається з БД: `plan_campaign(maintenance=True)` не створює відправок і не бере
   AI-пост, але переносить `next_run_at`; разові кампанії тік не чіпає; `send_gate` повертає `MAINTENANCE` (повтор через 5 хв); `interaction_step`
   не ставиться в чергу. Вступи в групи й зміни профілів не вважаються відправками й не зупиняються.
+- **7.4a** `models/settings.py` (`StopWord`: `kind` word / domain, `pattern` у нижньому регістрі), `services/moderation/stopwords.py`. Слово шукається цілим
+  (`(?<!\w)…(?!\w)`), пробіли у фразі — будь-які пробільні символи; домен порівнюється з хостами з тексту й `url` сутностей (`text_url`), збігається сам хост
+  або піддомен (`notscam.io` не збігається зі `scam.io`). Місця перевірки: `create_post` / `update_post` (422 `STOP_WORD`, `params`: `word`, `kind`),
+  `/posts/validate` (помилка `STOP_WORD` для будь-якого відправника), AI (`flag_variants` у `/ai/generate`, `/ai/edit` і при наповненні AI-кампаній),
+  `Publisher` (пост, збережений до додавання слова, — `SKIPPED` / `STOP_WORD`). API: `/admin/stop-words` (список, додавання з нормалізацією, видалення,
+  `/test` для перевірки тексту), 409 `STOP_WORD_EXISTS`, 422 `INVALID_STOP_WORD`; дії пишуть `admin.stop_word.add|remove`.
