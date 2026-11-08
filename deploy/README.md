@@ -21,13 +21,23 @@ cp .env.prod.example .env      # заповнити; .env не потрапля�
 docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user create --email you@example.com --role owner
 ```
 
-## Оновлення
-CI (`.github/workflows/ci.yml`) збирає образи `tgaibot-api` і `tgaibot-web`, пушить у GHCR із тегом коміту та по SSH виконує на сервері:
-```sh
-TAG=<sha> docker compose -f docker-compose.prod.yml pull
-TAG=<sha> docker compose -f docker-compose.prod.yml up -d
-```
-Міграції виконує одноразовий сервіс `migrate` до старту `api` і `worker`. Відкат — той самий запуск зі старим тегом
+## Оновлення (GitHub Actions)
+`.github/workflows/ci.yml`: на кожен push і PR — тести бекенду (Postgres + Redis, пропущений тест = помилка) і фронтенду; на `main` після зелених тестів — збірка образів
+`tgaibot-api` і `tgaibot-web`, пуш у GHCR (теги: sha коміту і `latest`) та деплой по SSH: копіюється `docker-compose.prod.yml`, у `.env` на сервері ставиться `TAG=<sha>`,
+`docker compose pull && up -d`, потім перевірка `https://DOMAIN/health`.
+
+Налаштування репозиторію (Settings → Secrets and variables → Actions):
+| Назва | Тип | Що |
+|---|---|---|
+| `VPS_HOST`, `VPS_USER` | secret | адреса сервера і користувач (у групі `docker`) |
+| `VPS_SSH_KEY` | secret | приватний ключ лише для деплою (`ssh-keygen -t ed25519`, публічний — у `~/.ssh/authorized_keys` на сервері) |
+| `VPS_KNOWN_HOSTS` | secret | вивід `ssh-keyscan -t ed25519 <host>` (прив'язка до сервера) |
+| `VPS_DEPLOY_PATH` | secret | каталог на сервері з `.env`, напр. `/opt/tgaibot` |
+| `DOMAIN` | variable | домен панелі (для перевірки після деплою) |
+
+Один раз на сервері: `docker login ghcr.io` з токеном (PAT з `read:packages`) або зробити пакети публічними; покласти `.env` і `init-letsencrypt.sh` у `VPS_DEPLOY_PATH`.
+Для ручного підтвердження кожного деплою додайте в середовищі `production` (Settings → Environments) обов'язкових рецензентів.
+Міграції виконує одноразовий сервіс `migrate` до старту `api` і `worker`. Відкат — поставити в `.env` старий `TAG` і `docker compose up -d`
 (міграції лише додають, тож старий код працює на новій схемі; нову схему назад не відкочуємо без окремого рішення).
 
 ## Що де лежить

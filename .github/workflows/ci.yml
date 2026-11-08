@@ -1,0 +1,151 @@
+# Tests on every push and pull request; on main, after green tests, build the images, push them to GHCR and deploy
+# to the VPS over SSH (ADR-029). Secrets and variables to set in the repository are listed in deploy/README.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      # The tests expect the local-development credentials (tests/conftest.py).
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tgaibot
+          POSTGRES_PASSWORD: tgaibot
+          POSTGRES_DB: tgaibot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tgaibot" --health-interval 3s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check app tests
+      - run: uv run ruff format --check app tests
+      - name: Tests
+        # Tests skip silently when Postgres is unreachable: a skip in CI means a broken setup, so it fails the job.
+        run: |
+          set -o pipefail
+          uv run pytest -q -rs -p no:cacheprovider | tee pytest.log
+          if grep -Eq "[0-9]+ skipped" pytest.log; then echo "::error::tests were skipped"; exit 1; fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm test
+      - run: npm run build
+
+  images:
+    name: Build and push images
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: names
+        # GHCR wants lower case.
+        run: echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: API and worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: |
+            ${{ steps.names.outputs.registry }}/tgaibot-api:${{ github.sha }}
+            ${{ steps.names.outputs.registry }}/tgaibot-api:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.names.outputs.registry }}/tgaibot-web:${{ github.sha }}
+            ${{ steps.names.outputs.registry }}/tgaibot-web:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment in the repository settings to approve every deploy by hand.
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH setup
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copy the compose file
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          DIR: ${{ secrets.VPS_DEPLOY_PATH }}
+        run: scp -i ~/.ssh/id_deploy deploy/docker-compose.prod.yml "$TARGET:$DIR/docker-compose.prod.yml"
+      - name: Pull and restart
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          DIR: ${{ secrets.VPS_DEPLOY_PATH }}
+          TAG: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$TARGET" "cd '$DIR' && sed -i 's/^TAG=.*/TAG=$TAG/' .env && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d --remove-orphans && docker image prune -f"
+      - name: Wait for the service
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "https://$DOMAIN/health"; then echo; echo "up"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::the service did not answer after the deploy"
+          exit 1
