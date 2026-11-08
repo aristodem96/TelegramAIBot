@@ -1,4 +1,4 @@
-from app.models.ai import AiTemplate, AiUsage
+from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.billing import Payment, Plan, Subscription
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
@@ -16,6 +16,7 @@ from app.models.user import RefreshToken, User
 __all__ = [
     "AccountImportBatch",
     "AccountImportItem",
+    "AiChat",
     "AiTemplate",
     "AiUsage",
     "Campaign",

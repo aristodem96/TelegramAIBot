@@ -34,6 +34,7 @@ from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, ScheduleType, SpamStatus
+from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
@@ -405,6 +406,12 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
             await lock.release()
 
 
+async def ai_chats_cleanup(ctx: dict[str, Any]) -> int:
+    """AI campaign chats are kept for 30 days (ADR-035)."""
+    async with SessionFactory() as db:
+        return await delete_old_ai_chats(db)
+
+
 async def problems_scan(ctx: dict[str, Any]) -> dict[str, int]:
     """Open / refresh / close the automatic problems (ADR-025); every 5 minutes."""
     async with SessionFactory() as db:
@@ -552,11 +559,13 @@ class WorkerSettings:
         problems_scan,
         billing_expiry,
         billing_sync,
+        ai_chats_cleanup,
     ]
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
         cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
         cron(billing_sync, second=15, unique=True),
+        cron(ai_chats_cleanup, hour=3, minute=20, second=0, unique=True),
         cron(billing_expiry, minute=set(range(0, 60, 5)), second=30, unique=True, run_at_startup=True),
     ]
     on_startup = startup

@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2, MessageSquareQuote, Plus } from 'lucide-react'
+import { AlertTriangle, Loader2, MessageSquareQuote, Plus, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -105,12 +105,20 @@ export function CampaignsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t('nav.campaigns')}</h1>
-        <Button asChild>
-          <Link to="/campaigns/new">
-            <Plus />
-            {t('campaignView.new')}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/campaigns/ai">
+              <Sparkles />
+              {t('aiChat.create')}
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/campaigns/new">
+              <Plus />
+              {t('campaignView.new')}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {toReview.length > 0 && (

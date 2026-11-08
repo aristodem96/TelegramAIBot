@@ -116,3 +116,41 @@ class UsageReport(BaseModel):
     total: int
     by_kind: list[UsageByKind]
     by_day: list[UsageByDay]
+
+
+# ---- AI chat that puts a campaign together (ADR-035) ----
+
+
+class AiChatMessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    language: Literal["uk", "en", "ru"] = "uk"  # the interface language: the AI answers in it
+
+
+class AiChatItemOut(BaseModel):
+    """One line of the chat as the panel shows it: a message, or a card of a campaign the AI saved / asks to start /
+    started."""
+
+    kind: Literal["user", "assistant", "campaign", "confirm_start", "started"]
+    text: str | None = None
+    campaign_id: int | None = None
+    at: datetime
+
+
+class AiChatOut(BaseModel):
+    id: int
+    title: str
+    items: list[AiChatItemOut]
+    turns: int
+    max_turns: int
+    campaign_ids: list[int]
+    pending_start_campaign_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AiChatSummaryOut(BaseModel):
+    id: int
+    title: str
+    turns: int
+    campaign_ids: list[int]
+    updated_at: datetime

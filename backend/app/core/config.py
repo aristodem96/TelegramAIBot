@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     ai_model: str = "claude-haiku-5-5"
     # Thinking depth: thinking tokens are billed as output, the main AI cost. "low" is enough for short posts.
     ai_effort: Literal["low", "medium", "high"] = "low"
+    # AI chat that puts campaigns together (ADR-035): its own model switch (empty = ai_model) and limits.
+    ai_chat_model: str | None = None
+    ai_chat_effort: Literal["low", "medium", "high"] = "medium"
+    ai_chat_max_turns: int = Field(default=30, ge=1)  # user messages in one chat
+    ai_chat_tool_rounds: int = Field(default=10, ge=1)  # AI requests for one user message
+    ai_chat_keep_days: int = Field(default=30, ge=1)
     # Price of the AI model, USD per million tokens, for the cost estimate in the admin statistics (7.6). Defaults are
     # Claude Haiku 5.5 for prompts up to 100K tokens; the cache prices are the usual 0.1x / 1.25x of the input price
     # (to verify against the price list when the model or the prices change).

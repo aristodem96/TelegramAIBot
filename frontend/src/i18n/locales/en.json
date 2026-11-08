@@ -244,7 +244,8 @@
     "TELEGRAM_ALREADY_LINKED": "This Telegram is already linked to another user, or another one is linked to you.",
     "TELEGRAM_ONLY_LOGIN": "This is your only way to log in: add an e-mail and a password first.",
     "PREMIUM_NOT_ACTIVE": "The account has no Premium.",
-    "PREMIUM_TERM_INVALID": "The end of Premium must be between yesterday and a year ahead."
+    "PREMIUM_TERM_INVALID": "The end of Premium must be between yesterday and a year ahead.",
+    "AI_CHAT_TOO_LONG": "The chat is too long. Start a new chat."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2468,5 +2469,33 @@
     "termHint": "The term counts from the day Premium appeared. Telegram does not tell the end date.",
     "termHintNow": "The service did not see when Premium appeared: the term counts from today. Telegram does not tell the end date.",
     "expiringFilter": "Premium ends soon"
+  },
+  "aiChat": {
+    "create": "Create with AI",
+    "title": "Campaign with AI",
+    "newChat": "New chat",
+    "history": "Previous chats",
+    "introTitle": "Describe the campaign you need",
+    "intro": "Which accounts and how many, which groups or topics, what to post and when. The AI asks what is missing, picks accounts and groups and puts together a draft campaign. Nothing is sent without your confirmation.",
+    "examples": {
+      "e1": "Send the post “Deals of the week” to all car groups from 3 accounts, every day at 10:00",
+      "e2": "Comments under crypto channel posts from all Premium accounts, every 2 hours",
+      "e3": "AI posts from the “Cafe” template to Kyiv groups, once tomorrow at 9:00"
+    },
+    "placeholder": "Write a message… (Enter — send, Shift+Enter — new line)",
+    "send": "Send",
+    "thinking": "The AI is thinking…",
+    "turns": "Messages: {{turns}} of {{max}}",
+    "delete": "Delete chat",
+    "full": "This chat reached its message limit. Start a new chat — saved campaigns stay.",
+    "quotaHint": "Each of your messages is 1 AI request from your plan's quota. Chats are kept for 30 days.",
+    "cardCounts": "Accounts: {{accounts}} · groups: {{targets}} · posts: {{posts}}",
+    "openForm": "Open in the form",
+    "confirmTitle": "Start the campaign “{{name}}”? Are you sure?",
+    "confirmYes": "Yes, start it",
+    "confirmNo": "Not yet",
+    "confirmYesText": "Yes, start it",
+    "confirmNoText": "No, don't start it yet",
+    "started": "The campaign has started — open"
   }
 }

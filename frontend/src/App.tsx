@@ -25,6 +25,7 @@ import { CampaignStatsPage } from '@/pages/analytics/CampaignStatsPage'
 import { ChatStatsPage } from '@/pages/analytics/ChatStatsPage'
 import { AccountPage } from '@/pages/accounts/AccountPage'
 import { AccountsPage } from '@/pages/accounts/AccountsPage'
+import { CampaignChatPage } from '@/pages/campaigns/CampaignChatPage'
 import { CampaignFormPage } from '@/pages/campaigns/CampaignForm'
 import { CampaignPage } from '@/pages/campaigns/CampaignPage'
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage'
@@ -102,6 +103,8 @@ export default function App() {
           <Route path="ai" element={<AiPage />} />
           <Route path="campaigns" element={<CampaignsPage />} />
           <Route path="campaigns/new" element={<CampaignFormPage />} />
+          <Route path="campaigns/ai" element={<CampaignChatPage />} />
+          <Route path="campaigns/ai/:chatId" element={<CampaignChatPage />} />
           <Route path="campaigns/:id" element={<CampaignPage />} />
           <Route path="campaigns/:id/edit" element={<CampaignFormPage />} />
           <Route path="history" element={<HistoryPage />} />

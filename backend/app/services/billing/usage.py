@@ -9,7 +9,7 @@ from app.models import AccountChat, AiUsage, Campaign, JoinItem, Publication, Tg
 from app.models.enums import AccountStatus, CampaignStatus, JoinItemStatus, LimitKind, PublicationStatus
 
 # AI requests the user starts themselves; the accounts' conversation (`interaction`) is part of every plan.
-AI_LIMITED_KINDS = ("generate", "edit", "profile", "persona")
+AI_LIMITED_KINDS = ("generate", "edit", "profile", "persona", "campaign_chat")
 AI_WINDOW = timedelta(days=30)
 PUBLICATIONS_WINDOW = timedelta(hours=24)
 

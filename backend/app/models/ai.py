@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -37,3 +38,22 @@ class AiTemplate(TimestampMixin, Base):
     with_media: Mapped[bool] = mapped_column(Boolean, default=False)  # posts will get media: caption length limit
     # Let the AI use the user's Premium emoji (collected from their posts, ADR-014).
     premium_emoji: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class AiChat(TimestampMixin, Base):
+    """A conversation in which the AI puts a campaign together (ADR-035). `history` is the Messages API conversation
+    exactly as sent and received - append-only (thinking blocks must come back unchanged). Kept 30 days."""
+
+    __tablename__ = "ai_chats"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    history: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    turns: Mapped[int] = mapped_column(Integer, default=0)  # user messages so far
+    # What the panel shows: {kind: user|assistant|campaign|confirm_start|started|error, text?, campaign_id?, at}.
+    items: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    campaign_ids: Mapped[list[int]] = mapped_column(JSON, default=list)  # campaigns saved by this chat
+    # A start the AI asked the user to confirm (campaign, turn); it may start only on a later turn.
+    pending_start_campaign_id: Mapped[int | None] = mapped_column(Integer)
+    pending_start_turn: Mapped[int | None] = mapped_column(Integer)
