@@ -23,6 +23,7 @@ from app.services.telegram.client import (
 )
 from app.services.telegram.country import fetch_login_place, phone_country, store_login_place
 from app.services.telegram.login_store import LoginStore, PendingLogin
+from app.services.telegram.premium import track_premium
 from app.services.telegram.sessions import parse_session_json, session_file_to_string
 
 
@@ -87,8 +88,7 @@ async def _save_account(
     account.phone_country = phone_country(me.phone)
     account.username = me.username
     account.first_name = me.first_name
-    account.is_premium = bool(me.premium)
-    account.premium_checked_at = _now()
+    track_premium(account, bool(me.premium), _now())
     account.api_id = api_id
     account.api_hash_enc = crypto.encrypt(api_hash) if api_hash else None
     account.session_enc = crypto.encrypt(session)
@@ -266,8 +266,7 @@ async def refresh_account(db: AsyncSession, account: TgAccount, client: Telegram
 
     if bool(me.premium) != account.is_premium:
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=bool(me.premium))
-    account.is_premium = bool(me.premium)
-    account.premium_checked_at = _now()
+    track_premium(account, bool(me.premium), _now())
     account.username = me.username
     account.first_name = me.first_name
     account.phone_country = phone_country(me.phone or account.phone)

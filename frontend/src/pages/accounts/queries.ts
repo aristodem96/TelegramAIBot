@@ -15,6 +15,7 @@ export type AccountFilters = {
   premium?: boolean
   q?: string
   country?: string
+  premium_expiring?: boolean
   limit: number
   offset: number
 }

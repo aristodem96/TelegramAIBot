@@ -242,7 +242,9 @@
     "TELEGRAM_LOGIN_EXPIRED": "The Telegram login is too old. Try again.",
     "TELEGRAM_NOT_REGISTERED": "This Telegram is not linked yet. Register on the sign-up page, or link it in the settings after logging in with e-mail.",
     "TELEGRAM_ALREADY_LINKED": "This Telegram is already linked to another user, or another one is linked to you.",
-    "TELEGRAM_ONLY_LOGIN": "This is your only way to log in: add an e-mail and a password first."
+    "TELEGRAM_ONLY_LOGIN": "This is your only way to log in: add an e-mail and a password first.",
+    "PREMIUM_NOT_ACTIVE": "The account has no Premium.",
+    "PREMIUM_TERM_INVALID": "The end of Premium must be between yesterday and a year ahead."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1735,7 +1737,8 @@
       "subscription_expiring_trial": "The trial ends soon (days left: {{days}})",
       "subscription_expiring_active": "The subscription ends soon (days left: {{days}})",
       "subscription_expiring_grace": "The subscription has ended, the grace period is running",
-      "plan_limit": "Plan limit used up: {{kind}} ({{used}} of {{limit}})"
+      "plan_limit": "Plan limit used up: {{kind}} ({{used}} of {{limit}})",
+      "premium_expiring": "Account {{account}}: Premium ends {{until}}"
     },
     "advice": {
       "account_dead": "Reconnect the account or remove it from the list.",
@@ -1750,7 +1753,8 @@
       "subscription_expiring_trial": "Choose a plan so campaigns do not stop.",
       "subscription_expiring_active": "Extend the subscription so campaigns do not stop.",
       "subscription_expiring_grace": "Pay for a plan or campaigns will be paused.",
-      "plan_limit": "Switch to a higher plan or use less."
+      "plan_limit": "Switch to a higher plan or use less.",
+      "premium_expiring": "Renew Premium or change the date on the account page. Without Premium, custom emoji in posts will not be sent."
     }
   },
   "billing": {
@@ -2420,5 +2424,49 @@
     "loginHint": "The country the service connects to the account from, as Telegram sees it (the country of the proxy or the server).",
     "notChecked": "not checked yet",
     "mismatch": "The login country ({{country}}) differs from the country of the number. Telegram may restrict such an account — a proxy in the same country as the number is safer."
+  },
+  "access": {
+    "title": "Telegram codes and sessions",
+    "warning": "A login code gives full access to the account. Share it only with someone you trust (a Premium shop, for example), and end their session below after the purchase.",
+    "codesTitle": "Codes from Telegram",
+    "codesHint": "The latest messages from Telegram (777000) — login codes arrive here. Read live; the service does not store them.",
+    "getCode": "Get code",
+    "watching": "Refreshing every 5 s · {{time}} left",
+    "stop": "Stop",
+    "noMessages": "No messages from Telegram yet. Ask for a code — it will show up here within a minute.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "sessionsTitle": "Active sessions",
+    "sessionsHint": "Every device and service logged in to the account right now. The session of this service cannot be ended.",
+    "showSessions": "Show sessions",
+    "refresh": "Refresh",
+    "thisService": "This service",
+    "active": "active {{time}}",
+    "end": "End",
+    "endConfirm": "Yes, end it",
+    "ended": "The session has been ended."
+  },
+  "accessErrors": {
+    "SESSION_NOT_FOUND": "This session no longer exists.",
+    "SESSION_IS_CURRENT": "The session of this service cannot be ended.",
+    "SESSION_TOO_FRESH": "Telegram does not allow ending other sessions while the service's session is less than 24 hours old. Try later or end it from the phone.",
+    "SESSION_DEAD": "The account session is no longer valid. Connect the account again.",
+    "FLOOD_WAIT": "Telegram limited the account for a while. Try again in a few minutes.",
+    "NETWORK": "Connection problem with Telegram.",
+    "NOT_FOUND": "Account not found."
+  },
+  "premium": {
+    "off": "No",
+    "until": "Active until {{date}}",
+    "untilUnknown": "Active, end date unknown",
+    "since": "Turned on {{date}}",
+    "short": "until {{date}}",
+    "setTerm": "Set the term…",
+    "months": "{{count}} mo.",
+    "pickDate": "Pick a date",
+    "clear": "Date unknown",
+    "termHint": "The term counts from the day Premium appeared. Telegram does not tell the end date.",
+    "termHintNow": "The service did not see when Premium appeared: the term counts from today. Telegram does not tell the end date.",
+    "expiringFilter": "Premium ends soon"
   }
 }

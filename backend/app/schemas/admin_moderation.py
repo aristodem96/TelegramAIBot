@@ -34,6 +34,7 @@ class AdminAccountRow(ApiModel):
     phone: str | None
     username: str | None
     is_premium: bool
+    premium_until: datetime | None
     phone_country: str | None
     login_country: str | None
     login_country_code: str | None

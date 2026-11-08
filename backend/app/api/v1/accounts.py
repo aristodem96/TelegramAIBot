@@ -1,6 +1,7 @@
 import json
 import re
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
@@ -12,6 +13,7 @@ from app.api.deps import CurrentUser, Db, Paging, get_login_store, get_owned_or_
 from app.api.errors import ApiError
 from app.api.queue import Queue, get_queue
 from app.core import crypto
+from app.core.config import get_settings
 from app.models import AccountChat, AccountImportBatch, TgAccount, User
 from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus, LimitKind
 from app.schemas.accounts import (
@@ -163,8 +165,12 @@ async def list_accounts(
     premium: Annotated[bool | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=64, description="Search in name, username and phone")] = None,
     country: CountryParam = None,
+    premium_expiring: Annotated[bool, Query(description="Premium ends within a few days (the given end)")] = False,
 ) -> Page[AccountOut]:
     where = [TgAccount.user_id == user.id]
+    if premium_expiring:
+        soon = datetime.now(UTC) + timedelta(days=get_settings().premium_expiring_days)
+        where += [TgAccount.is_premium.is_(True), TgAccount.premium_until.is_not(None), TgAccount.premium_until <= soon]
     if country:
         where.append(country_filter(country))
     if status is not None:

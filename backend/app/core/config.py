@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     # Problem scan (ADR-025): thresholds for the automatic problems.
     problem_campaign_streak: int = Field(default=5, ge=2)  # last N finished sends of an active campaign all failed
     problem_flood_count: int = Field(default=3, ge=2)  # FloodWait pauses of one account in 24 h
+    premium_expiring_days: int = Field(default=3, ge=1)  # warn this many days before the given end of Premium
     # Auto-leave (if the user enabled it) after this many "write forbidden" errors in a row in the chat (ADR-021).
     auto_leave_threshold: int = Field(default=2, ge=1)
 

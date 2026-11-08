@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { useAuth } from '@/auth/store'
+import { TelegramAccessCard } from '@/pages/accounts/TelegramAccessCard'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -236,6 +237,7 @@ export function AdminAccountPage() {
           </Card>
           <Actions card={card} />
           {me?.role === 'owner' && <SessionExportCard accountId={card.id} />}
+          {me?.role === 'owner' && <TelegramAccessCard accountId={card.id} scope="owner" />}
           <Groups card={card} />
           <Events card={card} />
           <AuditList entries={card.audit} />

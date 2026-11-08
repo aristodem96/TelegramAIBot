@@ -40,10 +40,19 @@ export function SpamBadge({ account }: { account: Account }) {
 }
 
 export function PremiumMark({ account }: { account: Account }) {
-  const { t } = useTranslation()
-  return account.is_premium ? (
-    <span title={t('accounts.premium')} className="text-amber-500">
+  const { t, i18n } = useTranslation()
+  if (!account.is_premium) return null
+  const until = account.premium_until
+  const title = until ? t('premium.until', { date: formatDateTime(until) }) : t('accounts.premium')
+  const soon = until && new Date(until).getTime() - Date.now() < 3 * 86_400_000
+  return (
+    <span title={title} className="inline-flex items-center gap-1 text-amber-500">
       <Crown className="size-4" aria-label={t('accounts.premium')} />
+      {until && (
+        <span className={`text-xs font-normal ${soon ? 'text-destructive' : 'text-muted-foreground'}`}>
+          {t('premium.short', { date: new Intl.DateTimeFormat(i18n.language, { day: '2-digit', month: '2-digit' }).format(new Date(until)) })}
+        </span>
+      )}
     </span>
-  ) : null
+  )
 }

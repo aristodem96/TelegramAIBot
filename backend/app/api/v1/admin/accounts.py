@@ -85,6 +85,7 @@ async def _rows(db: AsyncSession, accounts: list[TgAccount]) -> list[AdminAccoun
             phone=a.phone,
             username=a.username,
             is_premium=a.is_premium,
+            premium_until=a.premium_until,
             phone_country=a.phone_country,
             login_country=a.login_country,
             login_country_code=a.login_country_code,

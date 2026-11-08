@@ -19,9 +19,11 @@ import { apiFrom, ConnectionFields, emptyConnection, proxyFrom, type ConnectionV
 import { countryMismatch, loginPlace } from './CountryMark'
 import { DeleteDialog } from './DeleteDialog'
 import { LimitsDialog } from './LimitsDialog'
+import { PremiumTerm } from './PremiumTerm'
 import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type AccountDetail } from './state'
+import { TelegramAccessCard } from './TelegramAccessCard'
 
 type EventType = components['schemas']['AccountEventType']
 const EVENT_TYPES: EventType[] = [
@@ -292,6 +294,9 @@ export function AccountPage() {
             <dl className="divide-y">
               <Row label={t('account.phone')}>{a.phone ?? '—'}</Row>
               <Row label={t('account.username')}>{a.username ? `@${a.username}` : '—'}</Row>
+              <Row label="Premium">
+                <PremiumTerm account={a} />
+              </Row>
               <Row label={t('country.phone')}>
                 {a.phone_country ? `${countryFlag(a.phone_country)} ${countryName(a.phone_country, i18n.language)}` : t('country.unknown')}
               </Row>
@@ -352,6 +357,7 @@ export function AccountPage() {
           <ChatsList accountId={a.id} />
         </CardContent>
       </Card>
+      <TelegramAccessCard accountId={a.id} />
       <AccountProfileCard accountId={a.id} />
       <AccountPersonaCard accountId={a.id} />
       <EventsCard id={a.id} />

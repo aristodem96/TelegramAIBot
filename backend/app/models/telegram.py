@@ -33,6 +33,10 @@ class TgAccount(TimestampMixin, Base):
 
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     premium_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ADR-034: when the service saw Premium appear (NULL = unknown, e.g. it was on before) and when it ends (given by
+    # the user: Telegram does not tell the date to other clients).
+    premium_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    premium_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
     # Country (ADR-033): of the phone number (ISO code) and where the session logs in from, as Telegram reports it
     # (the country of the proxy / server; the name as Telegram writes it and its ISO code when recognised).

@@ -63,6 +63,12 @@
 - Панель: колонка й фільтр «Країна» (`GET /accounts/countries`, `?country=UA` або `none`), рядки на сторінці акаунта, попередження, якщо країна входу ≠ країна номера
   (ризик обмежень — краще проксі тієї ж країни). Адмінка: колонка й фільтр по всіх акаунтах (`GET /admin/accounts/countries`).
 
+## Коди Telegram, сесії, термін Premium (ADR-034)
+- Блок «Коди й сесії Telegram» на сторінці акаунта: «Отримати код» — останні повідомлення від Telegram (777000) з виділеним кодом, перечитується 3 хв; «Показати сесії» — усі входи
+  в акаунт, «Завершити» для чужих. Працює через задачу воркера `account_access` (результат у Redis, панель опитує). Власник сервісу бачить те саме в адмінці для будь-якого акаунта.
+- Premium: «Діє до …» / «дата невідома», «Вказати термін…» (місяці або дата), `premium_since` / `premium_until`; у списку — «до дд.мм», фільтр «Premium закінчується скоро»;
+  проблема `premium_expiring`.
+
 ## Модель `TgAccount`
 `id, user_id, phone, tg_user_id, username, is_premium, api_id, api_hash(enc), session(enc), proxy, status,
 paused_until, last_error, bad_request_streak, spam_status, spam_until, spam_checked_at, created_at`

@@ -49,6 +49,8 @@ export const account = (over: Record<string, unknown> = {}) => ({
   spam_status: 'free',
   spam_until: null,
   spam_checked_at: null,
+  premium_since: null,
+  premium_until: null,
   phone_country: null,
   login_country: null,
   login_country_code: null,

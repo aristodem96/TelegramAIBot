@@ -8,7 +8,7 @@ import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatRelative } from '@/lib/format'
+import { formatRelative, formatDateTime } from '@/lib/format'
 import { LeaveDialog } from '@/pages/chats/LeaveDialog'
 import { useChatAction } from '@/pages/chats/queries'
 
@@ -78,6 +78,7 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
                         campaign: p.campaign_name ?? '',
                         count: Number(details(p).count ?? 0),
                         days: Number(details(p).days ?? 0),
+                        until: details(p).until ? formatDateTime(String(details(p).until)) : '',
                         used: Number(details(p).used ?? 0),
                         limit: Number(details(p).limit ?? 0),
                         kind: details(p).kind ? t(`billing.limit.${details(p).kind}`) : '',

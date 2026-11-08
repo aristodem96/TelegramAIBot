@@ -16,6 +16,8 @@ class AccountOut(ApiModel):
     username: str | None
     first_name: str | None
     is_premium: bool
+    premium_since: datetime | None  # when the service saw Premium appear (ADR-034); null = unknown
+    premium_until: datetime | None  # when it ends, as given by the user; null = unknown
     # Country (ADR-033): of the phone number (ISO) and where the session logs in from as Telegram reports it.
     phone_country: str | None
     login_country: str | None  # the name as Telegram writes it
@@ -176,3 +178,64 @@ class CountryCount(ApiModel):
 
     code: str | None
     accounts: int
+
+
+# ---- access to the account: Telegram codes, sessions, Premium term (ADR-034) ----
+
+
+class TelegramMessageOut(ApiModel):
+    message_id: int
+    date: datetime
+    text: str
+    code: str | None  # the login code found in the text
+
+
+class TelegramCodesOut(ApiModel):
+    """The latest messages from Telegram (777000), newest first; read live by the worker, never stored."""
+
+    id: str
+    status: Literal["pending", "done", "failed"]
+    items: list[TelegramMessageOut]
+    error_code: str | None
+    error_text: str | None
+
+
+class SessionOut(ApiModel):
+    hash: str  # 64-bit id of the session (a string: JS numbers are not precise enough)
+    current: bool  # the session of this service: cannot be ended from the panel
+    device: str
+    platform: str
+    system: str
+    app: str
+    created: datetime | None
+    active: datetime | None
+    place: str | None  # "City, Country" as Telegram writes it
+    country_code: str | None
+    ip: str | None  # not shown for the service's own session (the proxy address is a secret)
+
+
+class SessionsOut(ApiModel):
+    id: str
+    status: Literal["pending", "done", "failed"]
+    items: list[SessionOut]
+    error_code: str | None
+    error_text: str | None
+
+
+class SessionResetIn(BaseModel):
+    hash: str = Field(pattern=r"^-?\d{1,20}$")
+
+
+class SessionResetOut(ApiModel):
+    id: str
+    status: Literal["pending", "done", "failed"]
+    error_code: str | None
+    error_text: str | None
+
+
+class PremiumTermIn(BaseModel):
+    """When the account's Premium ends: a date, or a number of months from when the service saw it appear (or from
+    now when that is unknown). Both null = unknown."""
+
+    until: datetime | None = None
+    months: int | None = Field(default=None, ge=1, le=12)

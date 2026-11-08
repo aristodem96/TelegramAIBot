@@ -7,6 +7,7 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - join(item_id): join a group / channel / chat folder (bulk join tasks), paced per account.
 - join_preview(preview_id): check join links for the panel with one account (result in Redis).
 - saved_list(result_id) / saved_import(result_id): the panel's import of a post from an account's Saved Messages.
+- account_access(kind, result_id): Telegram codes, sessions, ending a foreign session (panel, ADR-034).
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
@@ -47,6 +48,7 @@ from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import maintenance_on
 from app.services.telegram import imports as account_imports
 from app.services.telegram import profiles
+from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
@@ -231,6 +233,37 @@ async def saved_import(ctx: dict[str, Any], result_id: str) -> str:
             return f"failed {type(exc).__name__}"
         await store.finish("saved_import", result_id, post_id=post.id)
         return f"post {post.id}"
+
+
+async def account_access(ctx: dict[str, Any], kind: str, result_id: str) -> str:
+    """Telegram codes, sessions or ending a session for the panel (ADR-034); the result goes to Redis."""
+    pool: ClientPool = ctx["pool"]
+    store = ResultStore(ctx["redis"])
+    data = await store.get(kind, result_id)
+    if data is None:
+        return "expired"
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, data["account_id"])
+        if account is None:
+            await store.finish(kind, result_id, "failed", error_code="NOT_FOUND")
+            return "no account"
+        try:
+            async with pool.client(account) as client:
+                fields = await run_access(db, client, account, kind, data)
+            await db.commit()
+        except AccountBusy as exc:
+            await db.rollback()
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except AccessError as exc:
+            await db.rollback()
+            await store.finish(kind, result_id, "failed", error_code=exc.code, error_text=str(exc))
+            return f"refused {exc.code}"
+        except Exception as exc:  # noqa: BLE001 - reported to the panel with a code
+            await db.rollback()
+            await store.finish(kind, result_id, "failed", **_saved_failure(exc))
+            return f"failed {type(exc).__name__}"
+    await store.finish(kind, result_id, **fields)
+    return f"{kind} done"
 
 
 async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
@@ -506,6 +539,7 @@ class WorkerSettings:
         join,
         join_preview,
         saved_list,
+        account_access,
         func(saved_import, timeout=900),
         func(sync_chats, timeout=1800),
         spam_check,

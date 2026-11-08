@@ -66,7 +66,8 @@ export function AccountsPage() {
   const filters = useMemo(
     () => ({
       status: (status || undefined) as Account['status'] | undefined,
-      premium: premium === '' ? undefined : premium === 'yes',
+      premium: premium === '' || premium === 'expiring' ? undefined : premium === 'yes',
+      premium_expiring: premium === 'expiring' || undefined,
       q: q || undefined,
       country: country || undefined,
       limit: PAGE_SIZE,
@@ -180,6 +181,7 @@ export function AccountsPage() {
           <option value="">{t('accounts.anyPremium')}</option>
           <option value="yes">{t('accounts.premiumOnly')}</option>
           <option value="no">{t('accounts.noPremium')}</option>
+          <option value="expiring">{t('premium.expiringFilter')}</option>
         </Select>
         <Select
           aria-label={t('country.title')}

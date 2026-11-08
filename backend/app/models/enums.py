@@ -83,6 +83,8 @@ class AccountEventType(StrEnum):
     SPAM_CHECK = "spam_check"  # @SpamBot answer: {status, until, trigger, text}
     ACTIVITY = "activity"  # one idle-activity session: {chats, read, views, reactions, seconds, stopped_by}
     INTERACTION = "interaction"  # account interaction session: {group, pairs, messages, reactions, views, tokens}
+    SESSION_RESET = "session_reset"  # another session of the account was ended from the panel: {device, app, place}
+    PREMIUM_TERM = "premium_term"  # the user gave the end of Premium: {until}
     ERROR = "error"
 
 
@@ -203,6 +205,7 @@ class ProblemType(StrEnum):
     SUBSCRIPTION_EXPIRED = "subscription_expired"  # ended for good: campaigns and groups are paused
     SUBSCRIPTION_EXPIRING = "subscription_expiring"  # a few days left, or already in the grace period
     PLAN_LIMIT = "plan_limit"  # one limit of the plan is used up / exceeded (details.kind)
+    PREMIUM_EXPIRING = "premium_expiring"  # (account): the given end of Premium is a few days away (details.until)
 
 
 class ProblemSeverity(StrEnum):

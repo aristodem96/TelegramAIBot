@@ -44,6 +44,7 @@ SEVERITY = {
     T.SUBSCRIPTION_EXPIRED: ProblemSeverity.CRITICAL,
     T.SUBSCRIPTION_EXPIRING: ProblemSeverity.WARNING,
     T.PLAN_LIMIT: ProblemSeverity.WARNING,
+    T.PREMIUM_EXPIRING: ProblemSeverity.WARNING,
 }
 SEVERITY_ORDER = {ProblemSeverity.CRITICAL: 0, ProblemSeverity.SERIOUS: 1, ProblemSeverity.WARNING: 2}
 PEER_FLOOD_CODES = ("PEER_FLOOD", "ACCOUNT_RESTRICTED")
@@ -180,6 +181,18 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
     )
     for user_id, account_id, count in rows:
         found.append(Found(user_id, T.FLOOD_WAIT_FREQUENT, account_id, details={"count": count}))
+
+    # Premium ends soon (the end given by the user, ADR-034).
+    for acc in await db.scalars(
+        select(TgAccount).where(
+            TgAccount.is_premium.is_(True),
+            TgAccount.status != AccountStatus.DEAD,
+            TgAccount.premium_until.is_not(None),
+            TgAccount.premium_until <= now + timedelta(days=settings.premium_expiring_days),
+        )
+    ):
+        until = acc.premium_until
+        found.append(Found(acc.user_id, T.PREMIUM_EXPIRING, acc.id, details={"until": until.isoformat()}))
 
     # Subscription and plan limits (ADR-026).
     for b in await detect_billing(db, now):
