@@ -17,7 +17,8 @@
     "save": "Save",
     "saved": "Saved.",
     "edit": "Edit",
-    "yes": "Yes"
+    "yes": "Yes",
+    "on": "On"
   },
   "nav": {
     "dashboard": "Home",
@@ -215,7 +216,8 @@
     "CANNOT_MANAGE_ADMIN": "Only an owner can change admins and owners.",
     "CANNOT_CHANGE_SELF": "You cannot do this to yourself.",
     "OWNER_ONLY": "Only an owner can do this.",
-    "FEATURE_RESTRICTED": "This feature is turned off for your account. Contact support."
+    "FEATURE_RESTRICTED": "This feature is turned off for your account. Contact support.",
+    "ANNOUNCEMENT_EMPTY": "Write the announcement text in at least one language."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1055,7 +1057,8 @@
     "NO_POSTS": "No posts",
     "RUN_BACKLOG": "Account cannot keep up",
     "PLAN_LIMIT": "Plan limit",
-    "SUBSCRIPTION_EXPIRED": "Subscription ended"
+    "SUBSCRIPTION_EXPIRED": "Subscription ended",
+    "MAINTENANCE": "Maintenance"
   },
   "skipHint": {
     "NO_AVAILABLE_ACCOUNT": "None of the campaign's accounts can write to this chat right now: left it, the chat is excluded, the account is paused or switched off.",
@@ -1065,7 +1068,8 @@
     "NO_POSTS": "The campaign has no posts to publish.",
     "RUN_BACKLOG": "The account has not yet sent this campaign’s earlier messages, so no new ones are planned for it, to keep a queue from piling up. Raise the interval or shorten the pause between messages.",
     "PLAN_LIMIT": "The daily publication limit of your plan is used up. Switch to a higher plan or wait.",
-    "SUBSCRIPTION_EXPIRED": "The subscription has ended and sending is stopped. Pay for a plan and start the campaign again."
+    "SUBSCRIPTION_EXPIRED": "The subscription has ended and sending is stopped. Pay for a plan and start the campaign again.",
+    "MAINTENANCE": "The service is under maintenance: this run was skipped, the next one follows the schedule."
   },
   "history": {
     "title": "Publication history",
@@ -1178,7 +1182,8 @@
     "CAMPAIGN_STOPPED": "The campaign was stopped, so the send was skipped. You can retry it by hand.",
     "CAMPAIGN_DELETED": "The campaign was deleted, so the send was skipped. You can retry it by hand.",
     "PLAN_LIMIT": "The plan's daily publication limit is used up. The send moved to the time when a slot frees up.",
-    "SUBSCRIPTION_EXPIRED": "The subscription has ended, the send was cancelled. Pay for a plan and start the campaign again."
+    "SUBSCRIPTION_EXPIRED": "The subscription has ended, the send was cancelled. Pay for a plan and start the campaign again.",
+    "MAINTENANCE": "The service is under maintenance, the send was postponed. It goes as soon as the work is over."
   },
   "picker": {
     "time": "Time",
@@ -1884,6 +1889,36 @@
       "noteTitle": "Admin note",
       "noteHint": "Only admins see it. The log holds just the length of the text.",
       "recentAudit": "Recent actions"
+    },
+    "settings": {
+      "maintenanceTitle": "Maintenance mode",
+      "maintenanceHint": "While it is on nothing is sent: planned sends wait, none are planned, accounts do not talk to each other. The panel keeps working. Missed runs are not made up, one-time runs wait for the end of the work.",
+      "maintenanceOn": "Turn maintenance mode on",
+      "maintenanceConfirm": "Pause sending for all users?",
+      "announcementTitle": "Announcement for everyone",
+      "announcementHint": "Shown at the top of every user's panel. One language is enough.",
+      "announcementOn": "Show the announcement",
+      "level": "Importance",
+      "info": "Information",
+      "warning": "Warning",
+      "textFor": "Text ({{lang}})",
+      "textHint": "Shown to users of this language; if it is empty, any other one is used.",
+      "saved": "Saved.",
+      "ownerOnly": "Only the owner can change the settings.",
+      "plansTitle": "Plans",
+      "plansHint": "Limits apply to every user on the plan at once. A price applies to new invoices; an invoice already made keeps its old price. An empty field means unlimited.",
+      "price": "Price, USDT",
+      "period": "Days",
+      "name": "Name",
+      "analytics": "Analytics",
+      "active": "Available to choose",
+      "usersOn": "Users: {{count}}",
+      "planSaved": "Plan saved.",
+      "hidden": "Hidden"
     }
+  },
+  "service": {
+    "maintenance": "Maintenance: sending is paused for now.",
+    "announcement": "Announcement"
   }
 }

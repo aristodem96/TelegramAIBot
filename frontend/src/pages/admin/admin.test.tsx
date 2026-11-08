@@ -56,7 +56,7 @@ describe('admin area', () => {
     )
     expect((await screen.findAllByRole('link', { name: 'Admin' }))[0].getAttribute('href')).toBe('/admin')
     expect(await screen.findByRole('link', { name: 'Audit log' })).toBeTruthy()
-    expect(screen.getAllByText('soon').length).toBeGreaterThanOrEqual(3) // the other tabs are not ready yet
+    expect(screen.getAllByText('soon').length).toBeGreaterThanOrEqual(2) // the other tabs are not ready yet
     expect(await screen.findByText('admin@x.io')).toBeTruthy()
     expect(screen.getByText('admin.user.block', { selector: 'td' })).toBeTruthy()
     expect(screen.getByText('user #5')).toBeTruthy()

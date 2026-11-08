@@ -4,7 +4,7 @@ Over-limit use is never removed: only a *new* account / campaign / join / AI req
 `BILLING_ENFORCE=false` (local demos, most tests)."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,10 +15,13 @@ from app.models.enums import LimitKind, PublicationStatus, Restriction
 from app.services.billing import usage
 from app.services.billing.subscription import Entitlement, get_entitlement
 from app.services.errors import ServiceError
+from app.services.settings import maintenance_on
 
 SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
 PLAN_LIMIT = "PLAN_LIMIT"
 FEATURE_RESTRICTED = "FEATURE_RESTRICTED"
+MAINTENANCE = "MAINTENANCE"
+MAINTENANCE_RECHECK = timedelta(minutes=5)
 
 # The feature an admin can forbid that a limit kind belongs to.
 LIMIT_FEATURE = {
@@ -162,9 +165,11 @@ class SendGate:
 async def send_gate(db: AsyncSession, user_id: int, now: datetime | None = None) -> SendGate | None:
     """The last check before a send: `None` = go on. The daily limit delays the send until the oldest send of the
     window ages out; an ended subscription skips it."""
+    now = now or _now()
+    if await maintenance_on(db):  # the owner paused all sends (ADR-027): look again in a few minutes
+        return SendGate(MAINTENANCE, now + MAINTENANCE_RECHECK)
     if not enforced():
         return None
-    now = now or _now()
     ent = await get_entitlement(db, user_id, now)
     if not ent.is_running:
         return SendGate(SUBSCRIPTION_EXPIRED, None)

@@ -5,6 +5,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { logout, useAuth } from '@/auth/store'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { ServiceBanner } from '@/components/ServiceBanner'
 import { SubscriptionBanner } from '@/components/SubscriptionBanner'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
@@ -114,6 +115,7 @@ export function AppShell() {
           </Button>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 p-4 sm:p-6">
+          <ServiceBanner />
           <SubscriptionBanner />
           <Outlet />
         </main>

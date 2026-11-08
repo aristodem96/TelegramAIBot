@@ -61,3 +61,9 @@
   `User.restrictions` (`ai`, `new_accounts`, `new_campaigns` → `check_feature` у `services/billing/limits.py`, 403 `FEATURE_RESTRICTED`, діє й коли
   `BILLING_ENFORCE=false`). Дії пишуть `admin.user.*` (block, unblock, restrict зі старим і новим значенням, grant, stop_campaigns, role, reset_password,
   logout, note); пароль і текст нотатки в журнал не потрапляють. Панель: `/admin/users` (список із фільтрами), `/admin/users/:id` (картка з діями).
+- **7.3** `models/settings.py` (`ServiceSetting`: ключ → JSON), `services/settings.py`, `api/v1/admin/settings.py`, `api/v1/service.py`. Ключі:
+  `announcement` (`enabled`, `level`: info / warning, `text` {uk, en, ru}) і `maintenance` (`enabled`, `text`). Панель показує текст мовою інтерфейсу,
+  а якщо його немає — будь-який заповнений. Оголошення без тексту — 422 `ANNOUNCEMENT_EMPTY`. Зміни пишуть `admin.settings.*` (без тексту) і
+  `admin.plan.update` (`old` / `new`). Режим обслуговування (ADR-027) читається з БД: `plan_campaign(maintenance=True)` не створює відправок і не бере
+  AI-пост, але переносить `next_run_at`; разові кампанії тік не чіпає; `send_gate` повертає `MAINTENANCE` (повтор через 5 хв); `interaction_step`
+  не ставиться в чергу. Вступи в групи й зміни профілів не вважаються відправками й не зупиняються.

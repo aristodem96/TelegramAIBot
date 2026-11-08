@@ -213,8 +213,12 @@ def candidate_accounts(
     return result
 
 
-async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | None = None) -> PlanResult:
-    """Create Publications for one run of the campaign and move its schedule forward. Caller commits."""
+async def plan_campaign(
+    db: AsyncSession, campaign: Campaign, now: datetime | None = None, *, maintenance: bool = False
+) -> PlanResult:
+    """Create Publications for one run of the campaign and move its schedule forward. Caller commits.
+    In maintenance mode (ADR-027) the run is skipped: nothing is created, the schedule still moves on, so the
+    missed run is not made up afterwards."""
     now = now or _now()
     result = PlanResult(campaign.id)
     # Next run is counted from the scheduled time, not the actual one, so ticks never drift.
@@ -224,7 +228,9 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
         campaign.status = CampaignStatus.FINISHED
         return result
     posts, accounts, chats, links = await _campaign_context(db, campaign)
-    if campaign.ai_mode != CampaignAiMode.OFF:
+    if maintenance:
+        post = None
+    elif campaign.ai_mode != CampaignAiMode.OFF:
         # AI campaign (ADR-015): a fresh generated post for every run; without a ready (approved) post the run
         # is postponed — the schedule does not move, the next tick tries again.
         post = await ai_campaign.next_post(db, campaign)
@@ -246,7 +252,7 @@ async def plan_campaign(db: AsyncSession, campaign: Campaign, now: datetime | No
     per_sender: dict[int, int] = {}
 
     if post is None:
-        result.skipped.append((0, "NO_POSTS"))
+        result.skipped.append((0, "MAINTENANCE" if maintenance else "NO_POSTS"))
     else:
         for target in campaign.targets:
             chat = chats.get(target.chat_id)

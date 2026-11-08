@@ -18,6 +18,7 @@ from app.api.v1 import (
     profiles,
     publications,
     saved,
+    service,
 )
 from app.schemas.common import ErrorResponse
 
@@ -47,3 +48,4 @@ router.include_router(problems.router)
 router.include_router(profiles.router)
 router.include_router(publications.router)
 router.include_router(saved.router)
+router.include_router(service.router)

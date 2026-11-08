@@ -32,7 +32,7 @@ from telethon import errors as tg_errors
 from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
-from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
+from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, ScheduleType, SpamStatus
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
@@ -44,6 +44,7 @@ from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
+from app.services.settings import maintenance_on
 from app.services.telegram import imports as account_imports
 from app.services.telegram import profiles
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
@@ -409,8 +410,11 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     now = _now()
     planned = enqueued = joins = interactions = 0
     async with SessionFactory() as db:
+        paused = await maintenance_on(db)  # the owner paused all sends (ADR-027)
         for campaign in await due_campaigns(db, now):
-            result = await plan_campaign(db, campaign, now)
+            if paused and campaign.schedule_type == ScheduleType.ONCE:
+                continue  # a one-time run is not lost: it waits for the end of maintenance
+            result = await plan_campaign(db, campaign, now, maintenance=paused)
             planned += result.created
             if result.skipped:
                 log.info("Campaign %s skipped targets: %s", campaign.id, result.skipped)
@@ -464,7 +468,7 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
             await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
 
-        due_members = await interaction_scheduler.due_members(db, now)
+        due_members = [] if paused else await interaction_scheduler.due_members(db, now)
         await db.commit()  # leases are saved before the jobs can start
         for member_id in due_members:
             job_id = f"interaction:{member_id}:{int(now.timestamp())}"

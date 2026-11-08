@@ -58,6 +58,7 @@ def test_error_codes_are_translated_in_every_language():
     codes |= {"PUBLICATION_NOT_RETRYABLE", "POST_BLOCKED", "ACCOUNT_NOT_ACTIVE"}
     codes |= {"PLAN_NOT_FOUND", "PAYMENTS_UNAVAILABLE", "PAYMENT_PROVIDER_ERROR"}  # checkout (api/v1/billing.py)
     codes |= {"CANNOT_MANAGE_ADMIN", "CANNOT_CHANGE_SELF", "OWNER_ONLY", "FEATURE_RESTRICTED"}  # admin area
+    codes |= {"ANNOUNCEMENT_EMPTY"}  # admin settings
     codes |= {"PLAN_LIMIT", "SUBSCRIPTION_EXPIRED"}  # the plan allows nothing more (402, services/billing/limits.py)
     codes |= {"SCHEDULE_TOO_DENSE"}  # a schedule that would pile sends up in a queue (api/v1/campaigns.py)
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
@@ -69,11 +70,17 @@ def test_error_codes_are_translated_in_every_language():
 
 def _publication_error_codes() -> set[str]:
     """Every `Publication.error_code` the code base can write, found in the places that write it."""
-    from app.services.billing.limits import PLAN_LIMIT, SUBSCRIPTION_EXPIRED
+    from app.services.billing.limits import MAINTENANCE, PLAN_LIMIT, SUBSCRIPTION_EXPIRED
     from app.services.telegram.errors import CATALOG
     from app.services.telegram.spam import SUSPECTED
 
-    codes = {info.code for info in CATALOG.values()} | {SUSPECTED, "NETWORK", PLAN_LIMIT, SUBSCRIPTION_EXPIRED}
+    codes = {info.code for info in CATALOG.values()} | {
+        SUSPECTED,
+        "NETWORK",
+        PLAN_LIMIT,
+        SUBSCRIPTION_EXPIRED,
+        MAINTENANCE,
+    }
     read = lambda path: (ROOT / "backend" / path).read_text(encoding="utf-8")  # noqa: E731
     codes |= set(re.findall(r'result\.error\(\s*"([A-Z_]+)"', read("app/services/posting/validator.py")))
     codes |= set(re.findall(r'PublishOutcome\(\s*[\w.]+,\s*"([A-Z_]+)"', read("app/services/telegram/publisher.py")))
@@ -96,7 +103,11 @@ def test_campaign_skip_reasons_are_explained_in_every_language():
     source = (ROOT / "backend/app/services/posting/planner.py").read_text(encoding="utf-8")
     reasons = set(re.findall(r'skipped\.append\(\([^,]+,\s*"([A-Z_]+)"\)\)', source))
     assert {"NO_AVAILABLE_ACCOUNT", "ACCOUNT_LIMIT", "COMMENTS_DISABLED", "RUN_BACKLOG"} <= reasons
-    reasons |= {"PLAN_LIMIT", "SUBSCRIPTION_EXPIRED"}  # chosen by the send budget (services/billing/limits.py)
+    reasons |= {
+        "PLAN_LIMIT",
+        "SUBSCRIPTION_EXPIRED",
+        "MAINTENANCE",
+    }  # chosen by the send budget (services/billing/limits.py)
     for lang in ("uk", "en", "ru"):
         locale = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))
         for section in ("skip", "skipHint"):

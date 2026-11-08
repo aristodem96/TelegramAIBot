@@ -139,3 +139,77 @@ export function useUserActions(id: number) {
     }),
   }
 }
+
+// ---- service settings and plans (7.3) ----
+
+export type Settings = components['schemas']['SettingsOut']
+export type LocalizedText = components['schemas']['LocalizedText']
+export type AdminPlan = components['schemas']['AdminPlanOut']
+export type PlanUpdate = components['schemas']['PlanUpdate']
+export type ServiceStatus = components['schemas']['ServiceStatusOut']
+
+export function useServiceSettings() {
+  return useQuery({
+    queryKey: ['admin', 'settings'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/settings')),
+  })
+}
+
+export function useAdminPlans() {
+  return useQuery({
+    queryKey: ['admin', 'plans'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/plans')),
+  })
+}
+
+function useSettingsMutation<V>(call: (vars: V) => Promise<Settings>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (settings) => {
+      client.setQueryData(['admin', 'settings'], settings)
+      void client.invalidateQueries({ queryKey: ['service-status'] })
+      void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+    },
+  })
+}
+
+export const useSetAnnouncement = () =>
+  useSettingsMutation(async (body: components['schemas']['AnnouncementIn']) =>
+    unwrap(await api.PUT('/api/v1/admin/settings/announcement', { body })),
+  )
+
+export const useSetMaintenance = () =>
+  useSettingsMutation(async (body: components['schemas']['MaintenanceIn']) =>
+    unwrap(await api.PUT('/api/v1/admin/settings/maintenance', { body })),
+  )
+
+export function useUpdatePlan() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { code: string; body: PlanUpdate }) =>
+      unwrap(await api.PUT('/api/v1/admin/plans/{code}', { params: { path: { code: vars.code } }, body: vars.body })),
+    onSuccess: (plans) => {
+      client.setQueryData(['admin', 'plans'], plans)
+      void client.invalidateQueries({ queryKey: ['billing'] })
+      void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+    },
+  })
+}
+
+/** The notices at the top of every user's panel. */
+export function useServiceStatus() {
+  return useQuery({
+    queryKey: ['service-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/service/status')),
+    refetchInterval: 60_000,
+    retry: false,
+  })
+}
+
+/** The text in the interface language, or the first filled one. */
+export function pickText(text: LocalizedText | undefined, language: string): string {
+  if (!text) return ''
+  const own = (text as Record<string, string>)[language.slice(0, 2)]
+  return own?.trim() || text.uk.trim() || text.en.trim() || text.ru.trim()
+}

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -97,3 +97,82 @@ class PasswordResetOut(BaseModel):
 
 class StoppedOut(BaseModel):
     stopped: int
+
+
+# ---- service settings and plans (7.3) ----
+
+
+class LocalizedText(BaseModel):
+    """A text in each interface language; the panel shows the user's language and falls back to any that is filled."""
+
+    uk: str = Field(default="", max_length=1000)
+    en: str = Field(default="", max_length=1000)
+    ru: str = Field(default="", max_length=1000)
+
+    def filled(self) -> bool:
+        return any(v.strip() for v in (self.uk, self.en, self.ru))
+
+
+class AnnouncementIn(BaseModel):
+    enabled: bool
+    level: Literal["info", "warning"] = "info"
+    text: LocalizedText = Field(default_factory=LocalizedText)
+
+
+class MaintenanceIn(BaseModel):
+    enabled: bool
+    text: LocalizedText = Field(default_factory=LocalizedText, description="Shown to users while the mode is on")
+
+
+class AnnouncementOut(AnnouncementIn):
+    pass
+
+
+class MaintenanceOut(MaintenanceIn):
+    pass
+
+
+class SettingsOut(BaseModel):
+    announcement: AnnouncementOut
+    maintenance: MaintenanceOut
+
+
+class ServiceStatusOut(BaseModel):
+    """What every logged-in user's panel shows at the top: the announcement and the maintenance notice, if any."""
+
+    announcement: AnnouncementIn | None
+    maintenance: MaintenanceIn | None
+
+
+class AdminPlanOut(ApiModel):
+    """A plan with what the owner can change; `users` is how many users have it now."""
+
+    code: str
+    name: str
+    price_usdt: float
+    period_days: int
+    max_accounts: int | None
+    max_chats_per_account: int | None
+    max_publications_per_day: int | None
+    max_ai_generations: int | None
+    max_active_campaigns: int | None
+    analytics: Literal["basic", "full", "full_export"]
+    sort_order: int
+    is_active: bool
+    users: int
+
+
+class PlanUpdate(BaseModel):
+    """Only the sent fields change. A limit of `null` means unlimited; a field left out stays as it is."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    price_usdt: float | None = Field(default=None, gt=0, le=100_000)
+    period_days: int | None = Field(default=None, ge=1, le=3650)
+    max_accounts: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_chats_per_account: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_publications_per_day: int | None = Field(default=None, ge=0, le=10_000_000)
+    max_ai_generations: int | None = Field(default=None, ge=0, le=10_000_000)
+    max_active_campaigns: int | None = Field(default=None, ge=0, le=1_000_000)
+    analytics: Literal["basic", "full", "full_export"] | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=1000)
+    is_active: bool | None = None
