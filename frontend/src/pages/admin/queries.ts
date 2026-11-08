@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -43,4 +43,99 @@ export function useAuditActions() {
     queryKey: ['admin', 'audit-actions'],
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/audit/actions')),
   })
+}
+
+// ---- users (7.2) ----
+
+export type AdminUserRow = components['schemas']['AdminUserRow']
+export type AdminUser = components['schemas']['AdminUserDetail']
+export type LimitKind = components['schemas']['LimitKind']
+export type Restriction = components['schemas']['Restriction']
+export type UserRole = components['schemas']['UserRole']
+
+export const LIMIT_KINDS: LimitKind[] = ['accounts', 'chats_per_account', 'publications_per_day', 'ai_generations', 'active_campaigns']
+export const RESTRICTIONS: Restriction[] = ['ai', 'new_accounts', 'new_campaigns']
+export const USERS_PAGE = 50
+
+export type UserFilters = {
+  q?: string
+  role?: string
+  status?: string
+  plan?: string
+  planState?: string
+  activeDays?: number
+}
+
+export function useAdminUsers(filters: UserFilters, page: number) {
+  return useQuery({
+    queryKey: ['admin', 'users', filters, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/users', {
+          params: {
+            query: {
+              q: filters.q || undefined,
+              role: (filters.role || undefined) as UserRole | undefined,
+              status: (filters.status || undefined) as 'active' | 'blocked' | undefined,
+              plan: filters.plan || undefined,
+              plan_state: (filters.planState || undefined) as 'trial' | 'active' | 'grace' | 'expired' | undefined,
+              active_days: filters.activeDays,
+              limit: USERS_PAGE,
+              offset: page * USERS_PAGE,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+export function useAdminUser(id: number) {
+  return useQuery({
+    queryKey: ['admin', 'user', id],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/users/{user_id}', { params: { path: { user_id: id } } })),
+  })
+}
+
+/** Every action returns the fresh card; the cache of that card and the list are refreshed. */
+function useUserAction<V>(id: number, call: (vars: V) => Promise<AdminUser>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (card) => {
+      client.setQueryData(['admin', 'user', id], card)
+      void client.invalidateQueries({ queryKey: ['admin', 'users'] })
+      void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+    },
+  })
+}
+
+const path = (id: number) => ({ params: { path: { user_id: id } } })
+
+export function useUserActions(id: number) {
+  const client = useQueryClient()
+  return {
+    block: useUserAction(id, async (reason: string) => unwrap(await api.POST('/api/v1/admin/users/{user_id}/block', { ...path(id), body: { reason } }))),
+    unblock: useUserAction(id, async (_: void) => unwrap(await api.POST('/api/v1/admin/users/{user_id}/unblock', path(id)))),
+    restrictions: useUserAction(id, async (body: components['schemas']['RestrictionsIn']) =>
+      unwrap(await api.PUT('/api/v1/admin/users/{user_id}/restrictions', { ...path(id), body })),
+    ),
+    grant: useUserAction(id, async (body: components['schemas']['GrantIn']) =>
+      unwrap(await api.POST('/api/v1/admin/users/{user_id}/subscription', { ...path(id), body })),
+    ),
+    role: useUserAction(id, async (role: UserRole) => unwrap(await api.PUT('/api/v1/admin/users/{user_id}/role', { ...path(id), body: { role } }))),
+    note: useUserAction(id, async (note: string | null) => unwrap(await api.PUT('/api/v1/admin/users/{user_id}/note', { ...path(id), body: { note } }))),
+    stopCampaigns: useMutation({
+      mutationFn: async () => unwrap(await api.POST('/api/v1/admin/users/{user_id}/stop-campaigns', path(id))),
+      onSuccess: () => void client.invalidateQueries({ queryKey: ['admin'] }),
+    }),
+    resetPassword: useMutation({
+      mutationFn: async () => unwrap(await api.POST('/api/v1/admin/users/{user_id}/reset-password', path(id))),
+      onSuccess: () => void client.invalidateQueries({ queryKey: ['admin'] }),
+    }),
+    logout: useMutation({
+      mutationFn: async () => unwrap(await api.POST('/api/v1/admin/users/{user_id}/logout', path(id))),
+      onSuccess: () => void client.invalidateQueries({ queryKey: ['admin'] }),
+    }),
+  }
 }

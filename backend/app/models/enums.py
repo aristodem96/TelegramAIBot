@@ -220,6 +220,14 @@ class SubscriptionState(StrEnum):
     EXPIRED = "expired"  # campaigns and interaction groups are paused, creating / starting is blocked
 
 
+class Restriction(StrEnum):
+    """A feature an admin can forbid to one user (ADR-027); the API answers 403 `FEATURE_RESTRICTED`."""
+
+    AI = "ai"
+    NEW_ACCOUNTS = "new_accounts"
+    NEW_CAMPAIGNS = "new_campaigns"
+
+
 class LimitKind(StrEnum):
     """What a plan limits (ADR-026); the same names are used in the API and the panel texts."""
 

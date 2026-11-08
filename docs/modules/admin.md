@@ -55,3 +55,9 @@
   `date_from` / `date_to`, `q` (частина дії або пошти виконавця), `limit` / `offset`; `GET /admin/audit/actions` — назви дій для фільтра.
   Записи пишуться `services/events.audit` (`admin.*` — дії адмінів); змінити чи видалити їх через API неможливо.
 - Панель: `/admin` → `AdminLayout` (вкладки; ще не готові позначені «Скоро»; без ролі admin / owner — сторінка «не знайдено»), `/admin/audit`.
+- **7.2** `api/v1/admin/users.py` + `services/admin/users.py`. Права: `ensure_can_manage` — адмін діє лише над звичайними користувачами й не над собою
+  (`CANNOT_MANAGE_ADMIN`, `CANNOT_CHANGE_SELF`); зміна ролі — лише `Owner` (`OWNER_ONLY`). Обмеження (ADR-027): `User.limit_overrides`
+  (`{вид ліміту: число | null = без ліміту}`; `Entitlement.limit` бере власне значення замість тарифного, його ж враховує звірка проблем) і
+  `User.restrictions` (`ai`, `new_accounts`, `new_campaigns` → `check_feature` у `services/billing/limits.py`, 403 `FEATURE_RESTRICTED`, діє й коли
+  `BILLING_ENFORCE=false`). Дії пишуть `admin.user.*` (block, unblock, restrict зі старим і новим значенням, grant, stop_campaigns, role, reset_password,
+  logout, note); пароль і текст нотатки в журнал не потрапляють. Панель: `/admin/users` (список із фільтрами), `/admin/users/:id` (картка з діями).

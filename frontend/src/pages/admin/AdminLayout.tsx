@@ -8,7 +8,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 /** Sections of the admin area; the rest appear as their roadmap steps (7.2 …) are done. */
 export const ADMIN_TABS = [
   { key: 'audit', path: '/admin/audit', ready: true },
-  { key: 'users', path: '/admin/users', ready: false },
+  { key: 'users', path: '/admin/users', ready: true },
   { key: 'moderation', path: '/admin/moderation', ready: false },
   { key: 'settings', path: '/admin/settings', ready: false },
   { key: 'overview', path: '/admin/overview', ready: false },

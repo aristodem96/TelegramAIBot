@@ -57,6 +57,7 @@ def test_error_codes_are_translated_in_every_language():
     # Retrying a send (api/v1/publications.py); POST_BLOCKED / ACCOUNT_NOT_ACTIVE come from the same service.
     codes |= {"PUBLICATION_NOT_RETRYABLE", "POST_BLOCKED", "ACCOUNT_NOT_ACTIVE"}
     codes |= {"PLAN_NOT_FOUND", "PAYMENTS_UNAVAILABLE", "PAYMENT_PROVIDER_ERROR"}  # checkout (api/v1/billing.py)
+    codes |= {"CANNOT_MANAGE_ADMIN", "CANNOT_CHANGE_SELF", "OWNER_ONLY", "FEATURE_RESTRICTED"}  # admin area
     codes |= {"PLAN_LIMIT", "SUBSCRIPTION_EXPIRED"}  # the plan allows nothing more (402, services/billing/limits.py)
     codes |= {"SCHEDULE_TOO_DENSE"}  # a schedule that would pile sends up in a queue (api/v1/campaigns.py)
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes

@@ -10,18 +10,33 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import Publication
-from app.models.enums import LimitKind, PublicationStatus
+from app.models import Publication, User
+from app.models.enums import LimitKind, PublicationStatus, Restriction
 from app.services.billing import usage
 from app.services.billing.subscription import Entitlement, get_entitlement
 from app.services.errors import ServiceError
 
 SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
 PLAN_LIMIT = "PLAN_LIMIT"
+FEATURE_RESTRICTED = "FEATURE_RESTRICTED"
+
+# The feature an admin can forbid that a limit kind belongs to.
+LIMIT_FEATURE = {
+    LimitKind.AI_GENERATIONS: Restriction.AI,
+    LimitKind.ACCOUNTS: Restriction.NEW_ACCOUNTS,
+    LimitKind.ACTIVE_CAMPAIGNS: Restriction.NEW_CAMPAIGNS,
+}
 
 
 class BillingLimitError(ServiceError):
     kind = "payment_required"
+
+
+class FeatureRestricted(BillingLimitError):
+    """An admin forbade this feature to the user (ADR-027)."""
+
+    code = FEATURE_RESTRICTED
+    kind = "forbidden"
 
 
 class SubscriptionExpired(BillingLimitError):
@@ -38,6 +53,13 @@ def enforced() -> bool:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+async def check_feature(db: AsyncSession, user_id: int, feature: Restriction) -> None:
+    """Refuse a feature an admin forbade to this user. Independent of `BILLING_ENFORCE`: it is the admin's decision."""
+    forbidden = await db.scalar(select(User.restrictions).where(User.id == user_id))
+    if forbidden and feature.value in forbidden:
+        raise FeatureRestricted("This feature is turned off for your account", params={"feature": feature.value})
 
 
 async def require_running(db: AsyncSession, user_id: int, now: datetime | None = None) -> Entitlement | None:
@@ -74,7 +96,9 @@ async def check_limit(
     account_id: int | None = None,
     now: datetime | None = None,
 ) -> None:
-    """Refuse when `add` more would pass the plan limit (or the subscription is over)."""
+    """Refuse when `add` more would pass the plan limit (or the subscription is over, or an admin forbade it)."""
+    if kind in LIMIT_FEATURE:
+        await check_feature(db, user_id, LIMIT_FEATURE[kind])
     ent = await require_running(db, user_id, now)
     if ent is None:
         return

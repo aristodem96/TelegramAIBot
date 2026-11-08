@@ -1,0 +1,46 @@
+"""Response builders shared by the user's billing API and the admin area."""
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Payment, Plan
+from app.models.enums import LimitKind
+from app.schemas.billing import LimitUsageOut, PaymentOut, PlanOut, SubscriptionOut
+from app.services.billing.subscription import get_entitlement
+from app.services.billing.usage import get_usage
+
+
+async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
+    """Plan, state and the usage of every limit (the user's own limits, if an admin set them, count)."""
+    ent = await get_entitlement(db, user_id)
+    usage = await get_usage(db, user_id)
+    limits = []
+    for kind in LimitKind:
+        limit, used = ent.limit(kind), usage[kind]
+        limits.append(LimitUsageOut(kind=kind, limit=limit, used=used, over=limit is not None and used > limit))
+    return SubscriptionOut(
+        plan=PlanOut.model_validate(ent.plan),
+        state=ent.state,
+        started_at=ent.started_at,
+        active_until=ent.active_until,
+        grace_until=ent.grace_until,
+        limits=limits,
+    )
+
+
+async def payment_out(db: AsyncSession, payment: Payment) -> PaymentOut:
+    plan = await db.get(Plan, payment.plan_id)
+    assert plan is not None
+    return PaymentOut(
+        id=payment.id,
+        plan_code=plan.code,
+        plan_name=plan.name,
+        amount=float(payment.amount),
+        currency=payment.currency,
+        status=payment.status,
+        pay_url=payment.pay_url,
+        expires_at=payment.expires_at,
+        paid_at=payment.paid_at,
+        applied_until=payment.applied_until,
+        credited_days=float(payment.credited_days) if payment.credited_days is not None else None,
+        created_at=payment.created_at,
+    )

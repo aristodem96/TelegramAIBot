@@ -211,7 +211,11 @@
     "SUBSCRIPTION_EXPIRED": "Your subscription has ended. Pay for a plan to create and start new things.",
     "PLAN_NOT_FOUND": "This plan does not exist or is not available.",
     "PAYMENTS_UNAVAILABLE": "Payments are temporarily unavailable. Try again later.",
-    "PAYMENT_PROVIDER_ERROR": "The payment service did not answer. Try again in a minute."
+    "PAYMENT_PROVIDER_ERROR": "The payment service did not answer. Try again in a minute.",
+    "CANNOT_MANAGE_ADMIN": "Only an owner can change admins and owners.",
+    "CANNOT_CHANGE_SELF": "You cannot do this to yourself.",
+    "OWNER_ONLY": "Only an owner can do this.",
+    "FEATURE_RESTRICTED": "This feature is turned off for your account. Contact support."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1797,6 +1801,89 @@
       "target": "Object",
       "details": "Details",
       "system": "system"
+    },
+    "roles": {
+      "user": "User",
+      "admin": "Admin",
+      "owner": "Owner"
+    },
+    "status": {
+      "active": "Active",
+      "blocked": "Blocked"
+    },
+    "restriction": {
+      "ai": "AI (generation, editing, personas)",
+      "new_accounts": "Connecting new accounts",
+      "new_campaigns": "Creating and starting campaigns"
+    },
+    "users": {
+      "search": "Search",
+      "searchHint": "E-mail, username, id or Telegram id",
+      "role": "Role",
+      "status": "Status",
+      "plan": "Plan",
+      "subscription": "Subscription",
+      "activity": "Activity",
+      "any": "All",
+      "active1": "Sent something in a day",
+      "active7": "Sent something in 7 days",
+      "active30": "Sent something in 30 days",
+      "none": "No users found.",
+      "user": "User",
+      "accounts": "Accounts",
+      "campaigns": "Campaigns",
+      "sends7": "Sends in 7 days (failed)",
+      "lastLogin": "Last login",
+      "restricted": "restricted",
+      "note": "has a note",
+      "back": "Back to users"
+    },
+    "user": {
+      "profile": "Profile and activity",
+      "id": "ID",
+      "telegram": "Telegram id",
+      "timezone": "Time zone",
+      "registered": "Registered",
+      "lastLogin": "Last login",
+      "counts": {
+        "accounts": "Accounts",
+        "posts": "Posts",
+        "campaigns": "Campaigns",
+        "active_campaigns": "Active campaigns",
+        "publications": "Publications",
+        "ai_requests": "AI requests"
+      },
+      "actions": "Actions",
+      "selfHint": "This is your own account: you cannot block or change it here.",
+      "lockedHint": "Only an owner changes admins and owners.",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blockTitle": "Block the user",
+      "blockHint": "Login is forbidden, sessions end, campaigns and interaction groups are paused.",
+      "reason": "Reason",
+      "blockedReason": "Blocked. Reason: {{reason}}",
+      "stopCampaigns": "Stop all campaigns",
+      "stopConfirm": "Stop all campaigns of this user? They can be started again.",
+      "stopped": "Campaigns stopped: {{count}}.",
+      "endSessions": "End sessions",
+      "loggedOut": "Sessions ended (a token already issued works for up to 15 min).",
+      "resetPassword": "Reset password",
+      "resetConfirm": "Generate a new password? All sessions of the user end.",
+      "passwordIs": "Temporary password (shown once):",
+      "passwordHint": "Give it to the user: after logging in they can change it in settings.",
+      "until": "Valid until {{date}}.",
+      "grantHint": "The same plan is extended by the days given, another one starts at once.",
+      "days": "Days",
+      "grant": "Give",
+      "limitsTitle": "Limits and restrictions",
+      "limitsHint": "An own number replaces the plan's limit; an empty field means the plan's.",
+      "ownLimit": "Own limit: {{limit}}",
+      "unlimitedFor": "Unlimited: {{limit}}",
+      "planValue": "as in plan",
+      "forbid": "Forbid the user",
+      "noteTitle": "Admin note",
+      "noteHint": "Only admins see it. The log holds just the length of the text.",
+      "recentAudit": "Recent actions"
     }
   }
 }

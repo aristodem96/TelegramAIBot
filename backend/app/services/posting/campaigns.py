@@ -32,11 +32,12 @@ from app.models.enums import (
     LimitKind,
     PostRotation,
     PublicationStatus,
+    Restriction,
     ScheduleType,
     SenderMode,
     TargetMode,
 )
-from app.services.billing.limits import check_limit, require_running
+from app.services.billing.limits import check_feature, check_limit, require_running
 from app.services.errors import ServiceError
 from app.services.events import audit
 from app.services.posting.load import TargetPlan, estimate_load
@@ -383,6 +384,7 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
 
 async def create_campaign(db: AsyncSession, user_id: int, name: str, **values: Any) -> Campaign:
     """A new campaign in DRAFT. On a validation error nothing is left in the session (the caller's other work stays)."""
+    await check_feature(db, user_id, Restriction.NEW_CAMPAIGNS)
     await require_running(db, user_id)
     normalized = _normalize({"name": name, **values})
     campaign = Campaign(

@@ -5,6 +5,8 @@ import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AdminLayout } from '@/pages/admin/AdminLayout'
 import { AuditPage } from '@/pages/admin/AuditPage'
+import { UserPage } from '@/pages/admin/UserPage'
+import { UsersPage } from '@/pages/admin/UsersPage'
 import { AiPage } from '@/pages/ai/AiPage'
 import { BillingPage } from '@/pages/billing/BillingPage'
 import { AccountStatsPage } from '@/pages/analytics/AccountStatsPage'
@@ -102,6 +104,8 @@ export default function App() {
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<Navigate to="/admin/audit" replace />} />
             <Route path="audit" element={<AuditPage />} />
+            <Route path="users" element={<UsersPage />} />
+            <Route path="users/:id" element={<UserPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="billing" element={<BillingPage />} />

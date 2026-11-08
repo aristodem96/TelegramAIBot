@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import AccountChat, AiUsage, Campaign, Plan, Publication, Subscription, TgAccount
+from app.models import AccountChat, AiUsage, Campaign, Plan, Publication, Subscription, TgAccount, User
 from app.models.enums import (
     AccountStatus,
     CampaignStatus,
@@ -109,6 +109,13 @@ async def detect_billing(db: AsyncSession, now: datetime) -> list[BillingFinding
         LimitKind.PUBLICATIONS_PER_DAY: sent,
         LimitKind.AI_GENERATIONS: ai,
     }
+    overrides = {
+        user_id: value
+        for user_id, value in await db.execute(
+            select(User.id, User.limit_overrides).where(User.limit_overrides.is_not(None))
+        )
+        if value
+    }
     for user_id, plan in running.items():
         ent_limits = {
             LimitKind.ACCOUNTS: plan.max_accounts,
@@ -117,7 +124,9 @@ async def detect_billing(db: AsyncSession, now: datetime) -> list[BillingFinding
             LimitKind.PUBLICATIONS_PER_DAY: plan.max_publications_per_day,
             LimitKind.AI_GENERATIONS: plan.max_ai_generations,
         }
+        own = overrides.get(user_id, {})
         for kind, limit in ent_limits.items():
+            limit = own.get(kind.value, limit)
             used = usage[kind].get(user_id, 0)
             if limit is None or used < limit or (kind not in CONSUMED and used == limit):
                 continue

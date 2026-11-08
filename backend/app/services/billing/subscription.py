@@ -1,13 +1,13 @@
 """Subscription state and rights of a user (ADR-026)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import Plan, Subscription
+from app.models import Plan, Subscription, User
 from app.models.enums import LimitKind, SubscriptionState
 from app.services.billing.plans import TRIAL_PLAN_CODE, ensure_default_plans, get_plan
 
@@ -37,6 +37,7 @@ class Entitlement:
     started_at: datetime | None
     active_until: datetime | None
     grace_until: datetime | None
+    overrides: dict[str, int | None] = field(default_factory=dict)  # the user's own limits (ADR-027)
 
     @property
     def is_running(self) -> bool:
@@ -44,7 +45,9 @@ class Entitlement:
         return self.state != SubscriptionState.EXPIRED
 
     def limit(self, kind: LimitKind) -> int | None:
-        """The numeric limit of the plan; `None` = unlimited."""
+        """The limit that applies: the user's own (set by an admin) or the plan's; `None` = unlimited."""
+        if kind.value in self.overrides:
+            return self.overrides[kind.value]
         return {
             LimitKind.ACCOUNTS: self.plan.max_accounts,
             LimitKind.CHATS_PER_ACCOUNT: self.plan.max_chats_per_account,
@@ -52,6 +55,11 @@ class Entitlement:
             LimitKind.AI_GENERATIONS: self.plan.max_ai_generations,
             LimitKind.ACTIVE_CAMPAIGNS: self.plan.max_active_campaigns,
         }[kind]
+
+
+async def _overrides(db: AsyncSession, user_id: int) -> dict[str, int | None]:
+    value = await db.scalar(select(User.limit_overrides).where(User.id == user_id))
+    return dict(value) if value else {}
 
 
 async def get_entitlement(db: AsyncSession, user_id: int, now: datetime | None = None) -> Entitlement:
@@ -63,7 +71,7 @@ async def get_entitlement(db: AsyncSession, user_id: int, now: datetime | None =
         await ensure_default_plans(db)
         plan = await get_plan(db, TRIAL_PLAN_CODE)
         assert plan is not None
-        return Entitlement(plan, SubscriptionState.EXPIRED, None, None, None)
+        return Entitlement(plan, SubscriptionState.EXPIRED, None, None, None, await _overrides(db, user_id))
     plan = await db.get(Plan, sub.plan_id)
     assert plan is not None
     grace = timedelta(days=get_settings().billing_grace_days)
@@ -73,6 +81,7 @@ async def get_entitlement(db: AsyncSession, user_id: int, now: datetime | None =
         started_at=sub.started_at,
         active_until=sub.active_until,
         grace_until=sub.active_until + grace,
+        overrides=await _overrides(db, user_id),
     )
 
 

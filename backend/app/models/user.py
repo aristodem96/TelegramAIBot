@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -20,6 +21,9 @@ class User(TimestampMixin, Base):
     status: Mapped[UserStatus] = mapped_column(str_enum(UserStatus), default=UserStatus.ACTIVE)
     blocked_reason: Mapped[str | None] = mapped_column(Text)
     admin_note: Mapped[str | None] = mapped_column(Text)
+    # Set by admins (ADR-027): own plan limits {limit kind: number | null = unlimited}, forbidden features ["ai", ...].
+    limit_overrides: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    restrictions: Mapped[list[str] | None] = mapped_column(JSON)
 
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
     # Leave chats automatically after repeated "write forbidden" errors (ADR-021); off by default.
