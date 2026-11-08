@@ -1,0 +1,101 @@
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { authStore, bootstrapAuth } from '@/auth/store'
+import { AppShell } from '@/components/AppShell'
+import i18n from '@/i18n'
+import { json, mockApi, renderApp } from '@/test-utils'
+
+import { AdminLayout } from './AdminLayout'
+import { AuditPage } from './AuditPage'
+
+const user = (role: string) => ({
+  id: 1, email: 'boss@example.com', username: null, role, timezone: 'UTC', auto_leave_forbidden_chats: false,
+  terms_accepted_at: null, last_login_at: null, created_at: '2026-10-01T09:00:00Z',
+}) // fmt: skip
+
+const session = (role: string) => ({
+  'POST /api/v1/auth/refresh': () => json(200, { access_token: 't', token_type: 'bearer', expires_in: 900, user: user(role) }),
+  'GET /api/v1/problems/summary': () => json(200, { critical: 0, serious: 0, warning: 0, total: 0 }),
+  'GET /api/v1/billing/subscription': () => json(200, { plan: {}, state: 'active', started_at: null, active_until: null, grace_until: null, limits: [] }),
+})
+
+const entry = (over: Record<string, unknown>) => ({
+  id: 1, created_at: '2026-11-07T10:00:00Z', actor_id: 2, actor_email: 'admin@x.io', action: 'admin.user.block',
+  target_type: 'user', target_id: 5, data: { reason: 'spam' }, ip: '10.0.0.1', ...over,
+}) // fmt: skip
+
+beforeEach(async () => {
+  authStore.reset()
+  await act(() => i18n.changeLanguage('en'))
+})
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await act(() => i18n.changeLanguage('uk'))
+})
+
+describe('admin area', () => {
+  it('shows the menu item and the audit tab to an admin', async () => {
+    mockApi({
+      ...session('admin'),
+      'GET /api/v1/admin/audit': () => json(200, { items: [entry({})], total: 1, limit: 50, offset: 0 }),
+      'GET /api/v1/admin/audit/actions': () => json(200, ['admin.user.block']),
+    })
+    await bootstrapAuth()
+    renderApp(
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="admin" element={<AdminLayout />}>
+            <Route path="audit" element={<AuditPage />} />
+          </Route>
+        </Route>
+      </Routes>,
+      '/admin/audit',
+    )
+    expect((await screen.findAllByRole('link', { name: 'Admin' }))[0].getAttribute('href')).toBe('/admin')
+    expect(await screen.findByRole('link', { name: 'Audit log' })).toBeTruthy()
+    expect(screen.getAllByText('soon').length).toBeGreaterThanOrEqual(4) // the other tabs are not ready yet
+    expect(await screen.findByText('admin@x.io')).toBeTruthy()
+    expect(screen.getByText('admin.user.block', { selector: 'td' })).toBeTruthy()
+    expect(screen.getByText('user #5')).toBeTruthy()
+    expect(screen.getByText('reason: spam')).toBeTruthy()
+    expect(screen.getByText('10.0.0.1')).toBeTruthy()
+  })
+
+  it('hides the admin area from an ordinary user', async () => {
+    mockApi(session('user'))
+    await bootstrapAuth()
+    renderApp(
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="admin" element={<AdminLayout />} />
+        </Route>
+      </Routes>,
+      '/admin',
+    )
+    expect(await screen.findByText('Page not found')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
+  })
+})
+
+describe('audit page', () => {
+  it('sends the filters to the server and says when nothing matches', async () => {
+    const calls = mockApi({
+      'GET /api/v1/admin/audit': () => json(200, { items: [], total: 0, limit: 50, offset: 0 }),
+      'GET /api/v1/admin/audit/actions': () => json(200, ['admin.user.block', 'payment.paid']),
+    })
+    renderApp(<AuditPage />)
+    expect(await screen.findByText('No entries.')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('Action'), 'payment.paid')
+    await userEvent.click(screen.getByLabelText('Admin actions only'))
+    await userEvent.type(screen.getByLabelText('Search'), 'owner')
+    await waitFor(() => {
+      const url = new URL(calls[calls.length - 1].url)
+      expect(url.searchParams.get('action')).toBe('payment.paid')
+      expect(url.searchParams.get('admin_only')).toBe('true')
+      expect(url.searchParams.get('q')).toBe('owner')
+    })
+  })
+})

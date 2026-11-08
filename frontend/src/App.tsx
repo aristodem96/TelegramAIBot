@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
+import { AdminLayout } from '@/pages/admin/AdminLayout'
+import { AuditPage } from '@/pages/admin/AuditPage'
 import { AiPage } from '@/pages/ai/AiPage'
 import { BillingPage } from '@/pages/billing/BillingPage'
 import { AccountStatsPage } from '@/pages/analytics/AccountStatsPage'
@@ -97,6 +99,11 @@ export default function App() {
           <Route path="analytics/chats/:id" element={<ChatStatsPage />} />
           <Route path="analytics/campaigns/:id" element={<CampaignStatsPage />} />
           <Route path="analytics/:tab" element={<AnalyticsPage />} />
+          <Route path="admin" element={<AdminLayout />}>
+            <Route index element={<Navigate to="/admin/audit" replace />} />
+            <Route path="audit" element={<AuditPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
           <Route path="billing" element={<BillingPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />

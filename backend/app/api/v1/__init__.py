@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     accounts,
+    admin,
     ai,
     analytics,
     auth,
@@ -30,6 +31,7 @@ _ERRORS = {
 
 router = APIRouter(prefix="/api/v1", responses=_ERRORS)
 router.include_router(auth.router)
+router.include_router(admin.router)
 router.include_router(me.router)
 router.include_router(accounts.router)
 router.include_router(ai.router)

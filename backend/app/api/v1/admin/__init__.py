@@ -1,0 +1,15 @@
+"""The service owner's area (docs/modules/admin.md, ADR-027): every route needs the role `admin` or `owner`; routes
+reserved for the owner say so with the `Owner` dependency. Every action is written to the audit log."""
+
+from fastapi import APIRouter, Depends
+
+from app.api.deps import require_roles
+from app.api.v1.admin import audit
+from app.models.enums import UserRole
+
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.OWNER))],
+)
+router.include_router(audit.router)

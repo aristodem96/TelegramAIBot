@@ -48,3 +48,10 @@
 - Та сама React-панель, розділ `/admin`, окремі API-роутери `api/admin/*` з перевіркою ролі на кожному ендпоінті.
 - Ролі: `owner` (усе), `admin` (усе, крім керування адмінами, тарифами і вивантаження сесій).
 - Агрегати для глобальної аналітики — з `stats_daily` + окремі `admin_stats_daily`.
+
+## Реалізація
+- **7.1** `api/v1/admin/` — роутер `/api/v1/admin` із залежністю `require_roles(admin, owner)` на весь роутер; для дій лише власника в
+  ендпоінтах береться `Owner`. `GET /admin/audit` — журнал (новіші першими): `actor_id`, `action`, `admin_only`, `target_type` + `target_id`,
+  `date_from` / `date_to`, `q` (частина дії або пошти виконавця), `limit` / `offset`; `GET /admin/audit/actions` — назви дій для фільтра.
+  Записи пишуться `services/events.audit` (`admin.*` — дії адмінів); змінити чи видалити їх через API неможливо.
+- Панель: `/admin` → `AdminLayout` (вкладки; ще не готові позначені «Скоро»; без ролі admin / owner — сторінка «не знайдено»), `/admin/audit`.

@@ -4,7 +4,7 @@ from collections.abc import Callable, Coroutine
 from functools import lru_cache
 from typing import Annotated, Any
 
-from fastapi import Depends, Query
+from fastapi import Depends, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,6 +61,15 @@ def require_roles(*roles: UserRole) -> Callable[[User], Coroutine[Any, Any, User
         return user
 
     return check
+
+
+Admin = Annotated[User, Depends(require_roles(UserRole.ADMIN, UserRole.OWNER))]
+Owner = Annotated[User, Depends(require_roles(UserRole.OWNER))]
+
+
+def client_ip(request: Request) -> str | None:
+    """The caller's IP for the audit log. Behind a reverse proxy it needs the proxy headers (Phase 8)."""
+    return request.client.host if request.client else None
 
 
 async def get_owned_or_404[M](db: AsyncSession, model: type[M], object_id: int, user_id: int) -> M:

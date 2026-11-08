@@ -1770,5 +1770,33 @@
       "expired": "The subscription has ended, campaigns are stopped.",
       "action": "Choose a plan"
     }
+  },
+  "admin": {
+    "title": "Admin",
+    "subtitle": "Run the service: users, moderation, settings. Every action is written to the log.",
+    "tabs": {
+      "audit": "Audit log",
+      "users": "Users",
+      "moderation": "Moderation",
+      "settings": "Settings",
+      "overview": "Overview"
+    },
+    "audit": {
+      "hint": "Who did what and when in the service. Entries are never changed or removed.",
+      "search": "Search",
+      "searchHint": "Action or the actor's e-mail",
+      "action": "Action",
+      "allActions": "All actions",
+      "from": "From",
+      "to": "To",
+      "adminOnly": "Admin actions only",
+      "none": "No entries.",
+      "time": "Time",
+      "who": "Who",
+      "what": "Action",
+      "target": "Object",
+      "details": "Details",
+      "system": "system"
+    }
   }
 }
