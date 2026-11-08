@@ -52,7 +52,9 @@
     "toRegister": "Зареєструватися",
     "toLogin": "Увійти",
     "or": "або",
-    "telegramNeedsTerms": "Щоб зареєструватися через Telegram, прийміть умови вище."
+    "telegramNeedsTerms": "Щоб зареєструватися через Telegram, прийміть умови вище.",
+    "telegramButton": "Продовжити через Telegram",
+    "telegramUnavailable": "Не вдалося завантажити Telegram. Перевірте з’єднання або блокувальник реклами."
   },
   "settings": {
     "title": "Налаштування",

@@ -25,6 +25,13 @@ def enabled() -> bool:
     return bool(s.telegram_login_bot_token and s.telegram_login_bot_username)
 
 
+def bot_id() -> int | None:
+    """The numeric id of the login bot: the part of its token before the colon (public, unlike the rest)."""
+    token = get_settings().telegram_login_bot_token
+    head = token.get_secret_value().partition(":")[0] if token else ""
+    return int(head) if head.isdigit() else None
+
+
 def _fail(message: str, code: str, kind: str = "unauthorized") -> AuthError:
     return AuthError(message, code=code, kind=kind)  # type: ignore[arg-type]
 

@@ -28904,12 +28904,24 @@
               }
             ],
             "title": "Bot Username"
+          },
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Id"
           }
         },
         "type": "object",
         "required": [
           "enabled",
-          "bot_username"
+          "bot_username",
+          "bot_id"
         ],
         "title": "TelegramConfigOut",
         "description": "What the login pages need to show the Telegram button (`enabled` = the server has a bot token and a bot name)."

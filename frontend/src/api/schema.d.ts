@@ -6935,6 +6935,8 @@ export interface components {
             enabled: boolean;
             /** Bot Username */
             bot_username: string | null;
+            /** Bot Id */
+            bot_id: number | null;
         };
         /**
          * TelegramLoginRequest

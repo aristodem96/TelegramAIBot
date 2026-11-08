@@ -13,16 +13,24 @@ const user = (over: Record<string, unknown> = {}) => ({
   id: 1, email: 'a@x.io', username: null, telegram_linked: false, email_login: true, role: 'user', timezone: 'UTC',
   auto_leave_forbidden_chats: false, terms_accepted_at: null, last_login_at: null, created_at: '2026-10-01T09:00:00Z', ...over,
 }) // fmt: skip
-const config = (enabled = true) => json(200, { enabled, bot_username: enabled ? 'MyLoginBot' : null })
+const config = (enabled = true) => json(200, { enabled, bot_username: enabled ? 'MyLoginBot' : null, bot_id: enabled ? 4242 : null })
 const widgetData = { id: 777, first_name: 'Annie', username: 'annie', auth_date: 1790000000, hash: 'abc' }
 
-/** The widget script is not loaded in tests: this calls the callback it would call. */
-function pressTelegram() {
-  const name = Object.keys(window).find((k) => k.startsWith('onTelegramAuth')) as string
-  act(() => (window as unknown as Record<string, (d: unknown) => void>)[name](widgetData))
+const auth = vi.fn()
+
+/** telegram.org's script is not loaded in tests: this stands in for its `Telegram.Login.auth` (the pop-up). */
+function stubWidget() {
+  auth.mockReset()
+  auth.mockImplementation((_options: unknown, callback: (user: unknown) => void) => callback(widgetData))
+  vi.stubGlobal('Telegram', { Login: { auth } })
+}
+
+async function pressTelegram() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Continue with Telegram' }))
 }
 
 beforeEach(async () => {
+  stubWidget()
   authStore.reset()
   await act(() => i18n.changeLanguage('en'))
 })
@@ -46,8 +54,8 @@ describe('log in with Telegram', () => {
     })
     renderApp(<LoginPage />)
     await screen.findByTestId('telegram-login')
-    expect(document.querySelector('script[data-telegram-login="MyLoginBot"]')).not.toBeNull()
-    pressTelegram()
+    await pressTelegram()
+    expect(auth.mock.calls[0][0]).toMatchObject({ bot_id: 4242, request_access: 'write' })
     await waitFor(() => expect(authStore.getSnapshot().status).toBe('authenticated'))
     const post = calls.find((c) => c.url.endsWith('/auth/telegram') && c.method === 'POST')
     expect(await post?.json()).toEqual({ auth: widgetData, accept_terms: false })
@@ -60,7 +68,7 @@ describe('log in with Telegram', () => {
     })
     renderApp(<LoginPage />)
     await screen.findByTestId('telegram-login')
-    pressTelegram()
+    await pressTelegram()
     expect(await screen.findByText(/not linked yet/)).toBeTruthy()
   })
 
@@ -74,7 +82,7 @@ describe('log in with Telegram', () => {
     expect(screen.queryByTestId('telegram-login')).toBeNull()
     await userEvent.click(screen.getByRole('checkbox'))
     await screen.findByTestId('telegram-login')
-    pressTelegram()
+    await pressTelegram()
     await waitFor(() => expect(authStore.getSnapshot().status).toBe('authenticated'))
     const post = calls.find((c) => c.url.endsWith('/auth/telegram') && c.method === 'POST')
     expect(await post?.json()).toEqual({ auth: widgetData, accept_terms: true })
@@ -95,7 +103,7 @@ describe('linking in the settings', () => {
   it('links a Telegram account', async () => {
     await open(user(), { 'POST /api/v1/auth/telegram/link': () => json(200, user({ telegram_linked: true })) })
     await screen.findByTestId('telegram-login')
-    pressTelegram()
+    await pressTelegram()
     expect(await screen.findByText('Telegram is linked')).toBeTruthy()
   })
 

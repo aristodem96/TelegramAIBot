@@ -94,14 +94,14 @@ export function RegisterPage() {
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitRegister")}
             </Button>
-            {telegram?.enabled && telegram.bot_username && (
+            {telegram?.enabled && telegram.bot_id && (
               <>
                 <p className="text-center text-xs text-muted-foreground">
                   {t("auth.or")}
                 </p>
                 {terms ? (
                   <TelegramLoginButton
-                    botUsername={telegram.bot_username}
+                    botId={telegram.bot_id}
                     onAuth={(data) => viaTelegram.mutate(data)}
                   />
                 ) : (

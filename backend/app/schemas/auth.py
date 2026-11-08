@@ -31,6 +31,7 @@ class TelegramConfigOut(BaseModel):
 
     enabled: bool
     bot_username: str | None
+    bot_id: int | None  # the number before the colon in the bot token: the pop-up login needs it (not a secret)
 
 
 class TelegramLoginRequest(BaseModel):

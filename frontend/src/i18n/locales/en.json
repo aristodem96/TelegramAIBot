@@ -52,7 +52,9 @@
     "toRegister": "Sign up",
     "toLogin": "Log in",
     "or": "or",
-    "telegramNeedsTerms": "To register with Telegram, accept the terms above."
+    "telegramNeedsTerms": "To register with Telegram, accept the terms above.",
+    "telegramButton": "Continue with Telegram",
+    "telegramUnavailable": "Telegram could not be loaded. Check your connection or ad blocker."
   },
   "settings": {
     "title": "Settings",

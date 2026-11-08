@@ -276,9 +276,9 @@ export function TelegramCard() {
             )}
           </div>
         ) : (
-          config.bot_username && (
+          config.bot_id && (
             <TelegramLoginButton
-              botUsername={config.bot_username}
+              botId={config.bot_id}
               onAuth={(data) => link.mutate(data)}
             />
           )

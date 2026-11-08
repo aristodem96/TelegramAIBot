@@ -151,7 +151,11 @@ async def change_password(
 async def telegram_config() -> TelegramConfigOut:
     """Whether to show the "Log in with Telegram" button and for which bot."""
     on = telegram_login.enabled()
-    return TelegramConfigOut(enabled=on, bot_username=get_settings().telegram_login_bot_username if on else None)
+    return TelegramConfigOut(
+        enabled=on,
+        bot_username=get_settings().telegram_login_bot_username if on else None,
+        bot_id=telegram_login.bot_id() if on else None,
+    )
 
 
 @router.post("/telegram")

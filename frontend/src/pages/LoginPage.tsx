@@ -75,13 +75,13 @@ export function LoginPage() {
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitLogin")}
             </Button>
-            {telegram?.enabled && telegram.bot_username && (
+            {telegram?.enabled && telegram.bot_id && (
               <>
                 <p className="text-center text-xs text-muted-foreground">
                   {t("auth.or")}
                 </p>
                 <TelegramLoginButton
-                  botUsername={telegram.bot_username}
+                  botId={telegram.bot_id}
                   onAuth={(data) => viaTelegram.mutate(data)}
                 />
               </>

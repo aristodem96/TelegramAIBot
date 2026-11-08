@@ -97,9 +97,9 @@ def test_it_is_off_without_a_bot(monkeypatch):
 
 
 async def test_config_tells_whether_the_button_is_shown(api, monkeypatch):
-    assert (await api.get("/api/v1/auth/telegram/config")).json() == {"enabled": True, "bot_username": "TestLoginBot"}
+    assert (await api.get("/api/v1/auth/telegram/config")).json() == {"enabled": True, "bot_username": "TestLoginBot", "bot_id": 111}
     monkeypatch.setattr(get_settings(), "telegram_login_bot_username", None)
-    assert (await api.get("/api/v1/auth/telegram/config")).json() == {"enabled": False, "bot_username": None}
+    assert (await api.get("/api/v1/auth/telegram/config")).json() == {"enabled": False, "bot_username": None, "bot_id": None}
 
 
 async def test_a_new_person_registers_through_telegram(api, db):
