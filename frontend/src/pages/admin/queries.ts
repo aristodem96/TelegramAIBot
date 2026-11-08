@@ -253,3 +253,213 @@ export function useTestStopWords() {
     mutationFn: async (html: string) => unwrap(await api.POST('/api/v1/admin/stop-words/test', { body: { html } })),
   })
 }
+
+// ---- moderation: accounts and content (7.4b) ----
+
+export type AdminAccountRow = components['schemas']['AdminAccountRow']
+export type AdminAccount = components['schemas']['AdminAccountDetail']
+export type AdminPostRow = components['schemas']['AdminPostRow']
+export type AdminPost = components['schemas']['AdminPostDetail']
+export type AdminCampaignRow = components['schemas']['AdminCampaignRow']
+export type AdminCampaign = components['schemas']['AdminCampaignDetail']
+export type AdminPublicationRow = components['schemas']['AdminPublicationRow']
+
+export const MODERATION_PAGE = 50
+
+export type AccountFilters = { q?: string; owner?: string; status?: string; premium?: string; spam?: string }
+
+export function useAdminAccounts(filters: AccountFilters, page: number) {
+  return useQuery({
+    queryKey: ['admin', 'accounts', filters, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/accounts', {
+          params: {
+            query: {
+              q: filters.q || undefined,
+              owner: filters.owner || undefined,
+              status: (filters.status || undefined) as AdminAccountRow['status'] | undefined,
+              premium: filters.premium ? filters.premium === 'yes' : undefined,
+              spam: (filters.spam || undefined) as 'free' | 'limited' | 'unknown' | undefined,
+              limit: MODERATION_PAGE,
+              offset: page * MODERATION_PAGE,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+export function useAdminAccount(id: number) {
+  return useQuery({
+    queryKey: ['admin', 'account', id],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/accounts/{account_id}', { params: { path: { account_id: id } } })),
+  })
+}
+
+export function useAccountActions(id: number) {
+  const client = useQueryClient()
+  const path = { params: { path: { account_id: id } } }
+  const done = (card: AdminAccount) => {
+    client.setQueryData(['admin', 'account', id], card)
+    void client.invalidateQueries({ queryKey: ['admin', 'accounts'] })
+    void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+  }
+  return {
+    pause: useMutation({
+      mutationFn: async (body: components['schemas']['PauseIn']) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/pause', { ...path, body })),
+      onSuccess: done,
+    }),
+    resume: useMutation({
+      mutationFn: async (_: void) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/resume', path)),
+      onSuccess: done,
+    }),
+    deactivate: useMutation({
+      mutationFn: async (reason: string) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/deactivate', { ...path, body: { reason } })),
+      onSuccess: done,
+    }),
+    reactivate: useMutation({
+      mutationFn: async (_: void) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/reactivate', path)),
+      onSuccess: done,
+    }),
+    excludeChat: useMutation({
+      mutationFn: async (body: components['schemas']['ExcludeChatIn']) =>
+        unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/exclude-chat', { ...path, body })),
+      onSuccess: done,
+    }),
+    includeChat: useMutation({
+      mutationFn: async (chatId: number) =>
+        unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/include-chat/{chat_id}', { params: { path: { account_id: id, chat_id: chatId } } })),
+      onSuccess: done,
+    }),
+    disconnect: useMutation({
+      mutationFn: async (reason: string) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/disconnect', { ...path, body: { reason } })),
+      onSuccess: () => {
+        void client.invalidateQueries({ queryKey: ['admin'] })
+      },
+    }),
+  }
+}
+
+export type PostFilters = { q?: string; owner?: string; source?: string; blocked?: string }
+
+export function useAdminPosts(filters: PostFilters, page: number) {
+  return useQuery({
+    queryKey: ['admin', 'posts', filters, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/content/posts', {
+          params: {
+            query: {
+              q: filters.q || undefined,
+              owner: filters.owner || undefined,
+              source: (filters.source || undefined) as 'editor' | 'import' | 'ai' | undefined,
+              blocked: filters.blocked ? filters.blocked === 'yes' : undefined,
+              limit: MODERATION_PAGE,
+              offset: page * MODERATION_PAGE,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+export function useAdminPost(id: number | null) {
+  return useQuery({
+    queryKey: ['admin', 'post', id],
+    enabled: id != null,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/content/posts/{post_id}', { params: { path: { post_id: id as number } } })),
+  })
+}
+
+export function usePostActions(id: number) {
+  const client = useQueryClient()
+  const path = { params: { path: { post_id: id } } }
+  const done = (card: AdminPost) => {
+    client.setQueryData(['admin', 'post', id], card)
+    void client.invalidateQueries({ queryKey: ['admin', 'posts'] })
+    void client.invalidateQueries({ queryKey: ['admin', 'audit'] })
+  }
+  return {
+    block: useMutation({
+      mutationFn: async (reason: string) => unwrap(await api.POST('/api/v1/admin/content/posts/{post_id}/block', { ...path, body: { reason } })),
+      onSuccess: done,
+    }),
+    unblock: useMutation({
+      mutationFn: async (_: void) => unwrap(await api.POST('/api/v1/admin/content/posts/{post_id}/unblock', path)),
+      onSuccess: done,
+    }),
+  }
+}
+
+export type CampaignFilters = { q?: string; owner?: string; status?: string; ai?: string }
+
+export function useAdminCampaigns(filters: CampaignFilters, page: number) {
+  return useQuery({
+    queryKey: ['admin', 'campaigns', filters, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/content/campaigns', {
+          params: {
+            query: {
+              q: filters.q || undefined,
+              owner: filters.owner || undefined,
+              status: (filters.status || undefined) as AdminCampaignRow['status'] | undefined,
+              ai: filters.ai ? filters.ai === 'yes' : undefined,
+              limit: MODERATION_PAGE,
+              offset: page * MODERATION_PAGE,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+export function useAdminCampaign(id: number | null) {
+  return useQuery({
+    queryKey: ['admin', 'campaign', id],
+    enabled: id != null,
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/admin/content/campaigns/{campaign_id}', { params: { path: { campaign_id: id as number } } })),
+  })
+}
+
+export function useStopCampaign(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (reason: string) =>
+      unwrap(await api.POST('/api/v1/admin/content/campaigns/{campaign_id}/stop', { params: { path: { campaign_id: id } }, body: { reason } })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['admin'] })
+    },
+  })
+}
+
+export type PublicationFilters = { q?: string; owner?: string; status?: string; errorCode?: string; accountId?: number; campaignId?: number }
+
+export function useAdminPublications(filters: PublicationFilters, page: number) {
+  return useQuery({
+    queryKey: ['admin', 'publications', filters, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/content/publications', {
+          params: {
+            query: {
+              q: filters.q || undefined,
+              owner: filters.owner || undefined,
+              status: (filters.status || undefined) as AdminPublicationRow['status'] | undefined,
+              error_code: filters.errorCode || undefined,
+              account_id: filters.accountId,
+              campaign_id: filters.campaignId,
+              limit: MODERATION_PAGE,
+              offset: page * MODERATION_PAGE,
+            },
+          },
+        }),
+      ),
+  })
+}

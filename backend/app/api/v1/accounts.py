@@ -343,7 +343,12 @@ async def run_action(
                 case "delete":
                     await acc.disconnect_account(db, account, user.id, log_out=body.log_out)
         except AccountError as exc:  # raised before anything changed, earlier accounts of the loop stay
-            code = "ACCOUNT_DEAD" if "dead" in str(exc).lower() else "NOT_DISCONNECTED"
+            if "dead" in str(exc).lower():
+                code = "ACCOUNT_DEAD"
+            elif "administration" in str(exc):
+                code = "DISABLED_BY_ADMIN"
+            else:
+                code = "NOT_DISCONNECTED"
             result.skipped.append(ActionSkipped(id=account_id, code=code))
             continue
         except Exception:  # noqa: BLE001 - only "delete" talks to Telegram (log out): the account stays

@@ -129,6 +129,7 @@ function Editor({ post }: { post: PostDetail | undefined }) {
           {post?.source === 'ai' && <Badge variant="muted">{t('posts.source.ai')}</Badge>}
           {post?.is_blocked && <Badge variant="danger">{t('posts.blocked')}</Badge>}
         </div>
+        {post?.is_blocked && post.blocked_reason && <Alert>{t('posts.blockedReason', { reason: post.blocked_reason })}</Alert>}
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

@@ -73,3 +73,16 @@
   `/posts/validate` (помилка `STOP_WORD` для будь-якого відправника), AI (`flag_variants` у `/ai/generate`, `/ai/edit` і при наповненні AI-кампаній),
   `Publisher` (пост, збережений до додавання слова, — `SKIPPED` / `STOP_WORD`). API: `/admin/stop-words` (список, додавання з нормалізацією, видалення,
   `/test` для перевірки тексту), 409 `STOP_WORD_EXISTS`, 422 `INVALID_STOP_WORD`; дії пишуть `admin.stop_word.add|remove`.
+- **7.4b** `services/admin/moderation.py`, `api/v1/admin/accounts.py` (`/admin/accounts`), `api/v1/admin/content.py` (`/admin/content/*`), схеми в
+  `schemas/admin_moderation.py`. Усі дії вимагають `reason` (3–500 символів), пишуть `admin.account.pause|resume|deactivate|reactivate|exclude_chat|
+  include_chat|disconnect`, `admin.post.block|unblock`, `admin.campaign.stop` (у `data` — `reason` і `user_id` власника) і працюють за тим самим правилом, що й дії над
+  користувачами (`ensure_can_manage`: адмін не чіпає акаунти й контент інших адмінів / власників).
+  - Акаунт: пауза = `status=PAUSED`, `paused_until`, `last_error=ADMIN_PAUSE` (знімається раніше лише `resume`; чужі паузи — FloodWait, спамблок — ні);
+    вимкнення = `DISCONNECTED` + `last_error=ADMIN_DISABLED`, `activate_account` власника відмовляє (`DISABLED_BY_ADMIN`), увімкнути може лише адмін
+    (сесія не перевіряється — це робить оновлення власника або перша відправка); відключення видаляє акаунт, сесію в Telegram не чіпає (без log out).
+    Виключення групи — `AccountChat.is_excluded` з причиною «Administration: …».
+  - Пост: `is_blocked` + `blocked_reason` + `blocked_at`; `PostOut.blocked_reason` показується власнику (список, редактор). Відправка такого поста —
+    `SKIPPED` / `POST_BLOCKED` (як і раніше), у кампаніях пост пропускається.
+  - Кампанія: `stop_campaign` (завершує, відправки в черзі → `SKIPPED` / `CAMPAIGN_STOPPED`).
+  - Тексти AI-генерацій не зберігаються (лише токени в `ai_usage`): AI-пост видно в «Постах» (фільтр «Джерело → AI»), коли його збережено.
+  - Панель: `/admin/moderation/accounts` (+ `/:id`), `posts`, `campaigns`, `publications` (`?account=` / `?campaign=` з карток); спільні `ReasonDialog`, `AuditList`.

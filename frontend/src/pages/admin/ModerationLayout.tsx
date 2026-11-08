@@ -4,7 +4,13 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 
 /** Sub-sections of moderation; the rest appear as their roadmap steps are done. */
-export const MODERATION_TABS = [{ key: 'stop-words', path: '/admin/moderation/stop-words', ready: true }] as const
+export const MODERATION_TABS = [
+  { key: 'accounts', path: '/admin/moderation/accounts', ready: true },
+  { key: 'posts', path: '/admin/moderation/posts', ready: true },
+  { key: 'campaigns', path: '/admin/moderation/campaigns', ready: true },
+  { key: 'publications', path: '/admin/moderation/publications', ready: true },
+  { key: 'stop-words', path: '/admin/moderation/stop-words', ready: true },
+] as const
 
 export function ModerationLayout() {
   const { t } = useTranslation()

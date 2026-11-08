@@ -34,6 +34,7 @@ class PostOut(ApiModel):
     premium_fallback: bool
     source: PostSource
     is_blocked: bool
+    blocked_reason: str | None = None  # why moderation blocked it (when blocked)
     created_at: datetime
     updated_at: datetime
 

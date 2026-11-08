@@ -220,7 +220,12 @@
     "ANNOUNCEMENT_EMPTY": "Write the announcement text in at least one language.",
     "STOP_WORD": "The post contains a forbidden word or link: “{{word}}”. Remove it.",
     "STOP_WORD_EXISTS": "This stop word is already in the list.",
-    "INVALID_STOP_WORD": "Invalid value: a word needs at least 2 characters, a domain looks like example.com."
+    "INVALID_STOP_WORD": "Invalid value: a word needs at least 2 characters, a domain looks like example.com.",
+    "NOT_PAUSED_BY_ADMIN": "This is not a pause by the administration.",
+    "ALREADY_DISABLED": "The account is already switched off.",
+    "NOT_DISABLED_BY_ADMIN": "The account is not switched off by the administration.",
+    "POST_NOT_BLOCKED": "The post is not blocked.",
+    "DISABLED_BY_ADMIN": "The account is switched off by the administration; only they can switch it on."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -257,7 +262,9 @@
     "SPAM_BLOCK": "Spam block (per @SpamBot)",
     "PEER_FLOOD": "Restricted after spam reports",
     "FLOOD_WAIT": "Telegram rate limit (FloodWait)",
-    "ACCOUNT_RESTRICTED": "Account restricted by Telegram"
+    "ACCOUNT_RESTRICTED": "Account restricted by Telegram",
+    "ADMIN_DISABLED": "Switched off by the administration",
+    "ADMIN_PAUSE": "Paused by the administration"
   },
   "spam": {
     "free": "No limits",
@@ -548,7 +555,8 @@
     "deleteTitle": "Delete post “{{name}}”?",
     "deleteText": "The post will be deleted. Files stay in the media library.",
     "deleteHistory": "This post has been published ({{count}}). Delete it together with its publication history?",
-    "deleteWithHistory": "Delete with history"
+    "deleteWithHistory": "Delete with history",
+    "blockedReason": "Reason: {{reason}}"
   },
   "editor": {
     "back": "Back to posts",
@@ -1922,7 +1930,16 @@
       "hidden": "Hidden"
     },
     "moderation": {
-      "stop-words": "Stop words"
+      "stop-words": "Stop words",
+      "accounts": "Accounts",
+      "posts": "Posts",
+      "campaigns": "Campaigns",
+      "publications": "Sends",
+      "reason": "Reason",
+      "owner": "Owner",
+      "ownerHint": "E-mail (part) or id",
+      "yes": "Yes",
+      "no": "No"
     },
     "stopWords": {
       "addTitle": "Add a stop word",
@@ -1943,6 +1960,108 @@
       "test": "Check",
       "hit": "Found: “{{word}}”. Such a post will not pass.",
       "clean": "No forbidden words."
+    },
+    "accounts": {
+      "search": "Search",
+      "searchHint": "Name, @username, phone, id",
+      "none": "No accounts found.",
+      "account": "Account",
+      "spam": "@SpamBot",
+      "groups": "Groups",
+      "failed24": "Errors, 24 h",
+      "lastSend": "Last send",
+      "proxy": "proxy",
+      "back": "Back to accounts",
+      "pause": "Pause",
+      "pauseTitle": "Pause the account",
+      "pauseHint": "Nothing is sent from the account until the pause ends. The reason goes to the audit log.",
+      "hours": "Hours (1–720)",
+      "resume": "End pause",
+      "deactivate": "Switch off",
+      "deactivateTitle": "Switch the account off",
+      "deactivateHint": "Campaigns, interaction and sync skip it. The owner cannot switch it back on.",
+      "reactivate": "Switch on",
+      "disconnect": "Disconnect from the service",
+      "disconnectTitle": "Disconnect the account from the service",
+      "disconnectHint": "The account is removed from the service with its campaign links. The Telegram session stays. This cannot be undone.",
+      "excludeChat": "Exclude from pool",
+      "excludeTitle": "Exclude the group from the account's pool",
+      "excludeHint": "The account stops sending to this group; the owner sees the reason and can return it.",
+      "includeChat": "Return",
+      "groupsTitle": "Groups ({{count}})",
+      "noGroups": "No groups.",
+      "notMember": "not a member",
+      "excluded": "excluded",
+      "errorsInRow": "errors in a row: {{count}}",
+      "events": "Recent events",
+      "noEvents": "No events.",
+      "ownApi": "own",
+      "defaultApi": "service",
+      "lastConnected": "Last connected",
+      "sends7": "Sends in 7 days (errors)",
+      "activeCampaigns": "Active campaigns",
+      "lastError": "Last error",
+      "showSends": "Sends of this account"
+    },
+    "posts": {
+      "search": "Search",
+      "searchHint": "Text, title or id",
+      "source": "Source",
+      "none": "No posts found.",
+      "card": "Post #{{id}}",
+      "media": "Media",
+      "usedIn": "Sends: {{sends}}",
+      "blockedReason": "Reason for blocking: {{reason}}",
+      "block": "Block post",
+      "unblock": "Unblock",
+      "blockTitle": "Block the post",
+      "blockHint": "The post can no longer be edited or sent and campaigns skip it. The owner sees the reason.",
+      "aiNote": "AI generation texts are not stored: an AI post shows here once it is saved as a post."
+    },
+    "campaigns": {
+      "search": "Name or id",
+      "campaign": "Campaign",
+      "where": "Groups / accounts / posts",
+      "whereHint": "Groups / accounts / posts",
+      "next": "Next run",
+      "none": "No campaigns found.",
+      "ai": "AI posts",
+      "card": "Campaign #{{id}}",
+      "schedule": "Schedule",
+      "every": "every {{minutes}} min",
+      "targets": "Where to ({{count}})",
+      "accounts": "From ({{count}})",
+      "posts": "Posts ({{count}})",
+      "off": "off",
+      "aiNote": "The AI writes a post for every run.",
+      "showSends": "Sends of this campaign",
+      "stop": "Stop campaign",
+      "stopTitle": "Stop the campaign",
+      "stopHint": "The campaign finishes and queued sends are cancelled.",
+      "status": {
+        "draft": "Draft",
+        "active": "Running",
+        "paused": "Paused",
+        "finished": "Finished"
+      }
+    },
+    "publications": {
+      "search": "Search",
+      "searchHint": "Text, group title",
+      "errorCode": "Error code",
+      "none": "No sends found.",
+      "comment": "comment",
+      "open": "Open in Telegram",
+      "forAccount": "Sends of account #{{id}}.",
+      "forCampaign": "Sends of campaign #{{id}}.",
+      "reset": "Show all",
+      "status": {
+        "pending": "Queued",
+        "sent": "Sent",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "retry": "Retry"
+      }
     }
   },
   "service": {

@@ -59,7 +59,11 @@ function PostRow({ post }: { post: Post }) {
             </Badge>
           )}
           {post.source !== 'editor' && <Badge variant="muted">{t(`posts.source.${post.source}`)}</Badge>}
-          {post.is_blocked && <Badge variant="danger">{t('posts.blocked')}</Badge>}
+          {post.is_blocked && (
+            <Badge variant="danger" title={post.blocked_reason ?? undefined}>
+              {t('posts.blocked')}
+            </Badge>
+          )}
           <span>{t('posts.length', { count: post.text_length })}</span>
           <span>· {formatRelative(post.updated_at)}</span>
         </div>

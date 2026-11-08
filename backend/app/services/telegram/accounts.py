@@ -45,6 +45,11 @@ DEAD_SESSION_ERRORS = (
 )
 
 
+# `TgAccount.last_error` markers of what the administration did (docs/modules/admin.md, 7.4b).
+ADMIN_DISABLED = "ADMIN_DISABLED"  # switched off by an admin: the owner cannot switch it back on
+ADMIN_PAUSE = "ADMIN_PAUSE"  # paused by an admin until `paused_until`
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -286,6 +291,8 @@ def activate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -
     """Switch a manually disconnected account back on (the session is not checked here: see `reactivate_account`)."""
     if account.status != AccountStatus.DISCONNECTED:
         raise AccountError("The account is not disconnected")
+    if account.last_error == ADMIN_DISABLED:
+        raise AccountError("The account is switched off by the administration")
     account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="disconnected", new="active", reason="manual")
     account.status, account.last_error = AccountStatus.ACTIVE, None
     audit(db, actor_user_id, "account.reactivate", "tg_account", account.id)

@@ -99,7 +99,7 @@ class ActionRequest(BaseModel):
 
 class ActionSkipped(BaseModel):
     id: int
-    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / ...
+    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / DISABLED_BY_ADMIN / ...
 
 
 class ActionResult(BaseModel):

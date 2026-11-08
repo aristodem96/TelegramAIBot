@@ -7,6 +7,11 @@ import { AdminLayout } from '@/pages/admin/AdminLayout'
 import { AuditPage } from '@/pages/admin/AuditPage'
 import { ModerationLayout } from '@/pages/admin/ModerationLayout'
 import { SettingsPage as AdminSettingsPage } from '@/pages/admin/SettingsPage'
+import { AdminAccountPage } from '@/pages/admin/AdminAccountPage'
+import { AccountsPage as AdminAccountsPage } from '@/pages/admin/AccountsPage'
+import { CampaignsPage as AdminCampaignsPage } from '@/pages/admin/CampaignsPage'
+import { PostsPage as AdminPostsPage } from '@/pages/admin/PostsPage'
+import { PublicationsPage } from '@/pages/admin/PublicationsPage'
 import { StopWordsPage } from '@/pages/admin/StopWordsPage'
 import { UserPage } from '@/pages/admin/UserPage'
 import { UsersPage } from '@/pages/admin/UsersPage'
@@ -110,7 +115,12 @@ export default function App() {
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="moderation" element={<ModerationLayout />}>
-              <Route index element={<Navigate to="/admin/moderation/stop-words" replace />} />
+              <Route index element={<Navigate to="/admin/moderation/accounts" replace />} />
+              <Route path="accounts" element={<AdminAccountsPage />} />
+              <Route path="accounts/:id" element={<AdminAccountPage />} />
+              <Route path="posts" element={<AdminPostsPage />} />
+              <Route path="campaigns" element={<AdminCampaignsPage />} />
+              <Route path="publications" element={<PublicationsPage />} />
               <Route path="stop-words" element={<StopWordsPage />} />
             </Route>
             <Route path="users/:id" element={<UserPage />} />
