@@ -2,9 +2,9 @@
 service. Never contains sessions, api_hash or proxy credentials."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import (
     AccountEventType,
@@ -81,6 +81,11 @@ class AdminAccountDetail(AdminAccountRow):
 
 class ReasonIn(BaseModel):
     reason: str = Field(min_length=3, max_length=500, description="Why; kept in the audit log")
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _stripped(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value  # blanks do not count as a reason
 
 
 class PauseIn(ReasonIn):
@@ -211,3 +216,24 @@ class AdminPublicationRow(ApiModel):
 
 class StoppedCampaignOut(BaseModel):
     skipped: int  # queued sends that were cancelled
+
+
+# ---- session export (7.5, owner only) ----
+
+
+class SessionExportIn(ReasonIn):
+    reason: str = Field(min_length=10, max_length=500, description="Why the session is needed; kept in the audit log")
+    format: Literal["string", "file"] = Field(
+        default="string", description="`string`: a Telethon StringSession; `file`: a `.session` file (base64)"
+    )
+
+
+class SessionExportOut(BaseModel):
+    """The secret itself: shown once, never stored or logged. `content` is the StringSession, or the base64 of the
+    `.session` file."""
+
+    format: Literal["string", "file"]
+    filename: str
+    content: str
+    api_id: int | None  # the account's own app credentials; null = the service defaults were used
+    api_hash: str | None

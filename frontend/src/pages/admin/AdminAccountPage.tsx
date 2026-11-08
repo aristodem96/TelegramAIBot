@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
+import { useAuth } from '@/auth/store'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { formatDateTime } from '@/lib/format'
 import { STATUS_BADGE } from './AccountsPage'
 import { AuditList } from './AuditList'
 import { ReasonDialog } from './ReasonDialog'
+import { SessionExportCard } from './SessionExport'
 import { useAccountActions, useAdminAccount, type AdminAccount } from './queries'
 
 type Asking = 'pause' | 'deactivate' | 'disconnect' | null
@@ -191,6 +193,7 @@ export function AdminAccountPage() {
   const id = Number(useParams().id)
   const account = useAdminAccount(id)
   const card = account.data
+  const { user: me } = useAuth()
   return (
     <div className="flex flex-col gap-4">
       <Link to="/admin/moderation/accounts" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -232,6 +235,7 @@ export function AdminAccountPage() {
             </CardContent>
           </Card>
           <Actions card={card} />
+          {me?.role === 'owner' && <SessionExportCard accountId={card.id} />}
           <Groups card={card} />
           <Events card={card} />
           <AuditList entries={card.audit} />

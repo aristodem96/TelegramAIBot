@@ -682,6 +682,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{account_id}/export-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Export Session
+         * @description Owner only. The account's session as a StringSession or a `.session` file, for a check in the last resort.
+         *     A reason is required; the export is written to the audit log (without the secret) before the answer.
+         */
+        post: operations["admin_export_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/content/posts": {
         parameters: {
             query?: never;
@@ -6229,6 +6250,41 @@ export interface components {
             announcement: components["schemas"]["AnnouncementIn"] | null;
             maintenance: components["schemas"]["MaintenanceIn"] | null;
         };
+        /** SessionExportIn */
+        SessionExportIn: {
+            /**
+             * Reason
+             * @description Why the session is needed; kept in the audit log
+             */
+            reason: string;
+            /**
+             * Format
+             * @description `string`: a Telethon StringSession; `file`: a `.session` file (base64)
+             * @default string
+             * @enum {string}
+             */
+            format: "string" | "file";
+        };
+        /**
+         * SessionExportOut
+         * @description The secret itself: shown once, never stored or logged. `content` is the StringSession, or the base64 of the
+         *     `.session` file.
+         */
+        SessionExportOut: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "string" | "file";
+            /** Filename */
+            filename: string;
+            /** Content */
+            content: string;
+            /** Api Id */
+            api_id: number | null;
+            /** Api Hash */
+            api_hash: string | null;
+        };
         /** SettingsOut */
         SettingsOut: {
             announcement: components["schemas"]["AnnouncementOut"];
@@ -8831,6 +8887,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_export_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionExportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionExportOut"];
+                };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
             401: {

@@ -2,14 +2,17 @@
 
 # ruff: noqa: F811  (the `world` fixture of the users tests is reused by name)
 
+import base64
 from datetime import timedelta
 
 from sqlalchemy import select
 
+from app.core import crypto
 from app.models import AccountChat, AuditLog, Chat, Post, Publication, TgAccount
 from app.models.enums import AccountStatus, CampaignStatus, PostSource, PublicationStatus, SpamStatus
 from app.services.telegram import accounts as acc
 from app.services.telegram.accounts import ADMIN_DISABLED, ADMIN_PAUSE
+from app.services.telegram.sessions import session_file_to_string
 
 from tests.test_admin_users import NOW, auth, get, last_audit, make, send, world  # isort: skip  # noqa: F401
 
@@ -269,3 +272,85 @@ async def test_every_action_has_an_audit_entry_with_ip(world):
     await send(w, "POST", f"/accounts/{first.id}/pause", {"reason": "checking"})
     entries = list(await w.db.scalars(select(AuditLog).where(AuditLog.action.like("admin.account.%"))))
     assert entries and all(e.actor_user_id == w.admin.id for e in entries)
+
+
+# ---- session export (7.5) ----
+
+
+def real_session() -> str:
+    from telethon.crypto import AuthKey
+    from telethon.sessions import StringSession
+
+    s = StringSession()
+    s.set_dc(2, "149.154.167.51", 443)
+    s.auth_key = AuthKey(bytes(range(256)))
+    return StringSession.save(s)
+
+
+async def test_only_the_owner_exports_a_session(world):
+    w = world
+    first = (await accounts_of(w, w.anna))[0]
+    body = {"reason": "account check after complaint"}
+    r = await send(w, "POST", f"/accounts/{first.id}/export-session", body, who=w.admin)
+    assert r.status_code == 403
+    r = await send(w, "POST", f"/accounts/{first.id}/export-session", body, who=w.anna)
+    assert r.status_code == 403
+    assert await last_audit(w.db, "admin.account.export_session") is None
+
+
+async def test_export_needs_a_real_reason(world):
+    w = world
+    first = (await accounts_of(w, w.anna))[0]
+    for reason in ("", "short", "         ", "          x          "):
+        r = await send(w, "POST", f"/accounts/{first.id}/export-session", {"reason": reason}, who=w.owner)
+        assert r.status_code == 422, reason
+    r = await send(w, "POST", "/accounts/999999/export-session", {"reason": "account check ok"}, who=w.owner)
+    assert r.status_code == 404
+    assert await last_audit(w.db, "admin.account.export_session") is None
+
+
+async def test_export_string_is_audited_without_the_secret(world):
+    w = world
+    first = (await accounts_of(w, w.anna))[0]
+    session = real_session()
+    first.session_enc = crypto.encrypt(session)
+    first.api_id, first.api_hash_enc = 12345, crypto.encrypt("hash-of-the-app")
+    await w.db.commit()
+
+    r = await send(
+        w, "POST", f"/accounts/{first.id}/export-session", {"reason": "account check after complaint"}, who=w.owner
+    )
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert body["format"] == "string" and body["content"] == session and body["filename"].endswith(".txt")
+    assert body["api_id"] == 12345 and body["api_hash"] == "hash-of-the-app"
+
+    entry = await last_audit(w.db, "admin.account.export_session")
+    assert entry.actor_user_id == w.owner.id and entry.target_id == first.id
+    assert entry.data["reason"] == "account check after complaint" and entry.data["format"] == "string"
+    assert entry.data["user_id"] == w.anna.id
+    dump = str(entry.data)
+    assert session not in dump and "hash-of-the-app" not in dump
+
+
+async def test_export_file_is_a_working_session_file(world):
+    w = world
+    first = (await accounts_of(w, w.anna))[0]
+    session = real_session()
+    first.session_enc = crypto.encrypt(session)
+    await w.db.commit()
+    r = await send(
+        w,
+        "POST",
+        f"/accounts/{first.id}/export-session",
+        {"reason": "account check after complaint", "format": "file"},
+        who=w.owner,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["filename"].endswith(".session") and body["api_id"] is None and body["api_hash"] is None
+    data = base64.b64decode(body["content"])
+    assert data.startswith(b"SQLite format 3\x00")
+    assert session_file_to_string(data) == session  # it imports back to the same session
+    assert (await last_audit(w.db, "admin.account.export_session")).data["format"] == "file"

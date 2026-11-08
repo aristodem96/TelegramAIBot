@@ -256,6 +256,7 @@ export function useTestStopWords() {
 
 // ---- moderation: accounts and content (7.4b) ----
 
+export type SessionExport = components['schemas']['SessionExportOut']
 export type AdminAccountRow = components['schemas']['AdminAccountRow']
 export type AdminAccount = components['schemas']['AdminAccountDetail']
 export type AdminPostRow = components['schemas']['AdminPostRow']
@@ -332,6 +333,12 @@ export function useAccountActions(id: number) {
       mutationFn: async (chatId: number) =>
         unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/include-chat/{chat_id}', { params: { path: { account_id: id, chat_id: chatId } } })),
       onSuccess: done,
+    }),
+    exportSession: useMutation({
+      mutationFn: async (body: components['schemas']['SessionExportIn']) =>
+        unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/export-session', { ...path, body })),
+      onSuccess: () => void client.invalidateQueries({ queryKey: ['admin', 'audit'] }),
+      gcTime: 0, // the secret is not kept in the cache
     }),
     disconnect: useMutation({
       mutationFn: async (reason: string) => unwrap(await api.POST('/api/v1/admin/accounts/{account_id}/disconnect', { ...path, body: { reason } })),

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { authStore, bootstrapAuth } from '@/auth/store'
 import i18n from '@/i18n'
 import { failure, json, mockApi, renderApp } from '@/test-utils'
 
@@ -31,7 +32,13 @@ const postRow = (over: Record<string, unknown> = {}) => ({
   review_status: null, campaign_id: null, is_blocked: false, blocked_reason: null, created_at: '2026-11-08T09:00:00Z', ...over,
 }) // fmt: skip
 
+const me = (role: string) => ({ id: 1, email: 'boss@example.com', username: null, role, timezone: 'UTC', auto_leave_forbidden_chats: false, terms_accepted_at: null, last_login_at: null, created_at: '2026-10-01T09:00:00Z' }) // fmt: skip
+const session = (role: string) => ({
+  'POST /api/v1/auth/refresh': () => json(200, { access_token: 't', token_type: 'bearer', expires_in: 900, user: me(role) }),
+})
+
 beforeEach(async () => {
+  authStore.reset()
   await act(() => i18n.changeLanguage('en'))
 })
 afterEach(async () => {
@@ -177,5 +184,51 @@ describe('moderation: content', () => {
     )
     await userEvent.click(await screen.findByRole('button', { name: 'End pause' }))
     expect(await screen.findByText('This is not a pause by the administration.')).toBeTruthy()
+  })
+})
+
+describe('moderation: session export (owner)', () => {
+  const routes = (role: string, extra: Record<string, () => Response | Promise<Response>> = {}) => ({
+    ...session(role),
+    'GET /api/v1/admin/accounts/5': () => json(200, accountCard()),
+    ...extra,
+  })
+  const open = () =>
+    renderApp(
+      <Routes>
+        <Route path="/admin/moderation/accounts/:id" element={<AdminAccountPage />} />
+      </Routes>,
+      '/admin/moderation/accounts/5',
+    )
+
+  it('is not offered to an admin', async () => {
+    mockApi(routes('admin'))
+    await bootstrapAuth()
+    open()
+    await screen.findByText('Crypto chat')
+    expect(screen.queryByRole('button', { name: 'Export session' })).toBeNull()
+  })
+
+  it('needs a reason, then shows the session once', async () => {
+    const calls = mockApi(
+      routes('owner', {
+        'POST /api/v1/admin/accounts/5/export-session': () =>
+          json(200, { format: 'string', filename: 'account-5.txt', content: 'SECRET-SESSION', api_id: 123, api_hash: 'abc' }),
+      }),
+    )
+    await bootstrapAuth()
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Export session' }))
+    const dialog = await screen.findByRole('dialog')
+    const confirm = within(dialog).getByRole('button', { name: 'Export session' }) as HTMLButtonElement
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'too short')
+    expect(confirm.disabled).toBe(true)
+    await userEvent.type(within(dialog).getByLabelText('Reason'), ' to be valid')
+    await userEvent.click(confirm)
+    expect(await screen.findByDisplayValue('SECRET-SESSION')).toBeTruthy()
+    expect(screen.getByText(/api_id: 123/)).toBeTruthy()
+    expect(await calls.find((c) => c.url.endsWith('/export-session'))?.json()).toEqual({ reason: 'too short to be valid', format: 'string' })
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByDisplayValue('SECRET-SESSION')).toBeNull()
   })
 })

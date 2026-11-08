@@ -3332,6 +3332,95 @@
         }
       }
     },
+    "/api/v1/admin/accounts/{account_id}/export-session": {
+      "post": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Export Session",
+        "description": "Owner only. The account's session as a StringSession or a `.session` file, for a check in the last resort.\nA reason is required; the export is written to the audit log (without the secret) before the answer.",
+        "operationId": "admin_export_session",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionExportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/content/posts": {
       "get": {
         "tags": [
@@ -26544,6 +26633,84 @@
         ],
         "title": "ServiceStatusOut",
         "description": "What every logged-in user's panel shows at the top: the announcement and the maintenance notice, if any."
+      },
+      "SessionExportIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason",
+            "description": "Why the session is needed; kept in the audit log"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "string",
+              "file"
+            ],
+            "title": "Format",
+            "description": "`string`: a Telethon StringSession; `file`: a `.session` file (base64)",
+            "default": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "SessionExportIn"
+      },
+      "SessionExportOut": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "string",
+              "file"
+            ],
+            "title": "Format"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "api_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Id"
+          },
+          "api_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "filename",
+          "content",
+          "api_id",
+          "api_hash"
+        ],
+        "title": "SessionExportOut",
+        "description": "The secret itself: shown once, never stored or logged. `content` is the StringSession, or the base64 of the\n`.session` file."
       },
       "SettingsOut": {
         "properties": {

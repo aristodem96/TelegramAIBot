@@ -86,3 +86,7 @@
   - Кампанія: `stop_campaign` (завершує, відправки в черзі → `SKIPPED` / `CAMPAIGN_STOPPED`).
   - Тексти AI-генерацій не зберігаються (лише токени в `ai_usage`): AI-пост видно в «Постах» (фільтр «Джерело → AI»), коли його збережено.
   - Панель: `/admin/moderation/accounts` (+ `/:id`), `posts`, `campaigns`, `publications` (`?account=` / `?campaign=` з карток); спільні `ReasonDialog`, `AuditList`.
+- **7.5** `services/admin/moderation.py::export_session` + `POST /admin/accounts/{id}/export-session` (`Owner`; сервіс перевіряє роль ще раз, `OWNER_ONLY`). Тіло:
+  `reason` (10–500 символів після обрізання пробілів), `format` = `string` | `file`. `services/telegram/sessions.py::string_to_session_file` збирає SQLite-файл Telethon
+  зі StringSession (і `session_file_to_string` читає його назад). Секрет не потрапляє в audit, логи й кеш панелі (`gcTime: 0`); сторінка акаунта показує блок лише для owner.
+

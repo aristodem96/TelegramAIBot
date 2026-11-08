@@ -2062,6 +2062,20 @@
         "skipped": "Skipped",
         "retry": "Retry"
       }
+    },
+    "session": {
+      "title": "Session export",
+      "hint": "Owner only, as a last resort. Every export is written to the audit log.",
+      "export": "Export session",
+      "audited": "Give a reason: it goes to the audit log with your name (the session itself does not).",
+      "reasonHint": "At least 10 characters.",
+      "format": "Format",
+      "asString": "StringSession (text)",
+      "asFile": ".session file",
+      "once": "The session is shown once and is not stored anywhere. Do not pass it on.",
+      "value": "Session",
+      "download": "Download",
+      "done": "Done"
     }
   },
   "service": {

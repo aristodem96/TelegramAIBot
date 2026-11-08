@@ -40,6 +40,24 @@ def session_file_to_string(data: bytes) -> str:
             session.close()
 
 
+def string_to_session_file(session: str) -> bytes:
+    """Raw bytes of a Telethon `.session` (SQLite) file for a StringSession (the reverse of `session_file_to_string`).
+    The temp file is removed afterwards."""
+    source = StringSession(session)
+    if source.auth_key is None or not source.server_address:
+        raise InvalidSessionFile("Session has no auth key")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "export.session"
+        target = SQLiteSession(str(path))
+        try:
+            target.set_dc(source.dc_id, source.server_address, source.port)
+            target.auth_key = source.auth_key
+            target.save()
+        finally:
+            target.close()
+        return path.read_bytes()
+
+
 @dataclass
 class SessionMeta:
     """Data from the .json that often accompanies a .session file (app credentials and device identity)."""

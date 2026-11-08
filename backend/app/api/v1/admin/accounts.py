@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import Admin, Db, Paging, client_ip
+from app.api.deps import Admin, Db, Owner, Paging, client_ip
 from app.api.errors import NotFound
 from app.api.naming import account_name
 from app.api.v1.admin.common import audit_of, emails, grouped
@@ -19,6 +19,8 @@ from app.schemas.admin_moderation import (
     ExcludeChatIn,
     PauseIn,
     ReasonIn,
+    SessionExportIn,
+    SessionExportOut,
 )
 from app.schemas.common import Page
 from app.services.admin import moderation as service
@@ -281,3 +283,24 @@ async def admin_disconnect_account(account_id: int, body: ReasonIn, admin: Admin
     """Delete the account from the service (the Telegram session itself is not touched)."""
     await service.disconnect_account(db, admin, await _account(db, account_id), body.reason.strip(), client_ip(request))
     await db.commit()
+
+
+@router.post("/{account_id}/export-session")
+async def admin_export_session(
+    account_id: int, body: SessionExportIn, owner: Owner, db: Db, request: Request, response: Response
+) -> SessionExportOut:
+    """Owner only. The account's session as a StringSession or a `.session` file, for a check in the last resort.
+    A reason is required; the export is written to the audit log (without the secret) before the answer."""
+    account = await _account(db, account_id)
+    filename, content, api_id, api_hash = service.export_session(
+        db, owner, account, body.reason.strip(), body.format, client_ip(request)
+    )
+    await db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return SessionExportOut(
+        format=body.format,
+        filename=filename,
+        content=content,
+        api_id=api_id,
+        api_hash=api_hash,
+    )

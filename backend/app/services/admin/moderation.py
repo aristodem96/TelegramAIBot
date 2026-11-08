@@ -2,17 +2,20 @@
 Every action goes to the audit log (`admin.account.*`, `admin.post.*`, `admin.campaign.*`) with a reason; the caller
 commits. Like for users, an admin acts on ordinary users' objects and their own, never on other admins' or owners'."""
 
+import base64
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import crypto
 from app.models import AccountChat, Campaign, Post, TgAccount, User
-from app.models.enums import AccountEventType, AccountStatus, CampaignStatus
+from app.models.enums import AccountEventType, AccountStatus, CampaignStatus, UserRole
 from app.services.admin.users import AdminError, ensure_can_manage
 from app.services.events import account_event, audit
 from app.services.posting.campaigns import stop_campaign
 from app.services.telegram.accounts import ADMIN_DISABLED, ADMIN_PAUSE
+from app.services.telegram.sessions import string_to_session_file
 
 
 def _now() -> datetime:
@@ -152,3 +155,26 @@ async def stop_campaign_of_user(
     audit(db, actor.id, "admin.campaign.stop", "campaign", campaign.id, ip=ip, reason=reason,
           user_id=campaign.user_id, skipped=skipped)  # fmt: skip
     return skipped
+
+
+# ---- session export ----
+
+
+def export_session(
+    db: AsyncSession, actor: User, account: TgAccount, reason: str, fmt: str, ip: str | None = None
+) -> tuple[str, str, int | None, str | None]:
+    """Decrypt the account's session for the owner of the service (docs/modules/admin.md, section 5). Returns
+    `(filename, content, api_id, api_hash)`. The audit entry is written first and never holds the secret; the caller
+    must commit it before the secret leaves the server."""
+    if actor.role != UserRole.OWNER:
+        raise AdminError("Only an owner exports sessions", code="OWNER_ONLY", kind="forbidden")
+    audit(db, actor.id, "admin.account.export_session", "tg_account", account.id, ip=ip, reason=reason, format=fmt,
+          user_id=account.user_id, tg_user_id=account.tg_user_id)  # fmt: skip
+    session = crypto.decrypt(account.session_enc)
+    name = f"account-{account.id}-{account.tg_user_id}"
+    if fmt == "file":
+        content, filename = base64.b64encode(string_to_session_file(session)).decode(), f"{name}.session"
+    else:
+        content, filename = session, f"{name}.txt"
+    api_hash = crypto.decrypt(account.api_hash_enc) if account.api_hash_enc else None
+    return filename, content, account.api_id, api_hash
