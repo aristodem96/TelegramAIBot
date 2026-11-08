@@ -71,6 +71,18 @@ Premium-емодзі — це `MessageEntityCustomEmoji(document_id)`, тому 
 для одного, з інтервалом між вступами. Папка — один запит на всі вибрані чати. FloodWait → пауза акаунта,
 решта елементів чекає. Після останнього елемента акаунта — синхронізація його чатів.
 
+### ADR-030 Вхід через Telegram (Login Widget)
+Рішення власника (2026-11-08): **привʼязка + вхід + реєстрація**. Віджет «Log in with Telegram» віддає підписані дані (`id`, `username`, `auth_date`, `hash` …);
+сервер перевіряє `HMAC-SHA256` над відсортованими рядками `ключ=значення` з ключем `SHA-256(токен бота)`, свіжість `auth_date` (`TELEGRAM_LOGIN_MAX_AGE_SECONDS`, доба) і
+порівнює в сталий час. Підпис покриває всі поля, що прийшли, тому клієнт передає об'єкт віджета без змін (`POST /auth/telegram`, `{auth, accept_terms}`).
+- Привʼязаний `User.tg_user_id` → вхід. Невідомий Telegram: з `accept_terms` (сторінка реєстрації) створюється користувач без пошти й пароля (пробний період за ADR-026),
+  без — 404 `TELEGRAM_NOT_REGISTERED`. Заблокований — 403 `USER_BLOCKED`. Помилки підпису рахуються в ліміті спроб входу за адресою.
+- Привʼязка й відвʼязка — у налаштуваннях (`POST|DELETE /auth/telegram/link`): один Telegram — один користувач (409 `TELEGRAM_ALREADY_LINKED`); відвʼязати єдиний спосіб входу
+  (немає пошти й пароля) не можна — 409 `TELEGRAM_ONLY_LOGIN`. Додавання пошти й пароля користувачу без них — окремий пізніший крок.
+- Вмикається, коли задано `TELEGRAM_LOGIN_BOT_TOKEN` і `TELEGRAM_LOGIN_BOT_USERNAME` (`GET /auth/telegram/config`); домен бота задається в @BotFather (`/setdomain`), на `localhost` віджет
+  не працює. CSP дозволяє `telegram.org` (скрипт, фото), `oauth.telegram.org` (iframe).
+Статус: **Accepted (2026-11-08)**. Код — `services/telegram_login.py`, `api/v1/auth.py`, `auth/telegram.tsx`.
+
 ### ADR-029 Продакшн: образи, HTTPS, бекапи, моніторинг
 Стек на одному VPS (`deploy/`, ADR-011): `postgres`, `redis`, одноразовий `migrate`, `api` (uvicorn, 2 процеси), `worker` (arq, один: акаунт має одного власника
 підключення), `web` (nginx: панель, TLS, проксі `/api`), `certbot`. Назовні лише 80/443. Рішення:

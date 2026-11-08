@@ -31,6 +31,15 @@ class User(TimestampMixin, Base):
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    @property
+    def telegram_linked(self) -> bool:
+        return self.tg_user_id is not None
+
+    @property
+    def email_login(self) -> bool:
+        """Can log in with an e-mail and a password (a user who registered through Telegram cannot, yet)."""
+        return bool(self.email and self.password_hash)
+
 
 class RefreshToken(Base):
     """A login session of the panel. Only the SHA-256 of the token is stored; every refresh replaces the token

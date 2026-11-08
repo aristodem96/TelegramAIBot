@@ -10,6 +10,8 @@ class UserOut(ApiModel):
     id: int
     email: str | None
     username: str | None
+    telegram_linked: bool  # a Telegram account is linked: "Log in with Telegram" works
+    email_login: bool  # false for a user who registered through Telegram: Telegram is their only way in
     role: UserRole
     timezone: str
     auto_leave_forbidden_chats: bool

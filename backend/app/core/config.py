@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # Largest file the panel accepts per upload, MB (Telegram itself allows 2 GB, Premium 4 GB).
     media_upload_max_mb: int = Field(default=200, ge=1)
 
+    # Telegram Login Widget (ADR-010, ADR-030): off until both are set. The bot's domain is set in @BotFather
+    # (/setdomain).
+    telegram_login_bot_token: SecretStr | None = None
+    telegram_login_bot_username: str | None = None
+    telegram_login_max_age_seconds: int = Field(default=86400, ge=60)  # how old the widget's `auth_date` may be
+
     # Monitor (ADR-029): alerts to the owner in Telegram. Without a token and a chat id it only writes to the log.
     alert_bot_token: SecretStr | None = None
     alert_chat_id: str | None = None

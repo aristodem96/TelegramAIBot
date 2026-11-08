@@ -16,7 +16,14 @@ from app.services.posting.posts import PostError
 from app.services.telegram.accounts import AccountError
 from app.services.telegram.client import ProxyConfig, encrypt_proxy
 
-PUBLIC_PATHS = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"}
+PUBLIC_PATHS = {
+    "/api/v1/auth/register",
+    "/api/v1/auth/login",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/telegram",  # signed by Telegram, not by a token
+    "/api/v1/auth/telegram/config",
+}
 
 
 def _client(app: FastAPI) -> httpx.AsyncClient:

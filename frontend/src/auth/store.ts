@@ -92,6 +92,10 @@ export async function login(email: string, password: string) {
   applySession(unwrap(await api.POST('/api/v1/auth/login', { body: { email, password } })))
 }
 
+export async function loginWithTelegram(auth: Record<string, string | number>, acceptTerms = false) {
+  applySession(unwrap(await api.POST('/api/v1/auth/telegram', { body: { auth, accept_terms: acceptTerms } })))
+}
+
 export async function register(email: string, password: string, acceptTerms: boolean) {
   applySession(
     unwrap(await api.POST('/api/v1/auth/register', { body: { email, password, accept_terms: acceptTerms } })),

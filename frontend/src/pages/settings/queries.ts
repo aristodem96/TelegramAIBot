@@ -9,3 +9,18 @@ export function useSetTimezone() {
     onSuccess: (user) => updateUser(user),
   })
 }
+
+export function useLinkTelegram() {
+  return useMutation({
+    mutationFn: async (auth: Record<string, string | number>) =>
+      unwrap(await api.POST('/api/v1/auth/telegram/link', { body: { auth, accept_terms: false } })),
+    onSuccess: (user) => updateUser(user),
+  })
+}
+
+export function useUnlinkTelegram() {
+  return useMutation({
+    mutationFn: async () => unwrap(await api.DELETE('/api/v1/auth/telegram/link')),
+    onSuccess: (user) => updateUser(user),
+  })
+}

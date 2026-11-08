@@ -1,44 +1,62 @@
-import { useMutation } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { useMutation } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
-import { errorMessage } from '@/api/errors'
-import { register } from '@/auth/store'
-import { AuthLayout } from '@/components/AuthLayout'
-import { Alert } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { errorMessage } from "@/api/errors";
+import { loginWithTelegram, register } from "@/auth/store";
+import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
+import { AuthLayout } from "@/components/AuthLayout";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 // Must match the backend (services/auth.py PASSWORD_MIN); the server stays the authority.
-const PASSWORD_MIN = 8
+const PASSWORD_MIN = 8;
 
 export function RegisterPage() {
-  const { t } = useTranslation()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [terms, setTerms] = useState(false)
-  const mutation = useMutation({ mutationFn: () => register(email, password, terms) })
+  const { t } = useTranslation();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [terms, setTerms] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () => register(email, password, terms),
+  });
+  const telegram = useTelegramConfig().data;
+  const viaTelegram = useMutation({
+    mutationFn: (auth: Record<string, string | number>) =>
+      loginWithTelegram(auth, true),
+  });
 
   function submit(e: FormEvent) {
-    e.preventDefault()
-    mutation.mutate()
+    e.preventDefault();
+    mutation.mutate();
   }
 
   return (
     <AuthLayout>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>{t('auth.registerTitle')}</CardTitle>
-          <CardDescription>{t('auth.registerSubtitle')}</CardDescription>
+          <CardTitle>{t("auth.registerTitle")}</CardTitle>
+          <CardDescription>{t("auth.registerSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
-            {mutation.error && <Alert>{errorMessage(t, mutation.error)}</Alert>}
+            {(mutation.error || viaTelegram.error) && (
+              <Alert>
+                {errorMessage(t, mutation.error ?? viaTelegram.error)}
+              </Alert>
+            )}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Label htmlFor="email">{t("auth.email")}</Label>
               <Input
                 id="email"
                 type="email"
@@ -49,7 +67,7 @@ export function RegisterPage() {
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="password">{t('auth.password')}</Label>
+              <Label htmlFor="password">{t("auth.password")}</Label>
               <Input
                 id="password"
                 type="password"
@@ -59,7 +77,9 @@ export function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">{t('auth.passwordHint', { min: PASSWORD_MIN })}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("auth.passwordHint", { min: PASSWORD_MIN })}
+              </p>
             </div>
             <label className="flex items-start gap-2 text-sm">
               <input
@@ -69,20 +89,40 @@ export function RegisterPage() {
                 onChange={(e) => setTerms(e.target.checked)}
                 className="mt-0.5 size-4 accent-primary"
               />
-              <span>{t('auth.acceptTerms')}</span>
+              <span>{t("auth.acceptTerms")}</span>
             </label>
             <Button type="submit" disabled={mutation.isPending}>
-              {t('auth.submitRegister')}
+              {t("auth.submitRegister")}
             </Button>
+            {telegram?.enabled && telegram.bot_username && (
+              <>
+                <p className="text-center text-xs text-muted-foreground">
+                  {t("auth.or")}
+                </p>
+                {terms ? (
+                  <TelegramLoginButton
+                    botUsername={telegram.bot_username}
+                    onAuth={(data) => viaTelegram.mutate(data)}
+                  />
+                ) : (
+                  <p className="text-center text-xs text-muted-foreground">
+                    {t("auth.telegramNeedsTerms")}
+                  </p>
+                )}
+              </>
+            )}
             <p className="text-center text-sm text-muted-foreground">
-              {t('auth.haveAccount')}{' '}
-              <Link to="/login" className="font-medium text-primary hover:underline">
-                {t('auth.toLogin')}
+              {t("auth.haveAccount")}{" "}
+              <Link
+                to="/login"
+                className="font-medium text-primary hover:underline"
+              >
+                {t("auth.toLogin")}
               </Link>
             </p>
           </form>
         </CardContent>
       </Card>
     </AuthLayout>
-  )
+  );
 }

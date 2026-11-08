@@ -24,3 +24,18 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int = Field(description="Seconds until the access token expires")
     user: UserOut
+
+
+class TelegramConfigOut(BaseModel):
+    """What the login pages need to show the Telegram button (`enabled` = the server has a bot token and a bot name)."""
+
+    enabled: bool
+    bot_username: str | None
+
+
+class TelegramLoginRequest(BaseModel):
+    """The object the Telegram Login Widget gives (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`),
+    passed unchanged: the signature covers every field that came. `accept_terms` is needed only to register."""
+
+    auth: dict[str, str | int] = Field(description="The widget's data as received", max_length=16)
+    accept_terms: bool = False

@@ -10,9 +10,16 @@ from app.api.errors import ApiError
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.models import User
-from app.schemas.auth import ChangePasswordRequest, Credentials, RegisterRequest, TokenResponse
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    Credentials,
+    RegisterRequest,
+    TelegramConfigOut,
+    TelegramLoginRequest,
+    TokenResponse,
+)
 from app.schemas.users import UserOut
-from app.services import auth
+from app.services import auth, telegram_login
 from app.services.auth import AuthError, Throttle
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -138,3 +145,48 @@ async def change_password(
     """Sets a new password, ends all other sessions and returns a fresh login for this one."""
     await auth.change_password(db, user, body.current_password, body.new_password)
     return await _start_session(db, request, response, user)
+
+
+@router.get("/telegram/config")
+async def telegram_config() -> TelegramConfigOut:
+    """Whether to show the "Log in with Telegram" button and for which bot."""
+    on = telegram_login.enabled()
+    return TelegramConfigOut(enabled=on, bot_username=get_settings().telegram_login_bot_username if on else None)
+
+
+@router.post("/telegram")
+async def telegram_login_endpoint(
+    body: TelegramLoginRequest,
+    request: Request,
+    response: Response,
+    db: Db,
+    throttle: Annotated[Throttle, Depends(get_throttle)],
+) -> TokenResponse:
+    """Log in with the Telegram Login Widget's data. An unknown Telegram account registers (without e-mail and
+    password) only with `accept_terms`; otherwise 404 `TELEGRAM_NOT_REGISTERED`."""
+    _, ip = _client(request)
+    key = _key("login-ip", ip or "unknown")
+    await throttle.check(key, auth.LOGIN_ATTEMPTS * 3)
+    try:
+        user = await telegram_login.login_or_register(db, body.auth, accept_terms=body.accept_terms)
+    except AuthError as exc:
+        if exc.code in ("TELEGRAM_LOGIN_INVALID", "TELEGRAM_LOGIN_EXPIRED"):
+            await throttle.hit(key, auth.LOGIN_WINDOW)
+        raise
+    return await _start_session(db, request, response, user)
+
+
+@router.post("/telegram/link")
+async def telegram_link(body: TelegramLoginRequest, user: CurrentUser, db: Db) -> UserOut:
+    """Link the Telegram account of the widget's data to the logged-in user."""
+    await telegram_login.link(db, user, body.auth)
+    await db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.delete("/telegram/link")
+async def telegram_unlink(user: CurrentUser, db: Db) -> UserOut:
+    """Unlink Telegram; refused (409 `TELEGRAM_ONLY_LOGIN`) when the user has no e-mail and password to log in with."""
+    await telegram_login.unlink(db, user)
+    await db.commit()
+    return UserOut.model_validate(user)

@@ -50,7 +50,9 @@
     "noAccount": "No workspace yet?",
     "haveAccount": "Already have a workspace?",
     "toRegister": "Sign up",
-    "toLogin": "Log in"
+    "toLogin": "Log in",
+    "or": "or",
+    "telegramNeedsTerms": "To register with Telegram, accept the terms above."
   },
   "settings": {
     "title": "Settings",
@@ -79,7 +81,12 @@
     "timezoneUnknown": "Unknown time zone. Choose from the suggestions, e.g. Europe/Kyiv.",
     "useDevice": "Like this device: {{zone}}",
     "saved": "Saved.",
-    "safetyTitle": "Account safety"
+    "safetyTitle": "Account safety",
+    "telegramTitle": "Telegram",
+    "telegramDescription": "Link Telegram to log in to the panel with one button.",
+    "telegramLinked": "Telegram is linked",
+    "telegramUnlink": "Unlink",
+    "telegramOnly": "This is your only way to log in: add an e-mail and a password first."
   },
   "dashboard": {
     "subtitle": "What was sent, where the errors are and what needs attention.",
@@ -226,7 +233,13 @@
     "NOT_DISABLED_BY_ADMIN": "The account is not switched off by the administration.",
     "POST_NOT_BLOCKED": "The post is not blocked.",
     "DISABLED_BY_ADMIN": "The account is switched off by the administration; only they can switch it on.",
-    "ANALYTICS_LEVEL": "Your plan does not include this part of the analytics. Choose a higher plan on the Subscription page."
+    "ANALYTICS_LEVEL": "Your plan does not include this part of the analytics. Choose a higher plan on the Subscription page.",
+    "TELEGRAM_LOGIN_DISABLED": "Login with Telegram is not set up.",
+    "TELEGRAM_LOGIN_INVALID": "The Telegram data did not pass the check. Try again.",
+    "TELEGRAM_LOGIN_EXPIRED": "The Telegram login is too old. Try again.",
+    "TELEGRAM_NOT_REGISTERED": "This Telegram is not linked yet. Register on the sign-up page, or link it in the settings after logging in with e-mail.",
+    "TELEGRAM_ALREADY_LINKED": "This Telegram is already linked to another user, or another one is linked to you.",
+    "TELEGRAM_ONLY_LOGIN": "This is your only way to log in: add an e-mail and a password first."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
