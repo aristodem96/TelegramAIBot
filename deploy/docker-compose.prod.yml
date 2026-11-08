@@ -1,0 +1,111 @@
+# Production stack (ADR-011, ADR-029): one VPS, Docker Compose. Run from this directory:
+#   cp .env.prod.example .env   # fill in, see README.md
+#   docker compose -f docker-compose.prod.yml up -d
+# Images come from GHCR (built by GitHub Actions, tag in TAG); `docker compose build` builds them locally instead.
+name: tgaibot
+
+x-backend: &backend
+  image: ${REGISTRY:-ghcr.io/owner}/tgaibot-api:${TAG:-latest}
+  build:
+    context: ../backend
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_ENV: prod
+    DATABASE_URL: postgresql+asyncpg://tgaibot:${POSTGRES_PASSWORD}@postgres:5432/tgaibot
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - media:/app/data/media
+  logging: &logging
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tgaibot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: tgaibot
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tgaibot -d tgaibot"]
+      interval: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Queue and locks: a restart may lose nothing important, but keeping the data makes deploys smooth.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    logging: *logging
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    # Behind nginx only: it is the one proxy that sets X-Forwarded-For, so the audit log and the throttle see the real address.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *backend
+    command: ["arq", "app.workers.tg_worker.WorkerSettings"]
+    # One worker: it keeps a connection per account, and an account must have exactly one owner (a Redis lock, services/telegram/pool.py).
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  web:
+    image: ${REGISTRY:-ghcr.io/owner}/tgaibot-web:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - certs:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  certbot:
+    image: certbot/certbot:v3.0.1
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/letsencrypt
+      - acme:/var/www/certbot
+    # Renews what is close to expiry twice a day; the web container reloads nginx every 6 hours.
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
+  certs:
+  acme:

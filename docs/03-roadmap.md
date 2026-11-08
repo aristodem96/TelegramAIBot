@@ -223,7 +223,10 @@
   (11 бекенд, 5 фронтенд) і вживу на демо-базі
 
 ## Фаза 8 — Продакшн
-- ⬜ Prod Docker Compose, nginx, HTTPS (Let's Encrypt)
+- ✅ 8.1 Prod Docker Compose, nginx, HTTPS (Let's Encrypt) (ADR-029): `deploy/docker-compose.prod.yml` (postgres, redis, одноразовий `migrate`, `api`, один `worker`, `web` = nginx + панель,
+  `certbot`), `deploy/web.Dockerfile`, `init-letsencrypt.sh`, `.env.prod.example`, `deploy/README.md`. Назовні лише 80/443; nginx перезаписує `X-Forwarded-For`, `api` довіряє йому
+  (`--proxy-headers`); CSP без inline-скриптів (тема — `public/theme-init.js`), HSTS, ліміт спроб входу в nginx. Перевірено: збірка обох образів, `nginx -t`, запуск стеку
+  локально (міграції, `/health`, `/docs` вимкнено, реальна адреса клієнта з `X-Forwarded-For` потрапляє в БД). Живий HTTPS — на сервері з доменом
 - ⬜ Telegram Login у панелі: бот сервісу (@BotFather), домен, перевірка підпису (ADR-010, ADR-023)
 - ⬜ CryptoBot вживу (рішення власника 2026-11-07): testnet-токен, URL вебхука на домені, оплата тестового інвойсу, повторний вебхук, опитування
 - ⬜ GitHub Actions: тести → деплой на VPS
