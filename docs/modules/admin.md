@@ -89,4 +89,10 @@
 - **7.5** `services/admin/moderation.py::export_session` + `POST /admin/accounts/{id}/export-session` (`Owner`; сервіс перевіряє роль ще раз, `OWNER_ONLY`). Тіло:
   `reason` (10–500 символів після обрізання пробілів), `format` = `string` | `file`. `services/telegram/sessions.py::string_to_session_file` збирає SQLite-файл Telethon
   зі StringSession (і `session_file_to_string` читає його назад). Секрет не потрапляє в audit, логи й кеш панелі (`gcTime: 0`); сторінка акаунта показує блок лише для owner.
+- **7.6** `services/admin/stats.py`, `api/v1/admin/stats.py`, `schemas/admin_stats.py`. Період — останні `days` діб до зараз, ряди за добами UTC. Фінанси рахуються лише по звичайних користувачах (роль `user`): підписки й платежі admin / owner — це не дохід. MRR = сума
+  `price × 30 / period_days` по платних підписках, що ще тривають; «нові платники» — перший платіж у періоді, «продовження» — платежі тих, хто платив раніше; відтік —
+  платні підписки, у яких закінчився пільговий період у межах періоду. AI-витрати — оцінка за `AI_PRICE_INPUT/OUTPUT/CACHE_READ/CACHE_WRITE_PER_MTOK` (одні ціни
+  на всі записи `ai_usage`, тому після зміни моделі чи цін минулі дні перераховуються за новими). Система: ключі Redis `arq:queue` (черга), `arq:queue:health-check`
+  (воркер живий), `tg:account_owner:*` (підключені акаунти); якщо Redis не відповідає, ці поля `null`, решта працює. «Помилки сервісу» — невдалі відправки з кодом `TG_*`
+  (виняток Telegram, якого немає в каталозі помилок). Сторінка `/admin/overview`: блоки вантажаться незалежно, помилка одного не ховає інші.
 

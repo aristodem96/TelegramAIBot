@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
@@ -20,7 +20,8 @@ export function UsersPage() {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [role, setRole] = useState('')
-  const [status, setStatus] = useState('')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState(params.get('status') ?? '')
   const [plan, setPlan] = useState('')
   const [planState, setPlanState] = useState('')
   const [active, setActive] = useState('')

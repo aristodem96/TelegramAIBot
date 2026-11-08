@@ -1,0 +1,84 @@
+import { act, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import i18n from '@/i18n'
+import { failure, json, mockApi, renderApp } from '@/test-utils'
+
+import { OverviewPage } from './OverviewPage'
+
+const period = { start: '2026-10-09T10:00:00Z', end: '2026-11-08T10:00:00Z', days: 30 }
+const days = ['2026-11-06', '2026-11-07', '2026-11-08']
+
+const routes = (over: Record<string, () => Response | Promise<Response>> = {}) => ({
+  'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: true, queue_length: 3, connected_clients: 2, overdue_sends: 0, service_errors_24h: 0, open_problems: [{ type: 'account_dead', count: 2 }], maintenance: false }),
+  'GET /api/v1/admin/stats/users': () => json(200, { period, total: 120, new: 14, blocked: 3, active_24h: 40, active_7d: 70, subscriptions: [{ state: 'active', users: 30 }, { state: 'trial', users: 10 }], registrations: days.map((day, i) => ({ day, count: i })) }),
+  'GET /api/v1/admin/stats/finance': () => json(200, { period, currency: 'USDT', paid_count: 5, paid_total: 145, mrr: 399.5, new_payers: 3, renewals: 2, churned: 1, by_plan: [{ code: 'pro', name: 'Pro', subscribers: 12, revenue: 145 }], revenue: days.map((day) => ({ day, amount: 10 })), recent: [{ id: 1, user_id: 7, user_email: 'bob@x.io', plan_code: 'pro', amount: 29, currency: 'USDT', status: 'paid', created_at: '2026-11-07T10:00:00Z', paid_at: '2026-11-07T10:05:00Z' }] }),
+  'GET /api/v1/admin/stats/telegram': () => json(200, { period, accounts: 50, by_status: [{ status: 'active', count: 45 }, { status: 'dead', count: 5 }], premium: 8, spam_limited: 2, chats_in_pool: 300, active_campaigns: 9, sends: [], success_rate: 92.5, per_day: 410.2, series: days.map((day) => ({ day, sent: 5, failed: 1 })) }),
+  'GET /api/v1/admin/stats/errors': () => json(200, { period, failed: 12, top_codes: [{ code: 'PEER_FLOOD', count: 7 }], top_users: [{ user_id: 7, email: 'bob@x.io', failed: 6, sent: 30 }], top_accounts: [{ account_id: 4, name: 'Annie', user_id: 7, owner_email: 'bob@x.io', failed: 5 }] }),
+  'GET /api/v1/admin/stats/ai': () => json(200, { period, model: 'claude-haiku-5-5', requests: 80, input_tokens: 200000, output_tokens: 90000, cache_read_tokens: 1000, cache_write_tokens: 500, cost: 0.0652, by_kind: [{ kind: 'generate', requests: 70 }], top_users: [{ user_id: 7, email: 'bob@x.io', requests: 50, tokens: 150000, cost: 0.04 }], series: days.map((day) => ({ day, requests: 10, cost: 0.01 })) }),
+  ...over,
+})
+
+beforeEach(async () => {
+  await act(() => i18n.changeLanguage('en'))
+})
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await act(() => i18n.changeLanguage('uk'))
+})
+
+describe('admin overview', () => {
+  it('says so when a chart has no data', async () => {
+    mockApi(routes({ 'GET /api/v1/admin/stats/users': () => json(200, { period, total: 1, new: 0, blocked: 0, active_24h: 0, active_7d: 0, subscriptions: [], registrations: days.map((day) => ({ day, count: 0 })) }) }))
+    renderApp(<OverviewPage />)
+    expect(await screen.findByText('No data in this period.')).toBeTruthy()
+  })
+
+  it('shows every block of the service statistics', async () => {
+    mockApi(routes())
+    renderApp(<OverviewPage />)
+    expect(await screen.findByText('running')).toBeTruthy() // system
+    expect(screen.getByText('account dead: 2')).toBeTruthy()
+    expect(await screen.findByText('120')).toBeTruthy() // users
+    expect(screen.getByText('$399.5')).toBeTruthy() // MRR
+    expect(screen.getAllByText('$145').length).toBe(2) // the tile and the plan row
+    expect(await screen.findByText('92.5%')).toBeTruthy() // Telegram
+    const errors = (await screen.findByText('Most frequent errors')).parentElement as HTMLElement
+    expect(within(errors).getByText('PEER_FLOOD')).toBeTruthy()
+    expect(await screen.findByText('$0.0652')).toBeTruthy() // AI
+    expect(screen.getByText('Model: claude-haiku-5-5')).toBeTruthy()
+    expect(screen.getAllByText('bob@x.io').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getByText('Registrations per day')).toBeTruthy() // a titled chart with its total and peak
+    expect(screen.getByText('Total: 3')).toBeTruthy()
+    expect(screen.getByText(/^Peak: .*8.* — 2$/)).toBeTruthy()
+  })
+
+  it('asks for the chosen period', async () => {
+    const calls = mockApi(routes())
+    renderApp(<OverviewPage />)
+    await screen.findByText('120')
+    await act(async () => {
+      const select = screen.getByLabelText('Period') as HTMLSelectElement
+      select.value = '7'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await screen.findByText('Last 7 d.', { selector: 'option' })
+    expect(calls.some((c) => c.url.includes('/stats/users') && c.url.includes('days=7'))).toBe(true)
+    expect(calls.some((c) => c.url.includes('/stats/ai') && c.url.includes('days=7'))).toBe(true)
+  })
+
+  it('keeps the other blocks when one fails and shows the worker as down', async () => {
+    mockApi(
+      routes({
+        'GET /api/v1/admin/stats/finance': () => failure(500, 'INTERNAL_ERROR'),
+        'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: false, queue_length: null, connected_clients: null, overdue_sends: 4, service_errors_24h: 1, open_problems: [], maintenance: true }),
+      }),
+    )
+    renderApp(<OverviewPage />)
+    expect(await screen.findByText('not responding')).toBeTruthy()
+    expect(screen.getByText('Maintenance mode')).toBeTruthy()
+    expect(await screen.findByText('120')).toBeTruthy()
+    expect(await screen.findByText('92.5%')).toBeTruthy()
+    expect(document.querySelectorAll('[role="alert"]').length).toBeGreaterThanOrEqual(1)
+  })
+})

@@ -854,6 +854,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stats/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Users Stats
+         * @description Users: totals, new, active, by subscription state, registrations per day.
+         */
+        get: operations["admin_users_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Finance Stats
+         * @description Payments, MRR, plan split, new payers / renewals / churn, revenue per day, the latest payments.
+         */
+        get: operations["admin_finance_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Telegram Stats
+         * @description Accounts by status, Premium, groups in the pool, sends and success rate, sends per day.
+         */
+        get: operations["admin_telegram_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Errors Stats
+         * @description Top error codes and the users and accounts with the most failed sends.
+         */
+        get: operations["admin_errors_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Ai Stats
+         * @description AI requests, tokens, estimated cost (USD) and the biggest spenders.
+         */
+        get: operations["admin_ai_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin System Stats
+         * @description Now: worker, queue, connected clients, overdue sends, service errors, open problems.
+         */
+        get: operations["admin_system_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -3428,6 +3548,25 @@ export interface components {
             /** Restricted */
             restricted: boolean;
         };
+        /** AiDayCost */
+        AiDayCost: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Requests */
+            requests: number;
+            /** Cost */
+            cost: number;
+        };
+        /** AiKindCount */
+        AiKindCount: {
+            /** Kind */
+            kind: string;
+            /** Requests */
+            requests: number;
+        };
         /** AiPostOut */
         AiPostOut: {
             /** Id */
@@ -3482,6 +3621,43 @@ export interface components {
             ready: number;
             /** Pending */
             pending: number;
+        };
+        /** AiStats */
+        AiStats: {
+            period: components["schemas"]["StatsPeriod"];
+            /** Model */
+            model: string;
+            /** Requests */
+            requests: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cache Read Tokens */
+            cache_read_tokens: number;
+            /** Cache Write Tokens */
+            cache_write_tokens: number;
+            /** Cost */
+            cost: number;
+            /** By Kind */
+            by_kind: components["schemas"]["AiKindCount"][];
+            /** Top Users */
+            top_users: components["schemas"]["AiUser"][];
+            /** Series */
+            series: components["schemas"]["AiDayCost"][];
+        };
+        /** AiUser */
+        AiUser: {
+            /** User Id */
+            user_id: number;
+            /** Email */
+            email: string | null;
+            /** Requests */
+            requests: number;
+            /** Tokens */
+            tokens: number;
+            /** Cost */
+            cost: number;
         };
         /** AnnouncementIn */
         AnnouncementIn: {
@@ -4320,6 +4496,26 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** DayAmount */
+        DayAmount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Amount */
+            amount: number;
+        };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Count */
+            count: number;
+        };
         /** DialogMessages */
         DialogMessages: {
             dialog: components["schemas"]["DialogOut"];
@@ -4427,6 +4623,26 @@ export interface components {
             /** Char */
             char: string;
         };
+        /** ErrorAccount */
+        ErrorAccount: {
+            /** Account Id */
+            account_id: number;
+            /** Name */
+            name: string;
+            /** User Id */
+            user_id: number;
+            /** Owner Email */
+            owner_email: string | null;
+            /** Failed */
+            failed: number;
+        };
+        /** ErrorCodeCount */
+        ErrorCodeCount: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+        };
         /** ErrorCount */
         ErrorCount: {
             /** Code */
@@ -4500,6 +4716,29 @@ export interface components {
             /** Groups */
             groups: components["schemas"]["ErrorGroup"][];
         };
+        /** ErrorUser */
+        ErrorUser: {
+            /** User Id */
+            user_id: number;
+            /** Email */
+            email: string | null;
+            /** Failed */
+            failed: number;
+            /** Sent */
+            sent: number;
+        };
+        /** ErrorsStats */
+        ErrorsStats: {
+            period: components["schemas"]["StatsPeriod"];
+            /** Failed */
+            failed: number;
+            /** Top Codes */
+            top_codes: components["schemas"]["ErrorCodeCount"][];
+            /** Top Users */
+            top_users: components["schemas"]["ErrorUser"][];
+            /** Top Accounts */
+            top_accounts: components["schemas"]["ErrorAccount"][];
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -4524,6 +4763,30 @@ export interface components {
             reason: string;
             /** Chat Id */
             chat_id: number;
+        };
+        /** FinanceStats */
+        FinanceStats: {
+            period: components["schemas"]["StatsPeriod"];
+            /** Currency */
+            currency: string;
+            /** Paid Count */
+            paid_count: number;
+            /** Paid Total */
+            paid_total: number;
+            /** Mrr */
+            mrr: number;
+            /** New Payers */
+            new_payers: number;
+            /** Renewals */
+            renewals: number;
+            /** Churned */
+            churned: number;
+            /** By Plan */
+            by_plan: components["schemas"]["PlanShare"][];
+            /** Revenue */
+            revenue: components["schemas"]["DayAmount"][];
+            /** Recent */
+            recent: components["schemas"]["PaymentRow"][];
         };
         /** FloodEvent */
         FloodEvent: {
@@ -5144,6 +5407,13 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** OpenProblems */
+        OpenProblems: {
+            /** Type */
+            type: string;
+            /** Count */
+            count: number;
+        };
         /** OverviewOut */
         OverviewOut: {
             period: components["schemas"]["PeriodOut"];
@@ -5460,6 +5730,29 @@ export interface components {
              */
             created_at: string;
         };
+        /** PaymentRow */
+        PaymentRow: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: number;
+            /** User Email */
+            user_email: string | null;
+            /** Plan Code */
+            plan_code: string;
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            status: components["schemas"]["PaymentStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Paid At */
+            paid_at: string | null;
+        };
         /**
          * PaymentStatus
          * @enum {string}
@@ -5552,6 +5845,17 @@ export interface components {
             max_active_campaigns: number | null;
             /** Analytics */
             analytics: string;
+        };
+        /** PlanShare */
+        PlanShare: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Subscribers */
+            subscribers: number;
+            /** Revenue */
+            revenue: number;
         };
         /**
          * PlanUpdate
@@ -6231,6 +6535,18 @@ export interface components {
          * @enum {string}
          */
         SenderMode: "fixed" | "any" | "round_robin";
+        /** SendsDay */
+        SendsDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+        };
         /** SeriesPoint */
         SeriesPoint: {
             /** T */
@@ -6305,6 +6621,34 @@ export interface components {
          * @enum {string}
          */
         SpamStatus: "free" | "limited" | "unknown";
+        /** StateCount */
+        StateCount: {
+            state: components["schemas"]["SubscriptionState"];
+            /** Users */
+            users: number;
+        };
+        /** StatsPeriod */
+        StatsPeriod: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Days */
+            days: number;
+        };
+        /** StatusCount */
+        StatusCount: {
+            /** Status */
+            status: string;
+            /** Count */
+            count: number;
+        };
         /** StopOut */
         StopOut: {
             /** Closed Dialogs */
@@ -6396,6 +6740,23 @@ export interface components {
          * @enum {string}
          */
         SubscriptionState: "trial" | "active" | "grace" | "expired";
+        /** SystemStats */
+        SystemStats: {
+            /** Worker Alive */
+            worker_alive: boolean | null;
+            /** Queue Length */
+            queue_length: number | null;
+            /** Connected Clients */
+            connected_clients: number | null;
+            /** Overdue Sends */
+            overdue_sends: number;
+            /** Service Errors 24H */
+            service_errors_24h: number;
+            /** Open Problems */
+            open_problems: components["schemas"]["OpenProblems"][];
+            /** Maintenance */
+            maintenance: boolean;
+        };
         /** TargetIn */
         TargetIn: {
             /** Chat Id */
@@ -6472,6 +6833,30 @@ export interface components {
             failed: number;
             /** Skipped */
             skipped: number;
+        };
+        /** TelegramStats */
+        TelegramStats: {
+            period: components["schemas"]["StatsPeriod"];
+            /** Accounts */
+            accounts: number;
+            /** By Status */
+            by_status: components["schemas"]["StatusCount"][];
+            /** Premium */
+            premium: number;
+            /** Spam Limited */
+            spam_limited: number;
+            /** Chats In Pool */
+            chats_in_pool: number;
+            /** Active Campaigns */
+            active_campaigns: number;
+            /** Sends */
+            sends: components["schemas"]["StatusCount"][];
+            /** Success Rate */
+            success_rate: number | null;
+            /** Per Day */
+            per_day: number;
+            /** Series */
+            series: components["schemas"]["SendsDay"][];
         };
         /** TemplateIn */
         TemplateIn: {
@@ -6725,6 +7110,24 @@ export interface components {
              * @description IANA name, e.g. Europe/Kyiv; the default for schedules
              */
             timezone?: string | null;
+        };
+        /** UsersStats */
+        UsersStats: {
+            period: components["schemas"]["StatsPeriod"];
+            /** Total */
+            total: number;
+            /** New */
+            new: number;
+            /** Blocked */
+            blocked: number;
+            /** Active 24H */
+            active_24h: number;
+            /** Active 7D */
+            active_7d: number;
+            /** Subscriptions */
+            subscriptions: components["schemas"]["StateCount"][];
+            /** Registrations */
+            registrations: components["schemas"]["DayCount"][];
         };
         /** ValidationOut */
         ValidationOut: {
@@ -9455,6 +9858,357 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AdminPublicationRow_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_users_stats: {
+        parameters: {
+            query?: {
+                /** @description The period: the last N days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsersStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_finance_stats: {
+        parameters: {
+            query?: {
+                /** @description The period: the last N days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_telegram_stats: {
+        parameters: {
+            query?: {
+                /** @description The period: the last N days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_errors_stats: {
+        parameters: {
+            query?: {
+                /** @description The period: the last N days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorsStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_ai_stats: {
+        parameters: {
+            query?: {
+                /** @description The period: the last N days */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_system_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStats"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

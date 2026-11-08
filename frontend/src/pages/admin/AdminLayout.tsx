@@ -7,11 +7,11 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 
 /** Sections of the admin area; the rest appear as their roadmap steps (7.2 …) are done. */
 export const ADMIN_TABS = [
+  { key: 'overview', path: '/admin/overview', ready: true },
   { key: 'audit', path: '/admin/audit', ready: true },
   { key: 'users', path: '/admin/users', ready: true },
   { key: 'moderation', path: '/admin/moderation', ready: true },
   { key: 'settings', path: '/admin/settings', ready: true },
-  { key: 'overview', path: '/admin/overview', ready: false },
 ] as const
 
 /** The admin area: only for `admin` and `owner` (the server checks the role on every call as well). */

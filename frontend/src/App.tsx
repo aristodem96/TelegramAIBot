@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AdminLayout } from '@/pages/admin/AdminLayout'
 import { AuditPage } from '@/pages/admin/AuditPage'
+import { OverviewPage } from '@/pages/admin/OverviewPage'
 import { ModerationLayout } from '@/pages/admin/ModerationLayout'
 import { SettingsPage as AdminSettingsPage } from '@/pages/admin/SettingsPage'
 import { AdminAccountPage } from '@/pages/admin/AdminAccountPage'
@@ -110,8 +111,9 @@ export default function App() {
           <Route path="analytics/campaigns/:id" element={<CampaignStatsPage />} />
           <Route path="analytics/:tab" element={<AnalyticsPage />} />
           <Route path="admin" element={<AdminLayout />}>
-            <Route index element={<Navigate to="/admin/audit" replace />} />
+            <Route index element={<Navigate to="/admin/overview" replace />} />
             <Route path="audit" element={<AuditPage />} />
+            <Route path="overview" element={<OverviewPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="moderation" element={<ModerationLayout />}>

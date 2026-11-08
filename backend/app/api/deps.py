@@ -99,6 +99,14 @@ def _redis() -> Redis:
     return Redis.from_url(get_settings().redis_url)
 
 
+def get_redis() -> Redis:
+    """The shared Redis connection (queue length, worker health in the admin statistics)."""
+    return _redis()
+
+
+RedisDep = Annotated[Redis, Depends(get_redis)]
+
+
 def get_throttle() -> Throttle:
     return Throttle(_redis())
 

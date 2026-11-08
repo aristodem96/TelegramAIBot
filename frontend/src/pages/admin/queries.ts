@@ -470,3 +470,51 @@ export function useAdminPublications(filters: PublicationFilters, page: number) 
       ),
   })
 }
+
+// ---- global statistics (7.6) ----
+
+export type UsersStats = components['schemas']['UsersStats']
+export type FinanceStats = components['schemas']['FinanceStats']
+export type TelegramStats = components['schemas']['TelegramStats']
+export type ErrorsStats = components['schemas']['ErrorsStats']
+export type AiStats = components['schemas']['AiStats']
+export type SystemStats = components['schemas']['SystemStats']
+
+const stats = (name: 'users' | 'finance' | 'telegram' | 'errors' | 'ai') => name
+
+export const useUsersStats = (days: number) =>
+  useQuery({
+    queryKey: ['admin', 'stats', stats('users'), days],
+    placeholderData: keepPreviousData,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/users', { params: { query: { days } } })),
+  })
+export const useFinanceStats = (days: number) =>
+  useQuery({
+    queryKey: ['admin', 'stats', stats('finance'), days],
+    placeholderData: keepPreviousData,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/finance', { params: { query: { days } } })),
+  })
+export const useTelegramStats = (days: number) =>
+  useQuery({
+    queryKey: ['admin', 'stats', stats('telegram'), days],
+    placeholderData: keepPreviousData,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/telegram', { params: { query: { days } } })),
+  })
+export const useErrorsStats = (days: number) =>
+  useQuery({
+    queryKey: ['admin', 'stats', stats('errors'), days],
+    placeholderData: keepPreviousData,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/errors', { params: { query: { days } } })),
+  })
+export const useAiStats = (days: number) =>
+  useQuery({
+    queryKey: ['admin', 'stats', stats('ai'), days],
+    placeholderData: keepPreviousData,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/ai', { params: { query: { days } } })),
+  })
+export const useSystemStats = () =>
+  useQuery({
+    queryKey: ['admin', 'stats', 'system'],
+    refetchInterval: 30000,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/system')),
+  })

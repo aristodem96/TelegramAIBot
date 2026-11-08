@@ -4525,6 +4525,494 @@
         }
       }
     },
+    "/api/v1/admin/stats/users": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Users Stats",
+        "description": "Users: totals, new, active, by subscription state, registrations per day.",
+        "operationId": "admin_users_stats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The period: the last N days",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The period: the last N days"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/finance": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Finance Stats",
+        "description": "Payments, MRR, plan split, new payers / renewals / churn, revenue per day, the latest payments.",
+        "operationId": "admin_finance_stats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The period: the last N days",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The period: the last N days"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/telegram": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Telegram Stats",
+        "description": "Accounts by status, Premium, groups in the pool, sends and success rate, sends per day.",
+        "operationId": "admin_telegram_stats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The period: the last N days",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The period: the last N days"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/errors": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Errors Stats",
+        "description": "Top error codes and the users and accounts with the most failed sends.",
+        "operationId": "admin_errors_stats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The period: the last N days",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The period: the last N days"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/ai": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Ai Stats",
+        "description": "AI requests, tokens, estimated cost (USD) and the biggest spenders.",
+        "operationId": "admin_ai_stats",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The period: the last N days",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The period: the last N days"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/system": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin System Stats",
+        "description": "Now: worker, queue, connected clients, overdue sends, service errors, open problems.",
+        "operationId": "admin_system_stats",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -17838,6 +18326,48 @@
         "title": "AdminUserRow",
         "description": "A user in the admin list."
       },
+      "AiDayCost": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "requests",
+          "cost"
+        ],
+        "title": "AiDayCost"
+      },
+      "AiKindCount": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "requests"
+        ],
+        "title": "AiKindCount"
+      },
       "AiPostOut": {
         "properties": {
           "id": {
@@ -17989,6 +18519,117 @@
           "pending"
         ],
         "title": "AiStateOut"
+      },
+      "AiStats": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cache_read_tokens": {
+            "type": "integer",
+            "title": "Cache Read Tokens"
+          },
+          "cache_write_tokens": {
+            "type": "integer",
+            "title": "Cache Write Tokens"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          },
+          "by_kind": {
+            "items": {
+              "$ref": "#/components/schemas/AiKindCount"
+            },
+            "type": "array",
+            "title": "By Kind"
+          },
+          "top_users": {
+            "items": {
+              "$ref": "#/components/schemas/AiUser"
+            },
+            "type": "array",
+            "title": "Top Users"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/AiDayCost"
+            },
+            "type": "array",
+            "title": "Series"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "model",
+          "requests",
+          "input_tokens",
+          "output_tokens",
+          "cache_read_tokens",
+          "cache_write_tokens",
+          "cost",
+          "by_kind",
+          "top_users",
+          "series"
+        ],
+        "title": "AiStats"
+      },
+      "AiUser": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "requests",
+          "tokens",
+          "cost"
+        ],
+        "title": "AiUser"
       },
       "AnnouncementIn": {
         "properties": {
@@ -20948,6 +21589,44 @@
         ],
         "title": "Credentials"
       },
+      "DayAmount": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "amount"
+        ],
+        "title": "DayAmount"
+      },
+      "DayCount": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "DayCount"
+      },
       "DialogMessages": {
         "properties": {
           "dialog": {
@@ -21255,6 +21934,64 @@
         ],
         "title": "EmojiOut"
       },
+      "ErrorAccount": {
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "owner_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Email"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "user_id",
+          "owner_email",
+          "failed"
+        ],
+        "title": "ErrorAccount"
+      },
+      "ErrorCodeCount": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "ErrorCodeCount"
+      },
       "ErrorCount": {
         "properties": {
           "code": {
@@ -21426,6 +22163,82 @@
         ],
         "title": "ErrorSummaryOut"
       },
+      "ErrorUser": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "failed",
+          "sent"
+        ],
+        "title": "ErrorUser"
+      },
+      "ErrorsStats": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "top_codes": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorCodeCount"
+            },
+            "type": "array",
+            "title": "Top Codes"
+          },
+          "top_users": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorUser"
+            },
+            "type": "array",
+            "title": "Top Users"
+          },
+          "top_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorAccount"
+            },
+            "type": "array",
+            "title": "Top Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "failed",
+          "top_codes",
+          "top_users",
+          "top_accounts"
+        ],
+        "title": "ErrorsStats"
+      },
       "EventOut": {
         "properties": {
           "id": {
@@ -21482,6 +22295,77 @@
           "chat_id"
         ],
         "title": "ExcludeChatIn"
+      },
+      "FinanceStats": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "paid_count": {
+            "type": "integer",
+            "title": "Paid Count"
+          },
+          "paid_total": {
+            "type": "number",
+            "title": "Paid Total"
+          },
+          "mrr": {
+            "type": "number",
+            "title": "Mrr"
+          },
+          "new_payers": {
+            "type": "integer",
+            "title": "New Payers"
+          },
+          "renewals": {
+            "type": "integer",
+            "title": "Renewals"
+          },
+          "churned": {
+            "type": "integer",
+            "title": "Churned"
+          },
+          "by_plan": {
+            "items": {
+              "$ref": "#/components/schemas/PlanShare"
+            },
+            "type": "array",
+            "title": "By Plan"
+          },
+          "revenue": {
+            "items": {
+              "$ref": "#/components/schemas/DayAmount"
+            },
+            "type": "array",
+            "title": "Revenue"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentRow"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "currency",
+          "paid_count",
+          "paid_total",
+          "mrr",
+          "new_payers",
+          "renewals",
+          "churned",
+          "by_plan",
+          "revenue",
+          "recent"
+        ],
+        "title": "FinanceStats"
       },
       "FloodEvent": {
         "properties": {
@@ -23368,6 +24252,24 @@
         "type": "object",
         "title": "NoteIn"
       },
+      "OpenProblems": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "count"
+        ],
+        "title": "OpenProblems"
+      },
       "OverviewOut": {
         "properties": {
           "period": {
@@ -24258,6 +25160,74 @@
         "title": "PaymentOut",
         "description": "An invoice. Open `pay_url` to pay in @CryptoBot; the status changes to `paid` once the payment is confirmed."
       },
+      "PaymentRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "user_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Email"
+          },
+          "plan_code": {
+            "type": "string",
+            "title": "Plan Code"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "user_email",
+          "plan_code",
+          "amount",
+          "currency",
+          "status",
+          "created_at",
+          "paid_at"
+        ],
+        "title": "PaymentRow"
+      },
       "PaymentStatus": {
         "type": "string",
         "enum": [
@@ -24547,6 +25517,34 @@
         ],
         "title": "PlanOut",
         "description": "A tariff; `None` in a limit means unlimited."
+      },
+      "PlanShare": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "subscribers": {
+            "type": "integer",
+            "title": "Subscribers"
+          },
+          "revenue": {
+            "type": "number",
+            "title": "Revenue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "subscribers",
+          "revenue"
+        ],
+        "title": "PlanShare"
       },
       "PlanUpdate": {
         "properties": {
@@ -26575,6 +27573,30 @@
         ],
         "title": "SenderMode"
       },
+      "SendsDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "sent",
+          "failed"
+        ],
+        "title": "SendsDay"
+      },
       "SeriesPoint": {
         "properties": {
           "t": {
@@ -26767,6 +27789,66 @@
         ],
         "title": "SpamStatus",
         "description": "Last @SpamBot answer for an account (ADR-019)."
+      },
+      "StateCount": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/SubscriptionState"
+          },
+          "users": {
+            "type": "integer",
+            "title": "Users"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "users"
+        ],
+        "title": "StateCount"
+      },
+      "StatsPeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "days"
+        ],
+        "title": "StatsPeriod"
+      },
+      "StatusCount": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "StatusCount"
       },
       "StopOut": {
         "properties": {
@@ -27041,6 +28123,73 @@
         "title": "SubscriptionState",
         "description": "Derived from `Subscription` dates and the grace period, never stored (ADR-026)."
       },
+      "SystemStats": {
+        "properties": {
+          "worker_alive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Alive"
+          },
+          "queue_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Length"
+          },
+          "connected_clients": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected Clients"
+          },
+          "overdue_sends": {
+            "type": "integer",
+            "title": "Overdue Sends"
+          },
+          "service_errors_24h": {
+            "type": "integer",
+            "title": "Service Errors 24H"
+          },
+          "open_problems": {
+            "items": {
+              "$ref": "#/components/schemas/OpenProblems"
+            },
+            "type": "array",
+            "title": "Open Problems"
+          },
+          "maintenance": {
+            "type": "boolean",
+            "title": "Maintenance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "worker_alive",
+          "queue_length",
+          "connected_clients",
+          "overdue_sends",
+          "service_errors_24h",
+          "open_problems",
+          "maintenance"
+        ],
+        "title": "SystemStats"
+      },
       "TargetIn": {
         "properties": {
           "chat_id": {
@@ -27252,6 +28401,84 @@
           "skipped"
         ],
         "title": "TaskOut"
+      },
+      "TelegramStats": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "by_status": {
+            "items": {
+              "$ref": "#/components/schemas/StatusCount"
+            },
+            "type": "array",
+            "title": "By Status"
+          },
+          "premium": {
+            "type": "integer",
+            "title": "Premium"
+          },
+          "spam_limited": {
+            "type": "integer",
+            "title": "Spam Limited"
+          },
+          "chats_in_pool": {
+            "type": "integer",
+            "title": "Chats In Pool"
+          },
+          "active_campaigns": {
+            "type": "integer",
+            "title": "Active Campaigns"
+          },
+          "sends": {
+            "items": {
+              "$ref": "#/components/schemas/StatusCount"
+            },
+            "type": "array",
+            "title": "Sends"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          },
+          "per_day": {
+            "type": "number",
+            "title": "Per Day"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SendsDay"
+            },
+            "type": "array",
+            "title": "Series"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "accounts",
+          "by_status",
+          "premium",
+          "spam_limited",
+          "chats_in_pool",
+          "active_campaigns",
+          "sends",
+          "success_rate",
+          "per_day",
+          "series"
+        ],
+        "title": "TelegramStats"
       },
       "TemplateIn": {
         "properties": {
@@ -27880,6 +29107,59 @@
         "type": "object",
         "title": "UserUpdate",
         "description": "Settings the user changes themselves; only the fields that are sent change."
+      },
+      "UsersStats": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "new": {
+            "type": "integer",
+            "title": "New"
+          },
+          "blocked": {
+            "type": "integer",
+            "title": "Blocked"
+          },
+          "active_24h": {
+            "type": "integer",
+            "title": "Active 24H"
+          },
+          "active_7d": {
+            "type": "integer",
+            "title": "Active 7D"
+          },
+          "subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "type": "array",
+            "title": "Subscriptions"
+          },
+          "registrations": {
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "type": "array",
+            "title": "Registrations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "total",
+          "new",
+          "blocked",
+          "active_24h",
+          "active_7d",
+          "subscriptions",
+          "registrations"
+        ],
+        "title": "UsersStats"
       },
       "ValidationOut": {
         "properties": {

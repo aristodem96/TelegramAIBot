@@ -24,8 +24,8 @@ export function PublicationsPage() {
   const campaignId = Number(params.get('campaign')) || undefined
   const [text, setText] = useState('')
   const [owner, setOwner] = useState('')
-  const [status, setStatus] = useState('')
-  const [errorCode, setErrorCode] = useState('')
+  const [status, setStatus] = useState(params.get('status') ?? '')
+  const [errorCode, setErrorCode] = useState(params.get('error') ?? '')
   const [page, setPage] = useState(0)
   const pubs = useAdminPublications(
     { q: useDebounced(text.trim()), owner: useDebounced(owner.trim()), status, errorCode: useDebounced(errorCode.trim().toUpperCase()), accountId, campaignId },

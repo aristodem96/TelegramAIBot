@@ -4,7 +4,7 @@ reserved for the owner say so with the `Owner` dependency. Every action is writt
 from fastapi import APIRouter, Depends
 
 from app.api.deps import require_roles
-from app.api.v1.admin import accounts, audit, content, settings, stopwords, users
+from app.api.v1.admin import accounts, audit, content, settings, stats, stopwords, users
 from app.models.enums import UserRole
 
 router = APIRouter(
@@ -18,3 +18,4 @@ router.include_router(settings.router)
 router.include_router(stopwords.router)
 router.include_router(accounts.router)
 router.include_router(content.router)
+router.include_router(stats.router)

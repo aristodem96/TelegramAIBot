@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     ai_model: str = "claude-haiku-5-5"
     # Thinking depth: thinking tokens are billed as output, the main AI cost. "low" is enough for short posts.
     ai_effort: Literal["low", "medium", "high"] = "low"
+    # Price of the AI model, USD per million tokens, for the cost estimate in the admin statistics (7.6). Defaults are
+    # Claude Haiku 5.5 for prompts up to 100K tokens; the cache prices are the usual 0.1x / 1.25x of the input price
+    # (to verify against the price list when the model or the prices change).
+    ai_price_input_per_mtok: float = Field(default=0.10, ge=0)
+    ai_price_output_per_mtok: float = Field(default=0.50, ge=0)
+    ai_price_cache_read_per_mtok: float = Field(default=0.01, ge=0)
+    ai_price_cache_write_per_mtok: float = Field(default=0.125, ge=0)
 
     cryptobot_token: SecretStr | None = None
     cryptobot_testnet: bool = True
