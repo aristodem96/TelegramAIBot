@@ -10,6 +10,8 @@ type TokenResponse = components['schemas']['TokenResponse']
 export type AuthState = {
   status: 'loading' | 'authenticated' | 'anonymous'
   user: User | null
+  /** The user pressed "Log out" (not an expired session): the login page must not send the next login "back". */
+  loggedOut?: boolean
 }
 
 /** The access token lives only in memory (never in storage); a reload restores the session from the refresh cookie. */
@@ -100,7 +102,8 @@ export async function logout() {
   try {
     await api.POST('/api/v1/auth/logout')
   } finally {
-    clearSession()
+    accessToken = null
+    setState({ status: 'anonymous', user: null, loggedOut: true })
   }
 }
 

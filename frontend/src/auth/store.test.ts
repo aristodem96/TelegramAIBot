@@ -101,7 +101,7 @@ describe('auth store', () => {
     })
     await login('a@x.io', 'secret pass')
     await logout()
-    expect(authStore.getSnapshot()).toEqual({ status: 'anonymous', user: null })
+    expect(authStore.getSnapshot()).toEqual({ status: 'anonymous', user: null, loggedOut: true }) // not an expired session
     expect(authStore.getToken()).toBeNull()
   })
 

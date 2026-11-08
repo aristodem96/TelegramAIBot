@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
+import { landingPath } from '@/auth/landing'
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
 import { AdminLayout } from '@/pages/admin/AdminLayout'
@@ -56,21 +57,22 @@ function Splash() {
 
 /** Pages of a logged-in user; others go to the login page and come back afterwards. */
 function RequireAuth() {
-  const { status } = useAuth()
+  const { status, loggedOut } = useAuth()
   const location = useLocation()
   if (status === 'loading') return <Splash />
-  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  // An expired session comes back to the same page after logging in again; an explicit log out starts afresh.
+  if (status === 'anonymous') return <Navigate to="/login" replace state={loggedOut ? undefined : { from: location.pathname }} />
   return <Outlet />
 }
 
 /** Login and registration: a logged-in user is sent on to where they wanted to go. */
 function GuestOnly() {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   const location = useLocation()
   if (status === 'loading') return <Splash />
   if (status === 'authenticated') {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from !== '/login' ? from : '/'} replace />
+    return <Navigate to={landingPath(from, user?.role)} replace />
   }
   return <Outlet />
 }
