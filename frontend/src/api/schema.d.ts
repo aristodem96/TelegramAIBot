@@ -1535,7 +1535,7 @@ export interface paths {
         };
         /**
          * Plans
-         * @description Tariffs the user can choose from, the cheapest first.
+         * @description Tariffs the user can choose from, the cheapest first. Public: the landing page shows the prices (ADR-032).
          */
         get: operations["plans"];
         put?: never;

@@ -36,6 +36,7 @@ import { GroupPage } from '@/pages/interaction/GroupPage'
 import { InteractionPage } from '@/pages/interaction/InteractionPage'
 import { NewGroupPage } from '@/pages/interaction/NewGroupPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
+import { LandingPage } from '@/pages/landing/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { BatchPage } from '@/pages/profiles/BatchPage'
@@ -56,12 +57,14 @@ function Splash() {
   )
 }
 
-/** Pages of a logged-in user; others go to the login page and come back afterwards. */
+/** Pages of a logged-in user; others go to the login page and come back afterwards. A visitor opening `/` sees the
+ * public landing page instead (ADR-032). */
 function RequireAuth() {
   const { status, loggedOut } = useAuth()
   const location = useLocation()
   if (status === 'loading') return <Splash />
   // An expired session comes back to the same page after logging in again; an explicit log out starts afresh.
+  if (status === 'anonymous' && location.pathname === '/') return <LandingPage />
   if (status === 'anonymous') return <Navigate to="/login" replace state={loggedOut ? undefined : { from: location.pathname }} />
   return <Outlet />
 }

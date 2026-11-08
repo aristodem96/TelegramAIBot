@@ -1,0 +1,264 @@
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarClock,
+  ChevronDown,
+  FolderPlus,
+  MessagesSquare,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import { useEffect, type MouseEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+
+import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { HeroPreview } from './HeroPreview'
+import { Pricing } from './Pricing'
+import { Reveal } from './Reveal'
+
+const FEATURES: { key: string; icon: LucideIcon }[] = [
+  { key: 'f1', icon: Send },
+  { key: 'f2', icon: Sparkles },
+  { key: 'f3', icon: CalendarClock },
+  { key: 'f4', icon: FolderPlus },
+  { key: 'f5', icon: Users },
+  { key: 'f6', icon: BarChart3 },
+]
+const STEPS = ['s1', 's2', 's3', 's4'] as const
+const SAFETY = ['p1', 'p2', 'p3'] as const
+const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5'] as const
+const TRUST = ['tg', 'ai', 'crypto', 'lang'] as const
+
+/** Moves the glow of a card to the pointer. */
+function track(e: MouseEvent<HTMLElement>) {
+  const rect = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`)
+}
+
+function SectionTitle({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <Reveal className="mx-auto max-w-2xl text-center">
+      <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
+      <p className="mt-3 text-muted-foreground">{subtitle}</p>
+    </Reveal>
+  )
+}
+
+/** The public home page (`/` for a visitor who is not logged in, ADR-032). */
+export function LandingPage() {
+  const { t, i18n } = useTranslation()
+
+  // The tab title and description follow the language; the static ones in index.html are the Ukrainian default.
+  useEffect(() => {
+    const previous = document.title
+    const meta = document.querySelector('meta[name="description"]')
+    const previousDescription = meta?.getAttribute('content') ?? null
+    document.title = t('landing.meta.title')
+    meta?.setAttribute('content', t('landing.meta.description'))
+    return () => {
+      document.title = previous
+      if (previousDescription !== null) meta?.setAttribute('content', previousDescription)
+    }
+  }, [t, i18n.language])
+
+  return (
+    <div className="relative min-h-dvh overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b bg-background/75 backdrop-blur-lg">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
+          <Link to="/" className="flex items-center gap-2 font-semibold">
+            <img src="/favicon.svg" alt="" className="size-7" />
+            <span className="hidden sm:inline">TelegramAIBot</span>
+          </Link>
+          <nav className="ml-6 hidden items-center gap-6 text-sm text-muted-foreground md:flex">
+            {(['features', 'how', 'pricing', 'faq'] as const).map((id) => (
+              <a key={id} href={`#${id}`} className="transition-colors hover:text-foreground">
+                {t(`landing.nav.${id}`)}
+              </a>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <LanguageSwitch />
+            <span className="hidden sm:block">
+              <ThemeToggle />
+            </span>
+            <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              {t('landing.nav.login')}
+            </Link>
+            <Link to="/register" className={buttonVariants({ size: 'sm' })}>
+              {t('landing.nav.register')}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section className="relative isolate overflow-hidden px-4 pt-14 pb-20 sm:pt-20 sm:pb-28">
+          <div className="lp-fade absolute inset-0 -z-10 overflow-hidden" aria-hidden>
+            <div className="lp-grid absolute inset-0" />
+            <div className="lp-blob -top-24 -left-24 size-96 bg-primary" />
+            <div className="lp-blob top-40 -right-20 size-80 bg-violet-500" style={{ animationDelay: '-6s' }} />
+            <div className="lp-blob bottom-0 left-1/3 size-72 bg-cyan-400" style={{ animationDelay: '-12s' }} />
+          </div>
+
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+            <div className="text-center lg:text-left">
+              <p className="lp-pop inline-flex items-center gap-2 rounded-full border bg-card/70 px-3.5 py-1 text-xs font-medium backdrop-blur">
+                <Sparkles className="size-3.5 text-primary" />
+                {t('landing.hero.badge')}
+              </p>
+              <h1 className="lp-pop mt-6 text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl" style={{ animationDelay: '0.1s' }}>
+                {t('landing.hero.title')} <span className="lp-gradient-text">{t('landing.hero.accent')}</span>
+              </h1>
+              <p className="lp-pop mx-auto mt-6 max-w-xl text-lg text-pretty text-muted-foreground lg:mx-0" style={{ animationDelay: '0.2s' }}>
+                {t('landing.hero.subtitle')}
+              </p>
+              <div className="lp-pop mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start" style={{ animationDelay: '0.3s' }}>
+                <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'group h-12 px-7 text-base shadow-lg shadow-primary/30')}>
+                  {t('landing.hero.cta')}
+                  <ArrowRight className="transition-transform group-hover:translate-x-1" />
+                </Link>
+                <a href="#how" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'h-12 px-7 text-base')}>
+                  {t('landing.hero.secondary')}
+                </a>
+              </div>
+              <p className="lp-pop mt-4 text-sm text-muted-foreground" style={{ animationDelay: '0.4s' }}>
+                {t('landing.hero.note')}
+              </p>
+            </div>
+            <HeroPreview />
+          </div>
+
+          <ul className="mx-auto mt-16 flex max-w-4xl flex-wrap items-center justify-center gap-x-10 gap-y-3 text-sm text-muted-foreground">
+            {TRUST.map((key) => (
+              <li key={key} className="flex items-center gap-2">
+                <span className="size-1.5 rounded-full bg-primary" />
+                {t(`landing.trust.${key}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section id="features" className="scroll-mt-20 px-4 py-20 sm:py-28">
+          <div className="mx-auto max-w-6xl">
+            <SectionTitle title={t('landing.features.title')} subtitle={t('landing.features.subtitle')} />
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {FEATURES.map(({ key, icon: Icon }, index) => (
+                <Reveal key={key} delay={(index % 3) * 100} className="h-full">
+                  <div onMouseMove={track} className="lp-spot h-full rounded-2xl border bg-card p-6">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Icon className="size-5" />
+                    </span>
+                    <h3 className="mt-4 text-lg font-semibold">{t(`landing.features.${key}.t`)}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t(`landing.features.${key}.d`)}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="how" className="scroll-mt-20 bg-muted/40 px-4 py-20 sm:py-28">
+          <div className="mx-auto max-w-5xl">
+            <SectionTitle title={t('landing.how.title')} subtitle={t('landing.how.subtitle')} />
+            <ol className="relative mt-14 grid gap-8 md:grid-cols-4">
+              <div className="absolute top-6 right-[12.5%] left-[12.5%] hidden h-px bg-gradient-to-r from-transparent via-border to-transparent md:block" aria-hidden />
+              {STEPS.map((key, index) => (
+                <li key={key}>
+                  <Reveal delay={index * 140} className="flex flex-col items-center text-center">
+                    <span className="relative z-10 flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-primary to-violet-500 text-lg font-bold text-primary-foreground shadow-lg shadow-primary/30">
+                      {index + 1}
+                    </span>
+                    <h3 className="mt-4 font-semibold">{t(`landing.how.${key}.t`)}</h3>
+                    <p className="mt-1.5 text-sm text-muted-foreground">{t(`landing.how.${key}.d`)}</p>
+                  </Reveal>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="px-4 py-20 sm:py-28">
+          <div className="mx-auto max-w-6xl">
+            <div className="grid items-center gap-12 lg:grid-cols-2">
+              <Reveal>
+                <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <ShieldCheck className="size-6" />
+                </span>
+                <h2 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">{t('landing.safety.title')}</h2>
+                <p className="mt-3 text-muted-foreground">{t('landing.safety.subtitle')}</p>
+              </Reveal>
+              <div className="flex flex-col gap-4">
+                {SAFETY.map((key, index) => (
+                  <Reveal key={key} delay={index * 120}>
+                    <div onMouseMove={track} className="lp-spot rounded-2xl border bg-card p-5">
+                      <h3 className="font-semibold">{t(`landing.safety.${key}.t`)}</h3>
+                      <p className="mt-1.5 text-sm text-muted-foreground">{t(`landing.safety.${key}.d`)}</p>
+                    </div>
+                  </Reveal>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <Pricing />
+
+        <section id="faq" className="scroll-mt-20 bg-muted/40 px-4 py-20 sm:py-28">
+          <div className="mx-auto max-w-3xl">
+            <SectionTitle title={t('landing.faq.title')} subtitle={t('landing.faq.subtitle')} />
+            <div className="mt-10 flex flex-col gap-3">
+              {QUESTIONS.map((key, index) => (
+                <Reveal key={key} delay={index * 70}>
+                  <details className="lp-faq group rounded-xl border bg-card px-5 py-4">
+                    <summary className="flex items-center justify-between gap-4 font-medium">
+                      {t(`landing.faq.${key}.q`)}
+                      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                    </summary>
+                    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t(`landing.faq.${key}.a`)}</p>
+                  </details>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="px-4 py-20 sm:py-28">
+          <Reveal className="relative mx-auto max-w-4xl overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-violet-600 to-indigo-700 px-6 py-14 text-center text-white shadow-2xl shadow-primary/30 sm:px-12">
+            <div className="lp-blob -top-20 -right-10 size-64 bg-white" style={{ opacity: 0.18 }} aria-hidden />
+            <Wallet className="mx-auto size-8 opacity-80" aria-hidden />
+            <h2 className="relative mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{t('landing.cta.title')}</h2>
+            <p className="relative mx-auto mt-3 max-w-xl text-white/80">{t('landing.cta.subtitle')}</p>
+            <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'h-12 bg-white px-7 text-base text-primary hover:bg-white/90')}>
+                {t('landing.cta.button')}
+                <ArrowRight />
+              </Link>
+              <Link to="/login" className="text-sm font-medium text-white/90 underline-offset-4 hover:underline">
+                {t('landing.cta.login')}
+              </Link>
+            </div>
+          </Reveal>
+        </section>
+      </main>
+
+      <footer className="border-t px-4 py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 text-sm text-muted-foreground sm:flex-row">
+          <p className="flex items-center gap-2">
+            <MessagesSquare className="size-4" aria-hidden />
+            {t('landing.footer.tagline')}
+          </p>
+          <p>© {new Date().getFullYear()} TelegramAIBot</p>
+        </div>
+      </footer>
+    </div>
+  )
+}

@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { detectLanguage } from './index'
 
 import en from './locales/en.json'
 import ru from './locales/ru.json'
@@ -30,5 +32,33 @@ describe('translations', () => {
       expect(placeholders(locales.en[key]), key).toEqual(placeholders(text))
       expect(placeholders(locales.ru[key]), key).toEqual(placeholders(text))
     }
+  })
+})
+
+describe('language detection', () => {
+  const browser = (languages: string[]) => vi.stubGlobal('navigator', { language: languages[0], languages })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('takes the first preferred browser language the site has', () => {
+    browser(['de-DE', 'ru-RU', 'en'])
+    expect(detectLanguage()).toBe('ru')
+    browser(['en-US', 'uk'])
+    expect(detectLanguage()).toBe('en')
+    browser(['uk-UA'])
+    expect(detectLanguage()).toBe('uk')
+  })
+
+  it('falls back to Ukrainian when none of them is supported', () => {
+    browser(['de-DE', 'fr'])
+    expect(detectLanguage()).toBe('uk')
+  })
+
+  it('prefers the language the visitor chose on the site', () => {
+    browser(['ru-RU'])
+    localStorage.setItem('language', 'en')
+    expect(detectLanguage()).toBe('en')
   })
 })

@@ -22,13 +22,20 @@ function safeGet(): string | null {
   }
 }
 
-/** Saved choice, else the browser language, else Ukrainian (the default of the product). */
+/** Saved choice, else the first of the browser's preferred languages that the site has (uk / en / ru), else Ukrainian
+ * (the default of the product). */
 export function detectLanguage(): LanguageCode {
   const codes = LANGUAGES.map((l) => l.code) as string[]
   const saved = safeGet()
   if (saved && codes.includes(saved)) return saved as LanguageCode
-  const browser = (typeof navigator !== 'undefined' ? navigator.language : '').slice(0, 2).toLowerCase()
-  return (codes.includes(browser) ? browser : 'uk') as LanguageCode
+  if (typeof navigator !== 'undefined') {
+    const preferred = navigator.languages?.length ? navigator.languages : [navigator.language]
+    for (const tag of preferred) {
+      const code = (tag ?? '').slice(0, 2).toLowerCase()
+      if (codes.includes(code)) return code as LanguageCode
+    }
+  }
+  return 'uk'
 }
 
 export function setLanguage(code: LanguageCode) {

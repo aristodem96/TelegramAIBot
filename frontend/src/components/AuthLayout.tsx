@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -7,9 +8,15 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex items-center justify-end gap-2 p-4">
-        <LanguageSwitch />
-        <ThemeToggle />
+      <header className="flex items-center gap-2 p-4">
+        <Link to="/" className="flex items-center gap-2 font-semibold">
+          <img src="/favicon.svg" alt="" className="size-7" />
+          TelegramAIBot
+        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageSwitch />
+          <ThemeToggle />
+        </div>
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pb-12 sm:items-center">{children}</main>
     </div>

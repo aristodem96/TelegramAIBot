@@ -123,3 +123,102 @@
 .rdp-root .rdp-selected .rdp-day_button:hover:not(:disabled) {
   background: var(--primary);
 }
+
+/* ---- Landing page (ADR-032): CSS-only motion, switched off by `prefers-reduced-motion` ---- */
+@keyframes lp-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -14px, 0); }
+}
+@keyframes lp-blob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(40px, -30px, 0) scale(1.12); }
+  66% { transform: translate3d(-30px, 30px, 0) scale(0.94); }
+}
+@keyframes lp-shine {
+  to { background-position: 200% center; }
+}
+@keyframes lp-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lp-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(var(--lp-fill, 0.7)); }
+}
+@keyframes lp-caret {
+  50% { opacity: 0; }
+}
+@keyframes lp-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 45%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+
+.lp-gradient-text {
+  background: linear-gradient(100deg, var(--primary), oklch(0.7 0.18 305), oklch(0.72 0.15 200), var(--primary));
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-shine 6s linear infinite;
+}
+.lp-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.35;
+  animation: lp-blob 18s ease-in-out infinite;
+  pointer-events: none;
+}
+.dark .lp-blob { opacity: 0.28; }
+.lp-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklch, var(--foreground) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 6%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black, transparent 75%);
+}
+.lp-fade { mask-image: linear-gradient(to bottom, black 55%, transparent 100%); }
+.lp-float { animation: lp-float 7s ease-in-out infinite; }
+.lp-pop { opacity: 0; animation: lp-pop 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.lp-bar { transform-origin: left; transform: scaleX(0); animation: lp-bar 1.6s 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.lp-caret { animation: lp-caret 1s step-end infinite; }
+.lp-pulse { animation: lp-pulse 1.8s ease-out infinite; }
+
+/* Blocks appear when scrolled into view (hook `useReveal`). Without JS support they are simply visible. */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: var(--lp-delay, 0ms);
+}
+.lp-reveal[data-in] { opacity: 1; transform: none; }
+
+/* A card that lights up under the pointer. */
+.lp-spot { position: relative; overflow: hidden; transition: transform 0.25s ease, border-color 0.25s ease; }
+.lp-spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklch, var(--primary) 16%, transparent), transparent 60%);
+  pointer-events: none;
+}
+.lp-spot:hover { transform: translateY(-4px); border-color: color-mix(in oklch, var(--primary) 45%, var(--border)); }
+.lp-spot:hover::before { opacity: 1; }
+
+.lp-faq summary { list-style: none; cursor: pointer; }
+.lp-faq summary::-webkit-details-marker { display: none; }
+.lp-faq[open] summary svg { transform: rotate(180deg); }
+.lp-faq summary svg { transition: transform 0.25s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-gradient-text, .lp-blob, .lp-float, .lp-caret, .lp-pulse { animation: none; }
+  .lp-pop { opacity: 1; animation: none; }
+  .lp-bar { transform: scaleX(var(--lp-fill, 0.7)); animation: none; }
+  .lp-reveal { opacity: 1; transform: none; transition: none; }
+  .lp-spot, .lp-spot::before, .lp-faq summary svg { transition: none; }
+  .lp-spot:hover { transform: none; }
+  html { scroll-behavior: auto; }
+}
+html { scroll-behavior: smooth; }

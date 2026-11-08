@@ -23,6 +23,7 @@ PUBLIC_PATHS = {
     "/api/v1/auth/logout",
     "/api/v1/auth/telegram",  # signed by Telegram, not by a token
     "/api/v1/auth/telegram/config",
+    "/api/v1/billing/plans",  # the landing page shows the prices (ADR-032)
 }
 
 

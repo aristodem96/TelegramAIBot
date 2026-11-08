@@ -2255,5 +2255,160 @@
         "a": "Sessions are stored encrypted and are never shown in the interface. You can delete an account from the service at any time: its session is deleted too."
       }
     }
+  },
+  "landing": {
+    "meta": {
+      "title": "TelegramAIBot — AI auto-posting for Telegram",
+      "description": "Auto-post to groups and channel comments from your own Telegram accounts: AI-written posts, schedules, joining groups, analytics."
+    },
+    "nav": {
+      "features": "Features",
+      "how": "How it works",
+      "pricing": "Pricing",
+      "faq": "FAQ",
+      "login": "Log in",
+      "register": "Get started"
+    },
+    "hero": {
+      "badge": "AI-powered Telegram auto-posting",
+      "title": "Your posts in hundreds of chats —",
+      "accent": "without the manual routine",
+      "subtitle": "Publish to groups and channel comments from your own accounts. Paste a ready post or let AI write one from your brief — the service checks every send and respects Telegram's limits.",
+      "cta": "Try it free",
+      "secondary": "How it works",
+      "note": "A trial period with no payment. Pay with crypto through CryptoBot."
+    },
+    "trust": {
+      "tg": "Your Telegram accounts",
+      "ai": "Posts by Claude AI",
+      "crypto": "Pay with CryptoBot",
+      "lang": "Українська · English · Русский"
+    },
+    "mock": {
+      "window": "Campaign · control panel",
+      "campaign": "Weekend sale",
+      "running": "Running",
+      "progress": "36 of 50 planned messages sent",
+      "aiLabel": "Post written by AI",
+      "aiPost": "This weekend only — 20% off every new order. Hurry up, the offer ends on Sunday!",
+      "p1": "Group “Marketing & SMM” — sent",
+      "p2": "Comments of “Market News” channel — sent",
+      "p3": "Chat “Business Community” — sent"
+    },
+    "features": {
+      "title": "Everything for posting in one dashboard",
+      "subtitle": "From connecting accounts to analysing the results.",
+      "f1": {
+        "t": "Groups and channel comments",
+        "d": "Publish to groups and under channel posts from your own accounts, keeping formatting and Premium emoji."
+      },
+      "f2": {
+        "t": "AI-written posts",
+        "d": "Describe the task and Claude writes a unique text for every send. Or paste your own post."
+      },
+      "f3": {
+        "t": "Schedules and campaigns",
+        "d": "One-off and recurring sends, time windows, delays between sends and automatic recovery after pauses."
+      },
+      "f4": {
+        "t": "Joining groups and folders",
+        "d": "Bulk joining by links and folders with safe intervals. New chats are available to campaigns right away."
+      },
+      "f5": {
+        "t": "Many accounts together",
+        "d": "Connect dozens of accounts: activity between sends, chats among themselves and profiles that look alive."
+      },
+      "f6": {
+        "t": "Analytics",
+        "d": "How much was sent, where and why it failed — per account, chat and campaign, with CSV export."
+      }
+    },
+    "how": {
+      "title": "Launch in four steps",
+      "subtitle": "Your first campaign takes a few minutes.",
+      "s1": {
+        "t": "Connect accounts",
+        "d": "Add your Telegram accounts — sessions are stored encrypted."
+      },
+      "s2": {
+        "t": "Pick the chats",
+        "d": "Groups and channels to write to, or join new ones."
+      },
+      "s3": {
+        "t": "Add a post",
+        "d": "Paste the text or describe the task for AI, and review it before sending."
+      },
+      "s4": {
+        "t": "Start the campaign",
+        "d": "Choose a schedule — the service does the rest and shows the result."
+      }
+    },
+    "safety": {
+      "title": "Safe for your accounts",
+      "subtitle": "The service is careful: it never sends blindly and never exceeds what is allowed.",
+      "p1": {
+        "t": "Checked before sending",
+        "d": "Every post is validated for the specific account and chat: rights, length, media, stop words."
+      },
+      "p2": {
+        "t": "Limits and FloodWait",
+        "d": "Intervals, daily limits and automatic pauses when Telegram asks you to wait."
+      },
+      "p3": {
+        "t": "Data protection",
+        "d": "Sessions are stored encrypted; secrets live only in the server settings."
+      }
+    },
+    "pricing": {
+      "title": "Simple pricing",
+      "subtitle": "Pay in USDT through CryptoBot. Change your plan at any time.",
+      "popular": "Popular",
+      "period": "/ {{days}} days",
+      "choose": "Choose plan",
+      "unlimited": "unlimited",
+      "accounts": "Accounts: {{value}}",
+      "chats": "Chats per account: {{value}}",
+      "publications": "Posts per day: {{value}}",
+      "ai": "AI requests per 30 days: {{value}}",
+      "campaigns": "Active campaigns: {{value}}",
+      "analyticsLevel": {
+        "basic": "Basic analytics",
+        "full": "Full analytics",
+        "full_export": "Full analytics with CSV export"
+      }
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "subtitle": "The essentials in short.",
+      "q1": {
+        "q": "Is it safe to connect my accounts?",
+        "a": "Sessions are only stored encrypted and the service keeps to Telegram's limits. Still, Telegram does not approve of mass messaging, so follow the rules of the communities you write to."
+      },
+      "q2": {
+        "q": "Where can I publish?",
+        "a": "To groups and supergroups, and to the comments under channel posts when comments are enabled."
+      },
+      "q3": {
+        "q": "How does the AI work?",
+        "a": "You describe the task and Claude composes the post. You can see and edit it before it is sent; each account can get its own variant."
+      },
+      "q4": {
+        "q": "How do I pay?",
+        "a": "In USDT through CryptoBot: the dashboard creates an invoice and the subscription is renewed once the payment is confirmed."
+      },
+      "q5": {
+        "q": "What happens when the subscription ends?",
+        "a": "There is a grace period when everything keeps working. If you do not renew, campaigns are paused and your data stays where it is."
+      }
+    },
+    "cta": {
+      "title": "Ready to automate your posting?",
+      "subtitle": "Create an account and launch your first campaign today.",
+      "button": "Create an account",
+      "login": "I already have an account"
+    },
+    "footer": {
+      "tagline": "AI auto-posting for Telegram"
+    }
   }
 }

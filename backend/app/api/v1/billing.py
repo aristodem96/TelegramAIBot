@@ -46,8 +46,8 @@ MaybePay = Annotated[CryptoPayClient | None, Depends(get_cryptopay_optional)]
 
 
 @router.get("/plans")
-async def plans(user: CurrentUser, db: Db) -> list[PlanOut]:
-    """Tariffs the user can choose from, the cheapest first."""
+async def plans(db: Db) -> list[PlanOut]:
+    """Tariffs the user can choose from, the cheapest first. Public: the landing page shows the prices (ADR-032)."""
     return [PlanOut.model_validate(p) for p in await list_plans(db)]
 
 

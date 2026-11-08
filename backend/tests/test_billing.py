@@ -242,8 +242,9 @@ async def test_plans_api(api, db):
     user = await new_user(db)
     await ensure_default_plans(db)
     await db.commit()
-    assert (await api.get("/api/v1/billing/plans")).status_code == 401
-    r = await api.get("/api/v1/billing/plans", headers=auth(user))
+    r = await api.get("/api/v1/billing/plans")  # public: the landing page shows the prices
+    assert r.status_code == 200
+    assert (await api.get("/api/v1/billing/plans", headers=auth(user))).json() == r.json()
     assert r.status_code == 200
     plans = r.json()
     assert [p["code"] for p in plans] == ["start", "pro", "business"]
