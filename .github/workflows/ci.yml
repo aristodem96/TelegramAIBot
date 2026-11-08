@@ -121,6 +121,8 @@ jobs:
 
   deploy:
     needs: images
+    # Off until the server is ready: set the repository variable DOMAIN (deploy/GO-LIVE.md, step 8).
+    if: ${{ vars.DOMAIN != '' }}
     runs-on: ubuntu-latest
     # Add required reviewers to this environment in the repository settings to approve every deploy by hand.
     environment: production

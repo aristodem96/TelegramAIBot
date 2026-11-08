@@ -10,6 +10,7 @@
 - [Архітектура](docs/01-architecture.md)
 - [Архітектурні рішення (ADR)](docs/02-decisions.md)
 - [Роадмап](docs/03-roadmap.md)
+- [Запуск у світ: GitHub, сервер, домен, HTTPS](deploy/GO-LIVE.md) · [деплой і бекапи](deploy/README.md)
 - [Безпека](docs/04-security.md)
 - [Ліміти Telegram](docs/05-telegram-limits.md)
 - Модулі: [акаунти](docs/modules/accounts.md) · [постинг і валідація](docs/modules/posting.md) ·
