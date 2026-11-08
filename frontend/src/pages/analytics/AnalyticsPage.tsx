@@ -8,6 +8,7 @@ import { CampaignsTab } from './CampaignsTab'
 import { ChatsTab } from './ChatsTab'
 import { ErrorsTab } from './ErrorsTab'
 import { FilterBar } from './FilterBar'
+import { ExportMenu } from './level'
 import { usePeriod } from './period'
 
 const TABS = ['accounts', 'chats', 'campaigns', 'errors'] as const
@@ -26,6 +27,7 @@ export function AnalyticsPage() {
         <p className="text-sm text-muted-foreground">{t('analytics.subtitle')}</p>
       </div>
       <FilterBar period={period} />
+      <ExportMenu query={period.query} current={tab ?? ''} />
       <nav className="flex gap-1 overflow-x-auto border-b" aria-label={t('analytics.sections')}>
         {TABS.map((key) => (
           <NavLink

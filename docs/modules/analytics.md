@@ -108,3 +108,12 @@
   Premium-постом без заміни емодзі й акаунт без Premium) (🟠); `flood_wait_frequent` (≥ `PROBLEM_FLOOD_COUNT` = 3 за добу) (🟡).
   «Підписка / ліміт тарифу» — у Фазі 6. API: `GET /problems` (відкриті, критичні першими), `GET /problems/summary` (лічильники для бейджа).
   Панель: блок «Проблеми» на дашборді (порада, посилання на акаунт / кампанію, «Виключити» / «Вийти з групи» для проблем групи) і бейдж біля «Головна».
+
+## Рівні за тарифом і експорт (ADR-028)
+- `Plan.analytics`: `basic` / `full` / `full_export`. Перевірка в API: `require_analytics` (`services/billing/limits.py`); відмова — 402 `ANALYTICS_LEVEL`
+  (`params`: `feature` = `period` / `details` / `export`, `plan` — найдешевший тариф з потрібним рівнем, `level`, для періоду `max_days`).
+- `basic`: період не довший за 30 днів (всі `/analytics/*` зі зведеннями й списками); `full`: `/analytics/accounts/{id}`, `/chats/{id}`, `/campaigns/{id}` і період до 366 днів.
+- `full_export`: `GET /analytics/export/{kind}` (`publications` — усі відправки періоду, `errors` — за кодами, `accounts`, `chats`, `campaigns`); фільтри ті самі, що в зведеннях
+  (`date_from`, `date_to`, `premium`, `account_id`, `campaign_id`; для `publications` ще `status`). UTF-8 з BOM, роздільник — кома, час у ISO. Ліміт — 50 000 рядків відправок.
+- Закінчена підписка зберігає рівень; без `BILLING_ENFORCE` обмежень немає (демо, тести). Панель: `analytics_level` у `GET /billing/subscription`.
+

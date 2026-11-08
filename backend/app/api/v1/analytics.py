@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, Db, Paging, get_owned_or_404
+from app.api.deps import CurrentUser, Db, Paging, client_ip, get_owned_or_404
 from app.api.errors import NotFound
 from app.models import Campaign, TgAccount
 from app.models.enums import AccountStatus, CampaignStatus, ChatType, PublicationStatus
@@ -19,9 +19,11 @@ from app.schemas.analytics import (
     OverviewOut,
 )
 from app.schemas.common import Page
-from app.services.analytics import stats
-from app.services.analytics.period import resolve_period
+from app.services.analytics import export, stats
+from app.services.analytics.period import Period, resolve_period
 from app.services.analytics.stats import Scope
+from app.services.billing.limits import ANALYTICS_BASIC_DAYS, require_analytics
+from app.services.events import audit
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -29,8 +31,15 @@ _FROM = Query(description="Start of the period (inclusive). Without a zone: the 
 _TO = Query(description="End of the period (exclusive). Default: the end of today in the user's time zone")
 
 
+async def check_period(db: Db, user_id: int, period: Period) -> None:
+    """The basic analytics level looks at most `ANALYTICS_BASIC_DAYS` days at a time (ADR-028)."""
+    if period.end - period.start > timedelta(days=ANALYTICS_BASIC_DAYS):
+        await require_analytics(db, user_id, "full", "period", max_days=ANALYTICS_BASIC_DAYS)
+
+
 async def get_scope(
     user: CurrentUser,
+    db: Db,
     date_from: Annotated[datetime | None, _FROM] = None,
     date_to: Annotated[datetime | None, _TO] = None,
     account_id: Annotated[list[int] | None, Query(description="Only these accounts")] = None,
@@ -39,6 +48,7 @@ async def get_scope(
 ) -> Scope:
     """The user, the period and the filters shared by every statistics request."""
     period = resolve_period(date_from, date_to, user.timezone)
+    await check_period(db, user.id, period)
     return Scope(user.id, period, account_id or None, premium, campaign_id or None)
 
 
@@ -47,11 +57,14 @@ ScopeDep = Annotated[Scope, Depends(get_scope)]
 
 async def get_period_scope(
     user: CurrentUser,
+    db: Db,
     date_from: Annotated[datetime | None, _FROM] = None,
     date_to: Annotated[datetime | None, _TO] = None,
 ) -> Scope:
     """For the detail pages of one object: only the period (the object itself is the filter)."""
-    return Scope(user.id, resolve_period(date_from, date_to, user.timezone))
+    period = resolve_period(date_from, date_to, user.timezone)
+    await check_period(db, user.id, period)
+    return Scope(user.id, period)
 
 
 PeriodDep = Annotated[Scope, Depends(get_period_scope)]
@@ -89,6 +102,7 @@ async def list_account_stats(
 @router.get("/accounts/{account_id}")
 async def get_account_stats(account_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> AccountStatsDetailOut:
     """One account: numbers, chart, Premium history, FloodWait events, error groups and how it works in each chat."""
+    await require_analytics(db, user.id, "full", "details")
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
     return await stats.account_detail(db, scope, account)
 
@@ -110,9 +124,10 @@ async def list_chat_stats(
 
 
 @router.get("/chats/{chat_id}")
-async def get_chat_stats(chat_id: int, scope: PeriodDep, db: Db) -> ChatStatsDetailOut:
+async def get_chat_stats(chat_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> ChatStatsDetailOut:
     """One chat: its accounts (who can write, who posts), chart, error groups. 404 when none of the user's accounts
     is in it."""
+    await require_analytics(db, user.id, "full", "details")
     detail = await stats.chat_detail(db, scope, chat_id)
     if detail is None:
         raise NotFound()
@@ -141,6 +156,7 @@ async def list_campaign_stats(
 @router.get("/campaigns/{campaign_id}")
 async def get_campaign_stats(campaign_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> CampaignStatsDetailOut:
     """One campaign: progress (all time), the period's numbers, the split by chat and account, next runs."""
+    await require_analytics(db, user.id, "full", "details")
     campaign = await get_owned_or_404(db, Campaign, campaign_id, user.id)
     return await stats.campaign_detail(db, scope, campaign)
 
@@ -161,3 +177,47 @@ async def get_error_summary(
     scoped = Scope(scope.user_id, scope.period, scope.account_ids, scope.premium, scope.campaign_ids, chat_id)
     statuses = tuple(status) if status else stats.ERROR_STATUSES
     return await stats.error_summary(db, scoped, statuses, code)
+
+
+ExportKind = Literal["publications", "errors", "accounts", "chats", "campaigns"]
+
+
+@router.get("/export/{kind}", response_class=Response, responses={200: {"content": {"text/csv": {}}}})
+async def export_csv(
+    kind: ExportKind,
+    scope: ScopeDep,
+    db: Db,
+    user: CurrentUser,
+    request: Request,
+    status: Annotated[list[PublicationStatus] | None, Query(description="publications only: these outcomes")] = None,
+) -> Response:
+    """The statistics of the period (and the filters of the dashboard) as a CSV file for a spreadsheet: `publications`
+    (every send), `errors` (grouped), `accounts`, `chats`, `campaigns`. Plan level `full_export` (ADR-028). The file is
+    UTF-8 with BOM; sends are cut at 50 000 rows (`X-Export-Truncated: true`). Every export goes to the audit log."""
+    await require_analytics(db, user.id, "full_export", "export")
+    truncated = False
+    if kind == "publications":
+        (headers, rows), truncated = await export.publications_table(db, scope, status)
+    elif kind == "errors":
+        headers, rows = await export.errors_table(db, scope)
+    elif kind == "accounts":
+        headers, rows = await export.accounts_table(db, scope)
+    elif kind == "chats":
+        headers, rows = await export.chats_table(db, scope)
+    else:
+        headers, rows = await export.campaigns_table(db, scope)
+    audit(db, user.id, "analytics.export", "user", user.id, ip=client_ip(request), kind=kind, rows=len(rows),
+          truncated=truncated)  # fmt: skip
+    await db.commit()
+    tz = scope.period.tz
+    first = scope.period.start.astimezone(tz).date()
+    last = (scope.period.end - timedelta(seconds=1)).astimezone(tz).date()
+    return Response(
+        content=export.to_csv(headers, rows),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{kind}_{first}_{last}.csv"',
+            "X-Export-Truncated": "true" if truncated else "false",
+            "Cache-Control": "no-store",
+        },
+    )

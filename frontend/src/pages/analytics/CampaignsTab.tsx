@@ -1,7 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
@@ -13,6 +12,7 @@ import { Num, Pager } from './common'
 import type { usePeriod } from './period'
 import { useCampaignStats } from './queries'
 import { formatRate } from './StatTile'
+import { DetailLink } from './level'
 
 const PAGE_SIZE = 50
 export const campaignVariant = { draft: 'muted', active: 'success', paused: 'warning', finished: 'default' } as const
@@ -49,9 +49,9 @@ export function CampaignsTab({ period }: { period: ReturnType<typeof usePeriod> 
               {items.map((c) => (
                 <tr key={c.id}>
                   <td className="p-3">
-                    <Link to={period.keep(`/analytics/campaigns/${c.id}`)} className="font-medium hover:underline">
+                    <DetailLink to={period.keep(`/analytics/campaigns/${c.id}`)} className="font-medium hover:underline">
                       {c.name}
-                    </Link>
+                    </DetailLink>
                     <div className="mt-1">
                       <Badge variant={campaignVariant[c.status]}>{t(`campaignView.status.${c.status}`)}</Badge>
                     </div>

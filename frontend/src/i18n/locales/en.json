@@ -225,7 +225,8 @@
     "ALREADY_DISABLED": "The account is already switched off.",
     "NOT_DISABLED_BY_ADMIN": "The account is not switched off by the administration.",
     "POST_NOT_BLOCKED": "The post is not blocked.",
-    "DISABLED_BY_ADMIN": "The account is switched off by the administration; only they can switch it on."
+    "DISABLED_BY_ADMIN": "The account is switched off by the administration; only they can switch it on.",
+    "ANALYTICS_LEVEL": "Your plan does not include this part of the analytics. Choose a higher plan on the Subscription page."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1674,6 +1675,23 @@
       "noRuns": "The campaign is not active or has no more runs.",
       "byChat": "By group",
       "byAccount": "By account"
+    },
+    "locked": {
+      "details": "Detail pages are in the Pro plan and above",
+      "export": "CSV export is in the Business plan",
+      "period": "Your plan: a period up to {{days}} days. Longer is in the Pro plan"
+    },
+    "export": {
+      "what": "What to export",
+      "button": "Export CSV",
+      "truncated": "The file is cut: it holds the first 50,000 sends. Narrow the period to get everything.",
+      "kinds": {
+        "accounts": "Accounts",
+        "chats": "Groups",
+        "campaigns": "Campaigns",
+        "errors": "Errors (by code)",
+        "publications": "All sends"
+      }
     }
   },
   "problems": {

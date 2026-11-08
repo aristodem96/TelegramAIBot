@@ -8175,6 +8175,206 @@
         }
       }
     },
+    "/api/v1/analytics/export/{kind}": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Export Csv",
+        "description": "The statistics of the period (and the filters of the dashboard) as a CSV file for a spreadsheet: `publications`\n(every send), `errors` (grouped), `accounts`, `chats`, `campaigns`. Plan level `full_export` (ADR-028). The file is\nUTF-8 with BOM; sends are cut at 50 000 rows (`X-Export-Truncated: true`). Every export goes to the audit log.",
+        "operationId": "export_csv",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "publications",
+                "errors",
+                "accounts",
+                "chats",
+                "campaigns"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicationStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "publications only: these outcomes",
+              "title": "Status"
+            },
+            "description": "publications only: these outcomes"
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago",
+              "title": "Date From"
+            },
+            "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End of the period (exclusive). Default: the end of today in the user's time zone",
+              "title": "Date To"
+            },
+            "description": "End of the period (exclusive). Default: the end of today in the user's time zone"
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these accounts",
+              "title": "Account Id"
+            },
+            "description": "Only these accounts"
+          },
+          {
+            "name": "premium",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only Premium (true) or only regular (false) accounts",
+              "title": "Premium"
+            },
+            "description": "Only Premium (true) or only regular (false) accounts"
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these campaigns",
+              "title": "Campaign Id"
+            },
+            "description": "Only these campaigns"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/plans": {
       "get": {
         "tags": [
@@ -28098,6 +28298,15 @@
             },
             "type": "array",
             "title": "Limits"
+          },
+          "analytics_level": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "full",
+              "full_export"
+            ],
+            "title": "Analytics Level"
           }
         },
         "type": "object",
@@ -28107,7 +28316,8 @@
           "started_at",
           "active_until",
           "grace_until",
-          "limits"
+          "limits",
+          "analytics_level"
         ],
         "title": "SubscriptionOut",
         "description": "The current plan, state and how much of each limit is used (ADR-026)."

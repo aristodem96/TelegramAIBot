@@ -1,7 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
@@ -15,6 +14,7 @@ import { LastError, Num, Pager, useDebounced, useDuration } from './common'
 import type { usePeriod } from './period'
 import { useAccountStats, type AccountListFilters } from './queries'
 import { formatRate } from './StatTile'
+import { DetailLink } from './level'
 
 const PAGE_SIZE = 50
 const statusVariant = { active: 'success', paused: 'warning', dead: 'danger', disconnected: 'muted' } as const
@@ -90,9 +90,9 @@ export function AccountsTab({ period }: { period: ReturnType<typeof usePeriod> }
               {items.map((a) => (
                 <tr key={a.id}>
                   <td className="min-w-44 p-3">
-                    <Link to={period.keep(`/analytics/accounts/${a.id}`)} className="font-medium hover:underline">
+                    <DetailLink to={period.keep(`/analytics/accounts/${a.id}`)} className="font-medium hover:underline">
                       {a.name}
-                    </Link>
+                    </DetailLink>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {a.is_premium && <Badge variant="default">⭐ Premium</Badge>}
                       <Badge variant={statusVariant[a.status]}>{t(`status.${a.status}`)}</Badge>

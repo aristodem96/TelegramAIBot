@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Payment, Plan
 from app.models.enums import LimitKind
 from app.schemas.billing import LimitUsageOut, PaymentOut, PlanOut, SubscriptionOut
+from app.services.billing.limits import enforced
 from app.services.billing.subscription import get_entitlement
 from app.services.billing.usage import get_usage
 
@@ -24,6 +25,7 @@ async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
         active_until=ent.active_until,
         grace_until=ent.grace_until,
         limits=limits,
+        analytics_level=ent.plan.analytics if enforced() else "full_export",  # type: ignore[arg-type]
     )
 
 

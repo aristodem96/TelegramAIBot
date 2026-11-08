@@ -1439,6 +1439,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/export/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Csv
+         * @description The statistics of the period (and the filters of the dashboard) as a CSV file for a spreadsheet: `publications`
+         *     (every send), `errors` (grouped), `accounts`, `chats`, `campaigns`. Plan level `full_export` (ADR-028). The file is
+         *     UTF-8 with BOM; sends are cut at 50 000 rows (`X-Export-Truncated: true`). Every export goes to the audit log.
+         */
+        get: operations["export_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/plans": {
         parameters: {
             query?: never;
@@ -6733,6 +6755,11 @@ export interface components {
             grace_until: string | null;
             /** Limits */
             limits: components["schemas"]["LimitUsageOut"][];
+            /**
+             * Analytics Level
+             * @enum {string}
+             */
+            analytics_level: "basic" | "full" | "full_export";
         };
         /**
          * SubscriptionState
@@ -12002,6 +12029,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorSummaryOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_csv: {
+        parameters: {
+            query?: {
+                /** @description publications only: these outcomes */
+                status?: components["schemas"]["PublicationStatus"][] | null;
+                /** @description Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago */
+                date_from?: string | null;
+                /** @description End of the period (exclusive). Default: the end of today in the user's time zone */
+                date_to?: string | null;
+                /** @description Only these accounts */
+                account_id?: number[] | null;
+                /** @description Only Premium (true) or only regular (false) accounts */
+                premium?: boolean | null;
+                /** @description Only these campaigns */
+                campaign_id?: number[] | null;
+            };
+            header?: never;
+            path: {
+                kind: "publications" | "errors" | "accounts" | "chats" | "campaigns";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

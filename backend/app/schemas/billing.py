@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -37,6 +38,8 @@ class SubscriptionOut(ApiModel):
     active_until: datetime | None
     grace_until: datetime | None
     limits: list[LimitUsageOut]
+    # What the panel may offer in the analytics now (ADR-028): the plan's level, or everything when billing is off.
+    analytics_level: Literal["basic", "full", "full_export"]
 
 
 class CheckoutIn(BaseModel):

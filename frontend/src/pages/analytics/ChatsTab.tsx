@@ -1,7 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
@@ -15,6 +14,7 @@ import { LastError, Num, Pager, useDebounced } from './common'
 import type { usePeriod } from './period'
 import { useChatStats, type ChatListFilters } from './queries'
 import { formatRate } from './StatTile'
+import { DetailLink } from './level'
 
 const PAGE_SIZE = 50
 
@@ -88,9 +88,9 @@ export function ChatsTab({ period }: { period: ReturnType<typeof usePeriod> }) {
               {items.map((c) => (
                 <tr key={c.id}>
                   <td className="max-w-64 p-3">
-                    <Link to={period.keep(`/analytics/chats/${c.id}`)} className="font-medium hover:underline">
+                    <DetailLink to={period.keep(`/analytics/chats/${c.id}`)} className="font-medium hover:underline">
                       {c.title}
-                    </Link>
+                    </DetailLink>
                     <p className="truncate text-xs text-muted-foreground">
                       {c.username ? `@${c.username}` : t(`chatType.${c.type}`)}
                     </p>

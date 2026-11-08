@@ -21,6 +21,7 @@ SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
 PLAN_LIMIT = "PLAN_LIMIT"
 FEATURE_RESTRICTED = "FEATURE_RESTRICTED"
 MAINTENANCE = "MAINTENANCE"
+ANALYTICS_LEVEL = "ANALYTICS_LEVEL"
 MAINTENANCE_RECHECK = timedelta(minutes=5)
 
 # The feature an admin can forbid that a limit kind belongs to.
@@ -48,6 +49,12 @@ class SubscriptionExpired(BillingLimitError):
 
 class PlanLimitError(BillingLimitError):
     code = PLAN_LIMIT
+
+
+class AnalyticsLevelError(BillingLimitError):
+    """The analytics level of the plan does not include this (ADR-028); `params`: `feature`, `needed`, `level`."""
+
+    code = ANALYTICS_LEVEL
 
 
 def enforced() -> bool:
@@ -188,3 +195,33 @@ async def send_gate(db: AsyncSession, user_id: int, now: datetime | None = None)
         .limit(1)
     )
     return SendGate(PLAN_LIMIT, (edge or now) + usage.PUBLICATIONS_WINDOW)
+
+
+# ---- analytics levels of the plan (ADR-028) ----
+
+ANALYTICS_LEVELS = ("basic", "full", "full_export")
+ANALYTICS_BASIC_DAYS = 30  # the longest period the basic level may look at
+# The cheapest plan that has a level, for the "available in the Pro plan" hint.
+ANALYTICS_PLAN = {"basic": "start", "full": "pro", "full_export": "business"}
+
+
+def _rank(level: str) -> int:
+    return ANALYTICS_LEVELS.index(level) if level in ANALYTICS_LEVELS else 0
+
+
+async def analytics_level(db: AsyncSession, user_id: int) -> str:
+    """What the user's plan includes: `basic`, `full` or `full_export`. Everything when billing is not enforced.
+    An ended subscription keeps its level: the history stays readable."""
+    if not enforced():
+        return "full_export"
+    return (await get_entitlement(db, user_id)).plan.analytics
+
+
+async def require_analytics(db: AsyncSession, user_id: int, needed: str, feature: str, **params: object) -> None:
+    """Refuse a feature above the plan's analytics level (`feature`: details / period / export)."""
+    level = await analytics_level(db, user_id)
+    if _rank(level) < _rank(needed):
+        raise AnalyticsLevelError(
+            "The analytics level of your plan does not include this",
+            params={"feature": feature, "needed": needed, "plan": ANALYTICS_PLAN[needed], "level": level, **params},
+        )
