@@ -107,4 +107,3 @@ async def delete_ai_chat(chat_id: int, user: CurrentUser, db: Db) -> None:
     chat = await get_owned_or_404(db, AiChat, chat_id, user.id)
     await db.delete(chat)
     await db.commit()
-
