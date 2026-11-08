@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bot,
+  CircleHelp,
   CreditCard,
   FileText,
   History,
@@ -38,5 +39,6 @@ export const NAV: NavItem[] = [
   { key: 'analytics', path: '/analytics', icon: BarChart3, ready: true },
   { key: 'billing', path: '/billing', icon: CreditCard, ready: true },
   { key: 'admin', path: '/admin', icon: Shield, ready: true, roles: ['admin', 'owner'] },
+  { key: 'faq', path: '/faq', icon: CircleHelp, ready: true },
   { key: 'settings', path: '/settings', icon: Settings, ready: true },
 ]

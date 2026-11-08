@@ -33,6 +33,7 @@
     "interaction": "Account interaction",
     "analytics": "Analytics",
     "billing": "Subscription",
+    "faq": "FAQ",
     "settings": "Settings",
     "admin": "Admin"
   },
@@ -2179,5 +2180,80 @@
   "service": {
     "maintenance": "Maintenance: sending is paused for now.",
     "announcement": "Announcement"
+  },
+  "faq": {
+    "title": "FAQ: how it all works",
+    "subtitle": "A short guide to the menu sections, the path from connecting an account to a running campaign, and answers to common questions.",
+    "menuTitle": "What each menu section is for",
+    "menu": {
+      "dashboard": "An overview: what needs attention (errors, accounts with problems) and the state of your subscription. Start your day here.",
+      "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium, spam block and each account’s limits. Everything in the service is done on behalf of these accounts.",
+      "chats": "Groups and channels your accounts are in (after a sync). These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
+      "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
+      "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
+      "ai": "AI writes posts from your task and brand description. Templates let you repeat a task that worked, and the counter shows the cost. What it writes can be edited and saved as a post.",
+      "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create, start, pause and stop mailings here.",
+      "history": "Every send: what went where and from whom, what failed and why. Failed sends can be retried.",
+      "profiles": "Change the name, bio, username and avatar of several accounts at once: from a template or with AI, with a preview and a rollback.",
+      "interaction": "A group of accounts that message each other, react and browse chats and channels. AI writes the replies according to each account’s persona. It makes accounts look alive.",
+      "analytics": "How much was sent, and where and why it failed: by account, chat and campaign. The level of detail and CSV export depend on your plan.",
+      "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
+      "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login."
+    },
+    "flowTitle": "The path from an account to a running campaign",
+    "flowIntro": "This is how a typical launch goes. Every step has its own menu section.",
+    "flow": {
+      "s1": {
+        "t": "Connect accounts",
+        "d": "Accounts: upload a .session or log in by phone number. Check the status is “working” and set limits if needed."
+      },
+      "s2": {
+        "t": "Pull in the chats",
+        "d": "Sync the accounts: their groups and channels appear under Chats and groups. Need a new group? Join it through Joining groups."
+      },
+      "s3": {
+        "t": "Prepare the content",
+        "d": "In Posts and media write a post (or paste it from Telegram with its Premium emoji) and check it for the account and chat. Or create a template in AI so that AI writes the posts."
+      },
+      "s4": {
+        "t": "Create a campaign",
+        "d": "The wizard has seven steps: Basics → What to publish → Accounts → Where → Schedule → Options → Review. The last step shows what is wrong before you save."
+      },
+      "s5": {
+        "t": "Start it",
+        "d": "“Save and start”, or save as a draft if you are not ready. At the start time the worker queues the sends and goes through them with pauses between messages of one account; different accounts work at the same time."
+      },
+      "s6": {
+        "t": "Watch the result",
+        "d": "Publication history shows what went out and what did not, with the reason. Analytics and the “Needs attention” block on the home page point to problems. A campaign can be paused and edited."
+      }
+    },
+    "qaTitle": "Common questions",
+    "qa": {
+      "q1": {
+        "q": "Why did a send fail?",
+        "a": "Open Publication history: every failed send has its reason in plain words. Most often it is no right to write in the chat, slow mode, a Telegram restriction on the account (spam block, FloodWait) or a dead session. Failed sends can be retried."
+      },
+      "q2": {
+        "q": "Which time does the schedule use?",
+        "a": "The start time and cron are read in the campaign’s time zone. By default it is your time zone from Settings. An empty start time means “right after the start”."
+      },
+      "q3": {
+        "q": "How does an AI campaign work?",
+        "a": "It needs a template from the AI section. “With approval”: a generated post waits for your approval, otherwise the run is postponed. “Automatic”: posts that pass the check are published without a review. The buffer of posts (1–10) sets how many ready posts to keep ahead."
+      },
+      "q4": {
+        "q": "What if one account cannot send?",
+        "a": "The campaign options have “If an account fails, try another”. Then another account that can write in that chat takes the send."
+      },
+      "q5": {
+        "q": "What happens when the subscription ends?",
+        "a": "Campaigns stop. While there is a trial or paid days left, a banner tells you how many. Choose a plan in Subscription and pay in crypto through CryptoBot."
+      },
+      "q6": {
+        "q": "Is it safe to hand over account sessions?",
+        "a": "Sessions are stored encrypted and are never shown in the interface. You can delete an account from the service at any time: its session is deleted too."
+      }
+    }
   }
 }

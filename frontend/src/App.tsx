@@ -30,6 +30,7 @@ import { CampaignPage } from '@/pages/campaigns/CampaignPage'
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage'
 import { ChatsPage } from '@/pages/chats/ChatsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { FaqPage } from '@/pages/FaqPage'
 import { HistoryPage } from '@/pages/history/HistoryPage'
 import { GroupPage } from '@/pages/interaction/GroupPage'
 import { InteractionPage } from '@/pages/interaction/InteractionPage'
@@ -131,6 +132,7 @@ export default function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="billing" element={<BillingPage />} />
+          <Route path="faq" element={<FaqPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
