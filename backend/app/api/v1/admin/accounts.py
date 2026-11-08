@@ -8,9 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import Admin, Db, Owner, Paging, client_ip
 from app.api.errors import NotFound
 from app.api.naming import account_name
+from app.api.v1.accounts import CountryParam
 from app.api.v1.admin.common import audit_of, emails, grouped
 from app.models import AccountChat, AccountEvent, Campaign, CampaignAccount, Chat, Publication, TgAccount, User
 from app.models.enums import AccountStatus, CampaignStatus, PublicationStatus, SpamStatus
+from app.schemas.accounts import CountryCount
 from app.schemas.admin_moderation import (
     AdminAccountChat,
     AdminAccountDetail,
@@ -24,6 +26,7 @@ from app.schemas.admin_moderation import (
 )
 from app.schemas.common import Page
 from app.services.admin import moderation as service
+from app.services.telegram.country import country_counts, country_filter
 
 router = APIRouter(prefix="/accounts", tags=["admin"])
 
@@ -82,6 +85,9 @@ async def _rows(db: AsyncSession, accounts: list[TgAccount]) -> list[AdminAccoun
             phone=a.phone,
             username=a.username,
             is_premium=a.is_premium,
+            phone_country=a.phone_country,
+            login_country=a.login_country,
+            login_country_code=a.login_country_code,
             status=a.status,
             paused_until=a.paused_until,
             last_error=a.last_error,
@@ -108,6 +114,7 @@ async def admin_list_accounts(
     status: AccountStatus | None = None,
     premium: bool | None = None,
     spam: Annotated[SpamStatus | None, Query(description="The last @SpamBot answer")] = None,
+    country: CountryParam = None,
     sort: Annotated[str, Query(pattern="^-?(id|created_at|last_connected_at|status)$")] = "-id",
 ) -> Page[AdminAccountRow]:
     """Every Telegram account of the service. Filters combine."""
@@ -134,12 +141,20 @@ async def admin_list_accounts(
         where.append(TgAccount.is_premium.is_(premium))
     if spam:
         where.append(TgAccount.spam_status == spam)
+    if country:
+        where.append(country_filter(country))
     base = select(TgAccount).join(User, User.id == TgAccount.user_id).where(*where)
     total = await db.scalar(select(func.count()).select_from(base.with_only_columns(TgAccount.id).subquery())) or 0
     column = SORTS[sort.lstrip("-")]
     order = column.desc().nulls_last() if sort.startswith("-") else column.asc().nulls_last()
     found = list(await db.scalars(base.order_by(order, TgAccount.id.desc()).limit(paging.limit).offset(paging.offset)))
     return Page[AdminAccountRow](items=await _rows(db, found), total=total, limit=paging.limit, offset=paging.offset)
+
+
+@router.get("/countries")
+async def admin_account_countries(db: Db) -> list[CountryCount]:
+    """Accounts of every user by the country of their phone number, the most first."""
+    return await country_counts(db)
 
 
 async def _detail(db: AsyncSession, account_id: int) -> AdminAccountDetail:

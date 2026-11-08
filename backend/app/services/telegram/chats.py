@@ -23,6 +23,7 @@ from app.models.enums import AccountEventType, AccountStatus, ChatType
 from app.services.events import account_event
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError
 from app.services.telegram.client import client_for_account
+from app.services.telegram.country import fetch_login_place, phone_country, store_login_place
 from app.services.telegram.folders import fetch_folders, store_folders
 from app.services.telegram.rights import RIGHT_NAMES, banned_rights_to_dict, effective_rights
 
@@ -226,6 +227,7 @@ async def sync_account_chats(db: AsyncSession, account: TgAccount, client: Teleg
         if not await client.is_user_authorized():
             raise tg_errors.AuthKeyUnregisteredError(request=None)
         me = await client.get_me()
+        place = await fetch_login_place(client)
         groups = await fetch_groups(client)
         try:
             folders = await fetch_folders(client, {g.tg_chat_id: g.type for g in groups})
@@ -254,6 +256,8 @@ async def sync_account_chats(db: AsyncSession, account: TgAccount, client: Teleg
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=bool(me.premium))
         account.is_premium = bool(me.premium)
     account.premium_checked_at = _now()
+    account.phone_country = phone_country(me.phone or account.phone)
+    store_login_place(account, place)
 
     result = await _store(db, account, groups)
     if folders is not None:

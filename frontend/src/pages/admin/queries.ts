@@ -267,7 +267,16 @@ export type AdminPublicationRow = components['schemas']['AdminPublicationRow']
 
 export const MODERATION_PAGE = 50
 
-export type AccountFilters = { q?: string; owner?: string; status?: string; premium?: string; spam?: string }
+export type AccountFilters = { q?: string; owner?: string; status?: string; premium?: string; spam?: string; country?: string }
+
+/** Accounts of every user per phone country (for the filter and the distribution). */
+export function useAdminAccountCountries() {
+  return useQuery({
+    queryKey: ['admin', 'accounts', 'countries'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/accounts/countries')),
+    staleTime: 60_000,
+  })
+}
 
 export function useAdminAccounts(filters: AccountFilters, page: number) {
   return useQuery({
@@ -283,6 +292,7 @@ export function useAdminAccounts(filters: AccountFilters, page: number) {
               status: (filters.status || undefined) as AdminAccountRow['status'] | undefined,
               premium: filters.premium ? filters.premium === 'yes' : undefined,
               spam: (filters.spam || undefined) as 'free' | 'limited' | 'unknown' | undefined,
+              country: filters.country || undefined,
               limit: MODERATION_PAGE,
               offset: page * MODERATION_PAGE,
             },

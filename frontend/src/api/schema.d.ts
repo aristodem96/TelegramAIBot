@@ -593,6 +593,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Account Countries
+         * @description Accounts of every user by the country of their phone number, the most first.
+         */
+        get: operations["admin_account_countries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -1095,6 +1115,26 @@ export interface paths {
          *     session again, so a batch larger than the free room imports only what fits).
          */
         post: operations["start_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account Countries
+         * @description The user's accounts by the country of their phone number (for the filter), the most first.
+         */
+        get: operations["account_countries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2885,6 +2925,14 @@ export interface components {
             first_name: string | null;
             /** Is Premium */
             is_premium: boolean;
+            /** Phone Country */
+            phone_country: string | null;
+            /** Login Country */
+            login_country: string | null;
+            /** Login Country Code */
+            login_country_code: string | null;
+            /** Login Checked At */
+            login_checked_at: string | null;
             status: components["schemas"]["AccountStatus"];
             /** Paused Until */
             paused_until: string | null;
@@ -2948,6 +2996,14 @@ export interface components {
             first_name: string | null;
             /** Is Premium */
             is_premium: boolean;
+            /** Phone Country */
+            phone_country: string | null;
+            /** Login Country */
+            login_country: string | null;
+            /** Login Country Code */
+            login_country_code: string | null;
+            /** Login Checked At */
+            login_checked_at: string | null;
             status: components["schemas"]["AccountStatus"];
             /** Paused Until */
             paused_until: string | null;
@@ -3152,6 +3208,12 @@ export interface components {
             username: string | null;
             /** Is Premium */
             is_premium: boolean;
+            /** Phone Country */
+            phone_country: string | null;
+            /** Login Country */
+            login_country: string | null;
+            /** Login Country Code */
+            login_country_code: string | null;
             status: components["schemas"]["AccountStatus"];
             /** Paused Until */
             paused_until: string | null;
@@ -3225,6 +3287,12 @@ export interface components {
             username: string | null;
             /** Is Premium */
             is_premium: boolean;
+            /** Phone Country */
+            phone_country: string | null;
+            /** Login Country */
+            login_country: string | null;
+            /** Login Country Code */
+            login_country_code: string | null;
             status: components["schemas"]["AccountStatus"];
             /** Paused Until */
             paused_until: string | null;
@@ -4575,6 +4643,16 @@ export interface components {
             campaign: components["schemas"]["CampaignDetailOut"];
             /** Skipped Sends */
             skipped_sends: number;
+        };
+        /**
+         * CountryCount
+         * @description How many accounts have a phone number of this country; `code` null = unknown.
+         */
+        CountryCount: {
+            /** Code */
+            code: string | null;
+            /** Accounts */
+            accounts: number;
         };
         /** Credentials */
         Credentials: {
@@ -9152,6 +9230,8 @@ export interface operations {
                 premium?: boolean | null;
                 /** @description The last @SpamBot answer */
                 spam?: components["schemas"]["SpamStatus"] | null;
+                /** @description ISO code or `none` */
+                country?: string | null;
                 sort?: string;
                 limit?: number;
                 offset?: number;
@@ -9169,6 +9249,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AdminAccountRow_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_account_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryCount"][];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
@@ -10731,6 +10867,8 @@ export interface operations {
                 premium?: boolean | null;
                 /** @description Search in name, username and phone */
                 q?: string | null;
+                /** @description ISO code or `none` */
+                country?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -10865,6 +11003,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportBatchOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    account_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryCount"][];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

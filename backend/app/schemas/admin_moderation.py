@@ -34,6 +34,9 @@ class AdminAccountRow(ApiModel):
     phone: str | None
     username: str | None
     is_premium: bool
+    phone_country: str | None
+    login_country: str | None
+    login_country_code: str | None
     status: AccountStatus
     paused_until: datetime | None
     last_error: str | None

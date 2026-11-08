@@ -9,23 +9,30 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { countryFlag, countryName } from '@/lib/country'
 import { formatRelative } from '@/lib/format'
+import { CountryMark } from '@/pages/accounts/CountryMark'
 import { Pager, useDebounced } from '@/pages/analytics/common'
 
-import { MODERATION_PAGE, useAdminAccounts } from './queries'
+import { MODERATION_PAGE, useAdminAccountCountries, useAdminAccounts } from './queries'
 
 export const STATUS_BADGE = { active: 'success', paused: 'warning', dead: 'danger', disconnected: 'muted' } as const
 
 /** Every Telegram account of the service (docs/modules/admin.md, section 3). */
 export function AccountsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [text, setText] = useState('')
   const [owner, setOwner] = useState('')
   const [status, setStatus] = useState('')
   const [premium, setPremium] = useState('')
   const [spam, setSpam] = useState('')
+  const [country, setCountry] = useState('')
   const [page, setPage] = useState(0)
-  const accounts = useAdminAccounts({ q: useDebounced(text.trim()), owner: useDebounced(owner.trim()), status, premium, spam }, page)
+  const countries = useAdminAccountCountries().data ?? []
+  const accounts = useAdminAccounts(
+    { q: useDebounced(text.trim()), owner: useDebounced(owner.trim()), status, premium, spam, country },
+    page,
+  )
   const rows = accounts.data?.items ?? []
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v)
@@ -73,6 +80,17 @@ export function AccountsPage() {
             ))}
           </Select>
         </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="a-country">{t('country.title')}</Label>
+          <Select id="a-country" value={country} onChange={(e) => reset(setCountry)(e.target.value)}>
+            <option value="">{t('admin.users.any')}</option>
+            {countries.map((c) => (
+              <option key={c.code ?? 'none'} value={c.code ?? 'none'}>
+                {c.code ? `${countryFlag(c.code)} ${countryName(c.code, i18n.language)}` : t('country.unknown')} ({c.accounts})
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
 
       {accounts.error && <Alert>{errorMessage(t, accounts.error)}</Alert>}
@@ -87,6 +105,7 @@ export function AccountsPage() {
               <tr>
                 <th className="px-3 py-2 font-medium">{t('admin.accounts.account')}</th>
                 <th className="px-3 py-2 font-medium">{t('admin.moderation.owner')}</th>
+                <th className="px-3 py-2 font-medium">{t('country.title')}</th>
                 <th className="px-3 py-2 font-medium">{t('admin.users.status')}</th>
                 <th className="px-3 py-2 text-right font-medium">{t('admin.accounts.groups')}</th>
                 <th className="px-3 py-2 text-right font-medium">{t('admin.accounts.failed24')}</th>
@@ -110,6 +129,9 @@ export function AccountsPage() {
                     <Link to={`/admin/users/${a.user_id}`} className="hover:underline">
                       {a.owner_email ?? `#${a.user_id}`}
                     </Link>
+                  </td>
+                  <td className="px-3 py-2">
+                    <CountryMark place={a} />
                   </td>
                   <td className="px-3 py-2">
                     <Badge variant={STATUS_BADGE[a.status]}>{t(`status.${a.status}`)}</Badge>

@@ -56,6 +56,13 @@
 `account_id, chat_id, rights (json), is_excluded, excluded_reason, excluded_at, consecutive_errors, last_success_at, last_error_at`
 Публікації йдуть тільки по звʼязках з `is_excluded = false`.
 
+## Країна акаунта (ADR-033)
+- `phone_country` — ISO-код країни номера (`phonenumbers`, офлайн); при підключенні, перевірці («Оновити профіль») і синхронізації чатів.
+- `login_country` / `login_country_code` / `login_checked_at` — звідки сесія сервісу заходить в акаунт, як це бачить Telegram (`account.getAuthorizations`, поточна сесія): країна проксі
+  або сервера. Оновлюється при перевірці й синхронізації; якщо Telegram не відповів — лишається попереднє значення. IP не зберігається.
+- Панель: колонка й фільтр «Країна» (`GET /accounts/countries`, `?country=UA` або `none`), рядки на сторінці акаунта, попередження, якщо країна входу ≠ країна номера
+  (ризик обмежень — краще проксі тієї ж країни). Адмінка: колонка й фільтр по всіх акаунтах (`GET /admin/accounts/countries`).
+
 ## Модель `TgAccount`
 `id, user_id, phone, tg_user_id, username, is_premium, api_id, api_hash(enc), session(enc), proxy, status,
 paused_until, last_error, bad_request_streak, spam_status, spam_until, spam_checked_at, created_at`

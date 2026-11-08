@@ -10,13 +10,16 @@ import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { countryFlag, countryName } from '@/lib/country'
 import { formatRelative } from '@/lib/format'
+
+import { CountryMark } from './CountryMark'
 
 import { DeleteDialog } from './DeleteDialog'
 import { ImportDialog } from './ImportDialog'
 import { LimitsDialog } from './LimitsDialog'
 import { LoginDialog } from './LoginDialog'
-import { useAccounts, useAction, type ActionKind } from './queries'
+import { useAccountCountries, useAccounts, useAction, type ActionKind } from './queries'
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type Account } from './state'
 
@@ -47,10 +50,12 @@ function AccountName({ account }: { account: Account }) {
 }
 
 export function AccountsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [premium, setPremium] = useState('')
+  const [country, setCountry] = useState('')
+  const countries = useAccountCountries().data ?? []
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [fastUntil, setFastUntil] = useState(0)
@@ -63,10 +68,11 @@ export function AccountsPage() {
       status: (status || undefined) as Account['status'] | undefined,
       premium: premium === '' ? undefined : premium === 'yes',
       q: q || undefined,
+      country: country || undefined,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }),
-    [status, premium, q, page],
+    [status, premium, q, country, page],
   )
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -83,7 +89,7 @@ export function AccountsPage() {
   const allOnPage = items.length > 0 && items.every((a) => selected.has(a.id))
 
   // Filters change the list: a selection of rows that are gone would be confusing.
-  useEffect(() => setSelected(new Set()), [status, premium, q, page])
+  useEffect(() => setSelected(new Set()), [status, premium, q, country, page])
 
   function toggle(id: number) {
     const next = new Set(selected)
@@ -135,7 +141,7 @@ export function AccountsPage() {
         </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
         <Input
           type="search"
           placeholder={t('accounts.search')}
@@ -174,6 +180,22 @@ export function AccountsPage() {
           <option value="">{t('accounts.anyPremium')}</option>
           <option value="yes">{t('accounts.premiumOnly')}</option>
           <option value="no">{t('accounts.noPremium')}</option>
+        </Select>
+        <Select
+          aria-label={t('country.title')}
+          value={country}
+          onChange={(e) => {
+            setCountry(e.target.value)
+            setPage(0)
+          }}
+          className="sm:w-44"
+        >
+          <option value="">{t('country.any')}</option>
+          {countries.map((c) => (
+            <option key={c.code ?? 'none'} value={c.code ?? 'none'}>
+              {c.code ? `${countryFlag(c.code)} ${countryName(c.code, i18n.language)}` : t('country.unknown')} ({c.accounts})
+            </option>
+          ))}
         </Select>
       </div>
 
@@ -215,8 +237,8 @@ export function AccountsPage() {
       ) : items.length === 0 ? (
         <Card className="flex flex-col items-center gap-3 p-10 text-center">
           <Users className="size-8 text-muted-foreground" aria-hidden />
-          <p className="font-medium">{q || status || premium ? t('accounts.nothingFound') : t('accounts.empty')}</p>
-          {!(q || status || premium) && <p className="text-sm text-muted-foreground">{t('accounts.emptyHint')}</p>}
+          <p className="font-medium">{q || status || premium || country ? t('accounts.nothingFound') : t('accounts.empty')}</p>
+          {!(q || status || premium || country) && <p className="text-sm text-muted-foreground">{t('accounts.emptyHint')}</p>}
         </Card>
       ) : (
         <>
@@ -232,6 +254,7 @@ export function AccountsPage() {
                     />
                   </th>
                   <th className="p-3">{t('accounts.account')}</th>
+                  <th className="p-3">{t('country.title')}</th>
                   <th className="p-3">{t('accounts.status')}</th>
                   <th className="p-3">{t('accounts.spamBot')}</th>
                   <th className="p-3 text-right">{t('accounts.chats')}</th>
@@ -250,6 +273,9 @@ export function AccountsPage() {
                     </td>
                     <td className="max-w-64 p-3">
                       <AccountName account={a} />
+                    </td>
+                    <td className="p-3">
+                      <CountryMark place={a} />
                     </td>
                     <td className="p-3">
                       <StatusBadge account={a} />
@@ -272,6 +298,7 @@ export function AccountsPage() {
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <AccountName account={a} />
                   <div className="flex flex-wrap items-center gap-2">
+                    <CountryMark place={a} compact />
                     <StatusBadge account={a} />
                     <SpamBadge account={a} />
                   </div>

@@ -21,6 +21,7 @@ from app.services.telegram.client import (
     decrypt_proxy,
     encrypt_proxy,
 )
+from app.services.telegram.country import fetch_login_place, phone_country, store_login_place
 from app.services.telegram.login_store import LoginStore, PendingLogin
 from app.services.telegram.sessions import parse_session_json, session_file_to_string
 
@@ -83,6 +84,7 @@ async def _save_account(
 
     premium_before = account.is_premium
     account.phone = me.phone
+    account.phone_country = phone_country(me.phone)
     account.username = me.username
     account.first_name = me.first_name
     account.is_premium = bool(me.premium)
@@ -247,6 +249,7 @@ async def refresh_account(db: AsyncSession, account: TgAccount, client: Telegram
         if own_client:
             await client.connect()
         me = await _fetch_me(client)
+        place = await fetch_login_place(client)
     except (*DEAD_SESSION_ERRORS, AccountError) as exc:
         reason = str(exc) or type(exc).__name__
         if account.status != AccountStatus.DEAD:
@@ -267,6 +270,8 @@ async def refresh_account(db: AsyncSession, account: TgAccount, client: Telegram
     account.premium_checked_at = _now()
     account.username = me.username
     account.first_name = me.first_name
+    account.phone_country = phone_country(me.phone or account.phone)
+    store_login_place(account, place)
     account.last_connected_at = _now()
     await db.commit()
     return account

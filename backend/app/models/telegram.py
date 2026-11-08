@@ -34,6 +34,13 @@ class TgAccount(TimestampMixin, Base):
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     premium_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Country (ADR-033): of the phone number (ISO code) and where the session logs in from, as Telegram reports it
+    # (the country of the proxy / server; the name as Telegram writes it and its ISO code when recognised).
+    phone_country: Mapped[str | None] = mapped_column(String(2), index=True)
+    login_country: Mapped[str | None] = mapped_column(String(64))
+    login_country_code: Mapped[str | None] = mapped_column(String(2))
+    login_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     # Own api credentials; NULL -> service defaults. Secrets are Fernet-encrypted (app.core.crypto).
     api_id: Mapped[int | None] = mapped_column(Integer)
     api_hash_enc: Mapped[str | None] = mapped_column(Text)

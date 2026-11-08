@@ -11,10 +11,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select } from '@/components/ui/select'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { ChatsList } from '@/pages/chats/ChatsList'
+import { countryFlag, countryName } from '@/lib/country'
 import { AccountPersonaCard } from '@/pages/interaction/AccountPersonaCard'
 import { AccountProfileCard } from '@/pages/profiles/AccountProfileCard'
 
 import { apiFrom, ConnectionFields, emptyConnection, proxyFrom, type ConnectionValue } from './ConnectionFields'
+import { countryMismatch, loginPlace } from './CountryMark'
 import { DeleteDialog } from './DeleteDialog'
 import { LimitsDialog } from './LimitsDialog'
 import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
@@ -179,7 +181,7 @@ function EventsCard({ id }: { id: number }) {
 }
 
 export function AccountPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const id = Number(useParams().id)
   const account = useAccount(id)
@@ -290,6 +292,17 @@ export function AccountPage() {
             <dl className="divide-y">
               <Row label={t('account.phone')}>{a.phone ?? '—'}</Row>
               <Row label={t('account.username')}>{a.username ? `@${a.username}` : '—'}</Row>
+              <Row label={t('country.phone')}>
+                {a.phone_country ? `${countryFlag(a.phone_country)} ${countryName(a.phone_country, i18n.language)}` : t('country.unknown')}
+              </Row>
+              <Row label={t('country.login')}>
+                <span title={t('country.loginHint')}>
+                  {loginPlace(a, i18n.language) ? `${countryFlag(a.login_country_code)} ${loginPlace(a, i18n.language)}`.trim() : t('country.notChecked')}
+                </span>
+                {countryMismatch(a) && (
+                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{t('country.mismatch', { country: loginPlace(a, i18n.language) })}</p>
+                )}
+              </Row>
               <Row label="Telegram ID">{a.tg_user_id}</Row>
               <Row label={t('account.language')}>{a.lang_code ?? '—'}</Row>
               <Row label={t('accounts.chats')}>{a.chats_count}</Row>

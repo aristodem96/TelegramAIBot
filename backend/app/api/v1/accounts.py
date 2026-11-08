@@ -21,6 +21,7 @@ from app.schemas.accounts import (
     ActionRequest,
     ActionResult,
     ActionSkipped,
+    CountryCount,
     EventOut,
     ImportBatchOut,
     ImportItemOut,
@@ -40,10 +41,14 @@ from app.services.telegram import accounts as acc
 from app.services.telegram import imports as import_service
 from app.services.telegram.accounts import AccountError
 from app.services.telegram.client import ProxyConfig, TelegramConfigError, decrypt_proxy, encrypt_proxy
+from app.services.telegram.country import country_counts, country_filter
 from app.services.telegram.imports import Upload
 from app.services.telegram.login_store import LoginStore
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+# Phone country of the account (ADR-033): ISO code, or `none` for accounts whose country is unknown.
+CountryParam = Annotated[str | None, Query(pattern="^([A-Za-z]{2}|none)$", description="ISO code or `none`")]
 
 LOGIN_STARTS_PER_HOUR = 10
 LOG_OUT_MAX = 10  # deleting with a Telegram log-out connects to each account: keep the request short
@@ -157,8 +162,11 @@ async def list_accounts(
     status: Annotated[AccountStatus | None, Query()] = None,
     premium: Annotated[bool | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=64, description="Search in name, username and phone")] = None,
+    country: CountryParam = None,
 ) -> Page[AccountOut]:
     where = [TgAccount.user_id == user.id]
+    if country:
+        where.append(country_filter(country))
     if status is not None:
         where.append(TgAccount.status == status)
     if premium is not None:
@@ -218,6 +226,12 @@ async def start_import(
     for item_id in import_service.pending_ids(batch):
         await queue.enqueue("account_import", item_id, job_id=f"account_import:{item_id}")
     return _batch_out(batch)
+
+
+@router.get("/countries")
+async def account_countries(user: CurrentUser, db: Db) -> list[CountryCount]:
+    """The user's accounts by the country of their phone number (for the filter), the most first."""
+    return await country_counts(db, user.id)
 
 
 @router.get("/imports")

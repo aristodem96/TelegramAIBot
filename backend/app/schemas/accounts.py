@@ -16,6 +16,11 @@ class AccountOut(ApiModel):
     username: str | None
     first_name: str | None
     is_premium: bool
+    # Country (ADR-033): of the phone number (ISO) and where the session logs in from as Telegram reports it.
+    phone_country: str | None
+    login_country: str | None  # the name as Telegram writes it
+    login_country_code: str | None  # ISO, when recognised
+    login_checked_at: datetime | None
 
     status: AccountStatus
     paused_until: datetime | None
@@ -164,3 +169,10 @@ class ImportBatchOut(BaseModel):
     failed: int
     finished: bool
     items: list[ImportItemOut]
+
+
+class CountryCount(ApiModel):
+    """How many accounts have a phone number of this country; `code` null = unknown."""
+
+    code: str | None
+    accounts: int

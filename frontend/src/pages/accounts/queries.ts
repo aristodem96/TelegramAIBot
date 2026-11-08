@@ -14,6 +14,7 @@ export type AccountFilters = {
   status?: Schemas['AccountStatus']
   premium?: boolean
   q?: string
+  country?: string
   limit: number
   offset: number
 }
@@ -27,6 +28,15 @@ export function useAccounts(filters: AccountFilters, fast: boolean) {
     queryFn: async () => unwrap(await api.GET('/api/v1/accounts', { params: { query: filters } })),
     refetchInterval: fast ? 3000 : 15000,
     placeholderData: (previous) => previous,
+  })
+}
+
+/** The user's accounts per phone country, for the filter. */
+export function useAccountCountries() {
+  return useQuery({
+    queryKey: [...KEY, 'countries'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/accounts/countries')),
+    staleTime: 60_000,
   })
 }
 

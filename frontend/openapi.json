@@ -2848,6 +2848,25 @@
             "description": "The last @SpamBot answer"
           },
           {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([A-Za-z]{2}|none)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO code or `none`",
+              "title": "Country"
+            },
+            "description": "ISO code or `none`"
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -2934,6 +2953,78 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/accounts/countries": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Admin Account Countries",
+        "description": "Accounts of every user by the country of their phone number, the most first.",
+        "operationId": "admin_account_countries",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CountryCount"
+                  },
+                  "type": "array",
+                  "title": "Response Admin Account Countries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/admin/accounts/{account_id}": {
@@ -5495,6 +5586,25 @@
             "description": "Search in name, username and phone"
           },
           {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([A-Za-z]{2}|none)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO code or `none`",
+              "title": "Country"
+            },
+            "description": "ISO code or `none`"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5729,6 +5839,77 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/accounts/countries": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Account Countries",
+        "description": "The user's accounts by the country of their phone number (for the filter), the most first.",
+        "operationId": "account_countries",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CountryCount"
+                  },
+                  "type": "array",
+                  "title": "Response Account Countries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/accounts/imports/{batch_id}": {
@@ -16065,6 +16246,51 @@
             "type": "boolean",
             "title": "Is Premium"
           },
+          "phone_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Country"
+          },
+          "login_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country"
+          },
+          "login_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country Code"
+          },
+          "login_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Checked At"
+          },
           "status": {
             "$ref": "#/components/schemas/AccountStatus"
           },
@@ -16262,6 +16488,10 @@
           "username",
           "first_name",
           "is_premium",
+          "phone_country",
+          "login_country",
+          "login_country_code",
+          "login_checked_at",
           "status",
           "paused_until",
           "last_error",
@@ -16349,6 +16579,51 @@
           "is_premium": {
             "type": "boolean",
             "title": "Is Premium"
+          },
+          "phone_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Country"
+          },
+          "login_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country"
+          },
+          "login_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country Code"
+          },
+          "login_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Checked At"
           },
           "status": {
             "$ref": "#/components/schemas/AccountStatus"
@@ -16515,6 +16790,10 @@
           "username",
           "first_name",
           "is_premium",
+          "phone_country",
+          "login_country",
+          "login_country_code",
+          "login_checked_at",
           "status",
           "paused_until",
           "last_error",
@@ -17096,6 +17375,39 @@
             "type": "boolean",
             "title": "Is Premium"
           },
+          "phone_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Country"
+          },
+          "login_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country"
+          },
+          "login_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country Code"
+          },
           "status": {
             "$ref": "#/components/schemas/AccountStatus"
           },
@@ -17245,6 +17557,9 @@
           "phone",
           "username",
           "is_premium",
+          "phone_country",
+          "login_country",
+          "login_country_code",
           "status",
           "paused_until",
           "last_error",
@@ -17358,6 +17673,39 @@
             "type": "boolean",
             "title": "Is Premium"
           },
+          "phone_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Country"
+          },
+          "login_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country"
+          },
+          "login_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Country Code"
+          },
           "status": {
             "$ref": "#/components/schemas/AccountStatus"
           },
@@ -17434,6 +17782,9 @@
           "phone",
           "username",
           "is_premium",
+          "phone_country",
+          "login_country",
+          "login_country_code",
           "status",
           "paused_until",
           "last_error",
@@ -22039,6 +22390,32 @@
           "skipped_sends"
         ],
         "title": "ControlOut"
+      },
+      "CountryCount": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "accounts"
+        ],
+        "title": "CountryCount",
+        "description": "How many accounts have a phone number of this country; `code` null = unknown."
       },
       "Credentials": {
         "properties": {

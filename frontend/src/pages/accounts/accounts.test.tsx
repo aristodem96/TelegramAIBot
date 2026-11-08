@@ -73,6 +73,29 @@ describe('accounts list', () => {
     expect(screen.getAllByLabelText('Premium').length).toBeGreaterThan(0)
   })
 
+  it('shows the country, warns about another login country and filters by country', async () => {
+    const calls = mockApi({
+      'GET /api/v1/accounts': () =>
+        page([
+          account({ id: 1, phone_country: 'UA', login_country: 'Germany', login_country_code: 'DE' }),
+          account({ id: 2, first_name: 'Bob', phone_country: 'UA', login_country: 'Ukraine', login_country_code: 'UA' }),
+        ]),
+      'GET /api/v1/accounts/countries': () => json(200, [{ code: 'UA', accounts: 2 }, { code: null, accounts: 1 }]),
+    })
+    renderApp(<AccountsPage />)
+    await screen.findAllByText('Alice')
+    const table = screen.getAllByRole('table')[0]
+    expect(within(table).getAllByText(/Ukraine/)).toHaveLength(2)
+    expect(within(table).getAllByLabelText(/The login country \(Germany\) differs/)).toHaveLength(1) // only Alice
+    const filter = screen.getByLabelText('Country')
+    await waitFor(() => expect(within(filter).getByText(/Ukraine \(2\)/)).toBeTruthy())
+    expect(within(filter).getByText('Unknown (1)')).toBeTruthy()
+    await userEvent.selectOptions(filter, 'UA')
+    await waitFor(() =>
+      expect(calls.some((c) => new URL(c.url).searchParams.get('country') === 'UA')).toBe(true),
+    )
+  })
+
   it('explains an empty list', async () => {
     mockApi({ 'GET /api/v1/accounts': () => page([]) })
     renderApp(<AccountsPage />)

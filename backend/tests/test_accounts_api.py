@@ -98,6 +98,25 @@ def auth(user) -> dict[str, str]:
 # --- list, details ---
 
 
+async def test_country_filter_and_counts(world):
+    w = world
+    w.a1.phone_country, w.a2.phone_country, w.b1.phone_country = "UA", "DE", "UA"
+    await w.db.commit()
+
+    async def ids(**params):
+        r = await w.c.get("/api/v1/accounts", params=params, headers=auth(w.a))
+        return [x["id"] for x in r.json()["items"]]
+
+    assert await ids(country="UA") == [w.a1.id]  # not the other user's account
+    assert await ids(country="de") == [w.a2.id]
+    assert await ids(country="none") == [w.a3.id]
+    assert (await w.c.get("/api/v1/accounts", params={"country": "UKR"}, headers=auth(w.a))).status_code == 422
+    r = await w.c.get("/api/v1/accounts/countries", headers=auth(w.a))
+    assert r.json() == [{"code": "DE", "accounts": 1}, {"code": "UA", "accounts": 1}, {"code": None, "accounts": 1}]
+    item = (await w.c.get(f"/api/v1/accounts/{w.a1.id}", headers=auth(w.a))).json()
+    assert item["phone_country"] == "UA" and item["login_country"] is None
+
+
 async def test_list_filters(world):
     w = world
 

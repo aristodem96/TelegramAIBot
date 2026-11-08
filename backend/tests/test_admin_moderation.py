@@ -45,6 +45,23 @@ async def test_moderation_needs_a_role(world):
 # ---- accounts ----
 
 
+async def test_account_countries_of_every_user(world):
+    w = world
+    anna_accounts = await accounts_of(w, w.anna)
+    anna_accounts[0].phone_country = "UA"
+    anna_accounts[0].login_country, anna_accounts[0].login_country_code = "Germany", "DE"
+    for account in await accounts_of(w, w.bob):
+        account.phone_country = "UA"
+    await w.db.commit()
+
+    assert (await get(w, "/accounts/countries", who=w.anna)).status_code == 403
+    counts = (await get(w, "/accounts/countries")).json()
+    assert counts[0] == {"code": "UA", "accounts": 2} and counts[-1]["code"] is None
+    assert (await get(w, "/accounts", country="UA")).json()["total"] == 2
+    row = next(i for i in (await get(w, "/accounts", country="UA")).json()["items"] if i["id"] == anna_accounts[0].id)
+    assert (row["phone_country"], row["login_country"], row["login_country_code"]) == ("UA", "Germany", "DE")
+
+
 async def test_account_list_filters_and_numbers(world):
     w = world
     anna_accounts = await accounts_of(w, w.anna)

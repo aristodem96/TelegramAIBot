@@ -2410,5 +2410,15 @@
     "footer": {
       "tagline": "AI auto-posting for Telegram"
     }
+  },
+  "country": {
+    "title": "Country",
+    "any": "Any country",
+    "unknown": "Unknown",
+    "phone": "Phone country",
+    "login": "Logs in from",
+    "loginHint": "The country the service connects to the account from, as Telegram sees it (the country of the proxy or the server).",
+    "notChecked": "not checked yet",
+    "mismatch": "The login country ({{country}}) differs from the country of the number. Telegram may restrict such an account — a proxy in the same country as the number is safer."
   }
 }
