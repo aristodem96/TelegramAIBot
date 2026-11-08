@@ -58,6 +58,18 @@ class Settings(BaseSettings):
     # Largest file the panel accepts per upload, MB (Telegram itself allows 2 GB, Premium 4 GB).
     media_upload_max_mb: int = Field(default=200, ge=1)
 
+    # Monitor (ADR-029): alerts to the owner in Telegram. Without a token and a chat id it only writes to the log.
+    alert_bot_token: SecretStr | None = None
+    alert_chat_id: str | None = None
+    monitor_interval_seconds: int = Field(default=60, ge=5)
+    monitor_api_url: str = "http://api:8000/health"
+    monitor_queue_max: int = Field(default=500, ge=1)  # tasks waiting in the queue
+    monitor_overdue_max: int = Field(default=5, ge=1)  # sends planned > 10 minutes ago and still waiting
+    monitor_backup_max_hours: int = Field(default=36, ge=1)
+    monitor_backup_marker: str = "/backups/last_success"
+    monitor_disk_max_percent: int = Field(default=90, ge=50, le=99)
+    monitor_repeat_hours: int = Field(default=6, ge=1)  # a problem that stays is mentioned again this often
+
     # Suggest excluding a chat from an account's sending pool after this many errors in a row.
     exclusion_suggest_threshold: int = Field(default=3, ge=1)
     # Problem scan (ADR-025): thresholds for the automatic problems.

@@ -108,6 +108,17 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
+      - name: Backup image
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/backup
+          push: true
+          tags: |
+            ${{ steps.names.outputs.registry }}/tgaibot-backup:${{ github.sha }}
+            ${{ steps.names.outputs.registry }}/tgaibot-backup:latest
+          cache-from: type=gha,scope=backup
+          cache-to: type=gha,mode=max,scope=backup
+
   deploy:
     needs: images
     runs-on: ubuntu-latest

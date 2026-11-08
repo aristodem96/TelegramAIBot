@@ -77,6 +77,31 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  backup:
+    image: ${REGISTRY:-ghcr.io/owner}/tgaibot-backup:${TAG:-latest}
+    build:
+      context: ./backup
+    restart: unless-stopped
+    env_file: .env  # BACKUP_* and the rclone settings of the optional S3 copy
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+      - media:/media:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  monitor:
+    <<: *backend
+    # Watches api, worker, queue, overdue sends, backups and disk; alerts the owner in Telegram (ALERT_BOT_TOKEN / ALERT_CHAT_ID).
+    command: ["python", "-m", "app.monitor"]
+    volumes:
+      - backups:/backups:ro
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
   web:
     image: ${REGISTRY:-ghcr.io/owner}/tgaibot-web:${TAG:-latest}
     build:
@@ -105,6 +130,7 @@ services:
 
 volumes:
   pgdata:
+  backups:
   redisdata:
   media:
   certs:

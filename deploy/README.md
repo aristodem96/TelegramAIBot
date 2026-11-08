@@ -53,3 +53,30 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user cr
   тому журнал дій і ліміти спроб бачать справжню адресу.
 - У проді `/docs` і `/openapi.json` вимкнені, cookie оновлення — `Secure`, `Content-Security-Policy` забороняє чужі скрипти.
 - Telegram Login (віджет з telegram.org) потребує дозволу в CSP (`script-src`, `frame-src`) — додається разом з увімкненням входу.
+
+## Бекапи
+Сервіс `backup` щодоби о `BACKUP_HOUR` (UTC, 3) робить `pg_dump` (формат custom) і архів медіа у volume `backups`, зберігає `BACKUP_KEEP_DAYS` (14) днів.
+Якщо задано `BACKUP_RCLONE_DEST` (+ змінні `RCLONE_CONFIG_S3_*` для вашого сховища), кожна нова пара копіюється ще й туди — це єдине, що рятує від втрати самого сервера.
+Файл `/backups/last_success` оновлюється лише коли все вдалося; його вік стежить `monitor`.
+```sh
+docker compose -f docker-compose.prod.yml run --rm backup once          # зробити бекап зараз
+docker compose -f docker-compose.prod.yml run --rm --entrypoint ls backup -l /backups
+```
+Відновлення БД (на зупинених `api` і `worker`; перевірено на копії):
+```sh
+docker compose -f docker-compose.prod.yml stop api worker monitor
+docker compose -f docker-compose.prod.yml run --rm --entrypoint cat backup /backups/db-<час>.dump \
+  | docker compose -f docker-compose.prod.yml exec -T postgres pg_restore -U tgaibot -d tgaibot --clean --if-exists
+docker compose -f docker-compose.prod.yml up -d
+```
+Медіа: `tar -xzf media-<час>.tar.gz -C /app/data/media` у контейнері `api`. Ключ `SESSION_ENCRYPTION_KEY` бекап БД не містить — зберігайте його окремо
+(без нього сесії акаунтів у відновленій БД нечитабельні).
+
+## Моніторинг і логи
+- Логи: усі контейнери пишуть у `json-file` з ротацією (5 × 20 MB); `docker compose -f docker-compose.prod.yml logs -f api worker`.
+- `GET /health` (БД) — для зовнішнього аптайм-сервісу; назовні віддається nginx.
+- Сервіс `monitor` раз на хвилину перевіряє: `api` (/health), Redis, воркер (heartbeat arq), довжину черги (> 500), прострочені відправки (≥ 5 понад 10 хв), вік останнього
+  бекапу (> 36 год), заповненість диска (≥ 90%). Про кожну зміну пише власнику в Telegram (🔴 почалося, 🟢 минулося, нагадування кожні 6 год, поки триває).
+  Потрібні `ALERT_BOT_TOKEN` і `ALERT_CHAT_ID`; без них зміни лише в лозі `monitor`. Пороги — `MONITOR_*` у `.env`.
+- У панелі: «Адмінка → Огляд» (воркер, черга, прострочені відправки, відкриті проблеми).
+
