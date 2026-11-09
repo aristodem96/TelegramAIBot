@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "TelegramAIBot",
+    "appName": "Telebot",
     "loading": "Loading…",
     "language": "Language",
     "theme": "Theme",
@@ -2466,7 +2466,7 @@
   },
   "landing": {
     "meta": {
-      "title": "TelegramAIBot — AI auto-posting for Telegram",
+      "title": "Telebot — AI auto-posting for Telegram",
       "description": "Auto-post to groups and channel comments from your own Telegram accounts: AI-written posts, schedules, joining groups, analytics."
     },
     "nav": {
@@ -2619,7 +2619,7 @@
       "tagline": "AI auto-posting for Telegram"
     },
     "disclaimer": "Independent service. Not affiliated with Telegram and not an official Telegram product.",
-    "disclaimerFull": "TelegramAIBot is an independent auto-posting service. It is not affiliated with, endorsed or supported by Telegram FZ-LLC; “Telegram” is a trademark of its owner. We never ask for login codes or passwords outside your own panel."
+    "disclaimerFull": "Telebot is an independent auto-posting service. It is not affiliated with, endorsed or supported by Telegram FZ-LLC; “Telegram” is a trademark of its owner. We never ask for login codes or passwords outside your own panel."
   },
   "country": {
     "title": "Country",

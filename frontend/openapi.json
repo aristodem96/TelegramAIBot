@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "TelegramAIBot API",
+    "title": "Telebot API",
     "version": "1"
   },
   "paths": {

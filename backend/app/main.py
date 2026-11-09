@@ -18,7 +18,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     prod = settings.app_env == "prod"
     app = FastAPI(
-        title="TelegramAIBot API",
+        title="Telebot API",
         version="1",
         generate_unique_id_function=_operation_id,
         docs_url=None if prod else "/docs",

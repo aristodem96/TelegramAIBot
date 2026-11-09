@@ -15,8 +15,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'TelegramAIBot',
-        short_name: 'TGAIBot',
+        name: 'Telebot',
+        short_name: 'Telebot',
         description: 'Independent auto-posting panel for Telegram (not affiliated with Telegram)',
         theme_color: '#6d28d9',
         background_color: '#ffffff',

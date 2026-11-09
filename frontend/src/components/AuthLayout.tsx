@@ -13,7 +13,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <header className="flex items-center gap-2 p-4">
         <Link to="/" className="flex items-center gap-2 font-semibold">
           <img src="/favicon.svg" alt="" className="size-7" />
-          TelegramAIBot
+          {t('common.appName')}
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitch />

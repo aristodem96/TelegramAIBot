@@ -76,7 +76,7 @@ export function LandingPage() {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
           <Link to="/" className="flex items-center gap-2 font-semibold">
             <img src="/favicon.svg" alt="" className="size-7" />
-            <span className="hidden sm:inline">TelegramAIBot</span>
+            <span className="hidden sm:inline">{t('common.appName')}</span>
           </Link>
           <nav className="ml-6 hidden items-center gap-6 text-sm text-muted-foreground md:flex">
             {(['features', 'how', 'pricing', 'faq'] as const).map((id) => (
@@ -257,7 +257,7 @@ export function LandingPage() {
             <MessagesSquare className="size-4" aria-hidden />
             {t('landing.footer.tagline')}
           </p>
-          <p>© {new Date().getFullYear()} TelegramAIBot</p>
+          <p>© {new Date().getFullYear()} {t('common.appName')}</p>
         </div>
         <p className="mx-auto mt-4 max-w-6xl text-center text-xs text-muted-foreground sm:text-left">{t('landing.disclaimerFull')}</p>
       </footer>
