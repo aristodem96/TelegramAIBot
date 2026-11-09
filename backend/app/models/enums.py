@@ -250,3 +250,45 @@ class PaymentStatus(StrEnum):
 class StopWordKind(StrEnum):
     WORD = "word"  # a word or a phrase, matched whole and without regard to case
     DOMAIN = "domain"  # a site: any link to it or to its subdomains
+
+
+class OwnerTaskStatus(StrEnum):
+    """A global task of the service owner (ADR-036)."""
+
+    ACTIVE = "active"
+    PAUSED = "paused"
+    STOPPED = "stopped"
+    DONE = "done"  # a one-time task after its run
+
+
+class OwnerTargetKind(StrEnum):
+    CHAT = "chat"  # a group / chat: @username, t.me link or invite
+    COMMENTS = "comments"  # comments under a channel post (t.me/channel/123; no number = the latest post)
+    USER = "user"  # a private message to @username
+
+
+class OwnerContentKind(StrEnum):
+    AI = "ai"  # a unique AI text for every account
+    POST = "post"  # a ready post of the owner
+
+
+class OwnerScheduleKind(StrEnum):
+    ONCE = "once"
+    DAILY = "daily"  # every day at `daily_time` (owner's time zone)
+    INTERVAL = "interval"  # every `interval_minutes`, inside the hour window
+
+
+class OwnerRunStatus(StrEnum):
+    PREPARING = "preparing"  # AI texts are being written
+    RUNNING = "running"
+    DONE = "done"
+    STOPPED = "stopped"
+
+
+class OwnerItemStatus(StrEnum):
+    WAITING = "waiting"  # the run is preparing texts
+    PENDING = "pending"
+    RETRY = "retry"
+    SENT = "sent"
+    FAILED = "failed"
+    SKIPPED = "skipped"

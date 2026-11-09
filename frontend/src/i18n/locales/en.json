@@ -245,7 +245,15 @@
     "TELEGRAM_ONLY_LOGIN": "This is your only way to log in: add an e-mail and a password first.",
     "PREMIUM_NOT_ACTIVE": "The account has no Premium.",
     "PREMIUM_TERM_INVALID": "The end of Premium must be between yesterday and a year ahead.",
-    "AI_CHAT_TOO_LONG": "The chat is too long. Start a new chat."
+    "AI_CHAT_TOO_LONG": "The chat is too long. Start a new chat.",
+    "INVALID_TARGET": "Invalid target: {{message}}",
+    "AI_TASK_REQUIRED": "Describe what the AI should write.",
+    "POST_REQUIRED": "Choose one of your posts.",
+    "NO_EXECUTORS": "Choose at least one account.",
+    "TASK_FINISHED": "The task is already over or stopped.",
+    "TASK_NOT_ACTIVE": "Only an active task can be paused.",
+    "TASK_NOT_PAUSED": "Only a paused task can be resumed.",
+    "TASK_NOT_FINISHED": "Stop the task before deleting it."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1840,7 +1848,8 @@
       "users": "Users",
       "moderation": "Moderation",
       "settings": "Settings",
-      "overview": "Overview"
+      "overview": "Overview",
+      "tasks": "Global tasks"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -2180,6 +2189,148 @@
       "chartEmpty": "No data in this period.",
       "chartPeak": "Peak: {{day}} — {{value}}",
       "allFailed": "All failed sends"
+    },
+    "tasks": {
+      "hint": "Tasks for every connected account of every user. An account does the task first, then returns to its own work. Plan limits and stop words do not apply; Telegram limits do. Users do not see it.",
+      "new": "New task",
+      "edit": "Edit task",
+      "editShort": "Edit",
+      "none": "No tasks yet.",
+      "stopAll": "Stop all",
+      "stopAllConfirm": "Stop every global task? Messages not sent yet will be cancelled.",
+      "stoppedAll": "Tasks stopped: {{tasks}}, messages cancelled: {{items}}.",
+      "title": "Title",
+      "target": "Target",
+      "scheduleTitle": "Schedule",
+      "lastRun": "Last run",
+      "nextRun": "Next run",
+      "status": "Status",
+      "noJoin": "no joining",
+      "postNumber": "Post #{{id}}",
+      "delayValue": "{{from}}–{{to}} s between accounts",
+      "pause": "Pause",
+      "resume": "Resume",
+      "stop": "Stop",
+      "delete": "Delete",
+      "stopConfirm": "Stop the task for good? Messages not sent yet will be cancelled.",
+      "deleteConfirm": "Delete the task with its history?",
+      "runs": "Runs",
+      "noRuns": "The task has not run yet.",
+      "noItems": "No accounts with this status.",
+      "allStatuses": "All statuses",
+      "account": "Account",
+      "text": "Text",
+      "when": "When",
+      "result": "Result",
+      "open": "Open",
+      "joined": "joined the chat",
+      "count": {
+        "sent": "{{n}} sent",
+        "queued": "{{n}} queued",
+        "failed": "{{n}} failed",
+        "skipped": "{{n}} skipped"
+      },
+      "statuses": {
+        "active": "Active",
+        "paused": "Paused",
+        "stopped": "Stopped",
+        "done": "Done"
+      },
+      "runStatuses": {
+        "preparing": "AI is writing",
+        "running": "Running",
+        "done": "Finished",
+        "stopped": "Stopped"
+      },
+      "itemStatuses": {
+        "waiting": "Waiting for text",
+        "pending": "Queued",
+        "retry": "Retry",
+        "sent": "Sent",
+        "failed": "Failed",
+        "skipped": "Skipped"
+      },
+      "targetKind": {
+        "chat": "Group / chat",
+        "comments": "Post comments",
+        "user": "Private message"
+      },
+      "schedule": {
+        "onceNow": "Once, right away",
+        "onceAt": "Once, {{at}}",
+        "dailyAt": "Daily at {{time}}",
+        "everyMinutes": "Every {{n}} min"
+      },
+      "executors": {
+        "all": "All accounts",
+        "accounts": "Accounts: {{ids}}",
+        "plans": "plans: {{list}}",
+        "countries": "countries: {{list}}",
+        "users": "users: {{ids}}"
+      },
+      "form": {
+        "targetTitle": "Where to write",
+        "targetKind": "Target type",
+        "autoJoin": "Join first if the account is not in the chat",
+        "targetHint": {
+          "chat": "@group, t.me/group, t.me/+invite or t.me/c/123 (private)",
+          "comments": "t.me/channel/123 or t.me/c/123/45 (no number = the latest post)",
+          "user": "@username"
+        },
+        "executorsTitle": "Who writes",
+        "executorsHint": "Active accounts and accounts paused by the administration take part. Dead, disconnected, spam-blocked accounts and long Telegram pauses are skipped.",
+        "mode": {
+          "all": "All accounts",
+          "filter": "By conditions",
+          "accounts": "Chosen accounts"
+        },
+        "plans": "Plans",
+        "any": "Any",
+        "premiumYes": "Premium only",
+        "premiumNo": "Without Premium only",
+        "userIds": "User IDs (comma separated)",
+        "countries": "Phone countries",
+        "accountIds": "Account IDs (comma separated)",
+        "preview": "Now: {{accounts}} accounts of {{users}} users, {{skipped}} cannot write.",
+        "contentTitle": "What to write",
+        "content": {
+          "ai": "AI text (unique for every account)",
+          "post": "Ready post"
+        },
+        "aiTask": "What about",
+        "aiTaskHint": "Topic, what to say, call to action…",
+        "tone": "Tone",
+        "toneHint": "friendly, formal…",
+        "language": "Language",
+        "languageHint": "English",
+        "length": "Length",
+        "lengths": {
+          "short": "Short (up to 200 characters)",
+          "medium": "Medium (up to 500)",
+          "long": "Long (up to 1000)"
+        },
+        "aiNote": "Haiku writes the texts before every run; AI costs go to you and do not use any quota.",
+        "post": "Post",
+        "postNote": "Premium emoji become regular ones for accounts without Premium.",
+        "timezone": "Times are in your time zone ({{tz}}).",
+        "scheduleKind": "How often",
+        "scheduleKinds": {
+          "once": "Once",
+          "daily": "Daily",
+          "interval": "At an interval"
+        },
+        "startOnce": "When (empty = right away)",
+        "notBefore": "Not before",
+        "dailyTime": "At",
+        "intervalMinutes": "Interval, min (5 or more)",
+        "window": "Hour window (from – to)",
+        "windowTo": "To hour",
+        "endsAt": "End",
+        "delay": "Delay between accounts, s (from – to)",
+        "delayTo": "Delay to",
+        "create": "Create and start",
+        "save": "Save"
+      }
     }
   },
   "service": {

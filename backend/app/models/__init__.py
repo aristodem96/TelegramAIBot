@@ -6,6 +6,7 @@ from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
+from app.models.owner_tasks import OwnerTask, OwnerTaskItem, OwnerTaskRun
 from app.models.posting import Post, Publication
 from app.models.problems import Problem
 from app.models.profiles import ProfileBatch, ProfileItem
@@ -36,6 +37,9 @@ __all__ = [
     "JoinTask",
     "MediaFile",
     "MediaUploadCache",
+    "OwnerTask",
+    "OwnerTaskItem",
+    "OwnerTaskRun",
     "Payment",
     "Plan",
     "Post",

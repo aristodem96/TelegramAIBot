@@ -4,9 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { landingPath } from '@/auth/landing'
 import { useAuth } from '@/auth/store'
 import { AppShell } from '@/components/AppShell'
-import { AdminLayout } from '@/pages/admin/AdminLayout'
+import { AdminLayout, OwnerOnly } from '@/pages/admin/AdminLayout'
 import { AuditPage } from '@/pages/admin/AuditPage'
 import { OverviewPage } from '@/pages/admin/OverviewPage'
+import { OwnerTaskForm } from '@/pages/admin/OwnerTaskForm'
+import { OwnerTaskPage } from '@/pages/admin/OwnerTaskPage'
+import { OwnerTasksPage } from '@/pages/admin/OwnerTasksPage'
 import { ModerationLayout } from '@/pages/admin/ModerationLayout'
 import { SettingsPage as AdminSettingsPage } from '@/pages/admin/SettingsPage'
 import { AdminAccountPage } from '@/pages/admin/AdminAccountPage'
@@ -135,6 +138,10 @@ export default function App() {
               <Route path="stop-words" element={<StopWordsPage />} />
             </Route>
             <Route path="users/:id" element={<UserPage />} />
+            <Route path="tasks" element={<OwnerOnly><OwnerTasksPage /></OwnerOnly>} />
+            <Route path="tasks/new" element={<OwnerOnly><OwnerTaskForm /></OwnerOnly>} />
+            <Route path="tasks/:id" element={<OwnerOnly><OwnerTaskPage /></OwnerOnly>} />
+            <Route path="tasks/:id/edit" element={<OwnerOnly><OwnerTaskForm /></OwnerOnly>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="billing" element={<BillingPage />} />

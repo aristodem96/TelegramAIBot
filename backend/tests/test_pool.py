@@ -200,3 +200,101 @@ async def test_campaign_interval_overrides_default(redis: Redis) -> None:
         pass
     assert time.monotonic() - first >= 0.29
     await pool.close()
+
+
+# ---- urgent uses: the owner's tasks (ADR-036) ----
+
+
+async def test_urgent_goes_ahead_of_waiting_uses(redis: Redis) -> None:
+    pool, _ = make_pool(redis, "w1")
+    acc = TgAccount(id=20)
+    order: list[str] = []
+    release = asyncio.Event()
+
+    async def use(name: str, urgent: bool = False, hold: asyncio.Event | None = None) -> None:
+        async with pool.client(acc, urgent=urgent):
+            order.append(name)
+            if hold:
+                await hold.wait()
+
+    first = asyncio.create_task(use("running", hold=release))
+    await asyncio.sleep(0.02)
+    waiting = asyncio.create_task(use("regular"))
+    await asyncio.sleep(0.02)
+    urgent = asyncio.create_task(use("urgent", urgent=True))
+    await asyncio.sleep(0.02)
+    assert order == ["running"]  # an action already running is not interrupted
+    release.set()
+    await asyncio.gather(first, waiting, urgent)
+    assert order == ["running", "urgent", "regular"]
+    await pool.close()
+
+
+async def test_urgent_interrupts_the_pause_and_keeps_the_schedule(redis: Redis) -> None:
+    pool, _ = make_pool(redis, "w1", interval=0.05)
+    acc = TgAccount(id=21)
+    sent: dict[str, float] = {}
+
+    async def send(name: str, interval: float | None = None, urgent: bool = False) -> None:
+        async with pool.client(acc, send=True, interval=interval, urgent=urgent):
+            sent[name] = time.monotonic()
+
+    await send("first", interval=0.6)
+    start = time.monotonic()
+    campaign = asyncio.create_task(send("campaign", interval=0.6))  # waits 0.6 s before its send
+    await asyncio.sleep(0.1)
+    await send("urgent", urgent=True)  # does not wait for the campaign's pause
+    await campaign
+    assert sent["urgent"] - start < 0.2
+    assert 0.55 <= sent["campaign"] - start < 0.75  # the campaign kept its original time
+    await pool.close()
+
+
+async def test_urgent_cancels_idle_activity(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_mod.get_settings(), "activity_min_budget", 0.1)
+    cancelled = asyncio.Event()
+
+    async def hook(client, account, budget, options):
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    pool = make_hook_pool(redis, hook, interval=0.01)
+    acc = TgAccount(id=22)
+    async with pool.client(acc, send=True, interval=0.5, activity=OPTIONS):
+        pass
+    campaign = asyncio.create_task(_send(pool, acc, interval=0.5, activity=OPTIONS))
+    await asyncio.sleep(0.05)
+    start = time.monotonic()
+    async with pool.client(acc, send=True, urgent=True):
+        urgent_at = time.monotonic()
+    await campaign
+    assert cancelled.is_set() and urgent_at - start < 0.1
+    await pool.close()
+
+
+async def test_cancelled_urgent_does_not_block_others(redis: Redis) -> None:
+    pool, _ = make_pool(redis, "w1")
+    acc = TgAccount(id=23)
+    release = asyncio.Event()
+
+    async def hold() -> None:
+        async with pool.client(acc):
+            await release.wait()
+
+    holder = asyncio.create_task(hold())
+    await asyncio.sleep(0.01)
+    urgent = asyncio.create_task(_send(pool, acc, urgent=True))
+    regular = asyncio.create_task(_send(pool, acc))
+    await asyncio.sleep(0.01)
+    urgent.cancel()
+    release.set()
+    await asyncio.wait_for(asyncio.gather(holder, regular), 1)
+    await pool.close()
+
+
+async def _send(pool: ClientPool, acc: TgAccount, **kwargs) -> None:
+    async with pool.client(acc, send=True, **kwargs):
+        pass

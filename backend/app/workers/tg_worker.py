@@ -13,6 +13,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
 - account_refresh(account_id): check the session and update the profile / Premium flag (panel button).
+- owner_task_prepare(run_id) / owner_task_item(item_id): global tasks of the service owner (ADR-036): AI texts of a
+  run, then one account's message, sent ahead of the account's own work (urgent use of the pool).
 """
 
 import asyncio
@@ -32,8 +34,16 @@ from telethon import errors as tg_errors
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import Campaign, JoinItem, ProfileItem, Publication, TgAccount
-from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, ScheduleType, SpamStatus
+from app.models import Campaign, JoinItem, OwnerTask, OwnerTaskItem, ProfileItem, Publication, TgAccount
+from app.models.enums import (
+    AccountEventType,
+    AccountStatus,
+    OwnerItemStatus,
+    OwnerTaskStatus,
+    PublicationStatus,
+    ScheduleType,
+    SpamStatus,
+)
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
@@ -42,6 +52,9 @@ from app.services.billing.payments import pending_payments, sync_invoices
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
+from app.services.owner_tasks import sender as owner_sender
+from app.services.owner_tasks import service as owner_tasks
+from app.services.owner_tasks import texts as owner_texts
 from app.services.posting import ai_campaign
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
@@ -406,6 +419,70 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
             await lock.release()
 
 
+async def owner_task_prepare(ctx: dict[str, Any], run_id: int) -> str:
+    """AI texts for every account of a run of a global owner task, then its items are queued at once (ADR-036)."""
+    async with SessionFactory() as db:
+        result = await owner_texts.prepare_run(db, run_id)
+        now = _now()
+        await _enqueue_owner_items(ctx, db, await owner_tasks.due_items(db, now, ENQUEUE_AHEAD, ENQUEUE_BATCH), now)
+        await db.commit()
+        return result
+
+
+async def owner_task_item(ctx: dict[str, Any], item_id: int) -> str:
+    """One account of a global owner task: an urgent use of the account, ahead of its own work (ADR-036)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        item = await db.get(OwnerTaskItem, item_id)
+        if item is None or item.status not in (OwnerItemStatus.PENDING, OwnerItemStatus.RETRY):
+            return "noop"
+        task = await db.get(OwnerTask, item.task_id)
+        account = await db.get(TgAccount, item.account_id)
+        if task is None or account is None:
+            return "noop"
+        if task.status != OwnerTaskStatus.ACTIVE:
+            return f"task {task.status.value}"  # paused: the item waits; stopped: it was closed
+        now = _now()
+        reason = owner_tasks.skip_reason(account, now)
+        if reason is not None:
+            item.status, item.error_code = OwnerItemStatus.SKIPPED, reason
+            await owner_tasks.close_run_if_finished(db, item.run_id, now)
+            await db.commit()
+            return f"skipped {reason}"
+        if owner_tasks.telegram_pause(account, now):  # FloodWait: send when it is over (the run's deadline applies)
+            item.status, item.scheduled_at = OwnerItemStatus.RETRY, account.paused_until
+            await db.commit()
+            return "waits for the account's pause"
+        await db.commit()
+        try:
+            async with pool.client(account, send=True, urgent=True, keep_alive=True) as client:
+                db.expunge_all()  # the owner may have stopped the task meanwhile: read fresh rows
+                item = await db.get(OwnerTaskItem, item_id)
+                task = await db.get(OwnerTask, item.task_id) if item else None
+                account = await db.get(TgAccount, account.id)
+                if item is None or task is None or account is None:
+                    return "noop"
+                if task.status != OwnerTaskStatus.ACTIVE or item.status not in (
+                    OwnerItemStatus.PENDING,
+                    OwnerItemStatus.RETRY,
+                ):
+                    return "stopped"
+                outcome = await owner_sender.deliver(db, item, task, account, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS as exc:  # the session died on connecting: never try it again
+            await pool.forget(account.id)
+            return await owner_sender.session_dead(db, item_id, account.id, exc)
+        if outcome.account_dead:
+            await pool.forget(account.id)
+        if outcome.spam_check:
+            await enqueue_spam_check(ctx["redis"], account.id, "publish" + (FLOOD_SUFFIX if outcome.spam_flood else ""))
+        if item.joined:  # the account joined the target: its chat list follows
+            job_id = f"sync_chats:{account.id}:owner:{item.run_id}"
+            await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=job_id)
+        return f"{outcome.status.value} {outcome.code or ''}".strip()
+
+
 async def ai_chats_cleanup(ctx: dict[str, Any]) -> int:
     """AI campaign chats are kept for 30 days (ADR-035)."""
     async with SessionFactory() as db:
@@ -508,12 +585,39 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
             await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
 
+        await _owner_tasks_tick(ctx, db, now)
+
         due_members = [] if paused else await interaction_scheduler.due_members(db, now)
         await db.commit()  # leases are saved before the jobs can start
         for member_id in due_members:
             job_id = f"interaction:{member_id}:{int(now.timestamp())}"
             interactions += await ctx["redis"].enqueue_job("interaction_step", member_id, _job_id=job_id) is not None
     return {"planned": planned, "enqueued": enqueued, "joins": joins, "interactions": interactions}
+
+
+async def _owner_tasks_tick(ctx: dict[str, Any], db: Any, now: datetime) -> None:
+    """Global owner tasks (ADR-036): open due runs, have AI texts written, queue items at their exact time.
+    Maintenance mode does not stop them: the owner has "Stop all" for that."""
+    for task in await owner_tasks.due_tasks(db, now):
+        await owner_tasks.start_run(db, task, now)
+    await db.commit()
+    window = int(now.timestamp() // 600)  # a lost preparation job is queued again after 10 minutes
+    for run_id in await owner_tasks.preparing_runs(db):
+        await ctx["redis"].enqueue_job("owner_task_prepare", run_id, _job_id=f"owner_prepare:{run_id}:{window}")
+    await _enqueue_owner_items(ctx, db, await owner_tasks.due_items(db, now, ENQUEUE_AHEAD, ENQUEUE_BATCH), now)
+    await db.commit()
+
+
+async def _enqueue_owner_items(ctx: dict[str, Any], db: Any, items: list[OwnerTaskItem], now: datetime) -> None:
+    """Queue items to start exactly at their time (the job id makes a second queueing a no-op)."""
+    owner_tasks.keep_gaps(items, now)
+    for item in items:
+        when = max(item.scheduled_at or now, now)
+        job = await ctx["redis"].enqueue_job("owner_task_item", item.id, _job_id=owner_tasks.item_job_id(item),
+                                             _defer_until=when)  # fmt: skip
+        if job is None and item.updated_at < now - REENQUEUE_AFTER:  # the job ended without changing the row
+            item.scheduled_at = now
+            await ctx["redis"].enqueue_job("owner_task_item", item.id, _job_id=owner_tasks.item_job_id(item))
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -560,6 +664,8 @@ class WorkerSettings:
         billing_expiry,
         billing_sync,
         ai_chats_cleanup,
+        func(owner_task_prepare, timeout=1800),
+        owner_task_item,
     ]
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),

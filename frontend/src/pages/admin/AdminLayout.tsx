@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router-dom'
 
@@ -5,13 +6,14 @@ import { useAuth } from '@/auth/store'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
-/** Sections of the admin area; the rest appear as their roadmap steps (7.2 …) are done. */
+/** Sections of the admin area; `ownerOnly` ones are shown to the service owner only (the server checks it too). */
 export const ADMIN_TABS = [
-  { key: 'overview', path: '/admin/overview', ready: true },
-  { key: 'audit', path: '/admin/audit', ready: true },
-  { key: 'users', path: '/admin/users', ready: true },
-  { key: 'moderation', path: '/admin/moderation', ready: true },
-  { key: 'settings', path: '/admin/settings', ready: true },
+  { key: 'overview', path: '/admin/overview', ready: true, ownerOnly: false },
+  { key: 'audit', path: '/admin/audit', ready: true, ownerOnly: false },
+  { key: 'users', path: '/admin/users', ready: true, ownerOnly: false },
+  { key: 'moderation', path: '/admin/moderation', ready: true, ownerOnly: false },
+  { key: 'tasks', path: '/admin/tasks', ready: true, ownerOnly: true },
+  { key: 'settings', path: '/admin/settings', ready: true, ownerOnly: false },
 ] as const
 
 /** The admin area: only for `admin` and `owner` (the server checks the role on every call as well). */
@@ -26,7 +28,7 @@ export function AdminLayout() {
         <p className="text-sm text-muted-foreground">{t('admin.subtitle')}</p>
       </div>
       <nav className="flex flex-wrap gap-1 border-b" aria-label={t('admin.title')}>
-        {ADMIN_TABS.map(({ key, path, ready }) =>
+        {ADMIN_TABS.filter((tab) => !tab.ownerOnly || user.role === 'owner').map(({ key, path, ready }) =>
           ready ? (
             <NavLink
               key={key}
@@ -51,4 +53,10 @@ export function AdminLayout() {
       <Outlet />
     </div>
   )
+}
+
+/** Pages of the service owner only (global tasks, ADR-036): others get "not found", as for the whole admin area. */
+export function OwnerOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  return user?.role === 'owner' ? children : <NotFoundPage />
 }
