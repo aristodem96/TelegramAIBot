@@ -10,6 +10,8 @@ import { OverviewPage } from '@/pages/admin/OverviewPage'
 import { OwnerTaskForm } from '@/pages/admin/OwnerTaskForm'
 import { OwnerTaskPage } from '@/pages/admin/OwnerTaskPage'
 import { OwnerTasksPage } from '@/pages/admin/OwnerTasksPage'
+import { CatalogAdminPage } from '@/pages/admin/CatalogAdminPage'
+import { CatalogPage } from '@/pages/catalog/CatalogPage'
 import { ModerationLayout } from '@/pages/admin/ModerationLayout'
 import { SettingsPage as AdminSettingsPage } from '@/pages/admin/SettingsPage'
 import { AdminAccountPage } from '@/pages/admin/AdminAccountPage'
@@ -99,6 +101,7 @@ export default function App() {
           <Route path="accounts/:id" element={<AccountPage />} />
           <Route path="chats" element={<ChatsPage />} />
           <Route path="joining" element={<JoiningPage />} />
+          <Route path="catalog" element={<CatalogPage />} />
           <Route path="posts" element={<PostsPage />} />
           <Route path="posts/new" element={<PostEditorPage />} />
           <Route path="posts/media" element={<MediaPage />} />
@@ -138,6 +141,7 @@ export default function App() {
               <Route path="stop-words" element={<StopWordsPage />} />
             </Route>
             <Route path="users/:id" element={<UserPage />} />
+            <Route path="catalog" element={<CatalogAdminPage />} />
             <Route path="tasks" element={<OwnerOnly><OwnerTasksPage /></OwnerOnly>} />
             <Route path="tasks/new" element={<OwnerOnly><OwnerTaskForm /></OwnerOnly>} />
             <Route path="tasks/:id" element={<OwnerOnly><OwnerTaskPage /></OwnerOnly>} />

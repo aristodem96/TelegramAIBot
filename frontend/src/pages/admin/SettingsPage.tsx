@@ -141,13 +141,14 @@ const LIMIT_LABEL = {
   max_active_campaigns: 'active_campaigns',
 } as const
 
-type Draft = { name: string; price: string; period: string; analytics: AdminPlan['analytics']; active: boolean } & Record<(typeof LIMITS)[number], string>
+type Draft = { name: string; price: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
 
 const draftOf = (p: AdminPlan): Draft => ({
   name: p.name,
   price: String(p.price_usdt),
   period: String(p.period_days),
   analytics: p.analytics,
+  catalog: p.catalog,
   active: p.is_active,
   max_accounts: p.max_accounts == null ? '' : String(p.max_accounts),
   max_chats_per_account: p.max_chats_per_account == null ? '' : String(p.max_chats_per_account),
@@ -170,6 +171,7 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
       price_usdt: Number(draft.price),
       period_days: Number(draft.period),
       analytics: draft.analytics,
+      catalog: draft.catalog,
       is_active: draft.active,
     }
     for (const field of LIMITS) body[field] = draft[field].trim() === '' ? null : Math.max(0, Math.floor(Number(draft[field])))
@@ -228,6 +230,10 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
             </div>
           ))}
         </div>
+        <Label className="flex items-center gap-2 font-normal">
+          <Checkbox checked={draft.catalog} disabled={!canEdit} onChange={(e) => set({ catalog: e.target.checked })} />
+          {t('admin.settings.catalog')}
+        </Label>
         <Label className="flex items-center gap-2 font-normal">
           <Checkbox checked={draft.active} disabled={!canEdit} onChange={(e) => set({ active: e.target.checked })} />
           {t('admin.settings.active')}

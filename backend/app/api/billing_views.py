@@ -26,6 +26,7 @@ async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
         grace_until=ent.grace_until,
         limits=limits,
         analytics_level=ent.plan.analytics if enforced() else "full_export",  # type: ignore[arg-type]
+        catalog=ent.plan.catalog if enforced() else True,
     )
 
 

@@ -63,7 +63,8 @@ class TaskCreate(BaseModel):
 class TaskOut(ApiModel):
     id: int
     status: JoinTaskStatus
-    links: list[str]
+    links: list[str]  # catalog joins: entry titles instead of links (ADR-031)
+    from_catalog: bool = False
     interval_seconds: int
     chat_filter_count: int | None  # chats chosen in folders; null = all
     created_at: datetime

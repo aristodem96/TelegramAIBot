@@ -105,3 +105,12 @@
   ще й у групу обговорення, коли Telegram пускає лише учасників; після вступу — синхронізація чатів акаунта. Журнал: `admin.owner_task.create|update|pause|resume|stop|delete|stop_all`.
   Панель: «Адмінка» → «Глобальні задачі» (`/admin/tasks`, `/new`, `/:id`, `/:id/edit`; вкладку бачить лише owner) — список зі «Зупинити все», форма (ціль, виконавці з
   підрахунком, текст, розклад), сторінка задачі з проходами й результатом кожного акаунта (текст, посилання на повідомлення, помилка).
+- **9.1** Каталог груп і папок (ADR-031): `models/catalog.py` (`CatalogEntry`), `services/catalog.py`, `api/v1/admin/catalog.py` (`/admin/catalog`, admin / owner),
+  `api/v1/catalog.py` (`/catalog`, користувач). Додавання — по посиланню на рядок (дублікати й невірні пропускаються), нові записи приховані й одразу йдуть у
+  `catalog_check(entry_ids)` воркера: до 5 випадкових активних акаунтів сервісу, різні записи — різні акаунти, 3 с між перевірками одного акаунта; зламане посилання —
+  `needs_check` + код, проблема самого акаунта (FloodWait, мертва сесія) лишає запис неперевіреним. Перевірка заповнює тип (група / канал / папка), учасників,
+  `tg_chat_id`, склад папки й назву (якщо адмін її не написав). Опублікувати можна лише перевірений запис з назвою (`ENTRY_NOT_CHECKED`). Невдалий вступ користувача з кодом
+  зламаного посилання (`INVITE_EXPIRED`, `NOT_FOUND`…) теж ставить `needs_check`. Журнал: `admin.catalog.add|update|publish|hide|check|delete`.
+  Доступ користувача — `Plan.catalog` (Business; `SubscriptionOut.catalog`), без нього 402 `CATALOG_LOCKED`, після кінця підписки `SUBSCRIPTION_EXPIRED`.
+  Вступ: `POST /catalog/join` → `create_join_task(hidden_links, catalog_entries, skip)`; `TaskOut.links` / `JoinItemOut.link` показують назви, `from_catalog` — позначка.
+

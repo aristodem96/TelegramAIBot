@@ -21,6 +21,7 @@ from app.services.settings import ANNOUNCEMENT, MAINTENANCE, get_setting, set_se
 
 router = APIRouter(tags=["admin"])
 
+NOT_CLEARABLE = ("name", "price_usdt", "period_days", "analytics", "catalog", "sort_order", "is_active")
 LIMIT_FIELDS = (
     "max_accounts",
     "max_chats_per_account",
@@ -94,6 +95,7 @@ async def _plans(db) -> list[AdminPlanOut]:
             max_ai_generations=p.max_ai_generations,
             max_active_campaigns=p.max_active_campaigns,
             analytics=p.analytics,  # type: ignore[arg-type]
+            catalog=p.catalog,
             sort_order=p.sort_order,
             is_active=p.is_active,
             users=int(counts.get(p.id, 0)),
@@ -120,7 +122,10 @@ async def update_plan(code: str, body: PlanUpdate, owner: Owner, db: Db, request
     new: dict[str, object] = {}
     for field in sent:
         value = getattr(body, field)
-        if field in ("name", "price_usdt", "period_days", "analytics", "sort_order", "is_active") and value is None:
+        if (
+            field in ("name", "price_usdt", "period_days", "analytics", "catalog", "sort_order", "is_active")
+            and value is None
+        ):
             continue  # these cannot be cleared
         current = getattr(plan, field)
         value = Decimal(str(value)) if field == "price_usdt" else value

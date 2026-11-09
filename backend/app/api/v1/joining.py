@@ -93,7 +93,7 @@ async def get_preview(
 # ---- tasks ----
 
 
-async def _task_outs(db: Db, tasks: list[JoinTask]) -> list[TaskOut]:
+async def task_outs(db: Db, tasks: list[JoinTask]) -> list[TaskOut]:
     if not tasks:
         return []
     ids = [t.id for t in tasks]
@@ -120,7 +120,8 @@ async def _task_outs(db: Db, tasks: list[JoinTask]) -> list[TaskOut]:
             TaskOut(
                 id=t.id,
                 status=t.status,
-                links=t.links,
+                links=[hidden.get(link, link) for link in t.links] if (hidden := t.hidden_links or {}) else t.links,
+                from_catalog=bool(t.hidden_links),
                 interval_seconds=t.interval_seconds,
                 chat_filter_count=len(t.chat_filter) if t.chat_filter else None,
                 created_at=t.created_at,
@@ -154,7 +155,7 @@ async def create_task(body: TaskCreate, user: CurrentUser, db: Db) -> TaskOut:
         interval_seconds=body.interval_seconds,
     )
     await db.commit()
-    return (await _task_outs(db, [task]))[0]
+    return (await task_outs(db, [task]))[0]
 
 
 @router.get("/tasks")
@@ -173,13 +174,13 @@ async def list_tasks(
             select(JoinTask).where(*where).order_by(JoinTask.id.desc()).limit(paging.limit).offset(paging.offset)
         )
     )
-    return Page[TaskOut](items=await _task_outs(db, tasks), total=total, limit=paging.limit, offset=paging.offset)
+    return Page[TaskOut](items=await task_outs(db, tasks), total=total, limit=paging.limit, offset=paging.offset)
 
 
 @router.get("/tasks/{task_id}")
 async def get_task(task_id: int, user: CurrentUser, db: Db) -> TaskOut:
     task = await get_owned_or_404(db, JoinTask, task_id, user.id)
-    return (await _task_outs(db, [task]))[0]
+    return (await task_outs(db, [task]))[0]
 
 
 @router.get("/tasks/{task_id}/items")
@@ -193,6 +194,7 @@ async def list_task_items(
 ) -> Page[JoinItemOut]:
     """Progress of every (account, link) pair: planned time, result, error with a code."""
     task = await get_owned_or_404(db, JoinTask, task_id, user.id)
+    hidden = task.hidden_links or {}  # catalog entries: the title, never the link (ADR-031)
     where = [JoinItem.task_id == task.id]
     if status:
         where.append(JoinItem.status.in_(status))
@@ -212,7 +214,7 @@ async def list_task_items(
             id=i.id,
             account_id=i.account_id,
             account_name=account_name(a),
-            link=i.link,
+            link=hidden.get(i.link, i.link),
             kind=i.kind,
             status=i.status,
             scheduled_at=i.scheduled_at,
@@ -234,4 +236,4 @@ async def cancel_task(task_id: int, user: CurrentUser, db: Db) -> TaskOut:
     task = await get_owned_or_404(db, JoinTask, task_id, user.id)
     await cancel_join_task(db, task.id)
     await db.refresh(task)
-    return (await _task_outs(db, [task]))[0]
+    return (await task_outs(db, [task]))[0]

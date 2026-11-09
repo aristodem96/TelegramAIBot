@@ -158,6 +158,7 @@ class AdminPlanOut(ApiModel):
     max_active_campaigns: int | None
     analytics: Literal["basic", "full", "full_export"]
     sort_order: int
+    catalog: bool
     is_active: bool
     users: int
 
@@ -174,6 +175,7 @@ class PlanUpdate(BaseModel):
     max_ai_generations: int | None = Field(default=None, ge=0, le=10_000_000)
     max_active_campaigns: int | None = Field(default=None, ge=0, le=1_000_000)
     analytics: Literal["basic", "full", "full_export"] | None = None
+    catalog: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)
     is_active: bool | None = None
 

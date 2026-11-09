@@ -13,6 +13,7 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
 - account_refresh(account_id): check the session and update the profile / Premium flag (panel button).
+- catalog_check(entry_ids): check catalog links (ADR-031) with service accounts picked at random.
 - owner_task_prepare(run_id) / owner_task_item(item_id): global tasks of the service owner (ADR-036): AI texts of a
   run, then one account's message, sent ahead of the account's own work (urgent use of the pool).
 """
@@ -34,7 +35,7 @@ from telethon import errors as tg_errors
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import Campaign, JoinItem, OwnerTask, OwnerTaskItem, ProfileItem, Publication, TgAccount
+from app.models import Campaign, CatalogEntry, JoinItem, OwnerTask, OwnerTaskItem, ProfileItem, Publication, TgAccount
 from app.models.enums import (
     AccountEventType,
     AccountStatus,
@@ -44,6 +45,7 @@ from app.models.enums import (
     ScheduleType,
     SpamStatus,
 )
+from app.services import catalog
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
@@ -66,8 +68,15 @@ from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
+from app.services.telegram.join_links import parse_link
 from app.services.telegram.join_preview import PreviewStore, run_preview
-from app.services.telegram.joiner import classify_join_error, due_join_items, join_job_id, run_join_item
+from app.services.telegram.joiner import (
+    classify_join_error,
+    due_join_items,
+    join_job_id,
+    preview_link,
+    run_join_item,
+)
 from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
@@ -419,6 +428,53 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
             await lock.release()
 
 
+CATALOG_CHECKERS = 5  # accounts that check catalog links at once
+CATALOG_CHECK_PAUSE = 3.0  # seconds between two lookups of one account (username lookups are limited)
+
+
+async def catalog_check(ctx: dict[str, Any], entry_ids: list[int]) -> dict[str, int]:
+    """Check catalog links (ADR-031): any active service account, picked at random; different entries go to different
+    accounts. A broken link marks the entry; an account's own trouble (FloodWait, dead session) leaves it unchecked."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        entries = {e.id: e.link for e in await db.scalars(select(CatalogEntry).where(CatalogEntry.id.in_(entry_ids)))}
+        accounts = await catalog.pick_checkers(db, min(len(entries), CATALOG_CHECKERS)) if entries else []
+        await db.commit()
+    if not entries or not accounts:
+        return {"checked": 0, "left": len(entries)}
+    shares: dict[int, list[int]] = {a.id: [] for a in accounts}
+    for i, entry_id in enumerate(entries):
+        shares[accounts[i % len(accounts)].id].append(entry_id)
+    results: list[tuple[int, Any, str | None]] = []
+
+    async def run(account: TgAccount, ids: list[int]) -> None:
+        try:
+            async with pool.client(account) as client:
+                for n, entry_id in enumerate(ids):
+                    if n:
+                        await asyncio.sleep(CATALOG_CHECK_PAUSE)
+                    try:
+                        results.append((entry_id, await preview_link(client, parse_link(entries[entry_id])), None))
+                    except Exception as exc:  # noqa: BLE001 - classified: the link's fault or the account's
+                        info = classify_join_error(exc)
+                        if info.action != "item":
+                            log.info("Catalog check by account %s stopped: %s", account.id, info.code)
+                            return
+                        results.append((entry_id, None, info.code))
+        except (AccountBusy, *DEAD_SESSION_ERRORS) as exc:
+            log.info("Catalog check: account %s unavailable: %s", account.id, type(exc).__name__)
+
+    await asyncio.gather(*(run(a, shares[a.id]) for a in accounts if shares[a.id]))
+    now = _now()
+    async with SessionFactory() as db:
+        for entry_id, preview, error in results:
+            entry = await db.get(CatalogEntry, entry_id)
+            if entry is not None:
+                catalog.apply_check(entry, preview, error, now)
+        await db.commit()
+    return {"checked": len(results), "left": len(entries) - len(results)}
+
+
 async def owner_task_prepare(ctx: dict[str, Any], run_id: int) -> str:
     """AI texts for every account of a run of a global owner task, then its items are queued at once (ADR-036)."""
     async with SessionFactory() as db:
@@ -665,6 +721,7 @@ class WorkerSettings:
         billing_sync,
         ai_chats_cleanup,
         func(owner_task_prepare, timeout=1800),
+        func(catalog_check, timeout=1800),
         owner_task_item,
     ]
     cron_jobs = [

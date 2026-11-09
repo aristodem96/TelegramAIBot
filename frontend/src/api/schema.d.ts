@@ -1237,6 +1237,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Catalog */
+        get: operations["admin_list_catalog"];
+        put?: never;
+        /**
+         * Admin Add Catalog
+         * @description One link per item; new entries are hidden until published and are checked by service accounts at once.
+         */
+        post: operations["admin_add_catalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Catalog Topics
+         * @description Every topic in use (published or not): suggestions for the form.
+         */
+        get: operations["admin_catalog_topics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Check Catalog
+         * @description Check the links again (title, members, type, folder chats); the list shows the result in a few seconds.
+         */
+        post: operations["admin_check_catalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Delete Catalog
+         * @description Chats joined from the entry stay; it disappears from the catalog.
+         */
+        delete: operations["admin_delete_catalog"];
+        options?: never;
+        head?: never;
+        /**
+         * Admin Update Catalog
+         * @description Title, description, topic, tags, published. 422 `ENTRY_NOT_CHECKED` when publishing an entry that has no
+         *     title yet or whose link failed.
+         */
+        patch: operations["admin_update_catalog"];
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -2321,6 +2407,48 @@ export interface paths {
          *     approved before the start. Takes a few seconds; `created: 0` = the buffer is already full.
          */
         post: operations["generate_ai_posts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Catalog
+         * @description Published entries of a tab, filtered by topic and words (title, description, tags). 402 `CATALOG_LOCKED`
+         *     without the Business plan, `SUBSCRIPTION_EXPIRED` when it has ended.
+         */
+        get: operations["get_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Catalog
+         * @description A join task of the user's own accounts (progress on /joining, where the entries show by title). Accounts that
+         *     are already in a chat are left out; 422 `ALREADY_JOINED` when nothing is left, `ENTRY_NOT_FOUND`.
+         */
+        post: operations["join_catalog"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3883,6 +4011,43 @@ export interface components {
             /** Account Name */
             account_name: string | null;
         };
+        /** AdminCatalogEntryOut */
+        AdminCatalogEntryOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["CatalogKind"];
+            /** Link */
+            link: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Topic */
+            topic: string | null;
+            /** Tags */
+            tags: string[];
+            /** Members Count */
+            members_count: number | null;
+            /** Request Needed */
+            request_needed: boolean;
+            /** Chats */
+            chats: {
+                [key: string]: unknown;
+            }[];
+            /** Published */
+            published: boolean;
+            /** Needs Check */
+            needs_check: boolean;
+            /** Check Error */
+            check_error: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** AdminMedia */
         AdminMedia: {
             /** Type */
@@ -3922,6 +4087,8 @@ export interface components {
             analytics: "basic" | "full" | "full_export";
             /** Sort Order */
             sort_order: number;
+            /** Catalog */
+            catalog: boolean;
             /** Is Active */
             is_active: boolean;
             /** Users */
@@ -4912,6 +5079,107 @@ export interface components {
             draft: number;
             /** Finished */
             finished: number;
+        };
+        /** CatalogAddIn */
+        CatalogAddIn: {
+            /** Links */
+            links: string[];
+            /** Topic */
+            topic?: string | null;
+            /** Tags */
+            tags?: string[];
+        };
+        /** CatalogAddOut */
+        CatalogAddOut: {
+            /** Added */
+            added: components["schemas"]["AdminCatalogEntryOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["CatalogSkipped"][];
+        };
+        /** CatalogChatOut */
+        CatalogChatOut: {
+            /** Title */
+            title: string;
+        };
+        /** CatalogCheckIn */
+        CatalogCheckIn: {
+            /** Entry Ids */
+            entry_ids: number[];
+        };
+        /**
+         * CatalogEntryOut
+         * @description What a user sees: no link.
+         */
+        CatalogEntryOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["CatalogKind"];
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Topic */
+            topic: string | null;
+            /** Tags */
+            tags: string[];
+            /** Members Count */
+            members_count: number | null;
+            /** Request Needed */
+            request_needed: boolean;
+            /** Chats */
+            chats: components["schemas"]["CatalogChatOut"][];
+            /** Accounts In */
+            accounts_in: number;
+        };
+        /**
+         * CatalogEntryUpdate
+         * @description Only the sent fields change.
+         */
+        CatalogEntryUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Published */
+            published?: boolean | null;
+        };
+        /** CatalogJoinIn */
+        CatalogJoinIn: {
+            /** Entry Ids */
+            entry_ids: number[];
+            /** Account Ids */
+            account_ids: number[];
+            /** Interval Seconds */
+            interval_seconds?: number | null;
+        };
+        /**
+         * CatalogKind
+         * @description A catalog entry (ADR-031); `unknown` until the link is checked.
+         * @enum {string}
+         */
+        CatalogKind: "group" | "channel" | "folder" | "unknown";
+        /** CatalogOut */
+        CatalogOut: {
+            /** Items */
+            items: components["schemas"]["CatalogEntryOut"][];
+            /** Topics */
+            topics: string[];
+            /** Accounts Total */
+            accounts_total: number;
+        };
+        /** CatalogSkipped */
+        CatalogSkipped: {
+            /** Raw */
+            raw: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "INVALID_LINK" | "EXISTS";
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -6828,6 +7096,11 @@ export interface components {
             max_active_campaigns: number | null;
             /** Analytics */
             analytics: string;
+            /**
+             * Catalog
+             * @default false
+             */
+            catalog: boolean;
         };
         /** PlanShare */
         PlanShare: {
@@ -6863,6 +7136,8 @@ export interface components {
             max_active_campaigns?: number | null;
             /** Analytics */
             analytics?: ("basic" | "full" | "full_export") | null;
+            /** Catalog */
+            catalog?: boolean | null;
             /** Sort Order */
             sort_order?: number | null;
             /** Is Active */
@@ -7799,6 +8074,11 @@ export interface components {
              * @enum {string}
              */
             analytics_level: "basic" | "full" | "full_export";
+            /**
+             * Catalog
+             * @default false
+             */
+            catalog: boolean;
         };
         /**
          * SubscriptionState
@@ -7872,6 +8152,11 @@ export interface components {
             status: components["schemas"]["JoinTaskStatus"];
             /** Links */
             links: string[];
+            /**
+             * From Catalog
+             * @default false
+             */
+            from_catalog: boolean;
             /** Interval Seconds */
             interval_seconds: number;
             /** Chat Filter Count */
@@ -12372,6 +12657,360 @@ export interface operations {
             };
         };
     };
+    admin_list_catalog: {
+        parameters: {
+            query?: {
+                state?: "all" | "published" | "hidden" | "needs_check";
+                kind?: components["schemas"]["CatalogKind"] | null;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogEntryOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_add_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAddOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_catalog_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_check_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_delete_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_update_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogEntryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogEntryOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_me: {
         parameters: {
             query?: never;
@@ -16271,6 +16910,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenerateOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_catalog: {
+        parameters: {
+            query?: {
+                tab?: "groups" | "folders";
+                topic?: string | null;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    join_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogJoinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

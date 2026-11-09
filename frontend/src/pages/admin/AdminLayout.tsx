@@ -12,6 +12,7 @@ export const ADMIN_TABS = [
   { key: 'audit', path: '/admin/audit', ready: true, ownerOnly: false },
   { key: 'users', path: '/admin/users', ready: true, ownerOnly: false },
   { key: 'moderation', path: '/admin/moderation', ready: true, ownerOnly: false },
+  { key: 'catalog', path: '/admin/catalog', ready: true, ownerOnly: false },
   { key: 'tasks', path: '/admin/tasks', ready: true, ownerOnly: true },
   { key: 'settings', path: '/admin/settings', ready: true, ownerOnly: false },
 ] as const

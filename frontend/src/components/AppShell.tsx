@@ -1,4 +1,4 @@
-import { LogOut, Menu, X } from 'lucide-react'
+import { Lock, LogOut, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -12,11 +12,13 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { NAV } from '@/nav'
 import { useProblemSummary } from '@/pages/analytics/problems'
+import { useCatalogOpen } from '@/pages/catalog/CatalogPage'
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const problems = useProblemSummary().data
+  const catalogOpen = useCatalogOpen()
   const items = NAV.filter((item) => !item.roles || (user !== null && (item.roles as string[]).includes(user.role)))
   return (
     <nav className="flex flex-col gap-1 p-3" aria-label={t('common.menu')}>
@@ -36,6 +38,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Icon className="size-4" aria-hidden />
             <span className="flex-1">{t(`nav.${key}`)}</span>
+            {key === 'catalog' && !catalogOpen && <Lock className="size-3.5 text-muted-foreground" aria-label={t('catalog.lockedTitle')} />}
             {key === 'dashboard' && problems && problems.total > 0 && (
               <span
                 className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white', problems.critical > 0 ? 'bg-destructive' : 'bg-amber-600')}

@@ -2,6 +2,7 @@ from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.billing import Payment, Plan, Subscription
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
+from app.models.catalog import CatalogEntry
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
@@ -21,6 +22,7 @@ __all__ = [
     "AiTemplate",
     "AiUsage",
     "Campaign",
+    "CatalogEntry",
     "CampaignAccount",
     "CampaignPost",
     "CampaignTarget",

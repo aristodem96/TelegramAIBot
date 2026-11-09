@@ -1,0 +1,128 @@
+"""The catalog in the admin area (ADR-031): add links in bulk, check them with service accounts, describe, publish."""
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import select
+
+from app.api.deps import Admin, Db, client_ip
+from app.api.errors import ApiError, NotFound
+from app.api.queue import Queue, get_queue
+from app.models import CatalogEntry
+from app.models.enums import CatalogKind
+from app.schemas.catalog import (
+    AdminCatalogEntryOut,
+    CatalogAddIn,
+    CatalogAddOut,
+    CatalogCheckIn,
+    CatalogEntryUpdate,
+    CatalogSkipped,
+)
+from app.services import catalog as service
+from app.services.events import audit
+
+router = APIRouter(prefix="/catalog", tags=["admin"])
+
+
+async def _entry(db: Db, entry_id: int) -> CatalogEntry:
+    entry = await db.get(CatalogEntry, entry_id)
+    if entry is None:
+        raise NotFound("Catalog entry")
+    return entry
+
+
+async def _check(queue: Queue, entry_ids: list[int]) -> None:
+    if entry_ids:
+        await queue.enqueue("catalog_check", entry_ids)
+
+
+@router.get("")
+async def admin_list_catalog(
+    admin: Admin,
+    db: Db,
+    state: Annotated[Literal["all", "published", "hidden", "needs_check"], Query()] = "all",
+    kind: Annotated[CatalogKind | None, Query()] = None,
+    q: Annotated[str, Query(max_length=100)] = "",
+) -> list[AdminCatalogEntryOut]:
+    query = select(CatalogEntry).order_by(CatalogEntry.id.desc())
+    if state == "published":
+        query = query.where(CatalogEntry.published.is_(True))
+    elif state == "hidden":
+        query = query.where(CatalogEntry.published.is_(False))
+    elif state == "needs_check":
+        query = query.where(CatalogEntry.needs_check.is_(True))
+    if kind is not None:
+        query = query.where(CatalogEntry.kind == kind)
+    rows = [e for e in await db.scalars(query) if service.matches(e, q) or q.strip().lower() in e.link.lower()]
+    return [AdminCatalogEntryOut.model_validate(e) for e in rows]
+
+
+@router.get("/topics")
+async def admin_catalog_topics(admin: Admin, db: Db) -> list[str]:
+    """Every topic in use (published or not): suggestions for the form."""
+    return await service.topics(db, published_only=False)
+
+
+@router.post("", status_code=201)
+async def admin_add_catalog(
+    body: CatalogAddIn, admin: Admin, db: Db, request: Request, queue: Annotated[Queue, Depends(get_queue)]
+) -> CatalogAddOut:
+    """One link per item; new entries are hidden until published and are checked by service accounts at once."""
+    result = await service.add_entries(db, body.links, topic=body.topic, tags=body.tags, created_by=admin.id)
+    for entry in result.added:
+        audit(db, admin.id, "admin.catalog.add", "catalog_entry", entry.id, ip=client_ip(request), link=entry.link)
+    await db.commit()
+    await _check(queue, [e.id for e in result.added])
+    return CatalogAddOut(
+        added=[AdminCatalogEntryOut.model_validate(e) for e in result.added],
+        skipped=[CatalogSkipped(raw=raw, reason=reason) for raw, reason in result.skipped],  # type: ignore[arg-type]
+    )
+
+
+@router.post("/check", status_code=202)
+async def admin_check_catalog(
+    body: CatalogCheckIn, admin: Admin, db: Db, request: Request, queue: Annotated[Queue, Depends(get_queue)]
+) -> None:
+    """Check the links again (title, members, type, folder chats); the list shows the result in a few seconds."""
+    ids = list(await db.scalars(select(CatalogEntry.id).where(CatalogEntry.id.in_(body.entry_ids))))
+    audit(db, admin.id, "admin.catalog.check", ip=client_ip(request), entries=ids)
+    await db.commit()
+    await _check(queue, ids)
+
+
+@router.patch("/{entry_id}")
+async def admin_update_catalog(
+    entry_id: int, body: CatalogEntryUpdate, admin: Admin, db: Db, request: Request
+) -> AdminCatalogEntryOut:
+    """Title, description, topic, tags, published. 422 `ENTRY_NOT_CHECKED` when publishing an entry that has no
+    title yet or whose link failed."""
+    entry = await _entry(db, entry_id)
+    sent = body.model_fields_set
+    changes: dict[str, object] = {}
+    if "title" in sent and body.title is not None:
+        entry.title = body.title.strip()
+    if "description" in sent:
+        entry.description = (body.description or "").strip() or None
+    if "topic" in sent:
+        entry.topic = service.clean_topic(body.topic)
+    if "tags" in sent and body.tags is not None:
+        entry.tags = service.clean_tags(body.tags)
+    if "published" in sent and body.published is not None and body.published != entry.published:
+        if body.published and (entry.needs_check or not entry.title or entry.kind == CatalogKind.UNKNOWN):
+            raise ApiError(422, "ENTRY_NOT_CHECKED", "Check the link before publishing")
+        entry.published = body.published
+        changes["published"] = body.published
+    action = "admin.catalog." + (("publish" if entry.published else "hide") if "published" in changes else "update")
+    audit(db, admin.id, action, "catalog_entry", entry.id, ip=client_ip(request), fields=sorted(sent))
+    await db.commit()
+    await db.refresh(entry)
+    return AdminCatalogEntryOut.model_validate(entry)
+
+
+@router.delete("/{entry_id}", status_code=204)
+async def admin_delete_catalog(entry_id: int, admin: Admin, db: Db, request: Request) -> None:
+    """Chats joined from the entry stay; it disappears from the catalog."""
+    entry = await _entry(db, entry_id)
+    audit(db, admin.id, "admin.catalog.delete", "catalog_entry", entry.id, ip=client_ip(request), link=entry.link)
+    await db.delete(entry)
+    await db.commit()

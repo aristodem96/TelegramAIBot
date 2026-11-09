@@ -23,13 +23,14 @@ class PlanSeed:
     max_active_campaigns: int | None
     analytics: str
     sort_order: int
+    catalog: bool = False  # the catalog of groups and folders (ADR-031)
 
 
 # Draft numbers, to be confirmed by the owner (ADR-012).
 DEFAULT_PLANS = (
     PlanSeed("start", "Start", "15.00", 3, 50, 300, 100, 3, "basic", 1),
     PlanSeed("pro", "Pro", "39.00", 15, 200, 2_000, 1_000, 20, "full", 2),
-    PlanSeed("business", "Business", "99.00", 50, 500, 10_000, 5_000, None, "full_export", 3),
+    PlanSeed("business", "Business", "99.00", 50, 500, 10_000, 5_000, None, "full_export", 3, catalog=True),
 )
 
 
@@ -50,6 +51,7 @@ async def ensure_default_plans(db: AsyncSession) -> None:
                     max_ai_generations=seed.max_ai_generations,
                     max_active_campaigns=seed.max_active_campaigns,
                     analytics=seed.analytics,
+                    catalog=seed.catalog,
                     sort_order=seed.sort_order,
                 )
             )

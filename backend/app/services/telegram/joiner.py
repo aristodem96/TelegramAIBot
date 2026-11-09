@@ -14,7 +14,7 @@ from telethon.tl.functions.chatlists import CheckChatlistInviteRequest, JoinChat
 from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
 
 from app.core.config import get_settings
-from app.models import JoinItem, JoinTask, TgAccount
+from app.models import CatalogEntry, JoinItem, JoinTask, TgAccount
 from app.models.enums import (
     AccountEventType,
     AccountStatus,
@@ -137,6 +137,8 @@ class LinkPreview:
     request_needed: bool = False
     members_count: int | None = None
     chats: list[ChatPreview] = field(default_factory=list)  # chat folders only
+    tg_chat_id: int | None = None  # marked id; unknown for an invite of a chat the account is not in
+    broadcast: bool = False  # a channel (comments), not a group
 
 
 @dataclass(slots=True)
@@ -185,6 +187,8 @@ async def preview_link(client: TelegramClient, link: JoinLink) -> LinkPreview:
         return LinkPreview(
             link,
             title=entity.title,
+            tg_chat_id=utils.get_peer_id(entity),
+            broadcast=bool(getattr(entity, "broadcast", False)),
             already=not getattr(entity, "left", True),
             members_count=getattr(entity, "participants_count", None),
             request_needed=bool(getattr(entity, "join_request", False)),
@@ -192,11 +196,17 @@ async def preview_link(client: TelegramClient, link: JoinLink) -> LinkPreview:
     if link.kind == LinkKind.INVITE:
         r = await client(CheckChatInviteRequest(link.value))
         if isinstance(r, tl.ChatInviteAlready):
-            return LinkPreview(link, title=r.chat.title, already=True)
+            return LinkPreview(link, title=r.chat.title, already=True, tg_chat_id=utils.get_peer_id(r.chat),
+                               broadcast=bool(getattr(r.chat, "broadcast", False)))  # fmt: skip
         if isinstance(r, tl.ChatInvitePeek):
-            return LinkPreview(link, title=r.chat.title)
+            return LinkPreview(link, title=r.chat.title, tg_chat_id=utils.get_peer_id(r.chat),
+                               broadcast=bool(getattr(r.chat, "broadcast", False)))  # fmt: skip
         return LinkPreview(
-            link, title=r.title, request_needed=bool(r.request_needed), members_count=r.participants_count
+            link,
+            title=r.title,
+            request_needed=bool(r.request_needed),
+            members_count=r.participants_count,
+            broadcast=bool(r.broadcast),
         )
     r = await client(CheckChatlistInviteRequest(link.value))
     title, chats, _ = _folder_chats(r)
@@ -264,8 +274,13 @@ async def create_join_task(
     chat_filter: list[int] | None = None,
     interval_seconds: int | None = None,
     now: datetime | None = None,
+    hidden_links: dict[str, str] | None = None,
+    catalog_entries: dict[str, int] | None = None,
+    skip: set[tuple[int, str]] | None = None,
 ) -> JoinTask:
-    """Validate links/accounts and plan items: accounts run in parallel, links of one account one after another."""
+    """Validate links/accounts and plan items: accounts run in parallel, links of one account one after another.
+    Catalog joins (ADR-031): `hidden_links` (link -> title shown instead), `catalog_entries` (link -> entry id) and
+    `skip` (account id, link) pairs whose account is already in the chat."""
     now = now or _now()
     parsed: list[JoinLink] = []
     errors = []
@@ -287,8 +302,11 @@ async def create_join_task(
     missing = set(ids) - {a.id for a in accounts}
     if missing or not ids:
         raise JoinTaskError(f"Accounts not found: {sorted(missing)}" if missing else "No accounts")
+    skip = skip or set()
     for account in accounts:  # groups of the account plus queued joins must stay within the plan
-        await check_limit(db, user_id, LimitKind.CHATS_PER_ACCOUNT, add=len(parsed), account_id=account.id)
+        add = sum((account.id, str(link)) not in skip for link in parsed)
+        if add:
+            await check_limit(db, user_id, LimitKind.CHATS_PER_ACCOUNT, add=add, account_id=account.id)
 
     interval = int(get_settings().tg_join_interval if interval_seconds is None else interval_seconds)
     task = JoinTask(
@@ -296,18 +314,23 @@ async def create_join_task(
         links=[str(link) for link in parsed],
         chat_filter=chat_filter or None,
         interval_seconds=interval,
+        hidden_links=hidden_links or None,
     )
     for account in sorted(accounts, key=lambda a: a.id):
         start = max(now, account.last_join_at + timedelta(seconds=interval)) if account.last_join_at else now
-        for i, link in enumerate(parsed):
+        todo = [link for link in parsed if (account.id, str(link)) not in skip]
+        for i, link in enumerate(todo):
             task.items.append(
                 JoinItem(
                     account_id=account.id,
                     link=str(link),
                     kind=link.kind.value,
+                    catalog_entry_id=(catalog_entries or {}).get(str(link)),
                     scheduled_at=start + timedelta(seconds=i * interval),
                 )
             )
+    if not task.items:
+        raise JoinTaskError("Every account is already in these chats")
     db.add(task)
     await db.flush()
     return task
@@ -398,6 +421,8 @@ async def run_join_item(db: AsyncSession, item_id: int, client: TelegramClient, 
         _finish(item, JoinItemStatus.FAILED, now, info)
         if info.action in ("stop", "dead"):
             await _stop_account_items(db, item, info, now)
+        if item.catalog_entry_id is not None and info.code in LINK_BROKEN_CODES:
+            await _flag_catalog_entry(db, item.catalog_entry_id, info.code)
         run = await _complete(db, task, item, now)
         run.spam_check = info.code in ("PEER_FLOOD", "ACCOUNT_RESTRICTED")
         return run
@@ -412,6 +437,16 @@ async def run_join_item(db: AsyncSession, item_id: int, client: TelegramClient, 
     item.details = outcome.details
     _finish(item, outcome.status, now)
     return await _complete(db, task, item, now)
+
+
+# Errors that mean the link itself is broken (not this account's problem): a catalog entry needs the admin's check.
+LINK_BROKEN_CODES = {"INVITE_EXPIRED", "INVITE_INVALID", "NOT_FOUND", "NOT_A_GROUP", "CHAT_INVALID", "CHAT_FULL"}
+
+
+async def _flag_catalog_entry(db: AsyncSession, entry_id: int, code: str) -> None:
+    entry = await db.get(CatalogEntry, entry_id)
+    if entry is not None:
+        entry.needs_check, entry.check_error = True, code
 
 
 async def _complete(db: AsyncSession, task: JoinTask, item: JoinItem, now: datetime) -> ItemRun:

@@ -108,6 +108,7 @@ function TaskCard({ task, defaultOpen }: { task: JoinTask; defaultOpen: boolean 
             <Badge variant={task.status === 'active' ? 'default' : task.status === 'done' ? 'success' : 'muted'}>
               {t(`joining.taskStatus.${task.status}`)}
             </Badge>
+            {task.from_catalog && <Badge variant="muted">{t('catalog.fromCatalog')}</Badge>}
           </p>
           <p className="text-xs text-muted-foreground">
             {formatDateTime(task.created_at)} · {t('joining.taskSummary', { accounts: task.accounts_count, links: task.links.length })} ·{' '}

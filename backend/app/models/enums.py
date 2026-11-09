@@ -292,3 +292,12 @@ class OwnerItemStatus(StrEnum):
     SENT = "sent"
     FAILED = "failed"
     SKIPPED = "skipped"
+
+
+class CatalogKind(StrEnum):
+    """A catalog entry (ADR-031); `unknown` until the link is checked."""
+
+    GROUP = "group"
+    CHANNEL = "channel"
+    FOLDER = "folder"
+    UNKNOWN = "unknown"

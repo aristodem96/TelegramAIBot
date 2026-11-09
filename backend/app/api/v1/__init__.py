@@ -10,6 +10,7 @@ from app.api.v1 import (
     auth,
     billing,
     campaigns,
+    catalog,
     chats,
     interaction,
     joining,
@@ -43,6 +44,7 @@ router.include_router(ai.router)
 router.include_router(analytics.router)
 router.include_router(billing.router)
 router.include_router(campaigns.router)
+router.include_router(catalog.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)
 router.include_router(joining.router)

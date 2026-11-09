@@ -20,6 +20,8 @@ class JoinTask(TimestampMixin, Base):
     # Chat folders: join only these chats (marked tg ids); NULL -> all chats of the folder.
     chat_filter: Mapped[list[int] | None] = mapped_column(JSON)
     interval_seconds: Mapped[int] = mapped_column(Integer)
+    # Catalog joins (ADR-031): link -> entry title; the user sees the title, never the link.
+    hidden_links: Mapped[dict[str, str] | None] = mapped_column(JSON)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     items: Mapped[list["JoinItem"]] = relationship(back_populates="task", cascade="all, delete-orphan")
@@ -36,6 +38,7 @@ class JoinItem(TimestampMixin, Base):
     account_id: Mapped[int] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"), index=True)
     link: Mapped[str] = mapped_column(String(255))
     kind: Mapped[str] = mapped_column(String(16))  # LinkKind
+    catalog_entry_id: Mapped[int | None] = mapped_column(ForeignKey("catalog_entries.id", ondelete="SET NULL"))
 
     status: Mapped[JoinItemStatus] = mapped_column(str_enum(JoinItemStatus), default=JoinItemStatus.PENDING)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

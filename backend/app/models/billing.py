@@ -25,6 +25,7 @@ class Plan(TimestampMixin, Base):
     max_ai_generations: Mapped[int | None] = mapped_column(Integer)  # per 30 days
     max_active_campaigns: Mapped[int | None] = mapped_column(Integer)
     analytics: Mapped[str] = mapped_column(String(16), default="basic")  # basic / full / full_export
+    catalog: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # ADR-031
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 

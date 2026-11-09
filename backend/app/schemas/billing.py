@@ -20,6 +20,7 @@ class PlanOut(ApiModel):
     max_ai_generations: int | None
     max_active_campaigns: int | None
     analytics: str
+    catalog: bool = False  # the catalog of groups and folders (ADR-031)
 
 
 class LimitUsageOut(ApiModel):
@@ -40,6 +41,7 @@ class SubscriptionOut(ApiModel):
     limits: list[LimitUsageOut]
     # What the panel may offer in the analytics now (ADR-028): the plan's level, or everything when billing is off.
     analytics_level: Literal["basic", "full", "full_export"]
+    catalog: bool = False  # the plan opens the catalog of groups and folders (ADR-031); true when not enforced
 
 
 class CheckoutIn(BaseModel):

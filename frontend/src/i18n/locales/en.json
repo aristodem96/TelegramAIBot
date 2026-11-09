@@ -35,7 +35,8 @@
     "billing": "Subscription",
     "faq": "FAQ",
     "settings": "Settings",
-    "admin": "Admin"
+    "admin": "Admin",
+    "catalog": "Catalog"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -253,7 +254,11 @@
     "TASK_FINISHED": "The task is already over or stopped.",
     "TASK_NOT_ACTIVE": "Only an active task can be paused.",
     "TASK_NOT_PAUSED": "Only a paused task can be resumed.",
-    "TASK_NOT_FINISHED": "Stop the task before deleting it."
+    "TASK_NOT_FINISHED": "Stop the task before deleting it.",
+    "CATALOG_LOCKED": "The catalog comes with the Business plan.",
+    "ALREADY_JOINED": "The chosen accounts are already in these chats.",
+    "ENTRY_NOT_FOUND": "Some catalog entries are no longer available. Reload the page.",
+    "ENTRY_NOT_CHECKED": "Wait until the link is checked and has a title."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1849,7 +1854,8 @@
       "moderation": "Moderation",
       "settings": "Settings",
       "overview": "Overview",
-      "tasks": "Global tasks"
+      "tasks": "Global tasks",
+      "catalog": "Catalog"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -1975,7 +1981,8 @@
       "active": "Available to choose",
       "usersOn": "Users: {{count}}",
       "planSaved": "Plan saved.",
-      "hidden": "Hidden"
+      "hidden": "Hidden",
+      "catalog": "Catalog of groups and folders"
     },
     "moderation": {
       "stop-words": "Stop words",
@@ -2331,6 +2338,50 @@
         "create": "Create and start",
         "save": "Save"
       }
+    },
+    "catalog": {
+      "addTitle": "Add links",
+      "addHint": "One per line: @username, t.me/…, an invite t.me/+… or a folder t.me/addlist/…. New entries are hidden; service accounts check them at once (title, members, type).",
+      "links": "Links",
+      "topic": "Topic",
+      "tags": "Tags (comma separated)",
+      "add": "Add and check",
+      "added": "Added: {{added}}.",
+      "skipped": "Skipped",
+      "skip": {
+        "INVALID_LINK": "invalid link",
+        "EXISTS": "already there"
+      },
+      "edit": "Edit entry",
+      "name": "Title",
+      "description": "Description",
+      "members": "Members",
+      "stateFilter": "State",
+      "search": "Search",
+      "none": "No entries.",
+      "check": "Check again",
+      "publish": "Publish",
+      "hide": "Hide",
+      "delete": "Delete",
+      "deleteConfirm": "Delete “{{name}}” from the catalog? Users keep the groups they joined.",
+      "states": {
+        "all": "All",
+        "published": "Published",
+        "hidden": "Hidden",
+        "needs_check": "Need a check"
+      },
+      "state": {
+        "published": "published",
+        "hidden": "hidden",
+        "needs_check": "needs a check",
+        "checking": "being checked"
+      },
+      "kinds": {
+        "group": "group",
+        "channel": "channel",
+        "folder": "folder",
+        "unknown": "?"
+      }
     }
   },
   "service": {
@@ -2346,6 +2397,7 @@
       "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium, spam block and each account’s limits. Everything in the service is done on behalf of these accounts.",
       "chats": "Groups and channels your accounts are in (after a sync). These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
       "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
+      "catalog": "Ready groups and folders from the administration (Business plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
       "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
       "ai": "AI writes posts from your task and brand description. Templates let you repeat a task that worked, and the counter shows the cost. What it writes can be edited and saved as a post.",
       "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create, start, pause and stop mailings here.",
@@ -2648,5 +2700,29 @@
     "confirmYesText": "Yes, start it",
     "confirmNoText": "No, don't start it yet",
     "started": "The campaign has started — open"
+  },
+  "catalog": {
+    "title": "Catalog",
+    "subtitle": "Groups and folders collected by the administration. Tick the ones you need, pick your accounts — they join as in an ordinary join task.",
+    "tabs": {
+      "groups": "Groups",
+      "folders": "Folders"
+    },
+    "topic": "Topic",
+    "allTopics": "All topics",
+    "search": "Search",
+    "searchHint": "Title, description or #tag",
+    "none": "Nothing found.",
+    "channel": "channel",
+    "accountsIn": "{{n}} of {{total}} accounts already in",
+    "folderChats": "chats: {{count}}",
+    "whoJoins": "Who joins",
+    "whoJoinsHint": "Accounts already in a chat are skipped. Progress is on the Join groups page.",
+    "noAccounts": "No connected accounts.",
+    "join": "Join ({{entries}} × {{accounts}})",
+    "lockedTitle": "The catalog is in the Business plan",
+    "lockedText": "The administration's catalog of groups and folders comes with the Business plan. Groups you have joined stay yours.",
+    "toPlans": "See plans",
+    "fromCatalog": "from the catalog"
   }
 }
