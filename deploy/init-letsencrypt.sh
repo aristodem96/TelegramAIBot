@@ -16,6 +16,9 @@ set +a
 
 COMPOSE="docker compose -f docker-compose.prod.yml"
 LIVE="/etc/letsencrypt/live/$DOMAIN"
+# www.DOMAIN goes into the same certificate when it resolves (nginx sends it on to DOMAIN).
+NAMES="-d $DOMAIN"
+getent hosts "www.$DOMAIN" >/dev/null 2>&1 && NAMES="$NAMES -d www.$DOMAIN"
 
 echo "### Temporary certificate for $DOMAIN"
 $COMPOSE run --rm --no-deps --entrypoint sh certbot -c "
@@ -30,7 +33,7 @@ $COMPOSE run --rm --no-deps --entrypoint sh certbot -c "
   rm -rf '/etc/letsencrypt/live/$DOMAIN' '/etc/letsencrypt/archive/$DOMAIN' '/etc/letsencrypt/renewal/$DOMAIN.conf'"
 # shellcheck disable=SC2086
 $COMPOSE run --rm --no-deps --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
-  -d "$DOMAIN" --email "$EMAIL" --agree-tos --no-eff-email --non-interactive $( [ "$STAGING" = "--staging" ] && echo --staging )
+  $NAMES --email "$EMAIL" --agree-tos --no-eff-email --non-interactive $( [ "$STAGING" = "--staging" ] && echo --staging )
 
 echo "### Reloading nginx"
 $COMPOSE exec web nginx -s reload

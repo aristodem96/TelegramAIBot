@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/pwa-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#6d28d9" />
     <title>Telebot — автопостинг у Telegram з AI</title>
@@ -18,7 +19,35 @@
       property="og:description"
       content="Автопостинг у групи та коментарі каналів від імені ваших акаунтів Telegram: AI-пости, розклад, вступ у групи, аналітика."
     />
-    <meta name="twitter:card" content="summary" />
+    <!-- __SITE_URL__ and __PAGE_URL__ are filled in by nginx (deploy/nginx/default.conf.template): the build does not know the domain. -->
+    <link rel="canonical" href="__PAGE_URL__" />
+    <meta property="og:url" content="__PAGE_URL__" />
+    <meta property="og:image" content="__SITE_URL__/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Telebot — автопостинг у групи й коментарі Telegram з AI" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Telebot — автопостинг у Telegram з AI" />
+    <meta
+      name="twitter:description"
+      content="Автопостинг у групи та коментарі каналів від імені ваших акаунтів Telegram: AI-пости, розклад, вступ у групи, аналітика."
+    />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Telebot",
+        "url": "__SITE_URL__/",
+        "image": "__SITE_URL__/og-image.jpg",
+        "description": "Незалежний сервіс автопостингу в групи та коментарі каналів Telegram від імені власних акаунтів користувача: AI-пости, розклад, аналітика.",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["uk", "en", "ru"],
+        "publisher": { "@type": "Organization", "name": "Telebot", "url": "__SITE_URL__/", "email": "telebot.my@gmail.com", "logo": "__SITE_URL__/pwa-512.png" }
+      }
+    </script>
     <script src="/theme-init.js"></script>
   </head>
   <body>

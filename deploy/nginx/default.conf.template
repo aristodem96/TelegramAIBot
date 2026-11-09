@@ -1,5 +1,12 @@
 # ${DOMAIN} comes from the environment. Certificates are issued by certbot (deploy/README.md) into /etc/letsencrypt.
 
+# The page's own address for <link rel="canonical"> and og:url in index.html: the path without the query, and only
+# when it is made of plain characters (a raw quote or bracket would end up inside an HTML attribute).
+map $request_uri $page_path {
+  "~^(?<path>/[A-Za-z0-9/._-]*)(\?.*)?$" $path;
+  default /;
+}
+
 upstream api {
   server api:8000;
   keepalive 16;
@@ -7,10 +14,24 @@ upstream api {
 
 server {
   listen 80;
-  server_name ${DOMAIN};
+  server_name ${DOMAIN} www.${DOMAIN};
 
   location /.well-known/acme-challenge/ { root /var/www/certbot; }
-  location / { return 301 https://$host$request_uri; }
+  location / { return 301 https://${DOMAIN}$request_uri; }
+}
+
+# www.DOMAIN leads to DOMAIN: one address for search engines and links. The certificate covers www when it was
+# issued with it (init-letsencrypt.sh adds www.DOMAIN when it resolves).
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name www.${DOMAIN};
+
+  ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  return 301 https://${DOMAIN}$request_uri;
 }
 
 server {
@@ -78,6 +99,10 @@ server {
   location / {
     root /usr/share/nginx/html;
     try_files $uri /index.html;
+    # The addresses in index.html's meta tags (canonical, og:url, og:image): the build does not know the domain.
+    sub_filter_once off;
+    sub_filter '__SITE_URL__' 'https://${DOMAIN}';
+    sub_filter '__PAGE_URL__' 'https://${DOMAIN}$page_path';
     add_header Cache-Control "no-cache";
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
