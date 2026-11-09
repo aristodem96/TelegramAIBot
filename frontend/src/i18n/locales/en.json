@@ -48,7 +48,7 @@
     "passwordHint": "At least {{min}} characters",
     "submitLogin": "Log in",
     "submitRegister": "Create workspace",
-    "acceptTerms": "I accept the terms of service",
+    "acceptTerms": "I accept the <terms>terms of service</terms> and the <privacy>privacy policy</privacy>",
     "noAccount": "No workspace yet?",
     "haveAccount": "Already have a workspace?",
     "toRegister": "Sign up",
@@ -2726,5 +2726,13 @@
     "lockedText": "The administration's catalog of groups and folders comes with the Business plan. Groups you have joined stay yours.",
     "toPlans": "See plans",
     "fromCatalog": "from the catalog"
+  },
+  "legal": {
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "updated": "Updated: {{date}}",
+    "contactTitle": "Contact",
+    "contactText": "Questions about the service, payments, these documents or your data — write to",
+    "home": "Home"
   }
 }

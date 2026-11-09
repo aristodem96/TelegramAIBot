@@ -64,7 +64,7 @@ server {
   location = /sitemap.xml {
     default_type application/xml;
     add_header Cache-Control "public, max-age=3600";
-    return 200 '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://${DOMAIN}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://${DOMAIN}/register</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n  <url><loc>https://${DOMAIN}/login</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>\n</urlset>\n';
+    return 200 '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://${DOMAIN}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://${DOMAIN}/register</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n  <url><loc>https://${DOMAIN}/login</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>\n  <url><loc>https://${DOMAIN}/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n  <url><loc>https://${DOMAIN}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n';
   }
 
   # Hashed build files never change: cache them for a year. index.html and the service worker must stay fresh.

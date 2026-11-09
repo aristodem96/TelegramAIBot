@@ -20,6 +20,7 @@ import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { LegalLinks } from '@/pages/legal/LegalPage'
 import { HeroPreview } from './HeroPreview'
 import { Pricing } from './Pricing'
 import { Reveal } from './Reveal'
@@ -259,6 +260,7 @@ export function LandingPage() {
           </p>
           <p>© {new Date().getFullYear()} {t('common.appName')}</p>
         </div>
+        <LegalLinks className="mx-auto mt-4 max-w-6xl text-center text-sm text-muted-foreground sm:text-left" />
         <p className="mx-auto mt-4 max-w-6xl text-center text-xs text-muted-foreground sm:text-left">{t('landing.disclaimerFull')}</p>
       </footer>
     </div>

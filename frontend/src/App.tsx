@@ -43,6 +43,7 @@ import { InteractionPage } from '@/pages/interaction/InteractionPage'
 import { NewGroupPage } from '@/pages/interaction/NewGroupPage'
 import { JoiningPage } from '@/pages/joining/JoiningPage'
 import { LandingPage } from '@/pages/landing/LandingPage'
+import { LegalPage } from '@/pages/legal/LegalPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { BatchPage } from '@/pages/profiles/BatchPage'
@@ -90,6 +91,9 @@ function GuestOnly() {
 export default function App() {
   return (
     <Routes>
+      {/* Public documents: open to everyone, logged in or not. */}
+      <Route path="/terms" element={<LegalPage doc="terms" />} />
+      <Route path="/privacy" element={<LegalPage doc="privacy" />} />
       <Route element={<GuestOnly />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />

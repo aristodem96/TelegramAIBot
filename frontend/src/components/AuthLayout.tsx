@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { LegalLinks } from '@/pages/legal/LegalPage'
 
 /** Frame of the login / registration pages. */
 export function AuthLayout({ children }: { children: ReactNode }) {
@@ -21,7 +22,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pb-12 sm:items-center">{children}</main>
-      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">{t('landing.disclaimer')}</footer>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">
+        <LegalLinks />
+        <p className="mt-2">{t('landing.disclaimer')}</p>
+      </footer>
     </div>
   )
 }

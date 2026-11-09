@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { errorMessage } from "@/api/errors";
@@ -89,7 +89,15 @@ export function RegisterPage() {
                 onChange={(e) => setTerms(e.target.checked)}
                 className="mt-0.5 size-4 accent-primary"
               />
-              <span>{t("auth.acceptTerms")}</span>
+              <span>
+                <Trans
+                  i18nKey="auth.acceptTerms"
+                  components={{
+                    terms: <Link to="/terms" target="_blank" className="underline underline-offset-4" />,
+                    privacy: <Link to="/privacy" target="_blank" className="underline underline-offset-4" />,
+                  }}
+                />
+              </span>
             </label>
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitRegister")}
