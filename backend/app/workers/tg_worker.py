@@ -127,12 +127,19 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         campaign = await db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
         await db.commit()  # release the DB connection while the account waits its pause (with idle activity)
         try:
-            interval, activity = send_interval(campaign, account=account), activity_options(campaign)
-            async with pool.client(account, send=True, interval=interval, activity=activity, keep_alive=True) as client:
-                db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, membership)
-                outcome = await Publisher(db).publish(publication_id, client)
+            if account.status == AccountStatus.DEAD:  # fails at the check (ACCOUNT_DEAD, fallback) without connecting
+                outcome = await Publisher(db).publish(publication_id)
+            else:
+                interval, activity = send_interval(campaign, account=account), activity_options(campaign)
+                async with pool.client(account, send=True, interval=interval, activity=activity,
+                                       keep_alive=True) as client:  # fmt: skip
+                    db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, links)
+                    outcome = await Publisher(db).publish(publication_id, client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS:  # refused on connecting: the pool marked the account dead
+            db.expunge_all()
+            outcome = await Publisher(db).publish(publication_id)
 
         if outcome.account_dead:
             await pool.forget(account.id)
@@ -162,10 +169,17 @@ async def join(ctx: dict[str, Any], item_id: int) -> str:
         if account is None:
             return "no account"
         try:
-            async with pool.client(account) as client:
-                run = await run_join_item(db, item_id, client)
+            if account.status == AccountStatus.DEAD:  # the item fails at the check, nothing connects
+                run = await run_join_item(db, item_id, None)  # type: ignore[arg-type]
+            else:
+                async with pool.client(account) as client:
+                    run = await run_join_item(db, item_id, client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS:  # refused on connecting: the pool marked the account dead
+            db.expunge_all()
+            run = await run_join_item(db, item_id, None)  # type: ignore[arg-type]
+            account = await db.get(TgAccount, item.account_id) or account
         if account.status == AccountStatus.DEAD:
             await pool.forget(account.id)
         if run.spam_check:
@@ -302,6 +316,8 @@ async def sync_chats(ctx: dict[str, Any], account_id: int) -> str:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         except AccountError as exc:
             return f"error: {exc}"
+        except DEAD_SESSION_ERRORS as exc:  # refused on connecting: the pool marked the account dead
+            return f"dead {type(exc).__name__}"
         return f"added={result.added} left={result.left}"
 
 
@@ -323,6 +339,8 @@ async def account_refresh(ctx: dict[str, Any], account_id: int) -> str:
                 await refresh_account(db, account, client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS as exc:  # refused on connecting: the pool marked the account dead
+            return f"dead {type(exc).__name__}"
         if account.status == AccountStatus.DEAD:
             await pool.forget(account.id)
         return account.status.value
@@ -676,6 +694,19 @@ async def _enqueue_owner_items(ctx: dict[str, Any], db: Any, items: list[OwnerTa
             await ctx["redis"].enqueue_job("owner_task_item", item.id, _job_id=owner_tasks.item_job_id(item))
 
 
+async def mark_dead(account_id: int, exc: BaseException) -> None:
+    """The pool could not connect: Telegram no longer accepts the session. The account shows `dead` in the panel."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status == AccountStatus.DEAD:
+            return
+        reason = type(exc).__name__
+        account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead", reason=reason)
+        account.status, account.last_error = AccountStatus.DEAD, reason
+        await db.commit()
+    log.warning("Account %s: session refused by Telegram (%s), marked dead", account_id, reason)
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
@@ -690,7 +721,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["activity_runner"], ctx["reaction_limiter"] = runner, limiter
     ctx["ai_semaphore"] = asyncio.Semaphore(get_settings().interaction_ai_concurrency)
     ctx["spam_reporter"] = lambda account_id, trigger: enqueue_spam_check(redis, account_id, trigger)
-    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner)
+    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner, dead_hook=mark_dead)
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
 

@@ -10,6 +10,8 @@ Guarantees:
 - Minimal interval between two sends of the same account (settings.tg_min_send_interval).
 - The pause before a send can be filled by an idle hook (account activity, ADR-018) within a hard time budget;
   hook errors never affect the send.
+- A session that Telegram refuses on connecting (revoked, AUTH_KEY_DUPLICATED…) is reported to `dead_hook`, so the
+  account becomes `dead` whatever task tried to use it.
 - Idle clients are disconnected and their ownership released: after TG_IDLE_TIMEOUT_MINUTES (10), or after
   TG_KEEP_ALIVE_MINUTES (120) for accounts used with keep_alive=True (campaign sends, interaction): one long-lived
   connection instead of reconnecting for every action.
@@ -29,6 +31,7 @@ from telethon import TelegramClient
 
 from app.core.config import get_settings
 from app.models import TgAccount
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.activity import ActivityOptions
 from app.services.telegram.client import client_for_account
 
@@ -40,6 +43,10 @@ OWNER_TTL = 60  # seconds; renewed by heartbeat every OWNER_TTL / 3
 # Fills the pause before a send: (connected client, account, budget seconds, campaign options).
 # Must return within the budget (ActivityRunner).
 IdleHook = Callable[[TelegramClient, TgAccount, float, ActivityOptions], Awaitable[object]]
+
+
+# Called when Telegram refuses the session on connecting (revoked, duplicated…): the worker marks the account dead.
+DeadHook = Callable[[int, BaseException], Awaitable[object]]
 
 
 class AccountBusy(Exception):
@@ -97,12 +104,14 @@ class ClientPool:
         client_factory: Callable[[TgAccount], TelegramClient] = client_for_account,
         min_send_interval: float | None = None,
         idle_hook: IdleHook | None = None,
+        dead_hook: DeadHook | None = None,
     ) -> None:
         self._redis = redis
         self._worker_id = worker_id
         self._factory = client_factory
         self._min_interval = get_settings().tg_min_send_interval if min_send_interval is None else min_send_interval
         self._idle_hook = idle_hook
+        self._dead_hook = dead_hook
         self._entries: dict[int, _Entry] = {}
         self._open_lock = asyncio.Lock()
         self._heartbeat: asyncio.Task[None] | None = None
@@ -155,8 +164,16 @@ class ClientPool:
             client = self._factory(account)
             try:
                 await client.connect()
-            except Exception:
+            except Exception as exc:
                 await owner.release()
+                if isinstance(exc, DEAD_SESSION_ERRORS) and self._dead_hook is not None:
+                    # The session died before any task could see it: record it here, for every kind of task.
+                    with contextlib.suppress(Exception):
+                        await client.disconnect()
+                    try:
+                        await self._dead_hook(account.id, exc)
+                    except Exception:
+                        log.exception("Could not mark account %s as dead", account.id)
                 raise
             entry = _Entry(client=client, owner_lock=owner, idle_timeout=get_settings().tg_idle_timeout_minutes * 60)
             self._entries[account.id] = entry

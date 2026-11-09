@@ -298,3 +298,36 @@ async def test_cancelled_urgent_does_not_block_others(redis: Redis) -> None:
 async def _send(pool: ClientPool, acc: TgAccount, **kwargs) -> None:
     async with pool.client(acc, send=True, **kwargs):
         pass
+
+
+# ---- a session Telegram refuses on connecting ----
+
+
+async def test_a_refused_session_is_reported_and_released(redis: Redis) -> None:
+    from telethon import errors as tg_errors
+
+    dead: list[tuple[int, str]] = []
+
+    class RefusedClient(FakeClient):
+        async def connect(self) -> None:
+            raise tg_errors.AuthKeyDuplicatedError(None)
+
+    async def hook(account_id: int, exc: BaseException) -> None:
+        dead.append((account_id, type(exc).__name__))
+
+    pool = ClientPool(redis, "w1", lambda account: RefusedClient(), min_send_interval=0, dead_hook=hook)  # type: ignore[arg-type]
+    with pytest.raises(tg_errors.AuthKeyDuplicatedError):
+        async with pool.client(TgAccount(id=30)):
+            pass
+    assert dead == [(30, "AuthKeyDuplicatedError")]
+    assert not await redis.exists("tg:account_owner:30")  # another worker may try (and see it dead) at once
+
+    class Offline(FakeClient):
+        async def connect(self) -> None:
+            raise ConnectionError("no network")
+
+    pool = ClientPool(redis, "w1", lambda account: Offline(), min_send_interval=0, dead_hook=hook)  # type: ignore[arg-type]
+    with pytest.raises(ConnectionError):
+        async with pool.client(TgAccount(id=31)):
+            pass
+    assert len(dead) == 1  # a network error says nothing about the session
