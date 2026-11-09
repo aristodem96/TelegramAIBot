@@ -24,6 +24,7 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
     limit(t, 'ai', plan.max_ai_generations),
     limit(t, 'campaigns', plan.max_active_campaigns),
     t(`landing.pricing.analyticsLevel.${plan.analytics}`, { defaultValue: plan.analytics }),
+    ...(plan.catalog ? [t('landing.pricing.catalog')] : []),
   ]
   return (
     <Reveal delay={index * 120} className="h-full">

@@ -13,7 +13,7 @@ describe('FAQ page', () => {
     renderApp(<FaqPage />)
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(6 + 12)
-    expect(document.querySelectorAll('details').length).toBe(6)
+    expect(document.querySelectorAll('details').length).toBe(8)
   })
 
   it('has a text for every menu section in every language', () => {

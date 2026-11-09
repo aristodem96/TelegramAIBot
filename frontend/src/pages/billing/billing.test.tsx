@@ -22,7 +22,7 @@ const plan = (over: Record<string, unknown> = {}) => ({
 const PLANS = [
   plan(),
   plan({ code: 'pro', name: 'Pro', price_usdt: 39, max_accounts: 15, max_active_campaigns: 20, analytics: 'full' }),
-  plan({ code: 'business', name: 'Business', price_usdt: 99, max_accounts: 50, max_active_campaigns: null, analytics: 'full_export' }),
+  plan({ code: 'business', name: 'Business', price_usdt: 99, max_accounts: 50, max_active_campaigns: null, analytics: 'full_export', catalog: true }),
 ]
 
 const sub = (over: Record<string, unknown> = {}) => ({
@@ -69,6 +69,8 @@ describe('billing page', () => {
     expect(screen.getByRole('button', { name: 'Extend' })).toBeTruthy() // the current plan
     expect(screen.getAllByRole('button', { name: 'Switch to this plan' })).toHaveLength(2)
     expect(screen.getByText('No payments yet.')).toBeTruthy()
+    expect(screen.getAllByText('Catalog of groups and folders')).toHaveLength(3) // a row on every plan card
+    expect(screen.getAllByText('No')).toHaveLength(2) // only Business opens it
   })
 
   it('creates an invoice, opens it and follows the payment until it is paid', async () => {

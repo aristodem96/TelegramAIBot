@@ -1844,7 +1844,9 @@
       "grace": "The subscription has ended. Pay for it or campaigns will stop soon.",
       "expired": "The subscription has ended, campaigns are stopped.",
       "action": "Choose a plan"
-    }
+    },
+    "catalog": "Catalog of groups and folders",
+    "catalogNo": "No"
   },
   "admin": {
     "title": "Admin",
@@ -2405,13 +2407,13 @@
     "menuTitle": "What each menu section is for",
     "menu": {
       "dashboard": "An overview: what needs attention (errors, accounts with problems) and the state of your subscription. Start your day here.",
-      "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium, spam block and each account’s limits. Everything in the service is done on behalf of these accounts.",
+      "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium and its term, spam block, country and each account’s limits. The account page shows Telegram login codes and active sessions (a foreign one can be ended). Everything in the service is done on behalf of these accounts.",
       "chats": "Groups and channels your accounts are in (after a sync). These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
       "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
       "catalog": "Ready groups and folders from the administration (Business plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
       "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
       "ai": "AI writes posts from your task and brand description. Templates let you repeat a task that worked, and the counter shows the cost. What it writes can be edited and saved as a post.",
-      "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create, start, pause and stop mailings here.",
+      "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create campaigns here (with the wizard or with “Create with AI” — describe the campaign in a chat), start, pause and stop mailings.",
       "history": "Every send: what went where and from whom, what failed and why. Failed sends can be retried.",
       "profiles": "Change the name, bio, username and avatar of several accounts at once: from a template or with AI, with a preview and a rollback.",
       "interaction": "A group of accounts that message each other, react and browse chats and channels. AI writes the replies according to each account’s persona. It makes accounts look alive.",
@@ -2436,7 +2438,7 @@
       },
       "s4": {
         "t": "Create a campaign",
-        "d": "The wizard has seven steps: Basics → What to publish → Accounts → Where → Schedule → Options → Review. The last step shows what is wrong before you save."
+        "d": "The wizard has seven steps: Basics → What to publish → Accounts → Where → Schedule → Options → Review. The last step shows what is wrong before you save. Or click “Create with AI” and describe the campaign in your own words."
       },
       "s5": {
         "t": "Start it",
@@ -2472,13 +2474,21 @@
       "q6": {
         "q": "Is it safe to hand over account sessions?",
         "a": "Sessions are stored encrypted and are never shown in the interface. You can delete an account from the service at any time: its session is deleted too."
+      },
+      "q7": {
+        "q": "How do I create a campaign with the AI chat?",
+        "a": "Campaigns → “Create with AI”. Write what you need: which accounts, which groups or topic, what to publish and when. If something is missing, the AI asks. Then it shows a summary — the campaign starts only after you confirm. The same limits and checks as in the wizard apply; one message is one AI request, and the chat history is kept for 30 days."
+      },
+      "q8": {
+        "q": "How do I get a Telegram login code for an account?",
+        "a": "Open the account page → “Telegram codes and sessions” → “Get code”: the service reads the latest messages from Telegram and shows the code. The same block lists active sessions: after a login on another device or in a third-party service (for example, when buying Premium), you can end the foreign session."
       }
     }
   },
   "landing": {
     "meta": {
       "title": "Telebot — AI auto-posting for Telegram",
-      "description": "Auto-post to groups and channel comments from your own Telegram accounts: AI-written posts, schedules, joining groups, analytics."
+      "description": "Auto-post to groups and channel comments from your own Telegram accounts: AI-written posts and campaigns from an AI chat, schedules, joining groups, a catalog of groups, analytics."
     },
     "nav": {
       "features": "Features",
@@ -2539,7 +2549,19 @@
       },
       "f6": {
         "t": "Analytics",
-        "d": "How much was sent, where and why it failed — per account, chat and campaign, with CSV export."
+        "d": "How much was sent, where and why it failed — per account, chat and campaign. CSV export on the Business plan."
+      },
+      "f7": {
+        "t": "Campaigns from an AI chat",
+        "d": "Say in your own words what you need: which accounts, where and about what. The AI asks for details, puts the campaign together and starts it once you confirm."
+      },
+      "f8": {
+        "t": "Catalog of groups and folders",
+        "d": "Groups and folders picked and checked by us, on the Business plan: choose a topic, tick what you need — and your accounts join on their own."
+      },
+      "f9": {
+        "t": "Account control",
+        "d": "Telegram login codes, active sessions with an “End” button, the Premium term and the account’s country — on every account’s page."
       }
     },
     "how": {
@@ -2559,7 +2581,7 @@
       },
       "s4": {
         "t": "Start the campaign",
-        "d": "Choose a schedule — the service does the rest and shows the result."
+        "d": "Choose a schedule in the wizard or just describe the campaign to the AI chat — the service does the rest and shows the result."
       }
     },
     "safety": {
@@ -2575,7 +2597,7 @@
       },
       "p3": {
         "t": "Data protection",
-        "d": "Sessions are stored encrypted; secrets live only in the server settings."
+        "d": "Sessions are stored encrypted; secrets live only in the server settings. Foreign sessions of an account are visible in the panel and can be ended."
       }
     },
     "pricing": {
@@ -2594,7 +2616,8 @@
         "basic": "Basic analytics",
         "full": "Full analytics",
         "full_export": "Full analytics with CSV export"
-      }
+      },
+      "catalog": "Catalog of groups and folders"
     },
     "faq": {
       "title": "Frequently asked questions",
@@ -2609,7 +2632,7 @@
       },
       "q3": {
         "q": "How does the AI work?",
-        "a": "You describe the task and Claude composes the post. You can see and edit it before it is sent; each account can get its own variant."
+        "a": "You describe the task and Claude composes the post. You can see and edit it before it is sent; each account can get its own variant. A whole campaign can be put together in the AI chat: describe what you need and confirm the start."
       },
       "q4": {
         "q": "How do I pay?",
@@ -2618,6 +2641,10 @@
       "q5": {
         "q": "What happens when the subscription ends?",
         "a": "There is a grace period when everything keeps working. If you do not renew, campaigns are paused and your data stays where it is."
+      },
+      "q6": {
+        "q": "Where do I get groups to post to?",
+        "a": "Your accounts can join groups and folders by links. The Business plan also has a catalog: groups and folders we picked and checked, searchable by topic — tick the ones you need and your accounts join on their own."
       }
     },
     "cta": {

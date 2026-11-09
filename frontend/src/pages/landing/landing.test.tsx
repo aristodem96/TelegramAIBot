@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +20,11 @@ const plan = (over: Record<string, unknown> = {}) => ({
   code: 'start', name: 'Start', price_usdt: 15, period_days: 30, max_accounts: 3, max_chats_per_account: 50,
   max_publications_per_day: 300, max_ai_generations: 100, max_active_campaigns: null, analytics: 'basic', ...over,
 }) // fmt: skip
-const PLANS = [plan(), plan({ code: 'pro', name: 'Pro', price_usdt: 39, max_accounts: 15, analytics: 'full' })]
+const PLANS = [
+  plan(),
+  plan({ code: 'pro', name: 'Pro', price_usdt: 39, max_accounts: 15, analytics: 'full' }),
+  plan({ code: 'business', name: 'Business', price_usdt: 99, max_accounts: 50, analytics: 'full_export', catalog: true }),
+]
 
 describe('landing page', () => {
   it('sells the service and shows the tariffs from the public API', async () => {
@@ -29,10 +33,11 @@ describe('landing page', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
     expect(await screen.findByText('$39')).toBeTruthy()
     expect(screen.getByText('Accounts: 15')).toBeTruthy()
-    expect(screen.getAllByText('Active campaigns: unlimited')).toHaveLength(2)
+    expect(screen.getAllByText('Active campaigns: unlimited')).toHaveLength(3)
+    expect(within(document.getElementById('pricing')!).getAllByText('Catalog of groups and folders')).toHaveLength(1) // only Business
     expect(screen.getByText('Popular')).toBeTruthy() // the Pro plan is highlighted
     expect(screen.getAllByRole('link', { name: /Create an account/ }).length).toBeGreaterThanOrEqual(1)
-    expect(document.querySelectorAll('details')).toHaveLength(5)
+    expect(document.querySelectorAll('details')).toHaveLength(6)
   })
 
   it('hides the tariffs when they cannot be loaded', async () => {

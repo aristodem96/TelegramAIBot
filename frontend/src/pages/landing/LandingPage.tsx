@@ -1,9 +1,12 @@
 import {
   ArrowRight,
   BarChart3,
+  Bot,
   CalendarClock,
   ChevronDown,
   FolderPlus,
+  KeyRound,
+  LibraryBig,
   MessagesSquare,
   Send,
   ShieldCheck,
@@ -32,10 +35,13 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'f4', icon: FolderPlus },
   { key: 'f5', icon: Users },
   { key: 'f6', icon: BarChart3 },
+  { key: 'f7', icon: Bot },
+  { key: 'f8', icon: LibraryBig },
+  { key: 'f9', icon: KeyRound },
 ]
 const STEPS = ['s1', 's2', 's3', 's4'] as const
 const SAFETY = ['p1', 'p2', 'p3'] as const
-const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5'] as const
+const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const
 const TRUST = ['tg', 'ai', 'crypto', 'lang'] as const
 
 /** Moves the glow of a card to the pointer. */

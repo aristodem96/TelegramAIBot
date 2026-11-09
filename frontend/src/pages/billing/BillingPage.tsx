@@ -175,6 +175,10 @@ function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; b
             <span className="text-muted-foreground">{t('billing.analytics')}</span>
             <span>{t(`billing.analyticsLevel.${plan.analytics}`)}</span>
           </li>
+          <li className="flex justify-between gap-2">
+            <span className="text-muted-foreground">{t('billing.catalog')}</span>
+            <span>{plan.catalog ? t('common.yes') : t('billing.catalogNo')}</span>
+          </li>
         </ul>
         <Button onClick={onPay} disabled={busy}>
           {label}
