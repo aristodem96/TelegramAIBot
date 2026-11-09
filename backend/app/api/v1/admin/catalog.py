@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.api.deps import Admin, Db, client_ip
 from app.api.errors import ApiError, NotFound
@@ -49,8 +49,8 @@ async def admin_list_catalog(
         query = query.where(CatalogEntry.published.is_(True))
     elif state == "hidden":
         query = query.where(CatalogEntry.published.is_(False))
-    elif state == "needs_check":
-        query = query.where(CatalogEntry.needs_check.is_(True))
+    elif state == "needs_check":  # a broken link, or nobody could check it
+        query = query.where(or_(CatalogEntry.needs_check.is_(True), CatalogEntry.check_error.is_not(None)))
     if kind is not None:
         query = query.where(CatalogEntry.kind == kind)
     rows = [e for e in await db.scalars(query) if service.matches(e, q) or q.strip().lower() in e.link.lower()]
@@ -84,7 +84,10 @@ async def admin_check_catalog(
     body: CatalogCheckIn, admin: Admin, db: Db, request: Request, queue: Annotated[Queue, Depends(get_queue)]
 ) -> None:
     """Check the links again (title, members, type, folder chats); the list shows the result in a few seconds."""
-    ids = list(await db.scalars(select(CatalogEntry.id).where(CatalogEntry.id.in_(body.entry_ids))))
+    entries = list(await db.scalars(select(CatalogEntry).where(CatalogEntry.id.in_(body.entry_ids))))
+    for entry in entries:  # the list shows "being checked" again until the result comes
+        entry.check_error, entry.checked_at = None, None
+    ids = [e.id for e in entries]
     audit(db, admin.id, "admin.catalog.check", ip=client_ip(request), entries=ids)
     await db.commit()
     await _check(queue, ids)
@@ -108,8 +111,10 @@ async def admin_update_catalog(
     if "tags" in sent and body.tags is not None:
         entry.tags = service.clean_tags(body.tags)
     if "published" in sent and body.published is not None and body.published != entry.published:
-        if body.published and (entry.needs_check or not entry.title or entry.kind == CatalogKind.UNKNOWN):
+        if body.published and (entry.needs_check or entry.kind == CatalogKind.UNKNOWN or entry.checked_at is None):
             raise ApiError(422, "ENTRY_NOT_CHECKED", "Check the link before publishing")
+        if body.published and not entry.title:
+            raise ApiError(422, "ENTRY_NO_TITLE", "Give the entry a title before publishing")
         entry.published = body.published
         changes["published"] = body.published
     action = "admin.catalog." + (("publish" if entry.published else "hide") if "published" in changes else "update")

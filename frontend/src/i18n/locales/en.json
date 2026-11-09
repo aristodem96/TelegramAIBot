@@ -258,7 +258,8 @@
     "CATALOG_LOCKED": "The catalog comes with the Business plan.",
     "ALREADY_JOINED": "The chosen accounts are already in these chats.",
     "ENTRY_NOT_FOUND": "Some catalog entries are no longer available. Reload the page.",
-    "ENTRY_NOT_CHECKED": "Wait until the link is checked and has a title."
+    "ENTRY_NOT_CHECKED": "Wait until the link is checked and has a title.",
+    "ENTRY_NO_TITLE": "Give the entry a title before publishing."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2377,13 +2378,20 @@
         "published": "published",
         "hidden": "hidden",
         "needs_check": "needs a check",
-        "checking": "being checked"
+        "checking": "being checked",
+        "failed": "could not be checked"
       },
       "kinds": {
         "group": "group",
         "channel": "channel",
         "folder": "folder",
         "unknown": "?"
+      },
+      "checkErrors": {
+        "NO_CHECKER": "No active account can check the link. Connect or refresh accounts and check again.",
+        "SESSION_DEAD": "The checking accounts have dead sessions. Check again: other accounts will take it.",
+        "ACCOUNT_UNAVAILABLE": "The checking accounts could not connect. Check again later.",
+        "FLOOD_WAIT": "Telegram limited the checking accounts for a while. Check again later."
       }
     }
   },

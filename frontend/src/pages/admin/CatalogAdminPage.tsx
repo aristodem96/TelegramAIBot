@@ -149,6 +149,7 @@ function EditDialog({ entry, onClose }: { entry: AdminCatalogEntry; onClose: () 
 
 function stateBadge(t: (key: string) => string, e: AdminCatalogEntry) {
   if (e.needs_check) return <Badge variant="danger">{t('admin.catalog.state.needs_check')}</Badge>
+  if (!e.checked_at && e.check_error) return <Badge variant="warning">{t('admin.catalog.state.failed')}</Badge>
   if (!e.checked_at) return <Badge variant="muted">{t('admin.catalog.state.checking')}</Badge>
   return e.published ? <Badge variant="success">{t('admin.catalog.state.published')}</Badge> : <Badge variant="muted">{t('admin.catalog.state.hidden')}</Badge>
 }
@@ -215,7 +216,13 @@ export function CatalogAdminPage() {
                   <td className="px-3 py-2">{e.members_count ?? '—'}</td>
                   <td className="px-3 py-2">
                     {stateBadge(t, e)}
-                    {e.check_error && <span className="mt-1 block font-mono text-xs">{e.check_error}</span>}
+                    {e.check_error && (
+                      <span className="mt-1 block text-xs" title={e.check_error}>
+                        {t(`admin.catalog.checkErrors.${e.check_error}`, {
+                          defaultValue: t(`joinErrors.${e.check_error}`, { defaultValue: e.check_error }),
+                        })}
+                      </span>
+                    )}
                     {e.checked_at && <span className="block text-xs text-muted-foreground">{formatDateTime(e.checked_at)}</span>}
                   </td>
                   <td className="px-3 py-2">

@@ -3,9 +3,13 @@
 Links never leave the server for users: they see titles, topics, members and folder contents, and joining goes
 through an ordinary JoinTask whose links are shown as entry titles."""
 
+import asyncio
+import logging
 import random
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,10 +18,17 @@ from app.models import AccountChat, CatalogEntry, Chat, JoinTask, TgAccount
 from app.models.enums import AccountStatus, CatalogKind, SpamStatus
 from app.services.billing.limits import BillingLimitError, SubscriptionExpired, enforced
 from app.services.billing.subscription import get_entitlement
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.join_links import LinkError, LinkKind, parse_link
-from app.services.telegram.joiner import LinkPreview, create_join_task
+from app.services.telegram.joiner import LinkPreview, classify_join_error, create_join_task, preview_link
+
+log = logging.getLogger(__name__)
 
 CATALOG_LOCKED = "CATALOG_LOCKED"
+NO_CHECKER = "NO_CHECKER"  # no service account could check the link (none active, or all of them failed)
+CHECKERS = 5  # accounts that check links at once
+SPARE_CHECKERS = 10  # more accounts to take over when one fails
+CHECK_PAUSE = 3.0  # seconds between two lookups of one account (username lookups are limited)
 CATALOG_PLAN = "business"  # the plan named in the "available in …" hint
 GROUP_KINDS = (CatalogKind.GROUP, CatalogKind.CHANNEL)
 
@@ -134,6 +145,60 @@ async def pick_checkers(db: AsyncSession, count: int, now: datetime | None = Non
     ]
     random.shuffle(accounts)
     return accounts[: max(1, count)]
+
+
+@dataclass(slots=True)
+class CheckResult:
+    done: list[tuple[int, LinkPreview | None, str | None]] = field(default_factory=list)  # (entry, preview, link error)
+    left: dict[int, str] = field(default_factory=dict)  # entry -> why nobody could check it
+
+
+async def check_links(
+    pool: Any, links: dict[int, str], accounts: list[TgAccount], pause: float = CHECK_PAUSE
+) -> CheckResult:
+    """Check catalog links with the pool's connections. The links wait in one queue: when an account cannot go on
+    (dead session, FloodWait, network), the next spare account takes over; what is left gets the reason."""
+    result = CheckResult()
+    queue: deque[int] = deque(links)
+    spare: deque[TgAccount] = deque(accounts)
+    trouble: list[str] = []
+
+    async def use(account: TgAccount) -> None:
+        try:
+            async with pool.client(account) as client:
+                first = True
+                while queue:
+                    entry_id = queue.popleft()
+                    if not first:
+                        await asyncio.sleep(pause)
+                    first = False
+                    try:
+                        result.done.append((entry_id, await preview_link(client, parse_link(links[entry_id])), None))
+                    except Exception as exc:  # noqa: BLE001 - classified: the link's fault or the account's
+                        info = classify_join_error(exc)
+                        if info.action != "item":  # the account's trouble: give the link back, stop this account
+                            queue.appendleft(entry_id)
+                            trouble.append(info.code)
+                            log.info("Catalog check by account %s stopped: %s", account.id, info.code)
+                            return
+                        result.done.append((entry_id, None, info.code))
+        except Exception as exc:  # noqa: BLE001 - could not connect: dead session, busy, network
+            trouble.append("SESSION_DEAD" if isinstance(exc, DEAD_SESSION_ERRORS) else "ACCOUNT_UNAVAILABLE")
+            log.info("Catalog check: account %s unavailable: %s", account.id, type(exc).__name__)
+
+    async def worker() -> None:
+        while queue and spare:
+            await use(spare.popleft())
+
+    await asyncio.gather(*(worker() for _ in range(min(CHECKERS, len(links), len(accounts)))))
+    reason = NO_CHECKER if not trouble else trouble[-1]
+    result.left = {entry_id: reason for entry_id in queue}
+    return result
+
+
+def mark_unchecked(entry: CatalogEntry, reason: str) -> None:
+    """Nobody could check the link (not the link's fault): the admin sees why and can check again."""
+    entry.check_error = reason
 
 
 # ---- users ----

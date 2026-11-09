@@ -11,7 +11,7 @@ from telethon import errors as tg_errors
 from telethon.tl import types as tl
 from telethon.tl.functions.channels import JoinChannelRequest
 from telethon.tl.functions.chatlists import CheckChatlistInviteRequest, JoinChatlistInviteRequest
-from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
+from telethon.tl.functions.messages import CheckChatInviteRequest, GetDialogFiltersRequest, ImportChatInviteRequest
 
 from app.core.config import get_settings
 from app.models import CatalogEntry, JoinItem, JoinTask, TgAccount
@@ -210,7 +210,20 @@ async def preview_link(client: TelegramClient, link: JoinLink) -> LinkPreview:
         )
     r = await client(CheckChatlistInviteRequest(link.value))
     title, chats, _ = _folder_chats(r)
+    if not title and isinstance(r, tl.chatlists.ChatlistInviteAlready):
+        title = await _own_folder_title(client, r.filter_id)  # Telegram gives no title for a folder one already has
     return LinkPreview(link, title=title, already=all(c.is_member for c in chats), chats=chats)
+
+
+async def _own_folder_title(client: TelegramClient, filter_id: int) -> str:
+    try:
+        response = await client(GetDialogFiltersRequest())
+    except tg_errors.RPCError:
+        return ""
+    for f in getattr(response, "filters", response):
+        if getattr(f, "id", None) == filter_id:
+            return str(_text(getattr(f, "title", "")))[:255]
+    return ""
 
 
 async def join_link(client: TelegramClient, link: JoinLink, chat_filter: list[int] | None = None) -> JoinOutcome:

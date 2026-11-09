@@ -68,13 +68,11 @@ from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
-from app.services.telegram.join_links import parse_link
 from app.services.telegram.join_preview import PreviewStore, run_preview
 from app.services.telegram.joiner import (
     classify_join_error,
     due_join_items,
     join_job_id,
-    preview_link,
     run_join_item,
 )
 from app.services.telegram.leave import leave_chat as leave_chats_service
@@ -446,51 +444,26 @@ async def interaction_step(ctx: dict[str, Any], member_id: int) -> str:
             await lock.release()
 
 
-CATALOG_CHECKERS = 5  # accounts that check catalog links at once
-CATALOG_CHECK_PAUSE = 3.0  # seconds between two lookups of one account (username lookups are limited)
-
-
 async def catalog_check(ctx: dict[str, Any], entry_ids: list[int]) -> dict[str, int]:
-    """Check catalog links (ADR-031): any active service account, picked at random; different entries go to different
-    accounts. A broken link marks the entry; an account's own trouble (FloodWait, dead session) leaves it unchecked."""
-    pool: ClientPool = ctx["pool"]
+    """Check catalog links (ADR-031) with active service accounts picked at random (services/catalog.check_links)."""
     async with SessionFactory() as db:
-        entries = {e.id: e.link for e in await db.scalars(select(CatalogEntry).where(CatalogEntry.id.in_(entry_ids)))}
-        accounts = await catalog.pick_checkers(db, min(len(entries), CATALOG_CHECKERS)) if entries else []
+        links = {e.id: e.link for e in await db.scalars(select(CatalogEntry).where(CatalogEntry.id.in_(entry_ids)))}
+        accounts = await catalog.pick_checkers(db, catalog.SPARE_CHECKERS) if links else []
         await db.commit()
-    if not entries or not accounts:
-        return {"checked": 0, "left": len(entries)}
-    shares: dict[int, list[int]] = {a.id: [] for a in accounts}
-    for i, entry_id in enumerate(entries):
-        shares[accounts[i % len(accounts)].id].append(entry_id)
-    results: list[tuple[int, Any, str | None]] = []
-
-    async def run(account: TgAccount, ids: list[int]) -> None:
-        try:
-            async with pool.client(account) as client:
-                for n, entry_id in enumerate(ids):
-                    if n:
-                        await asyncio.sleep(CATALOG_CHECK_PAUSE)
-                    try:
-                        results.append((entry_id, await preview_link(client, parse_link(entries[entry_id])), None))
-                    except Exception as exc:  # noqa: BLE001 - classified: the link's fault or the account's
-                        info = classify_join_error(exc)
-                        if info.action != "item":
-                            log.info("Catalog check by account %s stopped: %s", account.id, info.code)
-                            return
-                        results.append((entry_id, None, info.code))
-        except (AccountBusy, *DEAD_SESSION_ERRORS) as exc:
-            log.info("Catalog check: account %s unavailable: %s", account.id, type(exc).__name__)
-
-    await asyncio.gather(*(run(a, shares[a.id]) for a in accounts if shares[a.id]))
+    if not links:
+        return {"checked": 0, "left": 0}
+    result = await catalog.check_links(ctx["pool"], links, accounts) if accounts else None
+    left = result.left if result else dict.fromkeys(links, catalog.NO_CHECKER)
     now = _now()
     async with SessionFactory() as db:
-        for entry_id, preview, error in results:
-            entry = await db.get(CatalogEntry, entry_id)
-            if entry is not None:
+        for entry_id, preview, error in result.done if result else []:
+            if (entry := await db.get(CatalogEntry, entry_id)) is not None:
                 catalog.apply_check(entry, preview, error, now)
+        for entry_id, reason in left.items():
+            if (entry := await db.get(CatalogEntry, entry_id)) is not None:
+                catalog.mark_unchecked(entry, reason)
         await db.commit()
-    return {"checked": len(results), "left": len(entries) - len(results)}
+    return {"checked": len(result.done) if result else 0, "left": len(left)}
 
 
 async def owner_task_prepare(ctx: dict[str, Any], run_id: int) -> str:

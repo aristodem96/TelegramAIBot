@@ -6,6 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 from telethon import errors as tg_errors
+from telethon.tl import types as tl
 
 from app.api.deps import get_throttle
 from app.api.queue import Queue, get_queue
@@ -30,8 +31,8 @@ NOW = datetime.now(UTC)
 
 
 def entry(**kw) -> CatalogEntry:
-    base = dict(kind=CatalogKind.GROUP, link="@coffee", title="Coffee lovers", topic="Food", tags=["coffee"],
-                chats=[], published=True, needs_check=False, request_needed=False, members_count=500)  # fmt: skip
+    base = dict(kind=CatalogKind.GROUP, link="@coffee", title="Coffee lovers", topic="Food", tags=["coffee"], chats=[],
+                published=True, needs_check=False, request_needed=False, members_count=500, checked_at=NOW)  # fmt: skip
     base.update(kw)
     return CatalogEntry(**base)
 
@@ -222,3 +223,95 @@ async def test_join_task_rows_keep_links_for_the_worker(world) -> None:
     await world.db.commit()
     stored = await world.db.get(JoinTask, task.id)
     assert stored.links == ["@coffee"] and stored.hidden_links == {"@coffee": "Coffee lovers"}
+
+
+# ---- checking links with service accounts ----
+
+
+class CheckPool:
+    """Accounts in `refuse` cannot connect; the others answer with `answers` (link -> preview | exception)."""
+
+    def __init__(self, answers: dict, refuse: set[int] = frozenset()) -> None:
+        self.answers, self.refuse, self.used = answers, refuse, []
+
+    def client(self, account):
+        pool = self
+
+        class Use:
+            async def __aenter__(self):
+                pool.used.append(account.id)
+                if account.id in pool.refuse:
+                    raise tg_errors.AuthKeyDuplicatedError(None)
+                return account.id
+
+            async def __aexit__(self, *exc):
+                return False
+
+        return Use()
+
+
+async def fake_preview(answers):
+    async def preview(client, link):
+        value = answers[str(link)]
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    return preview
+
+
+async def test_a_failing_account_hands_its_links_to_the_next(monkeypatch) -> None:
+    answers = {
+        "@one_group": LinkPreview(parse_link("@one_group"), title="One"),
+        "@two_group": tg_errors.UsernameNotOccupiedError(None),  # the link's fault
+    }
+    monkeypatch.setattr(catalog, "preview_link", await fake_preview(answers))
+    pool = CheckPool(answers, refuse={1})
+    accounts = [TgAccount(id=1), TgAccount(id=2)]
+    result = await catalog.check_links(pool, {10: "@one_group", 11: "@two_group"}, accounts, pause=0)
+    assert sorted((i, p is not None, e) for i, p, e in result.done) == [(10, True, None), (11, False, "NOT_FOUND")]
+    assert result.left == {} and 2 in pool.used
+
+
+async def test_links_nobody_could_check_get_the_reason(monkeypatch) -> None:
+    answers = {"@one_group": tg_errors.FloodWaitError(None, capture=300)}
+    monkeypatch.setattr(catalog, "preview_link", await fake_preview(answers))
+    result = await catalog.check_links(CheckPool(answers), {10: "@one_group"}, [TgAccount(id=1)], pause=0)
+    assert result.done == [] and result.left == {10: "FLOOD_WAIT"}
+    result = await catalog.check_links(CheckPool(answers, refuse={1}), {10: "@one_group"}, [TgAccount(id=1)], pause=0)
+    assert result.left == {10: "SESSION_DEAD"}
+
+
+async def test_a_folder_the_account_is_already_in_gets_its_own_title() -> None:
+    from telethon.tl.functions.chatlists import CheckChatlistInviteRequest
+    from telethon.tl.functions.messages import GetDialogFiltersRequest
+
+    from app.services.telegram.joiner import preview_link
+
+    chat = tl.Channel(id=5, title="BTC", photo=tl.ChatPhotoEmpty(), date=NOW, megagroup=True, access_hash=1)
+    already = tl.chatlists.ChatlistInviteAlready(filter_id=3, missing_peers=[], already_peers=[tl.PeerChannel(5)],
+                                                 chats=[chat], users=[])  # fmt: skip
+    folder = tl.DialogFilterChatlist(id=3, title=tl.TextWithEntities("Crypto", []), pinned_peers=[], include_peers=[])
+    filters = tl.messages.DialogFilters(filters=[folder])
+
+    class Client:
+        async def __call__(self, request):
+            return already if isinstance(request, CheckChatlistInviteRequest) else filters
+
+    preview = await preview_link(Client(), parse_link("t.me/addlist/abcd1234"))
+    assert preview.title == "Crypto" and preview.already and [c.title for c in preview.chats] == ["BTC"]
+    assert isinstance(GetDialogFiltersRequest(), GetDialogFiltersRequest)
+
+
+async def test_publishing_needs_a_check_and_a_title(world) -> None:
+    world.hidden.title = ""
+    world.hidden.checked_at = NOW
+    await world.db.commit()
+    r = await admin(world, "PATCH", f"/{world.hidden.id}", {"published": True})
+    assert r.status_code == 422 and r.json()["code"] == "ENTRY_NO_TITLE"
+    world.broken.needs_check, world.broken.check_error = False, "NO_CHECKER"
+    await world.db.commit()
+    assert [e["id"] for e in (await admin(world, "GET", "?state=needs_check")).json()] == [world.broken.id]
+    await admin(world, "POST", "/check", {"entry_ids": [world.broken.id]})
+    await world.db.refresh(world.broken)
+    assert world.broken.check_error is None and world.broken.checked_at is None
