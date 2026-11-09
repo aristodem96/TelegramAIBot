@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/select'
 import { formatDateTime, formatNumber } from '@/lib/format'
 
 import {
+  actorLabel,
   LIMIT_KINDS,
   RESTRICTIONS,
   useAdminUser,
@@ -389,6 +390,9 @@ function AuditCard({ card }: { card: AdminUser }) {
     <Card>
       <CardHeader>
         <CardTitle>{t('admin.user.recentAudit')}</CardTitle>
+        <Link to={`/admin/audit?actor=${card.id}`} className="w-fit text-sm text-primary hover:underline">
+          {t('admin.user.allAudit')} →
+        </Link>
       </CardHeader>
       <CardContent>
         {card.audit.length === 0 ? (
@@ -399,7 +403,7 @@ function AuditCard({ card }: { card: AdminUser }) {
               <li key={e.id} className="flex flex-wrap gap-x-3 gap-y-0.5 py-2">
                 <span className="w-40 text-muted-foreground">{formatDateTime(e.created_at)}</span>
                 <span className="font-mono text-xs">{e.action}</span>
-                <span className="text-muted-foreground">{e.actor_email ?? t('admin.audit.system')}</span>
+                <span className="text-muted-foreground">{actorLabel(e, t('admin.audit.system'))}</span>
               </li>
             ))}
           </ul>

@@ -42,6 +42,7 @@ describe('admin area', () => {
       ...session('admin'),
       'GET /api/v1/admin/audit': () => json(200, { items: [entry({})], total: 1, limit: 50, offset: 0 }),
       'GET /api/v1/admin/audit/actions': () => json(200, ['admin.user.block']),
+      'GET /api/v1/admin/audit/actors': () => json(200, []),
     })
     await bootstrapAuth()
     renderApp(
@@ -86,6 +87,7 @@ describe('audit page', () => {
     const calls = mockApi({
       'GET /api/v1/admin/audit': () => json(200, { items: [], total: 0, limit: 50, offset: 0 }),
       'GET /api/v1/admin/audit/actions': () => json(200, ['admin.user.block', 'payment.paid']),
+      'GET /api/v1/admin/audit/actors': () => json(200, []),
     })
     renderApp(<AuditPage />)
     expect(await screen.findByText('No entries.')).toBeTruthy()
@@ -98,5 +100,36 @@ describe('audit page', () => {
       expect(url.searchParams.get('admin_only')).toBe('true')
       expect(url.searchParams.get('q')).toBe('owner')
     })
+  })
+
+  it('names a user without e-mail by the Telegram username and filters by user', async () => {
+    const calls = mockApi({
+      'GET /api/v1/admin/audit': () =>
+        json(200, { items: [entry({ actor_id: 7, actor_email: null, actor_username: 'tg_anna', action: 'ai.create_template' })], total: 1, limit: 50, offset: 0 }),
+      'GET /api/v1/admin/audit/actions': () => json(200, ['ai.create_template']),
+      'GET /api/v1/admin/audit/actors': () =>
+        json(200, [
+          { id: 7, email: null, username: 'tg_anna', entries: 3, last_at: '2026-11-07T10:00:00Z' },
+          { id: 2, email: 'admin@x.io', username: null, entries: 1, last_at: '2026-11-06T10:00:00Z' },
+        ]),
+    })
+    renderApp(<AuditPage />)
+    const who = await screen.findByRole('link', { name: '@tg_anna' }) // not "system": the user has no e-mail
+    expect(who.getAttribute('href')).toBe('/admin/users/7')
+    await screen.findByRole('option', { name: '@tg_anna (3)' })
+    await userEvent.selectOptions(screen.getByLabelText('User'), '7')
+    await waitFor(() => expect(new URL(calls[calls.length - 1].url).searchParams.get('actor_id')).toBe('7'))
+  })
+
+  it('opens filtered by the user of the link from the user card', async () => {
+    const calls = mockApi({
+      'GET /api/v1/admin/audit': () => json(200, { items: [], total: 0, limit: 50, offset: 0 }),
+      'GET /api/v1/admin/audit/actions': () => json(200, []),
+      'GET /api/v1/admin/audit/actors': () => json(200, []),
+    })
+    renderApp(<AuditPage />, '/admin/audit?actor=9')
+    expect(await screen.findByText('No entries.')).toBeTruthy()
+    expect(new URL(calls.find((c) => c.url.includes('/admin/audit?'))!.url).searchParams.get('actor_id')).toBe('9')
+    expect((screen.getByLabelText('User') as HTMLSelectElement).value).toBe('9')
   })
 })

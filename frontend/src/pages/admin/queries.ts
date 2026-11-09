@@ -5,8 +5,27 @@ import type { components } from '@/api/schema'
 
 export type AuditEntry = components['schemas']['AuditOut']
 
+export type AuditActor = components['schemas']['AuditActor']
+
+/** Who made an entry: e-mail, else the Telegram @username (users registered through Telegram have no e-mail), else
+ * the id; an entry without an actor was made by the service itself. */
+export function actorLabel(
+  e: { actor_id: number | null; actor_email: string | null; actor_username?: string | null },
+  system: string,
+): string {
+  if (e.actor_email) return e.actor_email
+  if (e.actor_username) return `@${e.actor_username}`
+  return e.actor_id ? `#${e.actor_id}` : system
+}
+
+/** The same for a row of the user filter. */
+export function userLabel(u: { id: number; email: string | null; username: string | null }): string {
+  return u.email ?? (u.username ? `@${u.username}` : `#${u.id}`)
+}
+
 export type AuditFilters = {
   q?: string
+  actorId?: number
   action?: string
   adminOnly?: boolean
   dateFrom?: string // ISO instant
@@ -25,6 +44,7 @@ export function useAudit(filters: AuditFilters, page: number) {
           params: {
             query: {
               q: filters.q || undefined,
+              actor_id: filters.actorId,
               action: filters.action || undefined,
               admin_only: filters.adminOnly || undefined,
               date_from: filters.dateFrom,
@@ -35,6 +55,13 @@ export function useAudit(filters: AuditFilters, page: number) {
           },
         }),
       ),
+  })
+}
+
+export function useAuditActors() {
+  return useQuery({
+    queryKey: ['admin', 'audit-actors'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/audit/actors')),
   })
 }
 

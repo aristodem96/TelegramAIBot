@@ -1860,7 +1860,9 @@
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
       "search": "Search",
-      "searchHint": "Action or the actor's e-mail",
+      "user": "User",
+      "allUsers": "All users",
+      "searchHint": "Action, e-mail, @username or #id",
       "action": "Action",
       "allActions": "All actions",
       "from": "From",
@@ -1955,7 +1957,8 @@
       "forbid": "Forbid the user",
       "noteTitle": "Admin note",
       "noteHint": "Only admins see it. The log holds just the length of the text.",
-      "recentAudit": "Recent actions"
+      "recentAudit": "Recent actions",
+      "allAudit": "All actions in the log"
     },
     "settings": {
       "maintenanceTitle": "Maintenance mode",

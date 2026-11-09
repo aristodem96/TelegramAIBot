@@ -52,7 +52,10 @@
 ## Реалізація
 - **7.1** `api/v1/admin/` — роутер `/api/v1/admin` із залежністю `require_roles(admin, owner)` на весь роутер; для дій лише власника в
   ендпоінтах береться `Owner`. `GET /admin/audit` — журнал (новіші першими): `actor_id`, `action`, `admin_only`, `target_type` + `target_id`,
-  `date_from` / `date_to`, `q` (частина дії або пошти виконавця), `limit` / `offset`; `GET /admin/audit/actions` — назви дій для фільтра.
+  `date_from` / `date_to`, `q` (частина дії, пошти чи Telegram-username виконавця або `#id`), `limit` / `offset`; `GET /admin/audit/actions` — назви дій для фільтра;
+  `GET /admin/audit/actors` — користувачі, що мають записи (останні активні першими, до 500) з кількістю записів, для фільтра «Користувач».
+  Запис віддає `actor_email` і `actor_username`: користувач, зареєстрований через Telegram, не має пошти, панель показує його як `@username` (або `#id`),
+  а не «система». Фільтр за користувачем — в адресі `/admin/audit?actor=<id>`; картка користувача веде туди посиланням «Усі дії в журналі».
   Записи пишуться `services/events.audit` (`admin.*` — дії адмінів); змінити чи видалити їх через API неможливо.
 - Панель: `/admin` → `AdminLayout` (вкладки; ще не готові позначені «Скоро»; без ролі admin / owner — сторінка «не знайдено»), `/admin/audit`.
 - **7.2** `api/v1/admin/users.py` + `services/admin/users.py`. Права: `ensure_can_manage` — адмін діє лише над звичайними користувачами й не над собою

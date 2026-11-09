@@ -8,13 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.billing_views import payment_out, subscription_out
 from app.api.deps import Admin, Db, Owner, Paging, client_ip
 from app.api.errors import NotFound
+from app.api.v1.admin.audit import audit_rows, audit_select
 from app.core.config import get_settings
 from app.models import AiUsage, AuditLog, Campaign, Payment, Plan, Post, Publication, Subscription, TgAccount, User
 from app.models.enums import CampaignStatus, PublicationStatus, SubscriptionState, UserRole, UserStatus
 from app.schemas.admin import (
     AdminUserDetail,
     AdminUserRow,
-    AuditOut,
     BlockIn,
     GrantIn,
     NoteIn,
@@ -158,8 +158,7 @@ async def _detail(db: AsyncSession, user_id: int) -> AdminUserDetail:
     )
     entries = (
         await db.execute(
-            select(AuditLog, User.email)
-            .outerjoin(User, User.id == AuditLog.actor_user_id)
+            audit_select()
             .where(
                 or_(
                     AuditLog.actor_user_id == user.id,
@@ -181,20 +180,7 @@ async def _detail(db: AsyncSession, user_id: int) -> AdminUserDetail:
         subscription=await subscription_out(db, user.id),
         counts=counts,
         payments=[await payment_out(db, p) for p in payments],
-        audit=[
-            AuditOut(
-                id=e.id,
-                created_at=e.created_at,
-                actor_id=e.actor_user_id,
-                actor_email=email,
-                action=e.action,
-                target_type=e.target_type,
-                target_id=e.target_id,
-                data=e.data,
-                ip=e.ip,
-            )  # fmt: skip
-            for e, email in entries
-        ],
+        audit=audit_rows(entries),
     )
 
 

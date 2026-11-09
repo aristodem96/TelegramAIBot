@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
@@ -11,7 +12,7 @@ import { Select } from '@/components/ui/select'
 import { formatDateTime } from '@/lib/format'
 import { Pager, useDebounced } from '@/pages/analytics/common'
 
-import { AUDIT_PAGE, useAudit, useAuditActions, type AuditEntry } from './queries'
+import { actorLabel, AUDIT_PAGE, useAudit, useAuditActions, useAuditActors, userLabel, type AuditEntry } from './queries'
 
 /** A short text for the details of an entry: `key: value` pairs. */
 function details(data: AuditEntry['data']): string {
@@ -32,14 +33,29 @@ function dayStart(value: string, plusDays = 0): string | undefined {
 export function AuditPage() {
   const { t } = useTranslation()
   const [text, setText] = useState('')
+  // The user filter lives in the address (`?actor=<id>`): the user card links here with it.
+  const [params, setParams] = useSearchParams()
+  const actorId = Number(params.get('actor')) || undefined
   const [action, setAction] = useState('')
   const [adminOnly, setAdminOnly] = useState(false)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(0)
   const q = useDebounced(text.trim())
-  const audit = useAudit({ q, action, adminOnly, dateFrom: dayStart(from), dateTo: dayStart(to, 1) }, page)
+  const audit = useAudit({ q, actorId, action, adminOnly, dateFrom: dayStart(from), dateTo: dayStart(to, 1) }, page)
   const actions = useAuditActions()
+  const actors = useAuditActors()
+  const known = actors.data ?? []
+  // A user from a link may be missing from the list (e.g. one who has no entries yet): keep them selectable.
+  const actorOptions = actorId && !known.some((a) => a.id === actorId) ? [{ id: actorId, email: null, username: null, entries: 0 }, ...known] : known
+  const setActor = (value: string) => {
+    setParams((p) => {
+      if (value) p.set('actor', value)
+      else p.delete('actor')
+      return p
+    })
+    setPage(0)
+  }
   const rows = audit.data?.items ?? []
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v)
@@ -49,10 +65,22 @@ export function AuditPage() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{t('admin.audit.hint')}</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex flex-col gap-1">
           <Label htmlFor="audit-q">{t('admin.audit.search')}</Label>
           <Input id="audit-q" value={text} placeholder={t('admin.audit.searchHint')} onChange={(e) => reset(setText)(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="audit-user">{t('admin.audit.user')}</Label>
+          <Select id="audit-user" value={actorId ? String(actorId) : ''} onChange={(e) => setActor(e.target.value)}>
+            <option value="">{t('admin.audit.allUsers')}</option>
+            {actorOptions.map((a) => (
+              <option key={a.id} value={a.id}>
+                {userLabel(a)}
+                {a.entries ? ` (${a.entries})` : ''}
+              </option>
+            ))}
+          </Select>
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="audit-action">{t('admin.audit.action')}</Label>
@@ -101,7 +129,15 @@ export function AuditPage() {
               {rows.map((e) => (
                 <tr key={e.id} className="align-top">
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(e.created_at)}</td>
-                  <td className="px-3 py-2">{e.actor_email ?? (e.actor_id ? `#${e.actor_id}` : t('admin.audit.system'))}</td>
+                  <td className="px-3 py-2 break-all">
+                    {e.actor_id ? (
+                      <Link to={`/admin/users/${e.actor_id}`} className="text-primary hover:underline">
+                        {actorLabel(e, t('admin.audit.system'))}
+                      </Link>
+                    ) : (
+                      t('admin.audit.system')
+                    )}
+                  </td>
                   <td className="px-3 py-2 font-mono text-xs">{e.action}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{e.target_type ? `${e.target_type} #${e.target_id ?? ''}` : '—'}</td>
                   <td className="max-w-xs px-3 py-2 break-words text-muted-foreground">{details(e.data) || '—'}</td>

@@ -797,10 +797,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Part of the action or of the actor's e-mail",
+              "description": "Part of the action or of the actor's e-mail / username, or the actor's id",
               "title": "Q"
             },
-            "description": "Part of the action or of the actor's e-mail"
+            "description": "Part of the action or of the actor's e-mail / username, or the actor's id"
           },
           {
             "name": "limit",
@@ -900,6 +900,78 @@
                   },
                   "type": "array",
                   "title": "Response Audit Actions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/audit/actors": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Audit Actors",
+        "description": "Users who have entries in the log, the most recently active first (for the filter by user).",
+        "operationId": "audit_actors",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditActor"
+                  },
+                  "type": "array",
+                  "title": "Response Audit Actors"
                 }
               }
             }
@@ -22718,6 +22790,55 @@
         ],
         "title": "AnnouncementOut"
       },
+      "AuditActor": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "username",
+          "entries",
+          "last_at"
+        ],
+        "title": "AuditActor",
+        "description": "A user who has entries in the audit log (the filter of the log)."
+      },
       "AuditOut": {
         "properties": {
           "id": {
@@ -22750,6 +22871,17 @@
               }
             ],
             "title": "Actor Email"
+          },
+          "actor_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Username"
           },
           "action": {
             "type": "string",

@@ -200,6 +200,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit/actors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Actors
+         * @description Users who have entries in the log, the most recently active first (for the filter by user).
+         */
+        get: operations["audit_actors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -4524,6 +4544,25 @@ export interface components {
             text?: components["schemas"]["LocalizedText"];
         };
         /**
+         * AuditActor
+         * @description A user who has entries in the audit log (the filter of the log).
+         */
+        AuditActor: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string | null;
+            /** Username */
+            username: string | null;
+            /** Entries */
+            entries: number;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+        };
+        /**
          * AuditOut
          * @description One entry of the audit log: who did what to which object.
          */
@@ -4539,6 +4578,8 @@ export interface components {
             actor_id: number | null;
             /** Actor Email */
             actor_email: string | null;
+            /** Actor Username */
+            actor_username?: string | null;
             /** Action */
             action: string;
             /** Target Type */
@@ -9122,7 +9163,7 @@ export interface operations {
                 target_id?: number | null;
                 date_from?: string | null;
                 date_to?: string | null;
-                /** @description Part of the action or of the actor's e-mail */
+                /** @description Part of the action or of the actor's e-mail / username, or the actor's id */
                 q?: string | null;
                 limit?: number;
                 offset?: number;
@@ -9196,6 +9237,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    audit_actors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditActor"][];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

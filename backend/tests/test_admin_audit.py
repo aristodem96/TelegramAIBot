@@ -21,7 +21,8 @@ async def world(db):
     user = User(email="user@x.io", role=UserRole.USER)
     admin = User(email="admin@x.io", role=UserRole.ADMIN)
     owner = User(email="owner@x.io", role=UserRole.OWNER)
-    db.add_all([user, admin, owner])
+    tg_user = User(tg_user_id=555, username="tg_anna", role=UserRole.USER)  # registered through Telegram: no e-mail
+    db.add_all([user, admin, owner, tg_user])
     await db.flush()
 
     def entry(actor, action, minutes, **kw):
@@ -42,7 +43,7 @@ async def world(db):
     app.dependency_overrides[get_db] = override_db
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
-        yield type("W", (), dict(c=client, user=user, admin=admin, owner=owner))
+        yield type("W", (), dict(c=client, user=user, admin=admin, owner=owner, tg_user=tg_user))
 
 
 async def test_only_admins_and_owners_get_in(world):
@@ -108,3 +109,32 @@ async def test_the_api_has_no_way_to_change_the_log(world):
     for method in ("post", "put", "patch", "delete"):
         r = await getattr(w.c, method)("/api/v1/admin/audit", headers=auth(w.owner))
         assert r.status_code == 405
+
+
+async def test_a_user_without_e_mail_is_shown_found_and_filtered(world):
+    """Users registered through Telegram have no e-mail: the owner still sees who they are and can filter by them."""
+    w = world
+    r = await w.c.post("/api/v1/ai/templates", json={"name": "T", "task": "Write"}, headers=auth(w.tg_user))
+    assert r.status_code == 201, r.text
+
+    async def items(**params):
+        r = await w.c.get("/api/v1/admin/audit", params=params, headers=auth(w.owner))
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    mine = await items(actor_id=w.tg_user.id)
+    assert [(e["action"], e["actor_email"], e["actor_username"]) for e in mine] == [
+        ("ai.create_template", None, "tg_anna")
+    ]
+    assert [e["action"] for e in await items(q="@tg_ann")] == ["ai.create_template"]  # by username
+    assert [e["action"] for e in await items(q=f"#{w.tg_user.id}")] == ["ai.create_template"]  # by id
+
+    actors = (await w.c.get("/api/v1/admin/audit/actors", headers=auth(w.owner))).json()
+    assert actors[0] == {
+        "id": w.tg_user.id, "email": None, "username": "tg_anna", "entries": 1, "last_at": actors[0]["last_at"],
+    }  # fmt: skip
+    assert {a["email"] for a in actors[1:]} == {"user@x.io", "admin@x.io", "owner@x.io"}
+    assert (await w.c.get("/api/v1/admin/audit/actors", headers=auth(w.user))).status_code == 403
+
+    card = (await w.c.get(f"/api/v1/admin/users/{w.tg_user.id}", headers=auth(w.owner))).json()
+    assert [(e["action"], e["actor_username"]) for e in card["audit"]] == [("ai.create_template", "tg_anna")]

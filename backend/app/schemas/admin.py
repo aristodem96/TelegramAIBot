@@ -15,11 +15,22 @@ class AuditOut(ApiModel):
     created_at: datetime
     actor_id: int | None
     actor_email: str | None
+    actor_username: str | None = None  # Telegram username: users registered through Telegram have no e-mail
     action: str
     target_type: str | None
     target_id: int | None
     data: dict[str, Any] | None
     ip: str | None
+
+
+class AuditActor(ApiModel):
+    """A user who has entries in the audit log (the filter of the log)."""
+
+    id: int
+    email: str | None
+    username: str | None
+    entries: int
+    last_at: datetime
 
 
 class AdminUserRow(ApiModel):
