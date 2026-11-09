@@ -21,7 +21,7 @@ from app.services.telegram.client import (
     decrypt_proxy,
     encrypt_proxy,
 )
-from app.services.telegram.country import fetch_login_place, phone_country, store_login_place
+from app.services.telegram.country import LoginPlace, fetch_login_place, phone_country, store_login_place
 from app.services.telegram.login_store import LoginStore, PendingLogin
 from app.services.telegram.premium import track_premium
 from app.services.telegram.sessions import parse_session_json, session_file_to_string
@@ -264,16 +264,23 @@ async def refresh_account(db: AsyncSession, account: TgAccount, client: Telegram
         if own_client:
             await client.disconnect()
 
+    apply_profile(db, account, me, place)
+    await db.commit()
+    return account
+
+
+def apply_profile(db: AsyncSession, account: TgAccount, me: TgUser, place: LoginPlace | None) -> None:
+    """What a live session tells about the account: name, @username, Premium, phone country, where it logs in from.
+    The same for the "Refresh" button and the periodic sync."""
+    now = _now()
     if bool(me.premium) != account.is_premium:
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=bool(me.premium))
-    track_premium(account, bool(me.premium), _now())
+    track_premium(account, bool(me.premium), now)
     account.username = me.username
     account.first_name = me.first_name
     account.phone_country = phone_country(me.phone or account.phone)
     store_login_place(account, place)
-    account.last_connected_at = _now()
-    await db.commit()
-    return account
+    account.last_connected_at = now
 
 
 async def deactivate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
