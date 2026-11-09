@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { LanguageSwitch } from '@/components/LanguageSwitch'
@@ -6,6 +7,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 
 /** Frame of the login / registration pages. */
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-2 p-4">
@@ -19,6 +21,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pb-12 sm:items-center">{children}</main>
+      <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">{t('landing.disclaimer')}</footer>
     </div>
   )
 }

@@ -133,6 +133,7 @@ export function LandingPage() {
               <p className="lp-pop mt-4 text-sm text-muted-foreground" style={{ animationDelay: '0.4s' }}>
                 {t('landing.hero.note')}
               </p>
+              <p className="mt-2 text-xs text-muted-foreground">{t('landing.disclaimer')}</p>
             </div>
             <HeroPreview />
           </div>
@@ -258,6 +259,7 @@ export function LandingPage() {
           </p>
           <p>© {new Date().getFullYear()} TelegramAIBot</p>
         </div>
+        <p className="mx-auto mt-4 max-w-6xl text-center text-xs text-muted-foreground sm:text-left">{t('landing.disclaimerFull')}</p>
       </footer>
     </div>
   )

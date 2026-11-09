@@ -2617,7 +2617,9 @@
     },
     "footer": {
       "tagline": "AI auto-posting for Telegram"
-    }
+    },
+    "disclaimer": "Independent service. Not affiliated with Telegram and not an official Telegram product.",
+    "disclaimerFull": "TelegramAIBot is an independent auto-posting service. It is not affiliated with, endorsed or supported by Telegram FZ-LLC; “Telegram” is a trademark of its owner. We never ask for login codes or passwords outside your own panel."
   },
   "country": {
     "title": "Country",

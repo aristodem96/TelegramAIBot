@@ -17,8 +17,8 @@ export default defineConfig({
       manifest: {
         name: 'TelegramAIBot',
         short_name: 'TGAIBot',
-        description: 'Telegram auto-posting panel',
-        theme_color: '#2563eb',
+        description: 'Independent auto-posting panel for Telegram (not affiliated with Telegram)',
+        theme_color: '#6d28d9',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
