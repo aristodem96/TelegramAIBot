@@ -29,8 +29,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The API is never served from the cache: data must be live, and tokens must not be stored.
-        navigateFallbackDenylist: [/^\/api\//, /^\/docs/, /^\/openapi\.json/],
+        // The API is never served from the cache: data must be live, and tokens must not be stored. Files that nginx
+        // serves itself (sitemap.xml, robots.txt, images…) are opened as they are, not as a page of the app.
+        navigateFallbackDenylist: [/^\/api\//, /^\/docs/, /^\/openapi\.json/, /^\/health$/, /\.[a-z0-9]+$/i],
       },
     }),
   ],
