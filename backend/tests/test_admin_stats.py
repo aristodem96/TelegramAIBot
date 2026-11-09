@@ -3,6 +3,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.models import AiUsage, Payment, Plan, Problem, Publication, TgAccount
@@ -32,8 +33,13 @@ class FakeRedis:
         assert key == "arq:queue"
         return self.queue
 
+    async def zrange(self, *args, **kwargs):
+        raise ConnectionError("down")
+
     async def scan_iter(self, match=None):
         assert match == "tg:account_owner:*"
+        if self.broken:
+            raise ConnectionError("down")
         for i in range(self.owners):
             yield f"tg:account_owner:{i}"
 
@@ -221,3 +227,63 @@ async def test_finance_ignores_admins_and_the_owner(world):
     assert after["revenue"] == before["revenue"]
     assert [p["user_email"] for p in after["recent"]] == [p["user_email"] for p in before["recent"]]
     assert "owner@x.io" not in str(after) and "admin@x.io" not in str(after)
+
+
+@pytest.fixture
+async def arq_redis():
+    from arq.connections import ArqRedis
+
+    client = ArqRedis.from_url("redis://localhost:6379/14")
+    try:
+        await client.ping()
+    except Exception:
+        pytest.skip("Redis is not running")
+    await client.flushdb()
+    yield client
+    await client.flushdb()
+    await client.aclose()
+
+
+async def test_system_queue_and_connected_accounts(world, arq_redis, monkeypatch):
+    """The two tiles open lists: each queued job with its account and owner, each connected account with its jobs."""
+    import app.api.deps as deps
+
+    w = world
+    monkeypatch.setattr(deps, "_redis", lambda: arq_redis)
+    anna_acc = await w.db.scalar(select(TgAccount).where(TgAccount.user_id == w.anna.id).order_by(TgAccount.id))
+    bob_acc = await w.db.scalar(select(TgAccount).where(TgAccount.user_id == w.bob.id))
+    await arq_redis.enqueue_job("publish", w.queued.id, _job_id="publish:1")
+    await arq_redis.enqueue_job("sync_chats", bob_acc.id, _job_id="sync:1", _defer_by=timedelta(hours=1))
+    await arq_redis.enqueue_job("tick", _job_id="cron:tick:1")
+    await arq_redis.set("arq:in-progress:cron:tick:1", b"1")
+    await arq_redis.set(f"tg:account_owner:{anna_acc.id}", b"worker-1", px=60_000)
+    await arq_redis.set("tg:account_owner:999999", b"worker-2", px=60_000)  # an account deleted meanwhile
+
+    body = (await get(w, "/stats/system/queue")).json()
+    assert body["total"] == 3
+    jobs = body["jobs"]
+    states = [(j["function"], j["state"]) for j in jobs]
+    assert states == [("tick", "running"), ("publish", "waiting"), ("sync_chats", "scheduled")]
+    publish = jobs[1]
+    assert publish["account_id"] == anna_acc.id and publish["owner"] == "anna@x.io"
+    assert publish["args"] == [str(w.queued.id)]
+    assert jobs[2]["account_id"] == bob_acc.id and jobs[2]["user_id"] == w.bob.id
+    assert jobs[0]["account_id"] is None
+
+    body = (await get(w, "/stats/system/clients")).json()
+    assert body["total"] == 2
+    by_id = {a["account_id"]: a for a in body["accounts"]}
+    assert by_id[anna_acc.id]["owner"] == "anna@x.io" and by_id[anna_acc.id]["worker"] == "worker-1"
+    assert by_id[anna_acc.id]["jobs"] == ["publish"] and 0 < by_id[anna_acc.id]["lock_expires_in"] <= 60
+    assert by_id[999999]["name"] is None and by_id[999999]["owner"] is None
+
+    for path in ("/stats/system/queue", "/stats/system/clients"):
+        assert (await get(w, path, who=w.anna)).status_code == 403
+
+
+async def test_system_lists_survive_a_dead_redis(world, monkeypatch):
+    import app.api.deps as deps
+
+    monkeypatch.setattr(deps, "_redis", lambda: FakeRedis(broken=True))
+    assert (await get(world, "/stats/system/queue")).json() == {"total": None, "jobs": []}
+    assert (await get(world, "/stats/system/clients")).json() == {"total": None, "accounts": []}

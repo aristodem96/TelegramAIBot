@@ -1,9 +1,12 @@
 """Global statistics for the service owner (docs/modules/admin.md, section 1): counted live from the tables over the
 last N days up to now (UTC). Nothing here changes data."""
 
+import contextlib
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from arq.constants import in_progress_key_prefix, job_key_prefix
+from arq.jobs import deserialize_job
 from sqlalchemy import Date, and_, cast, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +16,9 @@ from app.models import (
     AccountChat,
     AiUsage,
     Campaign,
+    InteractionMember,
+    JoinItem,
+    OwnerTaskItem,
     Payment,
     Plan,
     Problem,
@@ -34,6 +40,8 @@ from app.schemas.admin_stats import (
     AiKindCount,
     AiStats,
     AiUser,
+    ConnectedAccount,
+    ConnectedAccounts,
     DayAmount,
     DayCount,
     ErrorAccount,
@@ -44,6 +52,8 @@ from app.schemas.admin_stats import (
     OpenProblems,
     PaymentRow,
     PlanShare,
+    QueueJob,
+    QueueJobs,
     SendsDay,
     StateCount,
     StatsPeriod,
@@ -483,3 +493,155 @@ async def system_stats(db: AsyncSession, redis: Any, now: datetime | None = None
         open_problems=[OpenProblems(type=t.value, count=n) for t, n in problems],
         maintenance=await maintenance_on(db),
     )
+
+
+# ---- system: what is behind the queue and the connected accounts ----
+
+QUEUE_LIST_LIMIT = 200
+_ACCOUNT_ARG = {"sync_chats", "account_refresh", "spam_check", "leave_chat"}  # the first argument is the account id
+_ACCOUNT_OF = {  # the first argument is a row that belongs to an account
+    "publish": Publication,
+    "join": JoinItem,
+    "owner_task_item": OwnerTaskItem,
+    "interaction_step": InteractionMember,
+}
+
+
+def _short(value: Any) -> str:
+    text = repr(value) if not isinstance(value, str) else value
+    return text if len(text) <= 60 else f"{text[:57]}..."
+
+
+def _owner_label(user: User | None) -> str | None:
+    if user is None:
+        return None
+    return user.email or (f"@{user.username}" if user.username else f"#{user.id}")
+
+
+def _ms(value: float | int | None) -> datetime | None:
+    return datetime.fromtimestamp(value / 1000, UTC) if value else None
+
+
+async def _accounts_with_owners(db: AsyncSession, ids: set[int]) -> dict[int, tuple[TgAccount, User | None]]:
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(TgAccount, User).outerjoin(User, User.id == TgAccount.user_id).where(TgAccount.id.in_(ids))
+    )
+    return {a.id: (a, u) for a, u in rows.all()}
+
+
+async def _job_account_ids(db: AsyncSession, jobs: list[tuple[str, list[Any]]]) -> list[int | None]:
+    """The account behind each (function, args) pair, where it can be told."""
+    wanted: dict[type, set[int]] = {}
+    for function, args in jobs:
+        model = _ACCOUNT_OF.get(function)
+        if model is not None and args and isinstance(args[0], int):
+            wanted.setdefault(model, set()).add(args[0])
+    owners: dict[type, dict[int, int]] = {}
+    for model, ids in wanted.items():
+        rows = await db.execute(select(model.id, model.account_id).where(model.id.in_(ids)))
+        owners[model] = dict(rows.all())
+    result: list[int | None] = []
+    for function, args in jobs:
+        first = args[0] if args and isinstance(args[0], int) else None
+        if function in _ACCOUNT_ARG:
+            result.append(first)
+        elif function in _ACCOUNT_OF and first is not None:
+            result.append(owners.get(_ACCOUNT_OF[function], {}).get(first))
+        else:
+            result.append(None)
+    return result
+
+
+async def queue_jobs(db: AsyncSession, redis: Any, now: datetime | None = None) -> QueueJobs:
+    """The jobs in the worker's queue now: what they do, for which account and whose, running or waiting."""
+    now = now or datetime.now(UTC)
+    try:
+        total = int(await redis.zcard(ARQ_QUEUE))
+        entries = await redis.zrange(ARQ_QUEUE, 0, QUEUE_LIST_LIMIT - 1, withscores=True)
+        ids = [i.decode() if isinstance(i, bytes) else str(i) for i, _ in entries]
+        raw = await redis.mget([job_key_prefix + i for i in ids]) if ids else []
+        running = [bool(await redis.exists(in_progress_key_prefix + i)) for i in ids]
+    except Exception:  # noqa: BLE001 - Redis down: the dialog says "unknown"
+        return QueueJobs(total=None, jobs=[])
+
+    parsed: list[tuple[str, list[Any], Any]] = []
+    for job_id, data in zip(ids, raw, strict=True):
+        definition = None
+        if data:
+            with contextlib.suppress(Exception):  # a job of another code version: show its id only
+                definition = deserialize_job(data)
+        function = definition.function if definition else job_id.split(":", 1)[0]
+        parsed.append((function, list(definition.args) if definition else [], definition))
+    accounts = await _job_account_ids(db, [(f, a) for f, a, _ in parsed])
+    known = await _accounts_with_owners(db, {a for a in accounts if a is not None})
+
+    jobs: list[QueueJob] = []
+    now_ms = now.timestamp() * 1000
+    for (job_id, score), (function, args, definition), is_running, account_id in zip(
+        entries, parsed, running, accounts, strict=True
+    ):
+        account, user = known.get(account_id, (None, None)) if account_id is not None else (None, None)
+        state = "running" if is_running else ("scheduled" if score > now_ms + 1000 else "waiting")
+        kwargs = definition.kwargs if definition else {}
+        jobs.append(
+            QueueJob(
+                id=job_id.decode() if isinstance(job_id, bytes) else str(job_id),
+                function=function,
+                args=[_short(a) for a in args] + [f"{k}={_short(v)}" for k, v in kwargs.items()],
+                state=state,
+                run_at=_ms(score),
+                enqueued_at=definition.enqueue_time if definition else None,
+                tries=definition.job_try if definition else None,
+                account_id=account_id,
+                account_name=account_name(account) if account else None,
+                user_id=account.user_id if account else None,
+                owner=_owner_label(user),
+            )
+        )
+    order = {"running": 0, "waiting": 1, "scheduled": 2}
+    jobs.sort(key=lambda j: (order[j.state], j.run_at or now))
+    return QueueJobs(total=total, jobs=jobs)
+
+
+async def connected_accounts(db: AsyncSession, redis: Any) -> ConnectedAccounts:
+    """The accounts a worker holds a Telegram connection for, with their owners and their jobs in the queue."""
+    try:
+        keys = [k async for k in redis.scan_iter(match=OWNER_LOCK_PATTERN)]
+        holders = await redis.mget(keys) if keys else []
+        ttls = [await redis.pttl(k) for k in keys]
+    except Exception:  # noqa: BLE001 - Redis down
+        return ConnectedAccounts(total=None, accounts=[])
+    ids: list[int] = []
+    for key in keys:
+        text = key.decode() if isinstance(key, bytes) else str(key)
+        ids.append(int(text.rsplit(":", 1)[1]))
+    known = await _accounts_with_owners(db, set(ids))
+
+    queue = await queue_jobs(db, redis)
+    per_account: dict[int, list[str]] = {}
+    for job in queue.jobs:
+        if job.account_id is not None:
+            per_account.setdefault(job.account_id, []).append(job.function)
+
+    accounts = []
+    for account_id, holder, ttl in zip(ids, holders, ttls, strict=True):
+        account, user = known.get(account_id, (None, None))
+        accounts.append(
+            ConnectedAccount(
+                account_id=account_id,
+                name=account_name(account) if account else None,
+                phone=account.phone if account else None,
+                username=account.username if account else None,
+                status=account.status if account else None,
+                is_premium=bool(account and account.is_premium),
+                user_id=account.user_id if account else None,
+                owner=_owner_label(user),
+                worker=holder.decode(errors="replace") if isinstance(holder, bytes) else holder,
+                lock_expires_in=round(ttl / 1000) if ttl and ttl > 0 else None,
+                jobs=per_account.get(account_id, []),
+            )
+        )
+    accounts.sort(key=lambda a: (a.owner or "", a.account_id))
+    return ConnectedAccounts(total=len(accounts), accounts=accounts)

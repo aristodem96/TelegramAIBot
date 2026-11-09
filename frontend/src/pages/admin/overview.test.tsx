@@ -1,4 +1,5 @@
 import { act, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@/i18n'
@@ -51,6 +52,39 @@ describe('admin overview', () => {
     expect(screen.getByText('Registrations per day')).toBeTruthy() // a titled chart with its total and peak
     expect(screen.getByText('Total: 3')).toBeTruthy()
     expect(screen.getByText(/^Peak: .*8.* — 2$/)).toBeTruthy()
+  })
+
+  it('opens what is behind the queue and the connected accounts', async () => {
+    const job = { id: 'publish:5:0:1', function: 'publish', args: ['5'], state: 'waiting', run_at: '2026-11-08T10:00:00Z', enqueued_at: '2026-11-08T09:59:00Z', tries: 2, account_id: 4, account_name: 'Annie', user_id: 7, owner: 'bob@x.io' }
+    const tick = { ...job, id: 'cron:tick:1', function: 'tick', args: [], state: 'running', tries: 1, account_id: null, account_name: null, user_id: null, owner: null }
+    const calls = mockApi(
+      routes({
+        'GET /api/v1/admin/stats/system/queue': () => json(200, { total: 2, jobs: [tick, job] }),
+        'GET /api/v1/admin/stats/system/clients': () => json(200, { total: 2, accounts: [
+          { account_id: 4, name: 'Annie', phone: '+380501112233', username: 'annie', status: 'active', is_premium: true, user_id: 7, owner: 'bob@x.io', worker: 'w-1', lock_expires_in: 50, jobs: ['publish'] },
+          { account_id: 9, name: null, phone: null, username: null, status: null, is_premium: false, user_id: null, owner: null, worker: 'w-1', lock_expires_in: 20, jobs: [] },
+        ] }),
+      }),
+    )
+    renderApp(<OverviewPage />)
+    expect(calls.some((c) => c.url.includes('/system/queue'))).toBe(false) // only when the dialog opens
+
+    await userEvent.click(await screen.findByRole('button', { name: /Task queue/ }))
+    const queue = await screen.findByRole('dialog')
+    expect(await within(queue).findByText('Scheduler (every 30 s)')).toBeTruthy()
+    expect(within(queue).getByText('running')).toBeTruthy()
+    expect(within(queue).getByText('Sending a message')).toBeTruthy()
+    expect(within(queue).getByText('try 2')).toBeTruthy()
+    expect(within(queue).getByRole('link', { name: 'Annie' }).getAttribute('href')).toBe('/admin/moderation/accounts/4')
+    expect(within(queue).getByRole('link', { name: 'bob@x.io' }).getAttribute('href')).toBe('/admin/users/7')
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(screen.getByRole('button', { name: /Connected accounts/ }))
+    const clients = await screen.findByRole('dialog')
+    expect(await within(clients).findByText('+380501112233 · @annie')).toBeTruthy()
+    expect(within(clients).getByText('Sending a message')).toBeTruthy() // its job in the queue
+    expect(within(clients).getByText('Account #9 (deleted)')).toBeTruthy()
+    expect(within(clients).getByText('No jobs — the connection waits for the next one')).toBeTruthy()
   })
 
   it('asks for the chosen period', async () => {

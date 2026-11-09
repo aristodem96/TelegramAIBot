@@ -516,6 +516,7 @@ export type TelegramStats = components['schemas']['TelegramStats']
 export type ErrorsStats = components['schemas']['ErrorsStats']
 export type AiStats = components['schemas']['AiStats']
 export type SystemStats = components['schemas']['SystemStats']
+export type QueueJob = components['schemas']['QueueJob']
 
 const stats = (name: 'users' | 'finance' | 'telegram' | 'errors' | 'ai') => name
 
@@ -554,4 +555,20 @@ export const useSystemStats = () =>
     queryKey: ['admin', 'stats', 'system'],
     refetchInterval: 30000,
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/system')),
+  })
+
+/** What is behind the "Queue" and "Connected accounts" tiles: loaded while the dialog is open, refreshed every 10 s. */
+export const useQueueJobs = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['admin', 'stats', 'system', 'queue'],
+    enabled,
+    refetchInterval: 10000,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/system/queue')),
+  })
+export const useConnectedAccounts = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['admin', 'stats', 'system', 'clients'],
+    enabled,
+    refetchInterval: 10000,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/system/clients')),
   })

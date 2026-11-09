@@ -12,6 +12,8 @@ import { Section } from "@/pages/analytics/common";
 import { SeriesChart } from "@/pages/analytics/SeriesChart";
 import { formatRate, StatTile } from "@/pages/analytics/StatTile";
 
+import { ClientsDialog, QueueDialog } from "./SystemDetails";
+
 import {
   useAiStats,
   useErrorsStats,
@@ -104,6 +106,8 @@ function SystemSection() {
   const q = useSystemStats();
   const s = q.data;
   const unknown = "—";
+  const [opened, setOpened] = useState<"queue" | "clients" | null>(null);
+  const close = (open: boolean) => !open && setOpened(null);
   return (
     <Section
       title={t("admin.overview.system")}
@@ -127,10 +131,14 @@ function SystemSection() {
             <StatTile
               label={t("admin.overview.queue")}
               value={s.queue_length ?? unknown}
+              hint={t("admin.overview.queueHint")}
+              onClick={() => setOpened("queue")}
             />
             <StatTile
               label={t("admin.overview.clients")}
               value={s.connected_clients ?? unknown}
+              hint={t("admin.overview.clientsHint")}
+              onClick={() => setOpened("clients")}
             />
             <StatTile
               label={t("admin.overview.overdue")}
@@ -164,6 +172,8 @@ function SystemSection() {
           </div>
         </>
       )}
+      <QueueDialog open={opened === "queue"} onOpenChange={close} />
+      <ClientsDialog open={opened === "clients"} onOpenChange={close} />
     </Section>
   );
 }

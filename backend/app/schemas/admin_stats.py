@@ -2,10 +2,11 @@
 tables; the period is the last N days up to now (UTC), series are by UTC day."""
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
-from app.models.enums import PaymentStatus, SubscriptionState
+from app.models.enums import AccountStatus, PaymentStatus, SubscriptionState
 from app.schemas.common import ApiModel
 
 
@@ -191,3 +192,45 @@ class SystemStats(ApiModel):
     service_errors_24h: int  # sends that failed with an error the service does not know (TG_*)
     open_problems: list[OpenProblems]
     maintenance: bool
+
+
+class QueueJob(ApiModel):
+    """One job in the worker's queue (arq), as the admin overview lists it."""
+
+    id: str
+    function: str  # the worker function: publish, join, sync_chats, tick ...
+    args: list[str]  # its arguments, shortened
+    state: Literal["running", "waiting", "scheduled"]  # running now / due and waiting for a slot / due later
+    run_at: datetime | None  # when it is due
+    enqueued_at: datetime | None
+    tries: int | None
+    account_id: int | None  # the Telegram account the job works with, when it is known
+    account_name: str | None
+    user_id: int | None  # the account's owner
+    owner: str | None  # e-mail, else @username, else #id
+
+
+class QueueJobs(ApiModel):
+    total: int | None  # null: Redis did not answer
+    jobs: list[QueueJob]  # running first, then by due time; at most QUEUE_LIST_LIMIT
+
+
+class ConnectedAccount(ApiModel):
+    """An account a worker holds an open Telegram connection for (kept for a while after its last job)."""
+
+    account_id: int
+    name: str | None  # null: the account is no longer in the database
+    phone: str | None
+    username: str | None
+    status: AccountStatus | None
+    is_premium: bool
+    user_id: int | None
+    owner: str | None
+    worker: str | None  # the worker process that holds it
+    lock_expires_in: int | None  # seconds; the worker renews it while the connection is open
+    jobs: list[str]  # the account's jobs in the queue now (function names)
+
+
+class ConnectedAccounts(ApiModel):
+    total: int | None  # null: Redis did not answer
+    accounts: list[ConnectedAccount]

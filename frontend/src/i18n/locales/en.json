@@ -2201,7 +2201,9 @@
       "chartTotal": "Total: {{value}}",
       "chartEmpty": "No data in this period.",
       "chartPeak": "Peak: {{day}} — {{value}}",
-      "allFailed": "All failed sends"
+      "allFailed": "All failed sends",
+      "queueHint": "Click to see the jobs",
+      "clientsHint": "Click to see the accounts"
     },
     "tasks": {
       "hint": "Tasks for every connected account of every user. An account does the task first, then returns to its own work. Plan limits and stop words do not apply; Telegram limits do. Users do not see it.",
@@ -2394,6 +2396,52 @@
         "SESSION_DEAD": "The checking accounts have dead sessions. Check again: other accounts will take it.",
         "ACCOUNT_UNAVAILABLE": "The checking accounts could not connect. Check again later.",
         "FLOOD_WAIT": "Telegram limited the checking accounts for a while. Check again later."
+      }
+    },
+    "system": {
+      "queueTitle": "Worker job queue",
+      "queueHint": "What the worker is doing now, what waits for a free slot and what is due later. The scheduler runs every 30 s, so 1 job in the queue is usually the scheduler itself. Refreshes every 10 s.",
+      "queueEmpty": "The queue is empty.",
+      "clientsTitle": "Connected accounts",
+      "clientsHint": "Accounts the worker holds a Telegram connection for right now. After the last action the connection stays open for a while (up to 2 h for working accounts, up to 10 min for the rest), so the next job does not have to connect again. Refreshes every 10 s.",
+      "clientsEmpty": "No account is connected right now.",
+      "state": {
+        "running": "running",
+        "waiting": "waiting",
+        "scheduled": "scheduled"
+      },
+      "since": "queued since {{time}}",
+      "at": "due {{time}}",
+      "try": "try {{n}}",
+      "shown": "Showing the first {{count}} of {{total}}.",
+      "accountGone": "Account #{{id}} (deleted)",
+      "user": "User #{{id}}",
+      "idle": "No jobs — the connection waits for the next one",
+      "worker": "Worker: {{worker}}",
+      "redisDown": "Redis does not answer — the list is unavailable.",
+      "fn": {
+        "publish": "Sending a message",
+        "join": "Joining a group",
+        "join_preview": "Checking a link",
+        "saved_list": "“Saved Messages” list",
+        "saved_import": "Import from “Saved Messages”",
+        "account_access": "Telegram codes and sessions",
+        "sync_chats": "Chats sync",
+        "account_import": "Account import",
+        "account_refresh": "Account refresh",
+        "spam_check": "@SpamBot check",
+        "interaction_step": "Account interaction",
+        "leave_chat": "Leaving a group",
+        "profile_apply": "Profile change",
+        "campaign_ai_posts": "Campaign AI posts",
+        "catalog_check": "Catalog link check",
+        "owner_task_prepare": "Global task: preparing",
+        "owner_task_item": "Global task: sending",
+        "problems_scan": "Problem scan",
+        "billing_expiry": "Subscription expiry check",
+        "billing_sync": "Payment check",
+        "ai_chats_cleanup": "Old AI chats cleanup",
+        "tick": "Scheduler (every 30 s)"
       }
     }
   },

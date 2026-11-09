@@ -1079,6 +1079,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stats/system/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin System Queue
+         * @description What is in the worker's queue now: each job, its account and owner, running / waiting / due later.
+         */
+        get: operations["admin_system_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/system/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin System Clients
+         * @description The accounts a worker holds a Telegram connection for, with owners and their queued jobs.
+         */
+        get: operations["admin_system_clients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/owner-tasks/options": {
         parameters: {
             query?: never;
@@ -5465,6 +5505,40 @@ export interface components {
              */
             plan_code: string;
         };
+        /**
+         * ConnectedAccount
+         * @description An account a worker holds an open Telegram connection for (kept for a while after its last job).
+         */
+        ConnectedAccount: {
+            /** Account Id */
+            account_id: number;
+            /** Name */
+            name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Username */
+            username: string | null;
+            status: components["schemas"]["AccountStatus"] | null;
+            /** Is Premium */
+            is_premium: boolean;
+            /** User Id */
+            user_id: number | null;
+            /** Owner */
+            owner: string | null;
+            /** Worker */
+            worker: string | null;
+            /** Lock Expires In */
+            lock_expires_in: number | null;
+            /** Jobs */
+            jobs: string[];
+        };
+        /** ConnectedAccounts */
+        ConnectedAccounts: {
+            /** Total */
+            total: number | null;
+            /** Accounts */
+            accounts: components["schemas"]["ConnectedAccount"][];
+        };
         /** ControlOut */
         ControlOut: {
             campaign: components["schemas"]["CampaignDetailOut"];
@@ -7630,6 +7704,44 @@ export interface components {
             by_status: components["schemas"]["PublicationCount"][];
             /** Errors */
             errors: components["schemas"]["ErrorCount"][];
+        };
+        /**
+         * QueueJob
+         * @description One job in the worker's queue (arq), as the admin overview lists it.
+         */
+        QueueJob: {
+            /** Id */
+            id: string;
+            /** Function */
+            function: string;
+            /** Args */
+            args: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "waiting" | "scheduled";
+            /** Run At */
+            run_at: string | null;
+            /** Enqueued At */
+            enqueued_at: string | null;
+            /** Tries */
+            tries: number | null;
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name: string | null;
+            /** User Id */
+            user_id: number | null;
+            /** Owner */
+            owner: string | null;
+        };
+        /** QueueJobs */
+        QueueJobs: {
+            /** Total */
+            total: number | null;
+            /** Jobs */
+            jobs: components["schemas"]["QueueJob"][];
         };
         /** ReasonIn */
         ReasonIn: {
@@ -12015,6 +12127,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemStats"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_system_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueJobs"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_system_clients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAccounts"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

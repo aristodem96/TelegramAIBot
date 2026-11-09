@@ -8,8 +8,10 @@ from fastapi import APIRouter, Query
 from app.api.deps import Db, RedisDep
 from app.schemas.admin_stats import (
     AiStats,
+    ConnectedAccounts,
     ErrorsStats,
     FinanceStats,
+    QueueJobs,
     SystemStats,
     TelegramStats,
     UsersStats,
@@ -55,3 +57,15 @@ async def admin_ai_stats(db: Db, days: Days = 30) -> AiStats:
 async def admin_system_stats(db: Db, redis: RedisDep) -> SystemStats:
     """Now: worker, queue, connected clients, overdue sends, service errors, open problems."""
     return await service.system_stats(db, redis)
+
+
+@router.get("/system/queue")
+async def admin_system_queue(db: Db, redis: RedisDep) -> QueueJobs:
+    """What is in the worker's queue now: each job, its account and owner, running / waiting / due later."""
+    return await service.queue_jobs(db, redis)
+
+
+@router.get("/system/clients")
+async def admin_system_clients(db: Db, redis: RedisDep) -> ConnectedAccounts:
+    """The accounts a worker holds a Telegram connection for, with owners and their queued jobs."""
+    return await service.connected_accounts(db, redis)

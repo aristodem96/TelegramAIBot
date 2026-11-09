@@ -98,6 +98,10 @@
   на всі записи `ai_usage`, тому після зміни моделі чи цін минулі дні перераховуються за новими). Система: ключі Redis `arq:queue` (черга), `arq:queue:health-check`
   (воркер живий), `tg:account_owner:*` (підключені акаунти); якщо Redis не відповідає, ці поля `null`, решта працює. «Помилки сервісу» — невдалі відправки з кодом `TG_*`
   (виняток Telegram, якого немає в каталозі помилок). Сторінка `/admin/overview`: блоки вантажаться незалежно, помилка одного не ховає інші.
+  Плитки «Черга задач» і «Підключені акаунти» відкривають списки (9.12): `GET /admin/stats/system/queue` — до 200 задач arq (функція з людською назвою, аргументи,
+  стан: виконується (`arq:in-progress:*`) / чекає / заплановано (бал у `arq:queue` пізніше), спроба, акаунт і власник — для `publish`, `join`, `owner_task_item`,
+  `interaction_step` через їхні рядки, для `sync_chats`, `account_refresh`, `spam_check`, `leave_chat` — з аргументу); `GET /admin/stats/system/clients` — акаунти з
+  `tg:account_owner:*` (назва, телефон, власник, воркер, задачі акаунта в черзі; видалений акаунт — «видалений»). Діалоги оновлюються кожні 10 с, лише поки відкриті.
 - **9.4** Глобальні задачі власника (ADR-036): `models/owner_tasks.py` (`OwnerTask`, `OwnerTaskRun`, `OwnerTaskItem`), `services/owner_tasks/` (`schedule.py` — наступний запуск,
   `targets.py` — розбір цілі (зокрема приватні `t.me/c/ID[/пост]` — за `AccountChat.access_hash` акаунта) й пошук її акаунтом, `service.py` — виконавці, проходи, зупинка, `texts.py` — AI-тексти, `sender.py` — відправка), `api/v1/admin/owner_tasks.py`
   (`/admin/owner-tasks`, лише `Owner`). Пріоритет — у `ClientPool` (`client(..., urgent=True)`): термінове використання обганяє чергу акаунта й перериває його паузу перед
