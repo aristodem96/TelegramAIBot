@@ -275,11 +275,11 @@ getent hosts telebot.my
 
 Пробний прогін на тестовому сервері Let's Encrypt (він не обмежує кількість спроб, тож помилки тут нічого не зіпсують):
 ```sh
-./init-letsencrypt.sh aristodem2020@gmail.com --staging
+./init-letsencrypt.sh telebot.my@gmail.com --staging
 ```
 **Має вийти:** в кінці `Done: https://telebot.my`. Тоді справжній сертифікат:
 ```sh
-./init-letsencrypt.sh aristodem2020@gmail.com
+./init-letsencrypt.sh telebot.my@gmail.com
 ```
 **Має вийти:** `Done: https://telebot.my`. Скрипт сам запускає весь сервіс.
 
@@ -299,9 +299,9 @@ docker compose -f docker-compose.prod.yml ps
 
 **Де:** Сервер, deploy, `/opt/tgaibot`.
 ```sh
-docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user create --email aristodem2020@gmail.com --role owner
+docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user create --email telebot.my@gmail.com --role owner
 ```
-Спитає пароль для входу в панель (символів не видно). **Має вийти:** `Created user #1 aristodem2020@gmail.com (owner)`.
+Спитає пароль для входу в панель (символів не видно). **Має вийти:** `Created user #1 telebot.my@gmail.com (owner)`.
 
 Тариф Business на 10 років (число після `plan` — номер користувача з попереднього виводу):
 ```sh
