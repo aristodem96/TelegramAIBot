@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.api.audit_requests import audit_request
 from app.api.v1 import (
     account_access,
     accounts,
@@ -33,7 +34,7 @@ _ERRORS = {
     422: {"model": ErrorResponse, "description": "VALIDATION_ERROR (params.fields) or a service error code"},
 }
 
-router = APIRouter(prefix="/api/v1", responses=_ERRORS)
+router = APIRouter(prefix="/api/v1", responses=_ERRORS, dependencies=[Depends(audit_request)])
 router.include_router(auth.router)
 router.include_router(admin.router)
 router.include_router(me.router)

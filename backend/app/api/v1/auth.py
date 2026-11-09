@@ -21,6 +21,7 @@ from app.schemas.auth import (
 from app.schemas.users import UserOut
 from app.services import auth, telegram_login
 from app.services.auth import AuthError, Throttle
+from app.services.events import audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -60,9 +61,10 @@ def _tokens(user: User) -> TokenResponse:
     )
 
 
-async def _start_session(db: Db, request: Request, response: Response, user: User) -> TokenResponse:
+async def _start_session(db: Db, request: Request, response: Response, user: User, how: str) -> TokenResponse:
     agent, ip = _client(request)
     _set_cookie(response, await auth.issue_refresh(db, user, user_agent=agent, ip=ip))
+    audit(db, user.id, f"auth.{how}", "user", user.id, ip=ip, agent=(agent or "")[:200] or None)
     await db.commit()
     return _tokens(user)
 
@@ -84,7 +86,7 @@ async def register(
     await throttle.check(ip_key, auth.REGISTER_ATTEMPTS)
     user = await auth.register(db, body.email, body.password, accept_terms=body.accept_terms)
     await throttle.hit(ip_key, auth.REGISTER_WINDOW)
-    return await _start_session(db, request, response, user)
+    return await _start_session(db, request, response, user, "register")
 
 
 @router.post("/login")
@@ -110,7 +112,7 @@ async def login(
                 await throttle.hit(key, auth.LOGIN_WINDOW)
         raise
     await throttle.reset(keys[0][0])
-    return await _start_session(db, request, response, user)
+    return await _start_session(db, request, response, user, "login")
 
 
 @router.post("/refresh")
@@ -144,7 +146,7 @@ async def change_password(
 ) -> TokenResponse:
     """Sets a new password, ends all other sessions and returns a fresh login for this one."""
     await auth.change_password(db, user, body.current_password, body.new_password)
-    return await _start_session(db, request, response, user)
+    return await _start_session(db, request, response, user, "change_password")
 
 
 @router.get("/telegram/config")
@@ -177,7 +179,7 @@ async def telegram_login_endpoint(
         if exc.code in ("TELEGRAM_LOGIN_INVALID", "TELEGRAM_LOGIN_EXPIRED"):
             await throttle.hit(key, auth.LOGIN_WINDOW)
         raise
-    return await _start_session(db, request, response, user)
+    return await _start_session(db, request, response, user, "telegram_login")
 
 
 @router.post("/telegram/link")

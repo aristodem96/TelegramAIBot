@@ -113,4 +113,9 @@
   зламаного посилання (`INVITE_EXPIRED`, `NOT_FOUND`…) теж ставить `needs_check`. Журнал: `admin.catalog.add|update|publish|hide|check|delete`.
   Доступ користувача — `Plan.catalog` (Business; `SubscriptionOut.catalog`), без нього 402 `CATALOG_LOCKED`, після кінця підписки `SUBSCRIPTION_EXPIRED`.
   Вступ: `POST /catalog/join` → `create_join_task(hidden_links, catalog_entries, skip)`; `TaskOut.links` / `JoinItemOut.link` показують назви, `from_catalog` — позначка.
+- **Журнал дій користувачів** (2026-11-09): кожна успішна зміна залогіненого користувача (POST / PUT / PATCH / DELETE поза адмінкою) пишеться в журнал як
+  `<розділ>.<операція>` (`campaigns.start_campaign`, `posts.update_post`…) з id об'єкта зі шляху, методом, шляхом і IP — залежність роутера `api/audit_requests.py`
+  у тій самій сесії БД, що й запит. Тіла запитів (тексти, паролі) не пишуться; перевірки й попередні перегляди (`validate_draft`, `check_post`, `start_preview`…)
+  пропускаються; якщо запит уже записав свою дію (`campaign.create`, оплати, підключення акаунта, `admin.*`), окремого запису немає. Входи — `auth.login`,
+  `auth.register`, `auth.telegram_login`, `auth.change_password` з IP і пристроєм.
 

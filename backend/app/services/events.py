@@ -1,5 +1,9 @@
 """Helpers to record account events (analytics) and audit log entries (security)."""
 
+import contextlib
+from collections.abc import Iterator
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import func, select
@@ -13,6 +17,26 @@ def account_event(db: AsyncSession, account_id: int, type_: AccountEventType, **
     db.add(AccountEvent(account_id=account_id, type=type_, data=data or None))
 
 
+@dataclass
+class AuditMark:
+    """Set when a request wrote its own audit entry (the generic per-request entry is then skipped)."""
+
+    written: bool = False
+
+
+_AUDIT_MARK: ContextVar[AuditMark | None] = ContextVar("audit_mark", default=None)
+
+
+@contextlib.contextmanager
+def track_audit(mark: AuditMark) -> Iterator[None]:
+    token = _AUDIT_MARK.set(mark)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(ValueError):  # reset from another context: nothing to restore
+            _AUDIT_MARK.reset(token)
+
+
 def audit(
     db: AsyncSession,
     actor_user_id: int | None,
@@ -22,6 +46,9 @@ def audit(
     ip: str | None = None,
     **data: Any,
 ) -> None:
+    mark = _AUDIT_MARK.get()
+    if mark is not None:
+        mark.written = True
     db.add(
         AuditLog(
             actor_user_id=actor_user_id,
