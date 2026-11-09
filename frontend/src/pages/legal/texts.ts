@@ -9,7 +9,7 @@ export interface LegalText {
   sections: { h: string; p: string[] }[]
 }
 
-export const CONTACT_EMAIL = 'aristodemit@gmail.com'
+export const CONTACT_EMAIL = 'telebot.my@gmail.com'
 export const UPDATED = '2026-11-09'
 
 export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
