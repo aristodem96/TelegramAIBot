@@ -5,7 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 
 import App from './App'
 import { bootstrapAuth } from './auth/store'
-import './i18n'
+import { languageReady } from './i18n'
 import './index.css'
 import { applyTheme, getTheme } from './lib/theme'
 
@@ -19,12 +19,15 @@ const queryClient = new QueryClient({
 
 void bootstrapAuth()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>,
+// The texts of the visitor's language first (Ukrainian is in the bundle, the others come in separate files).
+void languageReady.then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 )

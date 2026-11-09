@@ -34,7 +34,7 @@ export function LegalLinks({ className }: { className?: string }) {
 /** Public page with the terms of service or the privacy policy: open to everyone, logged in or not. */
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const { t, i18n } = useTranslation()
-  const text = LEGAL[legalLang(i18n.resolvedLanguage ?? i18n.language)][doc]
+  const text = LEGAL[legalLang(i18n.language)][doc]
 
   useEffect(() => {
     const previous = document.title

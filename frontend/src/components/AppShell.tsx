@@ -1,5 +1,5 @@
 import { Lock, LogOut, Menu, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 
@@ -120,7 +120,10 @@ export function AppShell() {
         <main className="mx-auto w-full max-w-5xl flex-1 p-4 sm:p-6">
           <ServiceBanner />
           <SubscriptionBanner />
-          <Outlet />
+          {/* A page's code is loaded on first visit: the menu stays on screen meanwhile. */}
+          <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">{t('common.loading')}</p>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>
