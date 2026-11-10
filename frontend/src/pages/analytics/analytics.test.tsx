@@ -301,6 +301,22 @@ describe('problems block', () => {
     expect(await actions[0].json()).toMatchObject({ action: 'exclude', items: [{ account_id: 2, chat_id: 10 }] })
   })
 
+  it('hides one problem or all of them', async () => {
+    let shown = [problem({}), problem({ id: 2, account_id: 2, account_name: 'Bob' }), problem({ id: 3, account_id: 3, account_name: 'Carl' })]
+    mockApi({
+      'GET /api/v1/problems': () => json(200, shown),
+      'POST /api/v1/problems/1/dismiss': () => ((shown = shown.filter((p) => p.id !== 1)), new Response(null, { status: 204 })),
+      'POST /api/v1/problems/dismiss-all': () => ((shown = []), new Response(null, { status: 204 })),
+    })
+    renderApp(<ProblemsCard keep={(path) => path} />)
+    await screen.findByText('Account Alice: the session was revoked or the account deleted')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Hide' })[0])
+    await waitFor(() => expect(screen.queryByText('Account Alice: the session was revoked or the account deleted')).toBeNull())
+    expect(screen.getByText('Account Bob: the session was revoked or the account deleted')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Hide all' }))
+    expect(await screen.findByText('No problems.')).toBeTruthy()
+  })
+
   it('says so when there are none', async () => {
     mockApi({ 'GET /api/v1/problems': () => json(200, []) })
     renderApp(<ProblemsCard keep={(path) => path} />)

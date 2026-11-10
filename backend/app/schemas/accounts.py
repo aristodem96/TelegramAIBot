@@ -95,7 +95,7 @@ class LimitsUpdate(BaseModel):
     max_comments_per_day: int | None = Field(default=None, ge=0, le=100000)
 
 
-AccountAction = Literal["sync", "spamcheck", "refresh", "deactivate", "reactivate", "delete"]
+AccountAction = Literal["sync", "spamcheck", "refresh", "deactivate", "reactivate", "resume", "delete"]
 
 
 class ActionRequest(BaseModel):
@@ -106,7 +106,7 @@ class ActionRequest(BaseModel):
 
 class ActionSkipped(BaseModel):
     id: int
-    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / DISABLED_BY_ADMIN / ...
+    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / DISABLED_BY_ADMIN / NOT_PAUSED / ...
 
 
 class ActionResult(BaseModel):

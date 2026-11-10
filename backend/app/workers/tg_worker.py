@@ -86,6 +86,7 @@ from app.services.telegram.spam import (
     SpamCheck,
     apply_spam_check,
     ask_spambot,
+    release_waiting,
     should_ask,
 )
 
@@ -375,7 +376,8 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
             account.status, account.last_error = AccountStatus.DEAD, dead
             await pool.forget(account.id)
-        apply_spam_check(db, account, check, trigger)
+        if apply_spam_check(db, account, check, trigger):
+            await release_waiting(db, account.id)
         await db.commit()
         return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
 

@@ -15,12 +15,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
 
 from app.core.config import get_settings
-from app.models import TgAccount
-from app.models.enums import AccountEventType, AccountStatus, SpamStatus
+from app.models import JoinItem, Publication, TgAccount
+from app.models.enums import AccountEventType, AccountStatus, JoinItemStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
 from app.services.telegram.errors import is_unexplained_bad_request
 
@@ -31,6 +32,8 @@ FLOOD_CHECK_MARGIN = 10  # seconds after a FloodWait on messaging SpamBot itself
 _GUESSED_PAUSES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
 SUSPECTED = "SPAM_SUSPECTED"  # TgAccount.last_error while the account waits for the SpamBot check
 BLOCKED = "SPAM_BLOCK"  # TgAccount.last_error when SpamBot confirmed the limit
+# Codes of sends put off until the end of an account pause (Publication.error_code with status RETRY).
+PAUSE_CODES = {"ACCOUNT_PAUSED", "FLOOD_WAIT", "PEER_FLOOD", "ACCOUNT_RESTRICTED", SUSPECTED, BLOCKED}
 
 # SpamBot answers in the account's language (set by the session's lang_code). Free answers are checked first
 # ("no existen limitaciones" must not match "limitad"). VERIFY / extend on live accounts: unknown texts are kept
@@ -182,8 +185,9 @@ def hold_for_check(db: AsyncSession, account: TgAccount, trigger: str, error: Ba
 
 def apply_spam_check(
     db: AsyncSession, account: TgAccount, check: SpamCheck, trigger: str, now: datetime | None = None
-) -> None:
-    """Store the SpamBot answer and pause / release the account accordingly."""
+) -> bool:
+    """Store the SpamBot answer and pause / release the account accordingly. True when a spam pause was lifted:
+    the caller then runs `release_waiting` so the sends put off until the end of the pause go now."""
     now = now or _now()
     settings = get_settings()
     account.spam_status = check.status
@@ -192,7 +196,7 @@ def apply_spam_check(
     account_event(db, account.id, AccountEventType.SPAM_CHECK, status=check.status.value, trigger=trigger,
                   until=check.until.isoformat() if check.until else None, text=check.text[:300])  # fmt: skip
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
-        return
+        return False
     if check.status == SpamStatus.LIMITED:
         # SpamBot's date wins over a pause we guessed (spam hold, 24 h after PeerFlood); no date -> default pause.
         # A pause Telegram asked for (FloodWait) is never shortened.
@@ -201,11 +205,16 @@ def apply_spam_check(
         if not guessed and account.paused_until and account.paused_until > until:
             until = account.paused_until
         account.status, account.paused_until, account.last_error = AccountStatus.PAUSED, until, BLOCKED
-        return
+        return False
     if check.status == SpamStatus.FREE:
         note_success(account)
-        if account.status == AccountStatus.PAUSED and account.last_error in (SUSPECTED, BLOCKED):
+        # A pause for spam (suspicion, a confirmed block, our 24 h guess after PeerFlood / UserRestricted) ends when
+        # SpamBot says the account is free (ADR-019).
+        if account.status == AccountStatus.PAUSED and account.last_error in {SUSPECTED, BLOCKED} | _GUESSED_PAUSES:
+            account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="paused", new="active",
+                          reason="spambot_free", cause=account.last_error)  # fmt: skip
             account.status, account.paused_until, account.last_error = AccountStatus.ACTIVE, None, None
+            return True
         elif (
             trigger.endswith(FLOOD_SUFFIX)
             and account.status == AccountStatus.PAUSED
@@ -216,7 +225,33 @@ def apply_spam_check(
             # A real FloodWait comes back from Telegram and pauses the account again.
             retry = now + timedelta(minutes=settings.spam_flood_retry_minutes)
             account.paused_until = min(account.paused_until, retry)
-        return
+        return False
     # No clear answer: keep a longer precautionary pause if the account was held on suspicion.
     if account.last_error == SUSPECTED:
         _pause(account, now + timedelta(hours=settings.spam_unknown_pause_hours), SUSPECTED)
+    return False
+
+
+async def release_waiting(db: AsyncSession, account_id: int, now: datetime | None = None) -> None:
+    """The account's pause ended early: sends put off until its end and its waiting joins are due now (the planner
+    and the joiner pick them up on the next tick; a join still keeps its interval)."""
+    now = now or _now()
+    await db.execute(
+        update(Publication)
+        .where(
+            Publication.account_id == account_id,
+            Publication.status == PublicationStatus.RETRY,
+            Publication.error_code.in_(PAUSE_CODES),
+            Publication.scheduled_at > now,
+        )
+        .values(scheduled_at=now)
+    )
+    await db.execute(
+        update(JoinItem)
+        .where(
+            JoinItem.account_id == account_id,
+            JoinItem.status == JoinItemStatus.PENDING,
+            JoinItem.scheduled_at > now,
+        )
+        .values(scheduled_at=now)
+    )

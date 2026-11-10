@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -42,21 +43,23 @@ export function useCheckout() {
   })
 }
 
-/** One payment, asked again every few seconds while it waits; the server checks Crypto Pay on every request. */
+/** One payment, asked again every few seconds while it waits; the server checks Crypto Pay on every request.
+ * When it settles, the rest of billing is refreshed once, without this query: invalidating it from its own fetch
+ * would cancel that fetch and restart it without a pause. */
 export function usePayment(id: number | null) {
   const client = useQueryClient()
-  return useQuery({
+  const query = useQuery({
     queryKey: [...KEY, 'payment', id],
     enabled: id !== null,
-    queryFn: async () => {
-      const payment = await unwrap(
-        await api.GET('/api/v1/billing/payments/{payment_id}', { params: { path: { payment_id: id as number } } }),
-      )
-      if (payment.status !== 'pending') void client.invalidateQueries({ queryKey: KEY })
-      return payment
-    },
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/billing/payments/{payment_id}', { params: { path: { payment_id: id as number } } })),
     refetchInterval: (query) => (query.state.data?.status === 'pending' || !query.state.data ? 5000 : false),
   })
+  const settled = query.data != null && query.data.status !== 'pending'
+  useEffect(() => {
+    if (settled) void client.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] !== 'payment' })
+  }, [settled, client])
+  return query
 }
 
 /** Whole days until `iso` (rounded up); negative after it. */

@@ -77,7 +77,11 @@ paused_until, last_error, bad_request_streak, spam_status, spam_until, spam_chec
 - Підозра: `PeerFlood` / `UserRestricted` або 3 «голі» `BadRequestError` поспіль (`bad_request_streak`, успішна дія обнуляє).
 - Підозра → пауза 30 хв (`last_error = SPAM_SUSPECTED`) → задача воркера `spam_check`: `/start` у @SpamBot (не частіше 1 разу на 10 хв).
 - Відповідь: `limited` → пауза до дати від SpamBot (без дати 24 год, `last_error = SPAM_BLOCK`); `free` → повернути в роботу
-  (лише якщо пауза була через спам; FloodWait лишається); немає відповіді → пауза 6 год.
+  (якщо пауза була через спам: підозра, блок, 24 год після `PeerFlood` / `UserRestricted`; FloodWait лишається); немає відповіді → пауза 6 год.
+- **Зняти паузу** (дія `resume`, масово або на сторінці акаунта): власник повертає акаунт у роботу до кінця автоматичної паузи (FloodWait,
+  PeerFlood, спам); паузу адміністрації (`ADMIN_PAUSE`) не знімає (`PAUSED_BY_ADMIN`), не на паузі — `NOT_PAUSED`. Подія `STATUS_CHANGED`
+  (`reason = manual`, `cause` — код паузи), запис `account.resume` у журнал. Після зняття паузи (вручну чи відповіддю `free`) `release_waiting`
+  переносить на «зараз» відправки `RETRY` з кодом паузи й вступи акаунта, що чекали її кінця; заплановані кампанією відправки лишаються на своєму часі.
 - **FloodWait ≥ 60 с** (публікація, вступ, активність) → SpamBot пишемо одразу: у частини акаунтів «мут» тримається, доки акаунт
   не напише @SpamBot. `free` → пауза FloodWait скорочується до повтору через 5 хв; якщо FloodWait справжній — Telegram дасть його знову.
   Якщо саме повідомлення SpamBot отримало FloodWait — перевірка повториться після нього. Після `free` FloodWait сам по собі

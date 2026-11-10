@@ -31,3 +31,6 @@ class Problem(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution: Mapped[str | None] = mapped_column(String(16))  # "auto": the cause is gone
+    # The user hid it (owner's decision 2026-11-10): still open and kept by the scan, but not listed or counted.
+    # When the cause goes and comes back, a new row is opened and shown again.
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

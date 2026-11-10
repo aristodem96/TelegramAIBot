@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -113,20 +114,23 @@ export function useStartImport() {
   })
 }
 
+/** The progress of a bulk import, polled until it finishes; then the account lists are refreshed once.
+ * The refresh must not touch this query: invalidating it from its own fetch cancelled that fetch, so the dialog kept
+ * an old state while the poll restarted without a pause (thousands of requests). */
 export function useImportBatch(id: number | null) {
-  const invalidate = useInvalidate()
-  return useQuery({
+  const client = useQueryClient()
+  const query = useQuery({
     queryKey: [...KEY, 'import', id],
     enabled: id !== null,
-    queryFn: async () => {
-      const batch = unwrap(
-        await api.GET('/api/v1/accounts/imports/{batch_id}', { params: { path: { batch_id: id as number } } }),
-      )
-      if (batch.finished) void invalidate()
-      return batch
-    },
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/accounts/imports/{batch_id}', { params: { path: { batch_id: id as number } } })),
     refetchInterval: (query) => (query.state.data?.finished ? false : 2000),
   })
+  const finished = query.data?.finished === true
+  useEffect(() => {
+    if (finished) void client.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] !== 'import' })
+  }, [finished, client])
+  return query
 }
 
 export function useStartLogin() {

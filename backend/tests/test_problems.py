@@ -208,3 +208,37 @@ async def test_api_lists_own_problems_most_critical_first(world):
     assert s.json() == {"critical": 2, "serious": 5, "warning": 1, "total": 8}
     assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.b))).json()["total"] == 1
     assert (await w.c.get("/api/v1/problems")).status_code == 401
+
+
+async def test_hidden_problems_are_not_shown_until_they_come_back(world):
+    """The user hides a problem (owner's decision 2026-11-10): it leaves the list and the badge, the scan keeps it open
+    while the cause lasts; once the cause goes and comes back, it is shown again."""
+    w = world
+    await reconcile(w.db, NOW)
+    await w.db.commit()
+    items = (await w.c.get("/api/v1/problems", headers=auth(w.a))).json()
+    dead = next(i for i in items if i["type"] == "account_dead")
+    assert (await w.c.post(f"/api/v1/problems/{dead['id']}/dismiss", headers=auth(w.a))).status_code == 204
+    assert dead["id"] not in [i["id"] for i in (await w.c.get("/api/v1/problems", headers=auth(w.a))).json()]
+    assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.a))).json()["total"] == 7
+
+    assert await reconcile(w.db, NOW + timedelta(minutes=5)) == (0, 0)  # still open, still hidden
+    await w.db.commit()
+    assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.a))).json()["total"] == 7
+
+    other = (await w.c.get("/api/v1/problems", headers=auth(w.b))).json()[0]
+    assert (await w.c.post(f"/api/v1/problems/{other['id']}/dismiss", headers=auth(w.a))).status_code == 404
+
+    w.dead.status = AccountStatus.ACTIVE
+    await w.db.commit()
+    await reconcile(w.db, NOW + timedelta(minutes=10))
+    w.dead.status = AccountStatus.DEAD
+    await w.db.commit()
+    await reconcile(w.db, NOW + timedelta(minutes=15))
+    await w.db.commit()
+    back = [i for i in (await w.c.get("/api/v1/problems", headers=auth(w.a))).json() if i["type"] == "account_dead"]
+    assert len(back) == 1 and back[0]["id"] != dead["id"]  # a new row, shown again
+
+    assert (await w.c.post("/api/v1/problems/dismiss-all", headers=auth(w.a))).status_code == 204
+    assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.a))).json()["total"] == 0
+    assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.b))).json()["total"] == 1  # only own ones

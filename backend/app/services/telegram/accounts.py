@@ -25,6 +25,7 @@ from app.services.telegram.country import LoginPlace, fetch_login_place, phone_c
 from app.services.telegram.login_store import LoginStore, PendingLogin
 from app.services.telegram.premium import track_premium
 from app.services.telegram.sessions import parse_session_json, session_file_to_string
+from app.services.telegram.spam import release_waiting
 
 
 class AccountError(Exception):
@@ -307,6 +308,24 @@ def activate_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -
     account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="disconnected", new="active", reason="manual")
     account.status, account.last_error = AccountStatus.ACTIVE, None
     audit(db, actor_user_id, "account.reactivate", "tg_account", account.id)
+    return account
+
+
+async def resume_account(db: AsyncSession, account: TgAccount, actor_user_id: int) -> TgAccount:
+    """End an automatic pause early at the owner's decision (FloodWait, PeerFlood, a spam hold or block): e.g. after
+    PeerFlood @SpamBot says the account is free. Sends and joins that waited for the end of the pause go now.
+    A pause set by the administration stays (`ADMIN_PAUSE`). If Telegram still limits the account, the next send
+    pauses it again."""
+    if account.status != AccountStatus.PAUSED:
+        raise AccountError("The account is not paused")
+    if account.last_error == ADMIN_PAUSE:
+        raise AccountError("The account is paused by the administration")
+    account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="paused", new="active", reason="manual",
+                  cause=account.last_error)  # fmt: skip
+    account.status, account.paused_until, account.last_error = AccountStatus.ACTIVE, None, None
+    account.bad_request_streak = 0
+    audit(db, actor_user_id, "account.resume", "tg_account", account.id)
+    await release_waiting(db, account.id)
     return account
 
 

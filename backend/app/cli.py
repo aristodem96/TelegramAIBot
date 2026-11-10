@@ -114,7 +114,7 @@ from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import create_and_publish
 from app.services.telegram.reactions import ReactionLimiter
 from app.services.telegram.saved_import import import_saved_message, list_saved
-from app.services.telegram.spam import apply_spam_check, ask_spambot
+from app.services.telegram.spam import apply_spam_check, ask_spambot, release_waiting
 
 
 def _proxy_from_args(args: argparse.Namespace) -> ProxyConfig | None:
@@ -537,7 +537,8 @@ async def account_spamcheck(args: argparse.Namespace) -> None:
             check = await ask_spambot(client)
         finally:
             await client.disconnect()
-        apply_spam_check(db, account, check, "manual")
+        if apply_spam_check(db, account, check, "manual"):
+            await release_waiting(db, account.id)
         await db.commit()
         until = check.until.isoformat() if check.until else "-"
         print(f"{check.status.value} until={until} account={account.status.value} paused_until={account.paused_until}")

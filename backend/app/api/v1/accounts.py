@@ -360,10 +360,16 @@ async def run_action(
                     acc.activate_account(db, account, user.id)
                     await db.commit()
                     await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
+                case "resume":
+                    await acc.resume_account(db, account, user.id)
                 case "delete":
                     await acc.disconnect_account(db, account, user.id, log_out=body.log_out)
         except AccountError as exc:  # raised before anything changed, earlier accounts of the loop stay
-            if "dead" in str(exc).lower():
+            if "not paused" in str(exc):
+                code = "NOT_PAUSED"
+            elif "paused by the administration" in str(exc):
+                code = "PAUSED_BY_ADMIN"
+            elif "dead" in str(exc).lower():
                 code = "ACCOUNT_DEAD"
             elif "administration" in str(exc):
                 code = "DISABLED_BY_ADMIN"

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -23,5 +23,17 @@ export function useProblemSummary() {
     queryFn: async () => unwrap(await api.GET('/api/v1/problems/summary')),
     refetchInterval: 60_000,
     retry: false,
+  })
+}
+
+/** Hide one problem (`id`) or every shown one (`'all'`). A hidden problem comes back only if its cause goes and returns. */
+export function useDismissProblem() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number | 'all') =>
+      id === 'all'
+        ? unwrap(await api.POST('/api/v1/problems/dismiss-all'))
+        : unwrap(await api.POST('/api/v1/problems/{problem_id}/dismiss', { params: { path: { problem_id: id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
   })
 }

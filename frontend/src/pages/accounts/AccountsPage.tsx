@@ -1,4 +1,4 @@
-import { Ban, CirclePlay, FileUp, Gauge, Loader2, Phone, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Ban, CirclePlay, FileUp, Gauge, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -124,6 +124,7 @@ export function AccountsPage() {
     { kind: 'refresh', icon: Users },
     { kind: 'deactivate', icon: Ban },
     { kind: 'reactivate', icon: CirclePlay },
+    { kind: 'resume', icon: PlayCircle },
   ]
 
   return (

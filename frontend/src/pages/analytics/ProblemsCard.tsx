@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, DoorOpen, Info, Loader2, OctagonAlert, TriangleAlert } from 'lucide-react'
+import { Ban, DoorOpen, EyeOff, Info, Loader2, OctagonAlert, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -13,7 +13,7 @@ import { LeaveDialog } from '@/pages/chats/LeaveDialog'
 import { useChatAction } from '@/pages/chats/queries'
 
 import { Section } from './common'
-import { useProblems, type Problem, type ProblemSeverity } from './problems'
+import { useDismissProblem, useProblems, type Problem, type ProblemSeverity } from './problems'
 
 const BILLING_TYPES = new Set<string>(['subscription_expired', 'subscription_expiring', 'plan_limit'])
 
@@ -43,6 +43,7 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
   const client = useQueryClient()
   const problems = useProblems()
   const action = useChatAction()
+  const dismiss = useDismissProblem()
   const [leaving, setLeaving] = useState<{ account_id: number; chat_id: number }[] | null>(null)
   const items = problems.data ?? []
 
@@ -54,6 +55,15 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
     <Section title={t('problems.title')} hint={t('problems.hint')}>
       {problems.error && <Alert>{errorMessage(t, problems.error)}</Alert>}
       {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
+      {dismiss.error && <Alert>{errorMessage(t, dismiss.error)}</Alert>}
+      {items.length > 1 && (
+        <div className="flex justify-end">
+          <Button size="sm" variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate('all')}>
+            <EyeOff />
+            {t('problems.hideAll')}
+          </Button>
+        </div>
+      )}
       {problems.isPending ? (
         <Loader2 className="size-4 animate-spin" aria-label={t('common.loading')} />
       ) : items.length === 0 ? (
@@ -97,6 +107,17 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
                       )}
                     </p>
                   </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7 shrink-0 text-muted-foreground"
+                    disabled={dismiss.isPending}
+                    onClick={() => dismiss.mutate(p.id)}
+                    title={t('problems.hideHint')}
+                    aria-label={t('problems.hide')}
+                  >
+                    <X />
+                  </Button>
                 </div>
                 {canAct(p) && (
                   <div className="flex flex-wrap gap-2">

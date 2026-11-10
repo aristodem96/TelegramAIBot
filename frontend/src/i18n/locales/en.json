@@ -259,7 +259,9 @@
     "ALREADY_JOINED": "The chosen accounts are already in these chats.",
     "ENTRY_NOT_FOUND": "Some catalog entries are no longer available. Reload the page.",
     "ENTRY_NOT_CHECKED": "Wait until the link is checked and has a title.",
-    "ENTRY_NO_TITLE": "Give the entry a title before publishing."
+    "ENTRY_NO_TITLE": "Give the entry a title before publishing.",
+    "NOT_PAUSED": "The account is not paused.",
+    "PAUSED_BY_ADMIN": "The pause was set by the administration; only it can end it."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -320,8 +322,11 @@
       "refresh": "Refresh started: {{count}}",
       "deactivate": "Switched off: {{count}}",
       "reactivate": "Switched on, checking the session: {{count}}",
-      "delete": "Deleted: {{count}}"
-    }
+      "delete": "Deleted: {{count}}",
+      "resume": "Pause ended: {{count}}"
+    },
+    "resume": "End pause",
+    "resumeHint": "Put the account back to work now (for example, when @SpamBot says there are no limits). If Telegram still limits it, the next send pauses it again."
   },
   "connection": {
     "apiId": "Own api_id",
@@ -1729,7 +1734,7 @@
   },
   "problems": {
     "title": "Problems",
-    "hint": "Everything that needs attention. They close by themselves once the cause is gone (checked every 5 minutes).",
+    "hint": "Everything that needs attention. They close by themselves once the cause is gone (checked every 5 minutes). Hide what you do not need with ✕ — it comes back only if the cause goes and returns.",
     "none": "No problems.",
     "since": "since {{time}}",
     "badge": "Problems: {{count}}",
@@ -1770,7 +1775,10 @@
       "subscription_expiring_grace": "Pay for a plan or campaigns will be paused.",
       "plan_limit": "Switch to a higher plan or use less.",
       "premium_expiring": "Renew Premium or change the date on the account page. Without Premium, custom emoji in posts will not be sent."
-    }
+    },
+    "hide": "Hide",
+    "hideHint": "Hide this notice. If the cause goes and comes back, it will be shown again.",
+    "hideAll": "Hide all"
   },
   "billing": {
     "title": "Subscription",

@@ -16,8 +16,8 @@ from app.api.queue import Queue, get_queue
 from app.core import crypto
 from app.db.session import get_db
 from app.main import create_app
-from app.models import AccountEvent, AccountImportItem, TgAccount, User
-from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus
+from app.models import AccountEvent, AccountImportItem, Chat, Post, Publication, TgAccount, User
+from app.models.enums import AccountEventType, AccountStatus, ChatType, ImportItemStatus, PublicationStatus
 from app.services.auth import Throttle
 from app.services.telegram import accounts as acc
 from app.services.telegram import imports as import_service
@@ -281,6 +281,45 @@ async def test_deactivate_and_reactivate(world):
     assert r.json()["done"] == [w.a1.id] and r.json()["skipped"] == [{"id": w.a2.id, "code": "NOT_DISCONNECTED"}]
     assert w.a1.status == AccountStatus.ACTIVE
     assert [j[0] for j in w.pool.jobs] == ["account_refresh"]  # the session is checked by the worker
+
+
+async def test_resume_ends_an_automatic_pause(world):
+    """PeerFlood paused the account for 24 h, @SpamBot says it is free: the owner ends the pause, and the sends put
+    off until its end go now. Planned sends and other delays keep their time; an admin's pause stays."""
+    w = world
+    now = datetime.now(UTC)
+    w.a2.paused_until, w.a2.last_error = now + timedelta(hours=24), "PEER_FLOOD"
+    admin_paused = TgAccount(user_id=w.a.id, tg_user_id=5, session_enc=crypto.encrypt("S"), status=AccountStatus.PAUSED,
+                             paused_until=now + timedelta(hours=5), last_error=acc.ADMIN_PAUSE)  # fmt: skip
+    chat, post = Chat(tg_chat_id=-1001, type=ChatType.SUPERGROUP, title="G"), Post(user_id=w.a.id, text="x")
+    w.db.add_all([admin_paused, chat, post])
+    await w.db.flush()
+
+    def pub(status, code, hours):
+        return Publication(user_id=w.a.id, account_id=w.a2.id, chat_id=chat.id, post_id=post.id, status=status,
+                           error_code=code, scheduled_at=now + timedelta(hours=hours))  # fmt: skip
+
+    waiting = pub(PublicationStatus.RETRY, "PEER_FLOOD", 24)
+    planned = pub(PublicationStatus.PENDING, None, 2)  # a campaign's own time: not moved
+    limited = pub(PublicationStatus.RETRY, "ACCOUNT_LIMIT", 1)  # the hourly limit, not the pause: not moved
+    w.db.add_all([waiting, planned, limited])
+    await w.db.commit()
+
+    r = await act(w, "resume", [w.a2.id, w.a1.id, admin_paused.id, w.b1.id])
+    assert r.json()["done"] == [w.a2.id]
+    assert {(s["id"], s["code"]) for s in r.json()["skipped"]} == {
+        (w.a1.id, "NOT_PAUSED"),
+        (admin_paused.id, "PAUSED_BY_ADMIN"),
+        (w.b1.id, "NOT_FOUND"),
+    }
+    for row in (w.a2, waiting, planned, limited, admin_paused):
+        await w.db.refresh(row)
+    assert (w.a2.status, w.a2.paused_until, w.a2.last_error) == (AccountStatus.ACTIVE, None, None)
+    assert waiting.scheduled_at <= datetime.now(UTC)
+    assert planned.scheduled_at > now + timedelta(hours=1) and limited.scheduled_at > now
+    assert admin_paused.status == AccountStatus.PAUSED
+    event = await w.db.scalar(select(AccountEvent).where(AccountEvent.account_id == w.a2.id))
+    assert event.data == {"old": "paused", "new": "active", "reason": "manual", "cause": "PEER_FLOOD"}
 
 
 async def test_delete_accounts(world, monkeypatch):

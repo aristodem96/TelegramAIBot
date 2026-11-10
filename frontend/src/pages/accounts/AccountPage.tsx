@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban, CirclePlay, Gauge, Loader2, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, Ban, CirclePlay, Gauge, Loader2, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -256,6 +256,12 @@ export function AccountPage() {
             <Users />
             {t('actions.refresh')}
           </Button>
+          {a.status === 'paused' && a.last_error !== 'ADMIN_PAUSE' && (
+            <Button size="sm" disabled={action.isPending} onClick={() => run('resume')} title={t('actions.resumeHint')}>
+              <PlayCircle />
+              {t('actions.resume')}
+            </Button>
+          )}
           {a.status === 'disconnected' ? (
             <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('reactivate')}>
               <CirclePlay />

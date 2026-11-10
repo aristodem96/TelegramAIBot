@@ -144,11 +144,22 @@ def test_limited_without_date_and_unknown() -> None:
 
 def test_free_releases_only_spam_hold() -> None:
     db, account = held_account()
-    apply_spam_check(db, account, SpamCheck(SpamStatus.FREE, None, FREE_EN), "publish", NOW)  # type: ignore[arg-type]
+    free = SpamCheck(SpamStatus.FREE, None, FREE_EN)
+    assert apply_spam_check(db, account, free, "publish", NOW)  # type: ignore[arg-type]
     assert account.status == AccountStatus.ACTIVE and account.paused_until is None and account.bad_request_streak == 0
     flood = TgAccount(id=2, status=AccountStatus.PAUSED, paused_until=NOW + timedelta(hours=1), last_error="FLOOD_WAIT")
-    apply_spam_check(db, flood, SpamCheck(SpamStatus.FREE, None, FREE_EN), "activity", NOW)  # type: ignore[arg-type]
+    assert not apply_spam_check(db, flood, free, "activity", NOW)  # type: ignore[arg-type]
     assert flood.status == AccountStatus.PAUSED and flood.paused_until == NOW + timedelta(hours=1)  # FloodWait stays
+
+
+def test_free_ends_the_pause_after_peer_flood() -> None:
+    """PeerFlood pauses the account for 24 h and asks SpamBot; "free" returns it to work (ADR-019)."""
+    db = FakeDB()
+    for code in ("PEER_FLOOD", "ACCOUNT_RESTRICTED"):
+        account = TgAccount(id=1, status=AccountStatus.PAUSED, paused_until=NOW + timedelta(hours=24), last_error=code)
+        assert apply_spam_check(db, account, SpamCheck(SpamStatus.FREE, None, FREE_EN), "publish", NOW)  # type: ignore[arg-type]
+        assert (account.status, account.paused_until, account.last_error) == (AccountStatus.ACTIVE, None, None)
+        assert db.added[-1].data == {"old": "paused", "new": "active", "reason": "spambot_free", "cause": code}
 
 
 def test_flood_check_delay_and_recheck(monkeypatch) -> None:

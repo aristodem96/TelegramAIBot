@@ -120,6 +120,21 @@ describe('accounts list', () => {
     expect(await post.json()).toEqual({ action: 'spamcheck', ids: [1, 2], log_out: false })
   })
 
+  it('ends a pause of the selected accounts and says which were not paused', async () => {
+    const calls = mockApi({
+      'GET /api/v1/accounts': () => page([account({ id: 1, status: 'paused', last_error: 'PEER_FLOOD' }), account({ id: 2, first_name: 'Bob' })]),
+      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'NOT_PAUSED' }] }),
+    })
+    renderApp(<AccountsPage />)
+    await screen.findAllByText('Alice')
+    await userEvent.click(within(screen.getAllByRole('table')[0]).getByLabelText('Select all on the page'))
+    await userEvent.click(screen.getByRole('button', { name: 'End pause' }))
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toContain('Pause ended: 1')
+    expect(status.textContent).toContain('#2: The account is not paused.')
+    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({ action: 'resume', ids: [1, 2], log_out: false })
+  })
+
   it('sends the search text and filters to the API', async () => {
     const calls = mockApi({ 'GET /api/v1/accounts': () => page([account()]) })
     renderApp(<AccountsPage />)
@@ -178,6 +193,8 @@ describe('import dialog', () => {
 
     expect(await screen.findByText('Upload finished.')).toBeTruthy()
     expect(polls).toBeGreaterThan(0)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(polls).toBeLessThanOrEqual(2) // a finished batch is not polled any more
     expect(screen.getByText('a.session')).toBeTruthy()
     expect(screen.getByText(/Telegram account error/)).toBeTruthy()
 

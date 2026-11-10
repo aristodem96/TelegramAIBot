@@ -17102,7 +17102,7 @@
           "problems"
         ],
         "summary": "List Problems",
-        "description": "Open problems, the most critical first (then the newest). They close by themselves when the cause is gone.",
+        "description": "Open problems, the most critical first (then the newest). They close by themselves when the cause is gone;\nhidden ones are not listed.",
         "operationId": "list_problems",
         "security": [
           {
@@ -17206,6 +17206,137 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/problems/{problem_id}/dismiss": {
+      "post": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Dismiss Problem",
+        "description": "Hide one open problem. It stays open while the cause lasts; if the cause comes back later, it is shown again.",
+        "operationId": "dismiss_problem",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "problem_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Problem Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/problems/dismiss-all": {
+      "post": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Dismiss All Problems",
+        "description": "Hide every open problem shown now.",
+        "operationId": "dismiss_all_problems",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
@@ -20243,6 +20374,7 @@
               "refresh",
               "deactivate",
               "reactivate",
+              "resume",
               "delete"
             ],
             "title": "Action"

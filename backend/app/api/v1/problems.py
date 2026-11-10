@@ -1,9 +1,10 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Query, Response
+from sqlalchemy import func, select, update
 
-from app.api.deps import CurrentUser, Db
+from app.api.deps import CurrentUser, Db, get_owned_or_404
 from app.api.naming import account_name
 from app.models import Campaign, Chat, Problem, TgAccount
 from app.models.enums import ProblemSeverity
@@ -17,8 +18,9 @@ router = APIRouter(prefix="/problems", tags=["problems"])
 async def list_problems(
     user: CurrentUser, db: Db, severity: Annotated[list[ProblemSeverity] | None, Query()] = None
 ) -> list[ProblemOut]:
-    """Open problems, the most critical first (then the newest). They close by themselves when the cause is gone."""
-    where = [Problem.user_id == user.id, Problem.resolved_at.is_(None)]
+    """Open problems, the most critical first (then the newest). They close by themselves when the cause is gone;
+    hidden ones are not listed."""
+    where = [Problem.user_id == user.id, Problem.resolved_at.is_(None), Problem.dismissed_at.is_(None)]
     if severity:
         where.append(Problem.severity.in_(severity))
     problems = list(
@@ -58,10 +60,32 @@ async def problems_summary(user: CurrentUser, db: Db) -> ProblemSummaryOut:
         (
             await db.execute(
                 select(Problem.severity, func.count())
-                .where(Problem.user_id == user.id, Problem.resolved_at.is_(None))
+                .where(Problem.user_id == user.id, Problem.resolved_at.is_(None), Problem.dismissed_at.is_(None))
                 .group_by(Problem.severity)
             )
         ).all()
     )
     c, s, w = (rows.get(x, 0) for x in (ProblemSeverity.CRITICAL, ProblemSeverity.SERIOUS, ProblemSeverity.WARNING))
     return ProblemSummaryOut(critical=c, serious=s, warning=w, total=c + s + w)
+
+
+@router.post("/{problem_id}/dismiss", status_code=204)
+async def dismiss_problem(problem_id: int, user: CurrentUser, db: Db) -> Response:
+    """Hide one open problem. It stays open while the cause lasts; if the cause comes back later, it is shown again."""
+    problem = await get_owned_or_404(db, Problem, problem_id, user.id)
+    if problem.dismissed_at is None:
+        problem.dismissed_at = datetime.now(UTC)
+        await db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/dismiss-all", status_code=204)
+async def dismiss_all_problems(user: CurrentUser, db: Db) -> Response:
+    """Hide every open problem shown now."""
+    await db.execute(
+        update(Problem)
+        .where(Problem.user_id == user.id, Problem.resolved_at.is_(None), Problem.dismissed_at.is_(None))
+        .values(dismissed_at=datetime.now(UTC))
+    )
+    await db.commit()
+    return Response(status_code=204)
