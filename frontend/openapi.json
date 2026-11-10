@@ -27694,6 +27694,36 @@
             ],
             "title": "Ends At",
             "description": "With a time zone; empty = until stopped"
+          },
+          "browse_enabled": {
+            "type": "boolean",
+            "title": "Browse Enabled",
+            "description": "Scroll chats, view and like posts between messages",
+            "default": true
+          },
+          "browse_scope": {
+            "type": "string",
+            "enum": [
+              "channels",
+              "groups",
+              "both"
+            ],
+            "title": "Browse Scope",
+            "default": "both"
+          },
+          "browse_reaction_chance": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Reaction Chance",
+            "description": "%; empty = by intensity"
           }
         },
         "type": "object",
@@ -27771,6 +27801,34 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "browse_enabled": {
+            "type": "boolean",
+            "title": "Browse Enabled"
+          },
+          "browse_scope": {
+            "type": "string",
+            "enum": [
+              "channels",
+              "groups",
+              "both"
+            ],
+            "title": "Browse Scope"
+          },
+          "browse_reaction_chance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Reaction Chance"
+          },
+          "browse_reaction_default": {
+            "type": "integer",
+            "title": "Browse Reaction Default"
+          },
           "members_total": {
             "type": "integer",
             "title": "Members Total"
@@ -27816,6 +27874,10 @@
           "ends_at",
           "started_at",
           "created_at",
+          "browse_enabled",
+          "browse_scope",
+          "browse_reaction_chance",
+          "browse_reaction_default",
           "members_total",
           "members_active",
           "pair_actions",
@@ -27894,6 +27956,34 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "browse_enabled": {
+            "type": "boolean",
+            "title": "Browse Enabled"
+          },
+          "browse_scope": {
+            "type": "string",
+            "enum": [
+              "channels",
+              "groups",
+              "both"
+            ],
+            "title": "Browse Scope"
+          },
+          "browse_reaction_chance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Reaction Chance"
+          },
+          "browse_reaction_default": {
+            "type": "integer",
+            "title": "Browse Reaction Default"
+          },
           "members_total": {
             "type": "integer",
             "title": "Members Total"
@@ -27932,6 +28022,10 @@
           "ends_at",
           "started_at",
           "created_at",
+          "browse_enabled",
+          "browse_scope",
+          "browse_reaction_chance",
+          "browse_reaction_default",
           "members_total",
           "members_active",
           "pair_actions",
@@ -28027,6 +28121,47 @@
               }
             ],
             "title": "Ends At"
+          },
+          "browse_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Enabled"
+          },
+          "browse_scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "channels",
+                  "groups",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Scope"
+          },
+          "browse_reaction_chance": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Reaction Chance",
+            "description": "null = by intensity"
           }
         },
         "type": "object",
@@ -29145,6 +29280,24 @@
           "has_persona": {
             "type": "boolean",
             "title": "Has Persona"
+          },
+          "browse_chats": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browse Chats"
+          },
+          "browse_topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Browse Topics"
           }
         },
         "type": "object",
@@ -29160,7 +29313,9 @@
           "next_action_at",
           "sent_24h",
           "active_dialogs",
-          "has_persona"
+          "has_persona",
+          "browse_chats",
+          "browse_topics"
         ],
         "title": "MemberOut"
       },

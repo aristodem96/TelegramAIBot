@@ -261,7 +261,8 @@
     "ENTRY_NOT_CHECKED": "Wait until the link is checked and has a title.",
     "ENTRY_NO_TITLE": "Give the entry a title before publishing.",
     "NOT_PAUSED": "The account is not paused.",
-    "PAUSED_BY_ADMIN": "The pause was set by the administration; only it can end it."
+    "PAUSED_BY_ADMIN": "The pause was set by the administration; only it can end it.",
+    "INVALID_BROWSE_SCOPE": "Unknown browsing scope."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1516,6 +1517,23 @@
       "interestsHint": "Separated by commas, up to {{max}}.",
       "style": "Style",
       "quirks": "Habits"
+    },
+    "browse": {
+      "label": "Scroll channels and groups while not writing",
+      "hint": "Between messages the accounts scroll their channels and groups, view posts and sometimes like them. Once per account the AI picks chats and topics that fit the persona’s interests — those are opened more often and liked more readily.",
+      "offHint": "Off: the accounts only talk to each other.",
+      "scope": "What to scroll",
+      "scopes": {
+        "both": "Channels and groups",
+        "channels": "Channels only",
+        "groups": "Groups only"
+      },
+      "chance": "Like chance, %",
+      "chanceDefault": "by intensity: {{value}}",
+      "chanceHint": "Share of viewed posts that get a like (0–100). Empty — by intensity.",
+      "notPicked": "Own chats not picked yet — the AI picks them on the first scroll",
+      "noneFits": "No chat fits the persona’s interests — it scrolls all of them. Add groups on its interests:",
+      "picked": "own chats: {{count}}"
     }
   },
   "analytics": {

@@ -10,6 +10,11 @@ export const statusVariant: Record<GroupStatus, 'default' | 'success' | 'warning
   stopped: 'muted',
 }
 
+export const BROWSE_SCOPES = ['both', 'channels', 'groups'] as const
+export type BrowseScope = (typeof BROWSE_SCOPES)[number]
+/** % of looked-at posts liked while browsing when the group sets none (the server's value per intensity). */
+export const BROWSE_CHANCE: Record<Intensity, number> = { low: 5, medium: 10, high: 15 }
+
 export const LANGUAGES = ['uk', 'en', 'ru', 'es', 'pl', 'de', 'fr', 'pt', 'tr', 'it']
 export const MESSAGE_LENGTHS = ['very short', 'short', 'medium'] as const
 export const EMOJI_HABITS = ['never', 'rarely', 'often'] as const
@@ -60,6 +65,9 @@ export type GroupForm = {
   timezone: string
   language: string // '' = every account writes in its own language
   endsAt: string // wall time in `timezone`, 'YYYY-MM-DDTHH:mm'; '' = until stopped
+  browse: boolean // between messages scroll chats, view and like posts (ADR-037)
+  browseScope: BrowseScope
+  browseChance: string // % of liked posts; '' = by intensity
 }
 
 export const emptyGroupForm = (timezone: string): GroupForm => ({
@@ -70,6 +78,9 @@ export const emptyGroupForm = (timezone: string): GroupForm => ({
   timezone,
   language: '',
   endsAt: '',
+  browse: true,
+  browseScope: 'both',
+  browseChance: '',
 })
 
 export function formFromGroup(g: {
@@ -80,6 +91,9 @@ export function formFromGroup(g: {
   timezone: string
   language: string | null
   ends_at: string | null
+  browse_enabled: boolean
+  browse_scope: BrowseScope
+  browse_reaction_chance: number | null
 }): GroupForm {
   return {
     name: g.name,
@@ -89,6 +103,9 @@ export function formFromGroup(g: {
     timezone: g.timezone,
     language: g.language ?? '',
     endsAt: utcToZoned(g.ends_at, g.timezone),
+    browse: g.browse_enabled,
+    browseScope: g.browse_scope,
+    browseChance: g.browse_reaction_chance == null ? '' : String(g.browse_reaction_chance),
   }
 }
 
@@ -102,6 +119,9 @@ export function toFields(f: GroupForm) {
     timezone: f.timezone.trim(),
     language: f.language || null,
     ends_at: f.endsAt ? zonedToUtc(f.endsAt, f.timezone) : null,
+    browse_enabled: f.browse,
+    browse_scope: f.browseScope,
+    browse_reaction_chance: f.browseChance.trim() === '' ? null : Number(f.browseChance),
   }
 }
 
@@ -115,9 +135,11 @@ export function knownTimeZone(name: string): boolean {
   }
 }
 
-export function formProblems(f: GroupForm, now: Date = new Date()): ('name' | 'timezone' | 'endsAt')[] {
-  const found: ('name' | 'timezone' | 'endsAt')[] = []
+export function formProblems(f: GroupForm, now: Date = new Date()): ('name' | 'timezone' | 'endsAt' | 'browseChance')[] {
+  const found: ('name' | 'timezone' | 'endsAt' | 'browseChance')[] = []
   if (f.name.trim() === '') found.push('name')
+  const chance = f.browseChance.trim()
+  if (chance !== '' && !(/^\d+$/.test(chance) && Number(chance) <= 100)) found.push('browseChance')
   if (!knownTimeZone(f.timezone)) found.push('timezone')
   else if (f.endsAt && new Date(zonedToUtc(f.endsAt, f.timezone) ?? 0) <= now) found.push('endsAt')
   return found

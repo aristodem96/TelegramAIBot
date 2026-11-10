@@ -2,6 +2,8 @@
 
 import asyncio
 import contextlib
+import hashlib
+import json
 import logging
 import random
 import re
@@ -18,9 +20,18 @@ from telethon import errors as tg_errors
 from telethon.tl.types import InputPeerUser
 
 from app.core.config import get_settings
-from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
+from app.models import (
+    AccountChat,
+    Chat,
+    InteractionGroup,
+    InteractionMember,
+    InteractionMessage,
+    InteractionPair,
+    TgAccount,
+)
 from app.models.enums import (
     AccountStatus,
+    ActivityScope,
     InteractionGroupStatus,
     InteractionIntensity,
     InteractionMemberStatus,
@@ -28,7 +39,7 @@ from app.models.enums import (
 )
 from app.services.ai.generator import AiError, record_usage
 from app.services.errors import ServiceError
-from app.services.interaction.ai import compose_line, generate_persona, pick_topic
+from app.services.interaction.ai import compose_line, generate_persona, pick_browse_chats, pick_topic
 from app.services.interaction.messaging import (
     DialogView,
     PeerNotFound,
@@ -136,6 +147,9 @@ async def configure_group(
     timezone: str | None = None,
     language: str | None = _UNSET,
     ends_at: datetime | None = _UNSET,
+    browse_enabled: bool | None = None,
+    browse_scope: str | None = None,
+    browse_reaction_chance: int | None = _UNSET,
 ) -> None:
     """Change the settings of a group; only the given arguments change (`language=None` and `ends_at=None` are values:
     "each account its own language" and "until stopped"). A running group picks them up on the next step."""
@@ -157,6 +171,16 @@ async def configure_group(
         if ends_at is not None and ends_at.tzinfo is None:
             raise InteractionError("The end time needs a time zone", code="NAIVE_DATETIME")
         group.ends_at = ends_at
+    if browse_enabled is not None:
+        group.browse_enabled = browse_enabled
+    if browse_scope is not None:
+        if browse_scope not in (ActivityScope.CHANNELS, ActivityScope.GROUPS, ActivityScope.BOTH):
+            raise InteractionError(f"Unknown browse scope {browse_scope!r}", code="INVALID_BROWSE_SCOPE")
+        group.browse_scope = ActivityScope(browse_scope)
+    if browse_reaction_chance is not _UNSET:
+        if browse_reaction_chance is not None and not 0 <= browse_reaction_chance <= 100:
+            raise InteractionError("Chance must be 0-100", code="VALUE_OUT_OF_RANGE", params={"min": 0, "max": 100})
+        group.browse_reaction_chance = browse_reaction_chance
 
 
 async def delete_group(db: AsyncSession, group: InteractionGroup) -> None:
@@ -534,8 +558,86 @@ async def react_step(
     return StepResult("reacted" if reacted else "nothing", pair.id, reacted=reacted)
 
 
+BROWSE_RETRY_AFTER = timedelta(hours=6)  # a failed AI pick is not asked again sooner
+
+
+@dataclass(slots=True, frozen=True)
+class BrowsePicks:
+    chat_ids: frozenset[int]  # Chat.id of the account's own chats (may be empty: nothing fits the interests)
+    topics: tuple[str, ...]
+
+
+def _browse_basis(persona: dict[str, Any], chat_ids: list[int]) -> str:
+    interests = sorted(str(i).lower() for i in persona.get("interests") or [])
+    raw = json.dumps([interests, sorted(chat_ids)], ensure_ascii=False)
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+async def browse_picks(
+    db: AsyncSession,
+    account: TgAccount,
+    *,
+    ai_semaphore: asyncio.Semaphore | None = None,
+    ai_client: anthropic.AsyncAnthropic | None = None,
+    now: datetime | None = None,
+) -> BrowsePicks | None:
+    """The chats and topics that fit the account's persona (ADR-037), asked from the AI once and kept in
+    `TgAccount.browse_picks` until the interests or the account's chats change. None = browse at random: no chats,
+    no interests, or the AI failed (asked again after BROWSE_RETRY_AFTER). An empty pick is kept too: the account
+    then browses all its chats and likes as usual, and the AI is not asked again for the same chats. Caller commits."""
+    now = now or datetime.now(UTC)
+    rows = (
+        await db.execute(
+            select(Chat.id, Chat.type, Chat.title)
+            .join(AccountChat, AccountChat.chat_id == Chat.id)
+            .where(AccountChat.account_id == account.id, AccountChat.is_member.is_(True))
+            .order_by(Chat.id)
+        )
+    ).all()
+    if not rows:
+        return None
+    try:
+        persona = await ensure_persona(db, account, ai_client=ai_client)
+    except AiError as exc:
+        log.warning("No persona for browsing of account %s: %s", account.id, exc.code)
+        return None
+    if not persona.get("interests"):
+        return None
+    basis = _browse_basis(persona, [r.id for r in rows])
+    saved = account.browse_picks or {}
+    if saved.get("basis") == basis:
+        if "error" not in saved:
+            return BrowsePicks(frozenset(saved.get("chat_ids") or ()), tuple(saved.get("topics") or ()))
+        if now - datetime.fromisoformat(saved["at"]) < BROWSE_RETRY_AFTER:
+            return None
+    chats = [(r.id, r.type.value, r.title or "") for r in rows]
+    try:
+        async with ai_semaphore or contextlib.nullcontext():
+            chat_ids, topics, usage, model = await pick_browse_chats(persona=persona, chats=chats, client=ai_client)
+    except AiError as exc:
+        log.warning("AI could not pick browsing chats of account %s: %s", account.id, exc.code)
+        account.browse_picks = {"basis": basis, "error": exc.code, "at": now.isoformat()}
+        return None
+    await record_usage(db, account.user_id, "persona", model, usage)
+    account.browse_picks = {"basis": basis, "chat_ids": chat_ids, "topics": topics, "at": now.isoformat()}
+    return BrowsePicks(frozenset(chat_ids), tuple(topics))
+
+
 async def browse_step(
-    runner: ActivityRunner, client: TelegramClient, account: TgAccount, seconds: float, reaction_chance: int
+    runner: ActivityRunner,
+    client: TelegramClient,
+    account: TgAccount,
+    seconds: float,
+    reaction_chance: int,
+    scope: ActivityScope = ActivityScope.BOTH,
+    picks: BrowsePicks | None = None,
 ) -> ActivityStats:
-    """Scroll the account's chats and channels, view posts and sometimes like them (ActivityRunner, ADR-018)."""
-    return await runner.run(client, account, seconds, ActivityOptions(reaction_chance=reaction_chance))
+    """Scroll the account's chats and channels, view posts and sometimes like them (ActivityRunner, ADR-018); the
+    persona's own chats and topics come first (ADR-037)."""
+    options = ActivityOptions(
+        scope=scope,
+        reaction_chance=reaction_chance,
+        preferred_chat_ids=picks.chat_ids if picks else frozenset(),
+        topics=picks.topics if picks else (),
+    )
+    return await runner.run(client, account, seconds, options)

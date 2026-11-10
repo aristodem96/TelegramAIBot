@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/select'
 import { addMinutes } from '@/lib/wallTime'
 import { timeZones, utcToZoned } from '@/pages/campaigns/state'
 
-import { formProblems, INTENSITIES, LANGUAGES, type GroupForm } from './state'
+import { BROWSE_CHANCE, BROWSE_SCOPES, formProblems, INTENSITIES, LANGUAGES, type GroupForm } from './state'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const two = (n: number) => String(n).padStart(2, '0')
@@ -47,6 +47,42 @@ export function GroupFields({ form, onChange }: Props) {
             </label>
           ))}
         </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-3 rounded-lg border p-3 sm:max-w-2xl">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={form.browse} onChange={(e) => onChange({ browse: e.target.checked })} />
+          <span>
+            <span className="font-medium">{t('interaction.browse.label')}</span>
+            <span className="block text-xs text-muted-foreground">{form.browse ? t('interaction.browse.hint') : t('interaction.browse.offHint')}</span>
+          </span>
+        </label>
+        {form.browse && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="g-browse-scope">{t('interaction.browse.scope')}</Label>
+              <Select id="g-browse-scope" value={form.browseScope} onChange={(e) => onChange({ browseScope: e.target.value as GroupForm['browseScope'] })}>
+                {BROWSE_SCOPES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`interaction.browse.scopes.${s}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="g-browse-chance">{t('interaction.browse.chance')}</Label>
+              <Input
+                id="g-browse-chance"
+                inputMode="numeric"
+                value={form.browseChance}
+                placeholder={t('interaction.browse.chanceDefault', { value: BROWSE_CHANCE[form.intensity] })}
+                aria-invalid={problems.includes('browseChance') ? true : undefined}
+                onChange={(e) => onChange({ browseChance: e.target.value })}
+              />
+              <p className={`text-xs ${problems.includes('browseChance') ? 'text-destructive' : 'text-muted-foreground'}`}>{t('interaction.browse.chanceHint')}</p>
+            </div>
+          </div>
+        )}
       </fieldset>
 
       <div className="grid gap-3 sm:grid-cols-3 sm:max-w-2xl">

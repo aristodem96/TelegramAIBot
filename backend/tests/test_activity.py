@@ -27,6 +27,7 @@ from app.services.telegram.activity import (
     ActivitySwitch,
     activity_options,
     in_scope,
+    reaction_chance,
     reading_seconds,
 )
 
@@ -473,3 +474,38 @@ async def test_long_flood_wait_in_activity_requests_check_after_it() -> None:
         r._report_spam = reporter
         await r.run(client, ACCOUNT, 60, ActivityOptions())
     assert reported == [(1, "activity_flood", 0)]  # right away (possible "mute"); 30 s is too short to bother
+
+
+# --- browsing by persona (ADR-037) ---
+
+
+def test_reaction_chance_follows_the_persona_topics() -> None:
+    peer = peer_of(CHANNEL)
+    on_topic, off_topic = msg(1, peer, "Футбол сьогодні ввечері"), msg(2, peer, "weather report")
+    assert reaction_chance(on_topic, ActivityOptions(reaction_chance=15)) == 15  # no topics: the base chance
+    with_topics = ActivityOptions(reaction_chance=15, topics=("футбол", "football"))
+    assert reaction_chance(on_topic, with_topics) == 45
+    assert reaction_chance(off_topic, with_topics) == 7.5  # rarer, never zero
+    assert reaction_chance(on_topic, ActivityOptions(reaction_chance=30, topics=("футбол",))) == 60  # capped
+
+
+async def test_own_chats_are_opened_first_and_others_still_visited() -> None:
+    clock = Clock()
+    history = {c.tg_chat_id: [msg(i, peer_of(c)) for i in range(1, 3)] for c in (CHANNEL, SUPERGROUP)}
+    client = FakeClient(clock, history, [])
+    options = ActivityOptions(preferred_chat_ids=frozenset({SUPERGROUP.chat_id}))
+    stats = await runner([CHANNEL, SUPERGROUP], clock).run(client, ACCOUNT, 120, options)
+    assert stats.chat_ids == [SUPERGROUP.chat_id, CHANNEL.chat_id]  # without the pick the channel would go first
+    other = Clock()
+    client = FakeClient(other, history, [])
+    plain = await runner([CHANNEL, SUPERGROUP], other).run(client, ACCOUNT, 120, ActivityOptions())
+    assert plain.chat_ids == [CHANNEL.chat_id, SUPERGROUP.chat_id]
+
+
+async def test_no_own_chats_means_browsing_as_usual() -> None:
+    """The AI found nothing that fits the interests: the account still scrolls every chat (ADR-037)."""
+    clock = Clock()
+    history = {CHANNEL.tg_chat_id: [msg(i, peer_of(CHANNEL)) for i in range(1, 3)]}
+    options = ActivityOptions(preferred_chat_ids=frozenset(), topics=())
+    stats = await runner([CHANNEL], clock).run(FakeClient(clock, history, []), ACCOUNT, 60, options)
+    assert stats.chat_ids == [CHANNEL.chat_id]

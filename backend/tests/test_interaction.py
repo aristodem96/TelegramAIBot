@@ -354,3 +354,68 @@ async def test_browse_step_uses_activity_runner() -> None:
 
     assert await service.browse_step(Runner(), None, TgAccount(id=1), 40, 20) == "stats"
     assert calls == [(1, 40, 20)]
+
+
+# ---- browsing by persona (ADR-037) ----
+
+
+async def add_chats(db, account, titles):
+    from app.models import AccountChat, Chat
+    from app.models.enums import ChatType
+
+    taken = len(list(await db.scalars(select(Chat.id))))
+    chats = [Chat(tg_chat_id=-100_000 - taken - i, type=ChatType.CHANNEL, title=t) for i, t in enumerate(titles)]
+    db.add_all(chats)
+    await db.flush()
+    db.add_all([AccountChat(account_id=account.id, chat_id=c.id, is_member=True) for c in chats])
+    await db.commit()
+    return chats
+
+
+async def test_browse_picks_are_asked_once_and_kept(db) -> None:
+    user, a, _, _ = await seed(db)
+    football, news = await add_chats(db, a, ["Fútbol hoy", "City news"])
+    client = ai({"chat_ids": [football.id, 999_999], "topics": [" Fútbol ", "football", "fútbol"]})
+    picks = await service.browse_picks(db, a, ai_client=client)
+    await db.commit()
+    assert picks == service.BrowsePicks(frozenset({football.id}), ("fútbol", "football"))  # unknown id, duplicate gone
+    request = client.messages.calls[0]["messages"][0]["content"]
+    assert "Interests: football, coffee" in request and f"{news.id} | channel | City news" in request
+    assert await service.browse_picks(db, a, ai_client=client) == picks and len(client.messages.calls) == 1
+    usage = await db.scalar(select(AiUsage).where(AiUsage.user_id == user.id))
+    assert usage.kind == "persona"
+
+    # a new chat (or new interests) changes the basis: the AI picks again
+    await add_chats(db, a, ["Coffee lovers"])
+    client2 = ai({"chat_ids": [], "topics": []})
+    assert await service.browse_picks(db, a, ai_client=client2) == service.BrowsePicks(frozenset(), ())
+
+
+async def test_nothing_fits_is_kept_and_not_asked_again(db) -> None:
+    """The AI found no chat for the interests: the empty pick is stored, so the account browses everything and the
+    AI is not asked on every step."""
+    _, a, _, _ = await seed(db)
+    await add_chats(db, a, ["Crypto signals"])
+    client = ai({"chat_ids": [], "topics": ["football"]})
+    first = await service.browse_picks(db, a, ai_client=client)
+    assert first == service.BrowsePicks(frozenset(), ("football",))
+    assert await service.browse_picks(db, a, ai_client=client) == first and len(client.messages.calls) == 1
+    assert a.browse_picks["chat_ids"] == []
+
+
+async def test_browse_picks_fall_back_to_random(db) -> None:
+    _, a, b, _ = await seed(db)
+    assert await service.browse_picks(db, b, ai_client=ai()) is None  # no chats: nothing to ask about
+
+    await add_chats(db, a, ["Fútbol hoy"])
+    broken = SimpleNamespace(messages=SimpleNamespace(create=_refuse))
+    assert await service.browse_picks(db, a, ai_client=broken, now=NOW) is None
+    assert a.browse_picks["error"]
+    client = ai({"chat_ids": [], "topics": []})
+    assert await service.browse_picks(db, a, ai_client=client, now=NOW + timedelta(hours=1)) is None
+    assert not client.messages.calls  # a failed pick is not retried at once
+    assert await service.browse_picks(db, a, ai_client=client, now=NOW + timedelta(hours=7)) is not None
+
+    a.persona = PERSONA | {"interests": []}
+    a.browse_picks = None
+    assert await service.browse_picks(db, a, ai_client=ai()) is None  # no interests: random browsing

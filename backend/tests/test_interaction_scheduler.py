@@ -2,6 +2,8 @@ import contextlib
 import random
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount, User
 from app.models.enums import (
     AccountStatus,
@@ -357,3 +359,35 @@ async def test_interaction_events_are_hourly(db, monkeypatch) -> None:
     await db.commit()
     (event,) = await events_of(db, a, AccountEventType.INTERACTION)
     assert event.data == {"group": g.id, "steps": 2, "messages": 1, "tokens": 900, "views": 4}
+
+
+async def test_browsing_off_means_talking_only(db, monkeypatch) -> None:
+    """ADR-037: with browsing off a free step starts a dialog whenever one is allowed, otherwise the account rests."""
+    g, (a, b, _) = await seed(db, browse_enabled=False)
+    # 0.99 would mean "browse" with browsing on
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.99))).action == "start"
+    monkeypatch.setattr(scheduler.get_settings(), "interaction_max_new_dialogs_per_day", 0)
+    plan = await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.99))
+    assert (plan.action, plan.reason) == ("idle", "BROWSE_OFF")
+
+    solo, (alone,) = await seed_more(db, 1, browse_enabled=False)
+    assert (await scheduler.plan_action(db, solo, member_of(solo, alone), NOW, Fixed(0.5))).reason == "SINGLE_ACCOUNT"
+
+
+def test_browse_reaction_chance_from_group_or_intensity() -> None:
+    medium = scheduler.PACES[InteractionIntensity.MEDIUM].browse_reaction_chance
+    assert scheduler.browse_reaction_chance(group()) == medium
+    assert scheduler.browse_reaction_chance(group(browse_reaction_chance=0)) == 0  # likes off, browsing on
+
+
+async def seed_more(db, accounts, **group_kw):
+    user = await db.scalar(select(User))
+    accs = [TgAccount(user_id=user.id, tg_user_id=7000 + i, session_enc="x", status=AccountStatus.ACTIVE)
+            for i in range(accounts)]  # fmt: skip
+    db.add_all(accs)
+    await db.flush()
+    g = await service.create_group(db, user.id, "solo", [x.id for x in accs])
+    for key, value in group_kw.items():
+        setattr(g, key, value)
+    await db.commit()
+    return g, accs

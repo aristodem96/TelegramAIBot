@@ -105,6 +105,11 @@ def _works(member: InteractionMember, account: TgAccount | None, now: datetime) 
     return account.status == AccountStatus.ACTIVE and not (account.paused_until and account.paused_until > now)
 
 
+def _picked(a: TgAccount) -> int | None:
+    picks = a.browse_picks or {}
+    return None if "chat_ids" not in picks else len(picks["chat_ids"])
+
+
 def _group_fields(g: InteractionGroup) -> dict:  # type: ignore[type-arg]
     return dict(
         id=g.id,
@@ -118,6 +123,10 @@ def _group_fields(g: InteractionGroup) -> dict:  # type: ignore[type-arg]
         ends_at=g.ends_at,
         started_at=g.started_at,
         created_at=g.created_at,
+        browse_enabled=g.browse_enabled,
+        browse_scope=g.browse_scope.value,
+        browse_reaction_chance=g.browse_reaction_chance,
+        browse_reaction_default=scheduler.PACES[g.intensity].browse_reaction_chance,
     )
 
 
@@ -153,6 +162,8 @@ async def _detail(db: Db, group: InteractionGroup) -> GroupDetail:
                 sent_24h=sent.get(a.id, 0),
                 active_dialogs=dialogs.get(a.id, 0),
                 has_persona=bool(a.persona),
+                browse_chats=_picked(a),
+                browse_topics=list((a.browse_picks or {}).get("topics") or []),
             )
         )
     return GroupDetail(**_group_fields(group), **stats, members=members)
@@ -202,6 +213,9 @@ async def create_group(body: GroupCreate, user: CurrentUser, db: Db) -> GroupDet
         active_to_hour=body.active_to_hour,
         timezone=body.timezone or user.timezone,
         ends_at=body.ends_at,
+        browse_enabled=body.browse_enabled,
+        browse_scope=body.browse_scope,
+        browse_reaction_chance=body.browse_reaction_chance,
     )
     await db.commit()
     return await _detail(db, group)

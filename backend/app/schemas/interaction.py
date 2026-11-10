@@ -12,6 +12,7 @@ from app.models.enums import (
 )
 
 MessageLength = Literal["very short", "short", "medium"]
+BrowseScope = Literal["channels", "groups", "both"]
 EmojiHabit = Literal["never", "rarely", "often"]
 
 
@@ -24,6 +25,9 @@ class GroupCreate(BaseModel):
     active_to_hour: int = Field(default=23, ge=0, le=23, description="Equal to the start = around the clock")
     timezone: str | None = Field(default=None, max_length=64, description="IANA name; empty = the user's time zone")
     ends_at: datetime | None = Field(default=None, description="With a time zone; empty = until stopped")
+    browse_enabled: bool = Field(default=True, description="Scroll chats, view and like posts between messages")
+    browse_scope: BrowseScope = "both"
+    browse_reaction_chance: int | None = Field(default=None, ge=0, le=100, description="%; empty = by intensity")
 
 
 class GroupUpdate(BaseModel):
@@ -36,6 +40,9 @@ class GroupUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=64)
     language: str | None = Field(default=None, max_length=16)
     ends_at: datetime | None = None
+    browse_enabled: bool | None = None
+    browse_scope: BrowseScope | None = None
+    browse_reaction_chance: int | None = Field(default=None, ge=0, le=100, description="null = by intensity")
 
 
 class MembersAdd(BaseModel):
@@ -55,6 +62,10 @@ class MemberOut(BaseModel):
     sent_24h: int
     active_dialogs: int
     has_persona: bool
+    # Browsing by persona (ADR-037): the account's own chats picked by the AI; null = not picked yet (or no chats /
+    # no interests), 0 = none of its chats fits the interests (it browses all of them).
+    browse_chats: int | None
+    browse_topics: list[str]
 
 
 class GroupOut(BaseModel):
@@ -69,6 +80,10 @@ class GroupOut(BaseModel):
     ends_at: datetime | None
     started_at: datetime | None
     created_at: datetime
+    browse_enabled: bool
+    browse_scope: BrowseScope
+    browse_reaction_chance: int | None  # null = by intensity
+    browse_reaction_default: int  # the intensity's value, shown as the hint
     members_total: int
     members_active: int  # members that take part now (not left, not paused, the account works)
     pair_actions: bool  # dialogs and reactions to a partner need at least two such members

@@ -324,3 +324,33 @@ async def test_dialogs_and_their_lines(world):
     assert r["dialog"]["language"] == "uk" and r["messages"][0]["ai_tokens"] == 20
     assert (await w.c.get(f"/api/v1/interaction/dialogs/{old.id}", headers=auth(w.b))).status_code == 404
     assert (await w.c.get("/api/v1/interaction/dialogs/99999", headers=auth(w.a))).status_code == 404
+
+
+async def test_browsing_settings_and_what_the_ai_picked(world):
+    """ADR-037: browsing is on by default (as before); scope and like chance can be set; members show how many own
+    chats the AI picked (null = not yet, 0 = nothing fits the interests)."""
+    w = world
+    g = (await create(w)).json()
+    assert (g["browse_enabled"], g["browse_scope"], g["browse_reaction_chance"]) == (True, "both", None)
+    assert g["browse_reaction_default"] == 10  # medium intensity
+    url = f"/api/v1/interaction/groups/{g['id']}"
+    r = await w.c.patch(url, json={"browse_scope": "channels", "browse_reaction_chance": 25}, headers=auth(w.a))
+    assert (r.json()["browse_scope"], r.json()["browse_reaction_chance"], r.json()["browse_enabled"]) == (
+        "channels",
+        25,
+        True,
+    )
+    r = await w.c.patch(url, json={"browse_enabled": False, "browse_reaction_chance": None}, headers=auth(w.a))
+    assert (r.json()["browse_enabled"], r.json()["browse_reaction_chance"], r.json()["browse_scope"]) == (
+        False,
+        None,
+        "channels",
+    )
+    bad = await w.c.patch(url, json={"browse_scope": "selected"}, headers=auth(w.a))
+    assert bad.status_code == 422  # only channels / groups / both
+
+    w.a1.browse_picks = {"basis": "x", "chat_ids": [], "topics": ["football"], "at": "2026-11-10T00:00:00+00:00"}
+    await w.db.commit()
+    members = {m["account_id"]: m for m in (await w.c.get(url, headers=auth(w.a))).json()["members"]}
+    assert (members[w.a1.id]["browse_chats"], members[w.a1.id]["browse_topics"]) == (0, ["football"])
+    assert members[w.a2.id]["browse_chats"] is None

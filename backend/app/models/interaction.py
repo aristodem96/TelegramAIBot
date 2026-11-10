@@ -3,11 +3,24 @@ in private messages, react and browse chats. Dialog replies are written by the A
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
+    ActivityScope,
     InteractionGroupStatus,
     InteractionIntensity,
     InteractionMemberStatus,
@@ -37,6 +50,13 @@ class InteractionGroup(TimestampMixin, Base):
     language: Mapped[str | None] = mapped_column(String(8))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # NULL = until stopped
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Between messages the accounts scroll chats and channels, view posts and like some (ADR-037); the AI picks
+    # chats and topics that fit each account's persona. Off = the accounts only talk.
+    browse_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    browse_scope: Mapped[ActivityScope] = mapped_column(
+        str_enum(ActivityScope), default=ActivityScope.BOTH, server_default=ActivityScope.BOTH.value
+    )  # channels / groups / both (not "selected")
+    browse_reaction_chance: Mapped[int | None] = mapped_column(Integer)  # % of looked-at posts liked; NULL = intensity
 
     members: Mapped[list["InteractionMember"]] = relationship(
         back_populates="group", cascade="all, delete-orphan", lazy="selectin"

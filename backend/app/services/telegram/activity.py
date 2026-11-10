@@ -63,6 +63,7 @@ CHATS_CACHE_TTL = 300.0  # seconds: the account's chat list is re-read from the 
 SAFETY_MARGIN = 1.0  # the session ends this long before the budget, so the send is never delayed
 PEEK_CHATS = 10  # chats checked for unread messages with one GetPeerDialogs request
 MAX_CHATS_PER_SESSION = 4
+OWN_SHARE = 0.7  # part of the sample taken from the persona's own chats (ADR-037)
 
 
 ACTIVITY_OFF_MARGIN = 60  # seconds on top of a FloodWait before the account's activity is back
@@ -113,6 +114,10 @@ class ActivityOptions:
     chat_ids: frozenset[int] = frozenset()  # Chat.id for scope=SELECTED
     exclude_chat_ids: frozenset[int] = frozenset()  # Chat.id: chats the campaign is writing to
     reaction_chance: int = 15  # % of looked-at messages that get a reaction
+    # Account interaction browsing by persona (ADR-037): the account's own chats are opened first, posts on its
+    # topics get likes more often and other posts less often. Empty = every chat and post alike.
+    preferred_chat_ids: frozenset[int] = frozenset()
+    topics: tuple[str, ...] = ()
 
 
 def activity_options(campaign: Campaign | None) -> ActivityOptions | None:
@@ -170,6 +175,22 @@ def in_scope(chat: ActivityChat, options: ActivityOptions) -> bool:
     if options.scope == ActivityScope.GROUPS:
         return not chat.is_broadcast
     return True
+
+
+TOPIC_BOOST = 3  # a post on the account's topics: the chance is multiplied (up to TOPIC_CHANCE_MAX)
+TOPIC_CHANCE_MAX = 60
+OFF_TOPIC_DIVISOR = 2  # other posts, when the account has topics: liked half as often (never stops liking)
+
+
+def reaction_chance(message: Message, options: ActivityOptions) -> float:
+    """% chance to like this message: the base one, or by the persona's topics when it has them (ADR-037)."""
+    base = options.reaction_chance
+    if not options.topics:
+        return base
+    text = (message.message or "").lower()
+    if any(topic in text for topic in options.topics):
+        return max(base, min(base * TOPIC_BOOST, TOPIC_CHANCE_MAX))
+    return base / OFF_TOPIC_DIVISOR
 
 
 def reading_seconds(messages: Sequence[Message]) -> float:
@@ -410,8 +431,13 @@ class _Session:
             self._last_request = self.r._clock()
 
     async def pick_chats(self, chats: list[ActivityChat]) -> list[tuple[ActivityChat, _Dialog]]:
-        """A few random chats, those with unread messages first (one GetPeerDialogs for all of them)."""
-        sample = self.r._rng.sample(chats, min(len(chats), PEEK_CHATS))
+        """A few random chats, those with unread messages first (one GetPeerDialogs for all of them). The persona's
+        own chats (ADR-037) take most places in the sample and go first; the others still get looked at."""
+        own = [c for c in chats if c.chat_id in self.options.preferred_chat_ids]
+        others = [c for c in chats if c.chat_id not in self.options.preferred_chat_ids]
+        own_places = min(len(own), round(PEEK_CHATS * OWN_SHARE)) if own else 0
+        sample = self.r._rng.sample(own, own_places)
+        sample += self.r._rng.sample(others, min(len(others), PEEK_CHATS - len(sample)))
         dialogs: dict[int, _Dialog] = {}
         try:
             result = await self.request(GetPeerDialogsRequest([InputDialogPeer(c.input_peer()) for c in sample]))
@@ -423,10 +449,13 @@ class _Session:
         else:
             for d in result.dialogs:
                 dialogs[utils.get_peer_id(d.peer)] = _Dialog(d.unread_count, d.read_inbox_max_id)
-        unread = [c for c in sample if dialogs.get(c.tg_chat_id, _Dialog()).unread_count > 0]
-        rest = [c for c in sample if c not in unread]
+        mine = self.options.preferred_chat_ids
+
+        def order(c: ActivityChat) -> tuple[bool, bool]:  # own before others, unread before read; stable otherwise
+            return c.chat_id not in mine, dialogs.get(c.tg_chat_id, _Dialog()).unread_count == 0
+
         count = self.r._rng.randint(1, MAX_CHATS_PER_SESSION)
-        return [(c, dialogs.get(c.tg_chat_id, _Dialog())) for c in (unread + rest)[:count]]
+        return [(c, dialogs.get(c.tg_chat_id, _Dialog())) for c in sorted(sample, key=order)[:count]]
 
     async def visit(self, chat: ActivityChat, dialog: _Dialog) -> None:
         """Open the chat, scroll the latest messages and read them in small portions, viewing channel posts."""
@@ -482,7 +511,7 @@ class _Session:
         """Sometimes put a reaction: by chance, never on two messages in a row, within the account limits."""
         if not self.reactions_on or previous_reacted or not can_react_to(message, self.r._now()):
             return False
-        if self.r._rng.random() * 100 >= self.options.reaction_chance:
+        if self.r._rng.random() * 100 >= reaction_chance(message, self.options):
             return False
         limiter = self.r._limiter
         assert limiter is not None

@@ -26,6 +26,8 @@ const member = (over: Record<string, unknown> = {}) => ({
   sent_24h: 3,
   active_dialogs: 1,
   has_persona: true,
+  browse_chats: null,
+  browse_topics: [],
   ...over,
 })
 
@@ -47,6 +49,10 @@ const group = (over: Record<string, unknown> = {}) => ({
   working_now: true,
   messages_24h: 5,
   dialogs_active: 1,
+  browse_enabled: true,
+  browse_scope: 'both',
+  browse_reaction_chance: null,
+  browse_reaction_default: 10,
   members: [member(), member({ account_id: 2, account_name: 'Bob', account_username: null })],
   ...over,
 })
@@ -85,6 +91,12 @@ describe('helpers', () => {
     expect(formProblems({ ...form, timezone: 'Mars/Base' })).toEqual(['timezone'])
     expect(formProblems({ ...form, endsAt: '2020-01-01T10:00' })).toEqual(['endsAt'])
     expect(formProblems(form)).toEqual([])
+    expect(toFields(form)).toMatchObject({ browse_enabled: true, browse_scope: 'both', browse_reaction_chance: null }) // as before
+    expect(toFields({ ...form, browse: false, browseScope: 'channels', browseChance: '25' })).toMatchObject({
+      browse_enabled: false, browse_scope: 'channels', browse_reaction_chance: 25,
+    })
+    expect(formProblems({ ...form, browseChance: '150' })).toEqual(['browseChance'])
+    expect(formProblems({ ...form, browseChance: 'a lot' })).toEqual(['browseChance'])
   })
 })
 
@@ -145,12 +157,17 @@ describe('new group', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'Friends')
     await userEvent.click(screen.getByRole('radio', { name: /High/ }))
     await userEvent.selectOptions(screen.getByLabelText('Dialog language'), 'uk')
+    expect((screen.getByRole('checkbox', { name: /Scroll channels and groups/ }) as HTMLInputElement).checked).toBe(true)
+    await userEvent.selectOptions(screen.getByLabelText('What to scroll'), 'channels')
+    expect(screen.getByPlaceholderText('by intensity: 15')).toBeTruthy() // high
+    await userEvent.type(screen.getByLabelText('Like chance, %'), '20')
     expect(create.disabled).toBe(false)
     await userEvent.click(create)
 
     expect(await screen.findByRole('heading', { name: 'Friends' })).toBeTruthy()
     const body = await calls.find((c) => c.method === 'POST')!.json()
     expect(body).toMatchObject({ name: 'Friends', account_ids: [1, 2], intensity: 'high', language: 'uk', active_from_hour: 9, active_to_hour: 23, ends_at: null })
+    expect(body).toMatchObject({ browse_enabled: true, browse_scope: 'channels', browse_reaction_chance: 20 })
   })
 
   it('warns when a single account is chosen', async () => {
@@ -189,18 +206,24 @@ describe('group page', () => {
               members: [
                 member(),
                 member({ account_id: 2, account_name: 'Bob', status: 'left', left_reason: 'ACCOUNT_DEAD', next_action_at: null }),
-                member({ account_id: 3, account_name: 'Carol', account_status: 'dead' }),
+                member({ account_id: 3, account_name: 'Carol', account_status: 'dead', browse_chats: 0 }),
+                member({ account_id: 4, account_name: 'Dan', browse_chats: 3, browse_topics: ['football', 'coffee'] }),
               ],
             }),
           ),
       }),
     )
     open()
-    expect(await screen.findByText('Taking part')).toBeTruthy()
+    expect((await screen.findAllByText('Taking part')).length).toBe(2) // Alice and Dan
     expect(screen.getByText('Left')).toBeTruthy()
     expect(screen.getByText(/The account session became invalid/)).toBeTruthy()
     expect(screen.getByText('Session dead')).toBeTruthy()
     expect(screen.getAllByText(/Fewer than two accounts take part now/).length).toBeGreaterThan(0)
+    // browsing by persona: not picked yet / nothing fits (with where to add groups) / own chats and topics
+    expect(screen.getAllByText(/Own chats not picked yet/).length).toBe(2)
+    expect(screen.getByText(/No chat fits the persona’s interests/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe('/catalog')
+    expect(screen.getByText('own chats: 3 · football, coffee')).toBeTruthy()
   })
 
   it('reads a dialog from the journal', async () => {

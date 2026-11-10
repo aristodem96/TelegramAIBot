@@ -1,6 +1,7 @@
 import { Loader2, Theater, UserMinus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { AccountPicker } from '@/components/AccountPicker'
@@ -70,7 +71,29 @@ function AddDialog({ group, open, onOpenChange }: { group: GroupDetail; open: bo
   )
 }
 
-function Row({ m, onPersona, onRemove }: { m: Member; onPersona: () => void; onRemove: () => void }) {
+/** What the AI picked for browsing by the persona (ADR-037): own chats and topics, or why it browses at random. */
+function BrowsePicks({ m }: { m: Member }) {
+  const { t } = useTranslation()
+  const topics = m.browse_topics.slice(0, 6).join(', ')
+  if (m.browse_chats == null) return <span className="text-xs text-muted-foreground">{t('interaction.browse.notPicked')}</span>
+  if (m.browse_chats === 0)
+    return (
+      <span className="text-xs text-amber-700 dark:text-amber-300">
+        {t('interaction.browse.noneFits')}{' '}
+        <Link to="/joining" className="underline">{t('nav.joining')}</Link>
+        {' · '}
+        <Link to="/catalog" className="underline">{t('nav.catalog')}</Link>
+      </span>
+    )
+  return (
+    <span className="text-xs text-muted-foreground" title={m.browse_topics.join(', ')}>
+      {t('interaction.browse.picked', { count: m.browse_chats })}
+      {topics && ` · ${topics}`}
+    </span>
+  )
+}
+
+function Row({ m, browse, onPersona, onRemove }: { m: Member; browse: boolean; onPersona: () => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const state = memberState(m)
   return (
@@ -95,6 +118,7 @@ function Row({ m, onPersona, onRemove }: { m: Member; onPersona: () => void; onR
         <span className="text-xs text-muted-foreground">
           {t('interaction.sent24h', { count: m.sent_24h })} · {t('interaction.dialogsOpen', { count: m.active_dialogs })}
         </span>
+        {browse && <BrowsePicks m={m} />}
       </div>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={onPersona}>
@@ -138,7 +162,7 @@ export function MembersCard({ group }: { group: GroupDetail }) {
         ) : (
           <ul className="divide-y">
             {group.members.map((m) => (
-              <Row key={m.account_id} m={m} onPersona={() => setPersonaFor(m.account_id)} onRemove={() => setRemoving(m)} />
+              <Row key={m.account_id} m={m} browse={group.browse_enabled} onPersona={() => setPersonaFor(m.account_id)} onRemove={() => setRemoving(m)} />
             ))}
           </ul>
         )}

@@ -349,10 +349,13 @@ async def plan_action(
             and await dialogs_started_since(db, me, now - timedelta(days=1))
             < settings.interaction_max_new_dialogs_per_day
         )
-        if new_dialog_ok and rng.random() < START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT):
+        # With browsing off (ADR-037) a free step is a new dialog whenever one is allowed.
+        if new_dialog_ok and (not group.browse_enabled or rng.random() < START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT)):
             partner = await choose_partner(db, group, me, eligible, active, rng)
             if partner is not None:
                 return Plan("start", partner)
+    if not group.browse_enabled:
+        return Plan("idle", reason="BROWSE_OFF" if pair_actions else "SINGLE_ACCOUNT")
     return Plan("browse", reason=None if pair_actions else "SINGLE_ACCOUNT")
 
 
@@ -366,6 +369,13 @@ def partner_reply_time(group: InteractionGroup, now: datetime, rng: random.Rando
 
 def browse_seconds(group: InteractionGroup, rng: random.Random) -> float:
     return rng.uniform(*pace(group).browse_seconds)
+
+
+def browse_reaction_chance(group: InteractionGroup) -> int:
+    """% of looked-at posts liked while browsing: the group's own value, else the one of its intensity."""
+    if group.browse_reaction_chance is not None:
+        return group.browse_reaction_chance
+    return pace(group).browse_reaction_chance
 
 
 # ---- executing one step ----
@@ -405,6 +415,9 @@ async def run_step(
         await db.commit()
         return f"idle {plan.reason or ''}".strip()
     partner = await db.get(TgAccount, plan.partner_id) if plan.partner_id else None
+    picks = None
+    if plan.action == "browse":  # the persona's own chats and topics (ADR-037); asked from the AI once per account
+        picks = await service.browse_picks(db, account, ai_semaphore=ai_semaphore)
     await db.commit()  # no DB connection is held while waiting for the account (campaign sends go first)
 
     counts: dict[str, int] = {"steps": 1}
@@ -428,7 +441,13 @@ async def run_step(
                 counts["reactions"] = int(result.reacted)
             else:
                 stats = await service.browse_step(
-                    activity_runner, client, account, browse_seconds(group, rng), pace(group).browse_reaction_chance
+                    activity_runner,
+                    client,
+                    account,
+                    browse_seconds(group, rng),
+                    browse_reaction_chance(group),
+                    scope=group.browse_scope,
+                    picks=picks,
                 )
                 outcome = f"browse: chats={stats.chats} views={stats.views} reactions={stats.reactions}"
                 counts |= {"chats": stats.chats, "views": stats.views, "reactions": stats.reactions}

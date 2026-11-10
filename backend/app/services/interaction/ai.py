@@ -200,3 +200,52 @@ async def compose_line(
     if len(text) > MAX_LINE_LENGTH:
         raise AiError("AI_TOO_LONG", "AI message is too long")
     return Line(text=text, end_dialog=bool(data.get("end_dialog")), usage=usage, model=model)
+
+
+BROWSE_MAX_TOKENS = 2000
+BROWSE_MAX_CHATS = 10  # chats the AI may mark as the account's own
+BROWSE_MAX_TOPICS = 15
+BROWSE_LIST_LIMIT = 300  # chats shown to the AI
+
+BROWSE_SYSTEM = """You help a Telegram user look natural: when the person scrolls chats and channels, they open the
+ones that fit their interests more often and like posts on topics they care about.
+Given the person's interests and the list of chats they are a member of:
+- pick the chats that really fit the interests (a loose fit is fine; at most 10), best first;
+- if none fits, return an empty list: never pick a chat just to fill the list;
+- give short topic keywords (1-2 words, lowercase, at most 15) that mark a post as interesting to this person. Write
+  each keyword in the languages the chat titles use and in the person's language (e.g. both "футбол" and
+  "football"); use word stems where words change their endings, but never a stem that also starts common unrelated
+  words (posts are matched by substring)."""
+
+BROWSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "chat_ids": {"type": "array", "items": {"type": "integer"}},
+        "topics": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["chat_ids", "topics"],
+    "additionalProperties": False,
+}
+
+
+async def pick_browse_chats(
+    *,
+    persona: dict[str, Any],
+    chats: list[tuple[int, str, str]],
+    client: anthropic.AsyncAnthropic | None = None,
+) -> tuple[list[int], list[str], Usage, str]:
+    """The account's own chats and topics for browsing (ADR-037): `chats` are (id, type, title). Unknown ids and
+    extra items are dropped; an empty list of chats is a valid answer (nothing fits the interests)."""
+    interests = ", ".join(str(i) for i in persona.get("interests") or [])
+    listed = "\n".join(f"{chat_id} | {kind} | {title[:80]}" for chat_id, kind, title in chats[:BROWSE_LIST_LIMIT])
+    request = (
+        f"Interests: {interests}\nLanguage: {persona.get('language') or 'unknown'}\n\n"
+        f"Chats (id | type | title):\n{listed}"
+    )
+    data, usage, model = await ask_json(
+        client or make_client(), system=BROWSE_SYSTEM, user=request, schema=BROWSE_SCHEMA, max_tokens=BROWSE_MAX_TOKENS
+    )
+    known = {chat_id for chat_id, _, _ in chats}
+    chat_ids = list(dict.fromkeys(i for i in data.get("chat_ids") or [] if isinstance(i, int) and i in known))
+    topics = [t.strip().lower()[:40] for t in data.get("topics") or [] if isinstance(t, str) and t.strip()]
+    return chat_ids[:BROWSE_MAX_CHATS], list(dict.fromkeys(topics))[:BROWSE_MAX_TOPICS], usage, model

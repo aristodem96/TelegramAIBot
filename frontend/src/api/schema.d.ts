@@ -6040,6 +6040,23 @@ export interface components {
              * @description With a time zone; empty = until stopped
              */
             ends_at?: string | null;
+            /**
+             * Browse Enabled
+             * @description Scroll chats, view and like posts between messages
+             * @default true
+             */
+            browse_enabled: boolean;
+            /**
+             * Browse Scope
+             * @default both
+             * @enum {string}
+             */
+            browse_scope: "channels" | "groups" | "both";
+            /**
+             * Browse Reaction Chance
+             * @description %; empty = by intensity
+             */
+            browse_reaction_chance?: number | null;
         };
         /** GroupDetail */
         GroupDetail: {
@@ -6066,6 +6083,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Browse Enabled */
+            browse_enabled: boolean;
+            /**
+             * Browse Scope
+             * @enum {string}
+             */
+            browse_scope: "channels" | "groups" | "both";
+            /** Browse Reaction Chance */
+            browse_reaction_chance: number | null;
+            /** Browse Reaction Default */
+            browse_reaction_default: number;
             /** Members Total */
             members_total: number;
             /** Members Active */
@@ -6106,6 +6134,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Browse Enabled */
+            browse_enabled: boolean;
+            /**
+             * Browse Scope
+             * @enum {string}
+             */
+            browse_scope: "channels" | "groups" | "both";
+            /** Browse Reaction Chance */
+            browse_reaction_chance: number | null;
+            /** Browse Reaction Default */
+            browse_reaction_default: number;
             /** Members Total */
             members_total: number;
             /** Members Active */
@@ -6137,6 +6176,15 @@ export interface components {
             language?: string | null;
             /** Ends At */
             ends_at?: string | null;
+            /** Browse Enabled */
+            browse_enabled?: boolean | null;
+            /** Browse Scope */
+            browse_scope?: ("channels" | "groups" | "both") | null;
+            /**
+             * Browse Reaction Chance
+             * @description null = by intensity
+             */
+            browse_reaction_chance?: number | null;
         };
         /** ImportBatchOut */
         ImportBatchOut: {
@@ -6494,6 +6542,10 @@ export interface components {
             active_dialogs: number;
             /** Has Persona */
             has_persona: boolean;
+            /** Browse Chats */
+            browse_chats: number | null;
+            /** Browse Topics */
+            browse_topics: string[];
         };
         /** MembersAdd */
         MembersAdd: {
