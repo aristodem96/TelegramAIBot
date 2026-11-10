@@ -421,3 +421,32 @@ async def test_browse_picks_fall_back_to_random(db) -> None:
     a.persona = PERSONA | {"interests": []}
     a.browse_picks = None
     assert await service.browse_picks(db, a, ai_client=ai()) is None  # no interests: random browsing
+
+
+async def test_lines_are_spread_so_every_new_dialog_can_start(db) -> None:
+    """30 lines, 5 new dialogs a day: 3 lines per dialog at first (as many dialogs come from partners), 2 lines kept
+    for each dialog not started yet; once only the reserve is left, a dialog's next line is a goodbye."""
+    user, a, b, group = await seed(db)
+    budget = await service.line_budget(db, a.id)
+    assert (budget.lines_left, budget.starts_left, budget.per_dialog, budget.save_for_starts) == (30, 5, 3, False)
+    pair = await service.open_pair(db, group.id, a.id, b.id, random.Random(1))
+    pair.started_by, pair.messages_count = b.id, 1  # b invited a
+    db.add(InteractionMessage(group_id=group.id, pair_id=pair.id, sender_account_id=b.id, receiver_account_id=a.id,
+                              text="hi", ai_tokens=1))  # fmt: skip
+    await db.flush()
+    assert not await service.must_wrap_up(db, pair, a.id, budget)
+    for _ in range(2):  # a has written 2 lines: its third (= the per-dialog share) is the goodbye
+        db.add(InteractionMessage(group_id=group.id, pair_id=pair.id, sender_account_id=a.id,
+                                  receiver_account_id=b.id, text="x", ai_tokens=1))  # fmt: skip
+    await db.flush()
+    assert await service.must_wrap_up(db, pair, a.id, budget)
+    saving = service.LineBudget(lines_left=4, starts_left=2, per_dialog=None)
+    assert saving.save_for_starts and await service.must_wrap_up(db, pair, b.id, saving)
+
+
+async def test_wrap_up_asks_the_ai_for_a_goodbye() -> None:
+    client = ai({"message": "gotta run, talk later!", "end_dialog": False})
+    line = await compose_line(persona=PERSONA, name="Ana", partner_name="Luis", topic="music", summary=None,
+                              history=[Turn(mine=False, text="hi")], wrap_up=True, client=client)  # fmt: skip
+    assert line.end_dialog  # ends the dialog even if the AI forgets the flag
+    assert "goodbye" in client.messages.calls[0]["messages"][0]["content"]

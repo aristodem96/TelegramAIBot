@@ -73,6 +73,7 @@ PACES: dict[InteractionIntensity, Pace] = {
 
 # Action weights when nothing waits for a reply. A dialog waiting for the account is answered first.
 START_WEIGHT, BROWSE_WEIGHT = 0.45, 0.55
+START_BEFORE_REPLY_CHANCE = 0.3  # a dialog waits for an answer, the account still has dialogs to start today
 REACT_ONLY_CHANCE = 0.08  # instead of replying right away, only react now (the reply comes on a later step)
 
 
@@ -210,24 +211,9 @@ async def _count(db: AsyncSession, query) -> int:  # type: ignore[no-untyped-def
     return int(await db.scalar(query) or 0)
 
 
-async def sent_since(db: AsyncSession, account_id: int, since: datetime) -> int:
-    return await _count(
-        db,
-        select(func.count())
-        .select_from(InteractionMessage)
-        .where(InteractionMessage.sender_account_id == account_id, InteractionMessage.created_at >= since),
-    )
-
-
-async def dialogs_started_since(db: AsyncSession, account_id: int, since: datetime) -> int:
-    """Dialogs the account itself started (wrote the first message) since `since`, in any group: the limit of new
-    dialogs. Dialogs it was invited to and attempts that sent nothing do not count."""
-    return await _count(
-        db,
-        select(func.count())
-        .select_from(InteractionPair)
-        .where(InteractionPair.started_by == account_id, InteractionPair.created_at >= since),
-    )
+# The per-account counters live in the service (the dialog step spreads lines with them too).
+sent_since = service.sent_since
+dialogs_started_since = service.dialogs_started_since
 
 
 async def group_messages_since(db: AsyncSession, group_id: int, since: datetime) -> int:
@@ -340,25 +326,47 @@ async def plan_action(
             (p for p in mine if p.last_sender_id not in (None, me) and _partner(p, me) in eligible),
             key=lambda p: p.last_message_at or now,
         )
-        if waiting:
-            partner = _partner(waiting[0], me)
-            if not can_write or rng.random() < REACT_ONLY_CHANCE:
-                return Plan("react", partner, reason=None if can_write else "LIMIT")
-            return Plan("reply", partner)
-
         new_dialog_ok = (
             can_write
             and len(mine) < limits["interaction_max_active_dialogs"]
             and await dialogs_started_since(db, me, now - timedelta(days=1))
             < limits["interaction_max_new_dialogs_per_day"]
         )
-        # With browsing off (ADR-037) a free step is a new dialog whenever one is allowed.
-        if new_dialog_ok and (not group.browse_enabled or rng.random() < START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT)):
+        budget = await service.line_budget(db, me, now)
+
+        async def start() -> Plan | None:
             partner = await choose_partner(
                 db, group, me, eligible, active, rng, limits["interaction_max_active_dialogs"]
             )
-            if partner is not None:
-                return Plan("start", partner)
+            return Plan("start", partner) if partner is not None else None
+
+        if waiting and budget.save_for_starts:
+            # Only the lines kept for its own new dialogs are left: a waiting dialog gets a reaction and ends
+            # without an answer, so the reserve is not spent on goodbyes.
+            waiting[0].status, waiting[0].closed_at = InteractionPairStatus.CLOSED, now
+            return Plan("react", _partner(waiting[0], me), reason="SAVING_FOR_NEW_DIALOGS")
+        if waiting and over_day:
+            # No lines left today: react and end the dialog, so it does not hold the partner's slot of active
+            # dialogs (the partner could not start new ones).
+            waiting[0].status, waiting[0].closed_at = InteractionPairStatus.CLOSED, now
+            return Plan("react", _partner(waiting[0], me), reason="LIMIT")
+        if waiting and new_dialog_ok and rng.random() < START_BEFORE_REPLY_CHANCE:
+            # Starts are spread over the day instead of waiting until no dialog needs an answer (otherwise they pile
+            # up at its end and some never happen); the waiting partner is answered on the next step.
+            if (plan := await start()) is not None:
+                return plan
+        if waiting:
+            partner = _partner(waiting[0], me)
+            if not can_write or rng.random() < REACT_ONLY_CHANCE:
+                return Plan("react", partner, reason=None if can_write else "LIMIT")
+            return Plan("reply", partner)
+
+        # With browsing off (ADR-037) a free step is a new dialog whenever one is allowed; so it is when only the
+        # lines kept for new dialogs are left (the account must still start them today).
+        start_chance = START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT)
+        if new_dialog_ok and (not group.browse_enabled or budget.save_for_starts or rng.random() < start_chance):
+            if (plan := await start()) is not None:
+                return plan
     if not group.browse_enabled:
         return Plan("idle", reason="BROWSE_OFF" if pair_actions else "SINGLE_ACCOUNT")
     return Plan("browse", reason=None if pair_actions else "SINGLE_ACCOUNT")

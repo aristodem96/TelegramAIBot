@@ -13,7 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import anthropic
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
 from telethon import errors as tg_errors
@@ -50,6 +50,7 @@ from app.services.interaction.messaging import (
     read_dialog,
     send_typed,
 )
+from app.services.settings import account_limits
 from app.services.telegram.activity import STOP_ERRORS, ActivityOptions, ActivityRunner, ActivityStats
 from app.services.telegram.reactions import ReactionLimiter, can_react_to, choose_reaction
 
@@ -454,6 +455,90 @@ async def react_to_partner(
     return True
 
 
+# ---- spreading the account's daily lines over its dialogs (owner's request 2026-11-10: "5 of 5 dialogs") ----
+
+MIN_DIALOG_LINES = 3  # an account's lines in one dialog are never capped below this
+START_RESERVE = 2  # lines kept for each dialog the account may still start today
+
+
+async def sent_since(db: AsyncSession, account_id: int, since: datetime) -> int:
+    """Lines the account wrote since `since`, in any group (the per-account limit)."""
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(InteractionMessage)
+            .where(InteractionMessage.sender_account_id == account_id, InteractionMessage.created_at >= since)
+        )
+        or 0
+    )
+
+
+async def dialogs_started_since(db: AsyncSession, account_id: int, since: datetime) -> int:
+    """Dialogs the account itself started (wrote the first message) since `since`, in any group: the limit of new
+    dialogs. Dialogs it was invited to and attempts that sent nothing do not count."""
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(InteractionPair)
+            .where(InteractionPair.started_by == account_id, InteractionPair.created_at >= since)
+        )
+        or 0
+    )
+
+
+@dataclass(slots=True, frozen=True)
+class LineBudget:
+    lines_left: int  # the account's lines left today (all groups)
+    starts_left: int  # dialogs it may still start today
+    per_dialog: int | None  # its lines in one dialog at most (None: no cap)
+
+    @property
+    def free(self) -> int:
+        """Lines left beyond the reserve for the dialogs it has yet to start."""
+        return self.lines_left - self.starts_left * START_RESERVE
+
+    @property
+    def save_for_starts(self) -> bool:
+        """Only the reserve is left: current dialogs end, the rest goes to new ones."""
+        return self.starts_left > 0 and self.lines_left > 0 and self.free <= 0
+
+
+async def line_budget(db: AsyncSession, account_id: int, now: datetime | None = None) -> LineBudget:
+    """How the account's daily lines are spread so it can start all its new dialogs (e.g. 30 lines, 5 dialogs:
+    at most 6 lines per dialog, and 2 lines kept for each dialog not started yet)."""
+    now = now or _now()
+    limits = await account_limits(db)
+    lines, starts = limits["interaction_max_messages_per_day"], limits["interaction_max_new_dialogs_per_day"]
+    since = now - timedelta(days=1)
+    lines_left = max(0, lines - await sent_since(db, account_id, since))
+    starts_left = max(0, starts - await dialogs_started_since(db, account_id, since))
+    # The lines left are shared by the dialogs still ahead: about as many come from the partners as the account
+    # starts itself (30 lines, 5 own dialogs -> 3 lines per dialog at first). Once all its dialogs are started,
+    # the rest of the day's lines go to the dialogs it is in (no cap per dialog).
+    per_dialog = max(MIN_DIALOG_LINES, lines_left // (2 * starts_left)) if starts_left > 0 else None
+    return LineBudget(lines_left=lines_left, starts_left=starts_left, per_dialog=per_dialog)
+
+
+async def must_wrap_up(db: AsyncSession, pair: InteractionPair, sender_id: int, budget: LineBudget) -> bool:
+    """The next line of `sender` in this dialog is its goodbye: its share of lines for the dialog is (almost) used,
+    or only the reserve for new dialogs is left. A dialog it has just started may still use that dialog's reserve."""
+    if pair.messages_count == 0:
+        return False  # the first message opens the dialog
+    mine = (
+        await db.scalar(
+            select(func.count())
+            .select_from(InteractionMessage)
+            .where(InteractionMessage.pair_id == pair.id, InteractionMessage.sender_account_id == sender_id)
+        )
+        or 0
+    )
+    if budget.per_dialog is not None and mine + 1 >= budget.per_dialog:
+        return True
+    if budget.save_for_starts:  # its own new dialog gets exactly its reserve: the opening line and a goodbye
+        return not (pair.started_by == sender_id and mine + 1 < START_RESERVE)
+    return False
+
+
 async def dialog_step(
     db: AsyncSession,
     group_id: int,
@@ -487,6 +572,7 @@ async def dialog_step(
     await mark_read(client, peer, view.last_incoming_id)
     chance = settings.interaction_reaction_chance if reaction_chance is None else reaction_chance
     reacted = await react_to_partner(client, peer, sender, view, chance=chance, limiter=limiter, rng=rng)
+    wrap_up = await must_wrap_up(db, pair, sender.id, await line_budget(db, sender.id))
     try:
         persona = await ensure_persona(db, sender, ai_client=ai_client)
         await db.commit()  # no DB connection is held during the AI call and the typing pause
@@ -499,6 +585,7 @@ async def dialog_step(
                 summary=pair.summary,
                 history=view.turns,
                 language=group.language,
+                wrap_up=wrap_up,
                 client=ai_client,
             )
     except AiError as exc:
@@ -526,7 +613,7 @@ async def dialog_step(
     pair.last_sender_id = sender.id
     pair.last_message_at = now
     status = "sent"
-    if line.end_dialog and pair.messages_count >= 2:
+    if line.end_dialog and (pair.messages_count >= 2 or wrap_up):
         pair.status, pair.closed_at, status = InteractionPairStatus.CLOSED, now, "ended"
     await db.commit()
     return StepResult(status, pair.id, line.text, tokens=line.usage.total, reacted=reacted)

@@ -130,7 +130,11 @@ async def test_plan_reply_first_then_react_on_limits(db, monkeypatch) -> None:
     await add_pair(db, g, a, b, last_sender=b)
     plan = await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.5))
     assert (plan.action, plan.partner_id) == ("reply", b.id)
+    # with dialogs still to start today, it sometimes starts one first (the waiting partner gets the next step)
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.01))).action == "start"
+    monkeypatch.setattr(scheduler.get_settings(), "interaction_max_new_dialogs_per_day", 0)
     assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.01))).action == "react"  # sometimes
+    monkeypatch.setattr(scheduler.get_settings(), "interaction_max_new_dialogs_per_day", 5)
     # B already wrote and waits: B is not asked to reply to itself
     assert (await scheduler.plan_action(db, g, member_of(g, b), NOW, Fixed(0.99))).action == "browse"
 

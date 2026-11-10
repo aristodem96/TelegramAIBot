@@ -179,14 +179,19 @@ async def compose_line(
     summary: str | None,
     history: list[Turn],
     language: str | None = None,
+    wrap_up: bool = False,
     client: anthropic.AsyncAnthropic | None = None,
 ) -> Line:
-    """`language` set: the dialog is written in it (group setting); None: in the persona's language."""
+    """`language` set: the dialog is written in it (group setting); None: in the persona's language.
+    `wrap_up`: the account's lines for this dialog are used up: the line is a short natural goodbye that ends it."""
     if language:
         persona = {k: v for k, v in (persona or {}).items() if k != "language"}
     request = _dialog_request(
         persona_text(persona, name), partner_name or "a friend", topic, summary, history, language
     )
+    if wrap_up:
+        request += ("\n\nYou have to go now: end the conversation with a short natural goodbye that fits the chat "
+                    "(reply to what they said if needed) and set end_dialog to true.")  # fmt: skip
     data, usage, model = await ask_json(
         client or make_client(),
         system=DIALOG_SYSTEM,
@@ -199,7 +204,7 @@ async def compose_line(
         raise AiError("AI_EMPTY", "AI returned an empty message")
     if len(text) > MAX_LINE_LENGTH:
         raise AiError("AI_TOO_LONG", "AI message is too long")
-    return Line(text=text, end_dialog=bool(data.get("end_dialog")), usage=usage, model=model)
+    return Line(text=text, end_dialog=wrap_up or bool(data.get("end_dialog")), usage=usage, model=model)
 
 
 BROWSE_MAX_TOKENS = 2000
