@@ -206,6 +206,11 @@ export const useSetAnnouncement = () =>
     unwrap(await api.PUT('/api/v1/admin/settings/announcement', { body })),
   )
 
+export const useSetAccountLimits = () =>
+  useSettingsMutation(async (body: components['schemas']['AccountLimits']) =>
+    unwrap(await api.PUT('/api/v1/admin/settings/limits', { body })),
+  )
+
 export const useSetMaintenance = () =>
   useSettingsMutation(async (body: components['schemas']['MaintenanceIn']) =>
     unwrap(await api.PUT('/api/v1/admin/settings/maintenance', { body })),

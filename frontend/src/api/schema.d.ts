@@ -490,6 +490,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Account Limits
+         * @description Per-account limits of interaction and auto-replies; they apply from the next step, no restart. Only the sent
+         *     fields change; `null` returns a field to the server default. Owner only.
+         */
+        put: operations["set_account_limits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/plans": {
         parameters: {
             query?: never;
@@ -3705,6 +3726,42 @@ export interface components {
          * @enum {string}
          */
         AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "error";
+        /**
+         * AccountLimits
+         * @description Per-account limits of interaction and auto-replies (owner decision 2026-11-10); null = back to the default.
+         */
+        AccountLimits: {
+            /** Interaction Max Messages Per Hour */
+            interaction_max_messages_per_hour?: number | null;
+            /** Interaction Max Messages Per Day */
+            interaction_max_messages_per_day?: number | null;
+            /** Interaction Max New Dialogs Per Day */
+            interaction_max_new_dialogs_per_day?: number | null;
+            /** Interaction Max Active Dialogs */
+            interaction_max_active_dialogs?: number | null;
+            /**
+             * Interaction Max Messages Per Group Day
+             * @description Per group
+             */
+            interaction_max_messages_per_group_day?: number | null;
+            /** Auto Reply Max Per Hour */
+            auto_reply_max_per_hour?: number | null;
+            /** Auto Reply Max Per Day */
+            auto_reply_max_per_day?: number | null;
+        };
+        /** AccountLimitsOut */
+        AccountLimitsOut: {
+            /** Values */
+            values: {
+                [key: string]: number;
+            };
+            /** Defaults */
+            defaults: {
+                [key: string]: number;
+            };
+            /** Overridden */
+            overridden: string[];
+        };
         /**
          * AccountOut
          * @description An account as the panel sees it. Never contains the session, api_hash or proxy credentials.
@@ -8407,6 +8464,7 @@ export interface components {
         SettingsOut: {
             announcement: components["schemas"]["AnnouncementOut"];
             maintenance: components["schemas"]["MaintenanceOut"];
+            limits: components["schemas"]["AccountLimitsOut"];
         };
         /** SkippedOut */
         SkippedOut: {
@@ -10561,6 +10619,66 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MaintenanceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_account_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLimits"];
             };
         };
         responses: {

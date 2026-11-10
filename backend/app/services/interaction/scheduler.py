@@ -40,6 +40,7 @@ from app.models.enums import (
 )
 from app.services.events import account_event
 from app.services.interaction import service
+from app.services.settings import account_limits
 from app.services.telegram import spam
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 
@@ -272,10 +273,12 @@ async def choose_partner(
     eligible: dict[int, TgAccount],
     active: list[InteractionPair],
     rng: random.Random,
+    max_dialogs: int | None = None,
 ) -> int | None:
     """A partner for a new dialog: not already talking with the account, not over the active-dialog limit,
     preferring those the account has not talked with for the longest time (rotation keeps load linear)."""
-    max_dialogs = get_settings().interaction_max_active_dialogs
+    if max_dialogs is None:
+        max_dialogs = (await account_limits(db))["interaction_max_active_dialogs"]
     load: dict[int, int] = {}
     for pair in active:
         for acc in (pair.account_a_id, pair.account_b_id):
@@ -310,7 +313,7 @@ async def plan_action(
 ) -> Plan:
     """Decide the member's next action (no Telegram calls). Closes stale dialogs on the way."""
     now, rng = now or _now(), rng or random.Random()
-    settings = get_settings()
+    limits = await account_limits(db)  # the owner's values from the admin area over the `.env` defaults
     eligible = await eligible_accounts(db, group, now)
     me = member.account_id
     if me not in eligible:
@@ -323,10 +326,11 @@ async def plan_action(
     active = [p for p in active if p.status == InteractionPairStatus.ACTIVE]
     mine = [p for p in active if me in (p.account_a_id, p.account_b_id)]
 
-    over_day = await sent_since(db, me, now - timedelta(days=1)) >= settings.interaction_max_messages_per_day
-    over_hour = await sent_since(db, me, now - timedelta(hours=1)) >= settings.interaction_max_messages_per_hour
-    group_full = await group_messages_since(db, group.id, now - timedelta(days=1)) >= (
-        settings.interaction_max_messages_per_group_day
+    over_day = await sent_since(db, me, now - timedelta(days=1)) >= limits["interaction_max_messages_per_day"]
+    over_hour = await sent_since(db, me, now - timedelta(hours=1)) >= limits["interaction_max_messages_per_hour"]
+    group_full = (
+        await group_messages_since(db, group.id, now - timedelta(days=1))
+        >= (limits["interaction_max_messages_per_group_day"])
     )
     can_write = not (over_day or over_hour or group_full)
     pair_actions = len(eligible) >= 2  # dialogs need at least two available accounts
@@ -344,13 +348,15 @@ async def plan_action(
 
         new_dialog_ok = (
             can_write
-            and len(mine) < settings.interaction_max_active_dialogs
+            and len(mine) < limits["interaction_max_active_dialogs"]
             and await dialogs_started_since(db, me, now - timedelta(days=1))
-            < settings.interaction_max_new_dialogs_per_day
+            < limits["interaction_max_new_dialogs_per_day"]
         )
         # With browsing off (ADR-037) a free step is a new dialog whenever one is allowed.
         if new_dialog_ok and (not group.browse_enabled or rng.random() < START_WEIGHT / (START_WEIGHT + BROWSE_WEIGHT)):
-            partner = await choose_partner(db, group, me, eligible, active, rng)
+            partner = await choose_partner(
+                db, group, me, eligible, active, rng, limits["interaction_max_active_dialogs"]
+            )
             if partner is not None:
                 return Plan("start", partner)
     if not group.browse_enabled:

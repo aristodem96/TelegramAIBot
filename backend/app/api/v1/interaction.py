@@ -8,7 +8,6 @@ from app.api.deps import CurrentUser, Db, Paging, get_owned_or_404, get_throttle
 from app.api.errors import ApiError, NotFound
 from app.api.limits import check_ai_rate
 from app.api.naming import account_name
-from app.core.config import get_settings
 from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
 from app.models.enums import AccountStatus, InteractionGroupStatus, InteractionMemberStatus, InteractionPairStatus
 from app.schemas.common import Page
@@ -30,6 +29,7 @@ from app.schemas.interaction import (
 from app.services.auth import Throttle
 from app.services.billing.limits import require_running
 from app.services.interaction import scheduler, service
+from app.services.settings import account_limits
 
 router = APIRouter(prefix="/interaction", tags=["interaction"])
 
@@ -181,13 +181,13 @@ async def _detail(db: Db, group: InteractionGroup) -> GroupDetail:
                 browse_topics=list((a.browse_picks or {}).get("topics") or []),
             )
         )
-    settings = get_settings()
+    limits = await account_limits(db)
     return GroupDetail(
         **_group_fields(group),
         **stats,
         members=members,
-        max_messages_per_day=settings.interaction_max_messages_per_day,
-        max_new_dialogs_per_day=settings.interaction_max_new_dialogs_per_day,
+        max_messages_per_day=limits["interaction_max_messages_per_day"],
+        max_new_dialogs_per_day=limits["interaction_max_new_dialogs_per_day"],
     )
 
 

@@ -18,9 +18,15 @@ const session = (role: string) => ({
 })
 
 const empty = { uk: '', en: '', ru: '' }
+const defaults = {
+  interaction_max_messages_per_hour: 8, interaction_max_messages_per_day: 30, interaction_max_new_dialogs_per_day: 5,
+  interaction_max_active_dialogs: 3, interaction_max_messages_per_group_day: 1500, auto_reply_max_per_hour: 20,
+  auto_reply_max_per_day: 100,
+} // fmt: skip
 const settings = (over: Record<string, unknown> = {}) => ({
   announcement: { enabled: false, level: 'info', text: empty },
   maintenance: { enabled: false, text: empty },
+  limits: { values: { ...defaults, interaction_max_new_dialogs_per_day: 8 }, defaults, overridden: ['interaction_max_new_dialogs_per_day'] },
   ...over,
 })
 const plan = (over: Record<string, unknown> = {}) => ({
@@ -59,6 +65,32 @@ describe('admin settings', () => {
       name: 'Pro', price_usdt: 45, period_days: 30, analytics: 'full', is_active: true, max_accounts: 15,
       max_chats_per_account: 200, max_publications_per_day: 2000, max_ai_generations: 1000, max_active_campaigns: null,
     }) // fmt: skip
+  })
+
+  it('lets the owner set account limits; an empty field goes back to the default', async () => {
+    const calls = mockApi({
+      ...session('owner'),
+      'GET /api/v1/admin/settings': () => json(200, settings()),
+      'GET /api/v1/admin/plans': () => json(200, []),
+      'PUT /api/v1/admin/settings/limits': () => json(200, settings()),
+    })
+    await bootstrapAuth()
+    renderApp(<SettingsPage />)
+    const dialogs = (await screen.findByLabelText('New dialogs per account per day')) as HTMLInputElement
+    expect(dialogs.value).toBe('8') // set by the owner
+    const perDay = screen.getByLabelText('Lines per account per day') as HTMLInputElement
+    expect(perDay.value).toBe('') // the server default, shown as the placeholder
+    expect(perDay.placeholder).toBe('default: 30')
+    await userEvent.type(perDay, '40')
+    await userEvent.clear(dialogs)
+    await userEvent.type(screen.getByLabelText('Dialogs at once per account'), '0')
+    expect((screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLButtonElement).disabled).toBe(true) // 0 dialogs at once
+    await userEvent.clear(screen.getByLabelText('Dialogs at once per account'))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLElement)
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    expect(await calls.find((c) => c.method === 'PUT')!.json()).toMatchObject({
+      interaction_max_messages_per_day: 40, interaction_max_new_dialogs_per_day: null, interaction_max_active_dialogs: null,
+    })
   })
 
   it('turns maintenance on only after a confirmation, with a text', async () => {

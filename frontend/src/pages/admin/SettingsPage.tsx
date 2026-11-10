@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/select'
 import {
   useAdminPlans,
   useServiceSettings,
+  useSetAccountLimits,
   useSetAnnouncement,
   useSetMaintenance,
   useUpdatePlan,
@@ -78,6 +79,88 @@ function MaintenanceCard({ canEdit }: { canEdit: boolean }) {
             disabled={save.isPending}
             onClick={() => confirmOn() && save.mutate({ enabled, text }, { onSuccess: () => setSaved(true) })}
           >
+            {t('common.save')}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+const LIMIT_GROUPS = [
+  {
+    key: 'interaction',
+    fields: [
+      'interaction_max_messages_per_hour',
+      'interaction_max_messages_per_day',
+      'interaction_max_new_dialogs_per_day',
+      'interaction_max_active_dialogs',
+      'interaction_max_messages_per_group_day',
+    ],
+  },
+  { key: 'autoReply', fields: ['auto_reply_max_per_hour', 'auto_reply_max_per_day'] },
+] as const
+
+/** Per-account limits of interaction and auto-replies (owner decision 2026-11-10): empty = the server default. */
+function LimitsCard({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation()
+  const settings = useServiceSettings().data
+  const save = useSetAccountLimits()
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (settings) {
+      const own = new Set(settings.limits.overridden)
+      setDraft(Object.fromEntries(Object.entries(settings.limits.values).map(([k, v]) => [k, own.has(k) ? String(v) : ''])))
+    }
+  }, [settings])
+  if (!settings) return null
+  const { defaults } = settings.limits
+  const wrong = (field: string) => {
+    const raw = (draft[field] ?? '').trim()
+    const min = field === 'interaction_max_active_dialogs' ? 1 : 0
+    return raw !== '' && !(/^\d+$/.test(raw) && Number(raw) >= min && Number(raw) <= 100000)
+  }
+  const invalid = LIMIT_GROUPS.some((g) => g.fields.some(wrong))
+  function submit() {
+    const body = Object.fromEntries(
+      LIMIT_GROUPS.flatMap((g) => g.fields).map((f) => [f, (draft[f] ?? '').trim() === '' ? null : Number(draft[f])]),
+    )
+    save.mutate(body, { onSuccess: () => setSaved(true) })
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('admin.settings.limitsTitle')}</CardTitle>
+        <CardDescription>{t('admin.settings.limitsHint')}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">
+        {save.error && <Alert>{errorMessage(t, save.error)}</Alert>}
+        {saved && <Alert variant="info">{t('admin.settings.saved')}</Alert>}
+        {LIMIT_GROUPS.map((group) => (
+          <fieldset key={group.key} className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-medium">{t(`admin.settings.limitGroups.${group.key}`)}</legend>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group.fields.map((field) => (
+                <div key={field} className="flex flex-col gap-1">
+                  <Label htmlFor={`limit-${field}`}>{t(`admin.settings.limits.${field}`)}</Label>
+                  <Input
+                    id={`limit-${field}`}
+                    inputMode="numeric"
+                    disabled={!canEdit}
+                    value={draft[field] ?? ''}
+                    placeholder={t('admin.settings.limitDefault', { value: defaults[field] })}
+                    aria-invalid={wrong(field) ? true : undefined}
+                    onChange={(e) => (setDraft({ ...draft, [field]: e.target.value }), setSaved(false))}
+                  />
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+        <p className="text-xs text-muted-foreground">{t('admin.settings.limitsNote')}</p>
+        {canEdit && (
+          <Button className="w-fit" disabled={save.isPending || invalid} onClick={submit}>
             {t('common.save')}
           </Button>
         )}
@@ -265,6 +348,7 @@ export function SettingsPage() {
         <>
           <MaintenanceCard canEdit={canEdit} />
           <AnnouncementCard canEdit={canEdit} />
+          <LimitsCard canEdit={canEdit} />
         </>
       )}
       <div>

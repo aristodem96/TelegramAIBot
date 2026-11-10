@@ -2034,7 +2034,24 @@
       "usersOn": "Users: {{count}}",
       "planSaved": "Plan saved.",
       "hidden": "Hidden",
-      "catalog": "Catalog of groups and folders"
+      "catalog": "Catalog of groups and folders",
+      "limitsTitle": "Account limits",
+      "limitsHint": "How much each account may do in interaction and auto-replies. They apply at once, no restart. An empty field is the server default (shown in grey).",
+      "limitGroups": {
+        "interaction": "Account interaction",
+        "autoReply": "Auto-replies"
+      },
+      "limits": {
+        "interaction_max_messages_per_hour": "Lines per account per hour",
+        "interaction_max_messages_per_day": "Lines per account per day",
+        "interaction_max_new_dialogs_per_day": "New dialogs per account per day",
+        "interaction_max_active_dialogs": "Dialogs at once per account",
+        "interaction_max_messages_per_group_day": "Lines per group per day",
+        "auto_reply_max_per_hour": "Replies per account per hour",
+        "auto_reply_max_per_day": "Replies per account per day"
+      },
+      "limitDefault": "default: {{value}}",
+      "limitsNote": "An account’s limits count all its groups together. Raise them carefully: frequent private messages make Telegram give PeerFlood sooner, especially to new accounts without Premium. 0 — off (except “Dialogs at once”)."
     },
     "moderation": {
       "stop-words": "Stop words",

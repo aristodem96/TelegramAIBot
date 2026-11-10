@@ -143,9 +143,28 @@ class MaintenanceOut(MaintenanceIn):
     pass
 
 
+class AccountLimits(BaseModel):
+    """Per-account limits of interaction and auto-replies (owner decision 2026-11-10); null = back to the default."""
+
+    interaction_max_messages_per_hour: int | None = Field(default=None, ge=0, le=100_000)
+    interaction_max_messages_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    interaction_max_new_dialogs_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    interaction_max_active_dialogs: int | None = Field(default=None, ge=1, le=100_000)
+    interaction_max_messages_per_group_day: int | None = Field(default=None, ge=0, le=100_000, description="Per group")
+    auto_reply_max_per_hour: int | None = Field(default=None, ge=0, le=100_000)
+    auto_reply_max_per_day: int | None = Field(default=None, ge=0, le=100_000)
+
+
+class AccountLimitsOut(BaseModel):
+    values: dict[str, int]  # in force now
+    defaults: dict[str, int]  # from the server settings (`.env`), used where the owner set nothing
+    overridden: list[str]  # fields the owner set in the admin area
+
+
 class SettingsOut(BaseModel):
     announcement: AnnouncementOut
     maintenance: MaintenanceOut
+    limits: AccountLimitsOut
 
 
 class ServiceStatusOut(BaseModel):

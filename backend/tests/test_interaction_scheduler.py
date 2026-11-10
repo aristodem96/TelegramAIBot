@@ -410,3 +410,12 @@ async def test_new_dialog_limit_counts_only_dialogs_the_account_started(db, monk
     await db.commit()
     assert await scheduler.dialogs_started_since(db, a.id, NOW - timedelta(days=1)) == 1
     assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "browse"  # limit reached
+
+
+async def test_owner_limits_from_the_admin_area_apply_at_once(db) -> None:
+    from app.services.settings import ACCOUNT_LIMITS, set_setting
+
+    g, (a, _, _) = await seed(db)
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "start"
+    await set_setting(db, ACCOUNT_LIMITS, {"interaction_max_new_dialogs_per_day": 0}, None)
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "browse"

@@ -287,3 +287,31 @@ async def test_the_worker_tick_plans_nothing_and_keeps_one_time_runs(db, monkeyp
     result = await tg_worker.tick({"redis": redis})
     await db.refresh(once)
     assert once.status == CampaignStatus.FINISHED and once.last_run_at is not None  # it ran once maintenance was over
+
+
+async def test_owner_changes_account_limits_without_a_restart(world):
+    """Owner decision 2026-11-10: interaction and auto-reply limits are edited in the admin area over the `.env`
+    defaults; `null` returns a field to its default; the scheduler and the group page use them at once."""
+    from app.services.settings import account_limits
+
+    w = world
+    view = (await call(w, "GET", "/admin/settings", who=w.admin)).json()["limits"]
+    assert view["values"]["interaction_max_new_dialogs_per_day"] == 5 and view["overridden"] == []
+    assert view["defaults"]["auto_reply_max_per_hour"] == 20
+    body = {"interaction_max_new_dialogs_per_day": 8, "auto_reply_max_per_day": 50}
+    assert (await call(w, "PUT", "/admin/settings/limits", body, who=w.admin)).status_code == 403  # admins only look
+    saved = (await call(w, "PUT", "/admin/settings/limits", body)).json()["limits"]
+    assert (
+        saved["values"]["interaction_max_new_dialogs_per_day"] == 8 and saved["values"]["auto_reply_max_per_day"] == 50
+    )
+    assert saved["overridden"] == ["auto_reply_max_per_day", "interaction_max_new_dialogs_per_day"]
+    assert (await account_limits(w.db))["interaction_max_new_dialogs_per_day"] == 8  # used by the scheduler
+
+    back = (await call(w, "PUT", "/admin/settings/limits", {"auto_reply_max_per_day": None})).json()["limits"]
+    assert back["values"]["auto_reply_max_per_day"] == 100 and back["overridden"] == [
+        "interaction_max_new_dialogs_per_day"
+    ]
+    bad = await call(w, "PUT", "/admin/settings/limits", {"interaction_max_active_dialogs": 0})
+    assert bad.status_code == 422  # 0 active dialogs would stop every dialog
+    entry = (await w.db.scalars(select(AuditLog).where(AuditLog.action == "admin.settings.limits"))).first()
+    assert entry.data["changes"]["interaction_max_new_dialogs_per_day"] == [5, 8]

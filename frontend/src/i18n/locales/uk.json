@@ -2034,7 +2034,24 @@
       "usersOn": "Користувачів: {{count}}",
       "planSaved": "Тариф збережено.",
       "hidden": "Прихований",
-      "catalog": "Каталог груп і папок"
+      "catalog": "Каталог груп і папок",
+      "limitsTitle": "Ліміти акаунтів",
+      "limitsHint": "Скільки може кожен акаунт у взаємодії та автовідповідях. Діють одразу, без перезапуску. Порожнє поле — типове значення сервера (показано сірим).",
+      "limitGroups": {
+        "interaction": "Взаємодія акаунтів",
+        "autoReply": "Автовідповіді"
+      },
+      "limits": {
+        "interaction_max_messages_per_hour": "Реплік на акаунт за годину",
+        "interaction_max_messages_per_day": "Реплік на акаунт за добу",
+        "interaction_max_new_dialogs_per_day": "Нових діалогів на акаунт за добу",
+        "interaction_max_active_dialogs": "Діалогів одночасно на акаунт",
+        "interaction_max_messages_per_group_day": "Реплік на групу за добу",
+        "auto_reply_max_per_hour": "Відповідей на акаунт за годину",
+        "auto_reply_max_per_day": "Відповідей на акаунт за добу"
+      },
+      "limitDefault": "типово: {{value}}",
+      "limitsNote": "Ліміти акаунта рахуються по всіх його групах разом. Обережно з підвищенням: від частих особистих повідомлень Telegram швидше дає PeerFlood, особливо новим акаунтам без Premium. 0 — вимкнути (крім «Діалогів одночасно»)."
     },
     "moderation": {
       "stop-words": "Стоп-слова",

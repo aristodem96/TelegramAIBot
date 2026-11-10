@@ -7,6 +7,8 @@ from app.api.deps import Admin, Db, Owner, client_ip
 from app.api.errors import ApiError, NotFound
 from app.models import Plan, Subscription
 from app.schemas.admin import (
+    AccountLimits,
+    AccountLimitsOut,
     AdminPlanOut,
     AnnouncementIn,
     AnnouncementOut,
@@ -17,7 +19,15 @@ from app.schemas.admin import (
     SettingsOut,
 )
 from app.services.events import audit
-from app.services.settings import ANNOUNCEMENT, MAINTENANCE, get_setting, set_setting
+from app.services.settings import (
+    ACCOUNT_LIMITS,
+    ANNOUNCEMENT,
+    MAINTENANCE,
+    account_limits,
+    default_limits,
+    get_setting,
+    set_setting,
+)
 
 router = APIRouter(tags=["admin"])
 
@@ -42,6 +52,11 @@ async def load_settings(db) -> SettingsOut:
         ),
         maintenance=MaintenanceOut(
             enabled=bool(maintenance.get("enabled")), text=LocalizedText(**(maintenance.get("text") or {}))
+        ),
+        limits=AccountLimitsOut(
+            values=await account_limits(db),
+            defaults=default_limits(),
+            overridden=sorted((await get_setting(db, ACCOUNT_LIMITS) or {}).keys()),
         ),
     )
 
@@ -73,6 +88,26 @@ async def set_maintenance(body: MaintenanceIn, owner: Owner, db: Db, request: Re
     await set_setting(db, MAINTENANCE, body.model_dump(), owner.id)
     audit(db, owner.id, "admin.settings.maintenance", "setting", None, ip=client_ip(request),
           enabled=body.enabled, was_enabled=bool(old and old.get("enabled")))  # fmt: skip
+    await db.commit()
+    return await load_settings(db)
+
+
+@router.put("/settings/limits")
+async def set_account_limits(body: AccountLimits, owner: Owner, db: Db, request: Request) -> SettingsOut:
+    """Per-account limits of interaction and auto-replies; they apply from the next step, no restart. Only the sent
+    fields change; `null` returns a field to the server default. Owner only."""
+    stored = dict(await get_setting(db, ACCOUNT_LIMITS) or {})
+    before = await account_limits(db)
+    for field in body.model_fields_set:
+        value = getattr(body, field)
+        if value is None:
+            stored.pop(field, None)
+        else:
+            stored[field] = value
+    await set_setting(db, ACCOUNT_LIMITS, stored, owner.id)
+    after = await account_limits(db)
+    changes = {k: [before[k], after[k]] for k in after if before[k] != after[k]}
+    audit(db, owner.id, "admin.settings.limits", "setting", None, ip=client_ip(request), changes=changes)
     await db.commit()
     return await load_settings(db)
 

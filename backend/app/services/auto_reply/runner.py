@@ -38,6 +38,7 @@ from app.services.interaction.messaging import send_typed, typing_seconds
 from app.services.moderation.stopwords import find_in_content
 from app.services.posting.formatting import entities_to_tl
 from app.services.posting.validator import validate_post
+from app.services.settings import account_limits
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.media_sender import MediaSender
 
@@ -112,9 +113,9 @@ async def _replies_since(db: AsyncSession, account_id: int, since: datetime) -> 
 
 
 async def room_left(db: AsyncSession, account_id: int, now: datetime) -> int:
-    settings = get_settings()
-    hour = settings.auto_reply_max_per_hour - await _replies_since(db, account_id, now - timedelta(hours=1))
-    day = settings.auto_reply_max_per_day - await _replies_since(db, account_id, now - timedelta(days=1))
+    limits = await account_limits(db)  # the owner's values from the admin area over the `.env` defaults
+    hour = limits["auto_reply_max_per_hour"] - await _replies_since(db, account_id, now - timedelta(hours=1))
+    day = limits["auto_reply_max_per_day"] - await _replies_since(db, account_id, now - timedelta(days=1))
     return max(0, min(hour, day))
 
 

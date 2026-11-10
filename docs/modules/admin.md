@@ -128,3 +128,4 @@
   пропускаються; якщо запит уже записав свою дію (`campaign.create`, оплати, підключення акаунта, `admin.*`), окремого запису немає. Входи — `auth.login`,
   `auth.register`, `auth.telegram_login`, `auth.change_password` з IP і пристроєм.
 
+- **9.19 Ліміти акаунтів** (рішення власника 2026-11-10): `PUT /admin/settings/limits` (лише owner), ключ `account_limits` у `service_settings`, `.env` — типові значення; картка «Ліміти акаунтів» на `/admin/settings`.

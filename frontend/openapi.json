@@ -2338,6 +2338,84 @@
         ]
       }
     },
+    "/api/v1/admin/settings/limits": {
+      "put": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Set Account Limits",
+        "description": "Per-account limits of interaction and auto-replies; they apply from the next step, no restart. Only the sent\nfields change; `null` returns a field to the server default. Owner only.",
+        "operationId": "set_account_limits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLimits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/plans": {
       "get": {
         "tags": [
@@ -20169,6 +20247,137 @@
         ],
         "title": "AccountEventType"
       },
+      "AccountLimits": {
+        "properties": {
+          "interaction_max_messages_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Max Messages Per Hour"
+          },
+          "interaction_max_messages_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Max Messages Per Day"
+          },
+          "interaction_max_new_dialogs_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Max New Dialogs Per Day"
+          },
+          "interaction_max_active_dialogs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Max Active Dialogs"
+          },
+          "interaction_max_messages_per_group_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interaction Max Messages Per Group Day",
+            "description": "Per group"
+          },
+          "auto_reply_max_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reply Max Per Hour"
+          },
+          "auto_reply_max_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reply Max Per Day"
+          }
+        },
+        "type": "object",
+        "title": "AccountLimits",
+        "description": "Per-account limits of interaction and auto-replies (owner decision 2026-11-10); null = back to the default."
+      },
+      "AccountLimitsOut": {
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Defaults"
+          },
+          "overridden": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Overridden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "values",
+          "defaults",
+          "overridden"
+        ],
+        "title": "AccountLimitsOut"
+      },
       "AccountOut": {
         "properties": {
           "id": {
@@ -35315,12 +35524,16 @@
           },
           "maintenance": {
             "$ref": "#/components/schemas/MaintenanceOut"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AccountLimitsOut"
           }
         },
         "type": "object",
         "required": [
           "announcement",
-          "maintenance"
+          "maintenance",
+          "limits"
         ],
         "title": "SettingsOut"
       },
