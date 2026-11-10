@@ -9,6 +9,7 @@ from app.api.v1 import (
     ai_chat,
     analytics,
     auth,
+    auto_replies,
     billing,
     campaigns,
     catalog,
@@ -43,6 +44,7 @@ router.include_router(account_access.router)
 router.include_router(ai_chat.router)
 router.include_router(ai.router)
 router.include_router(analytics.router)
+router.include_router(auto_replies.router)
 router.include_router(billing.router)
 router.include_router(campaigns.router)
 router.include_router(catalog.router)

@@ -69,6 +69,7 @@ class CampaignFields(BaseModel):
     ai_template_id: int | None = None
     ai_mode: CampaignAiMode | None = None
     ai_buffer: int | None = Field(default=None, ge=1, le=10)
+    auto_reply_template_id: int | None = Field(default=None, description="Auto-replies to private messages (ADR-038)")
 
     post_ids: list[int] | None = Field(default=None, max_length=200)
     account_ids: list[int] | None = Field(default=None, max_length=500)
@@ -179,6 +180,7 @@ class CampaignDetailOut(CampaignOut):
     activity_chat_ids: list[int] | None
     ai_template_id: int | None
     ai_buffer: int
+    auto_reply_template_id: int | None
     posts: list[CampaignPostOut]
     accounts: list[CampaignAccountOut]
     targets: list[CampaignTargetOut]

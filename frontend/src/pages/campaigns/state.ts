@@ -57,6 +57,7 @@ export type FormState = {
   idleActivity: boolean
   activityScope: Schemas['ActivityScope']
   activityReactionChance: string
+  autoReplyId: number | null // auto-reply template (ADR-038); null = the accounts do not answer
 }
 
 export const emptyForm = (timezone: string): FormState => ({
@@ -90,6 +91,7 @@ export const emptyForm = (timezone: string): FormState => ({
   idleActivity: false,
   activityScope: 'both',
   activityReactionChance: '15',
+  autoReplyId: null,
 })
 
 export const CRON_PRESETS = [
@@ -249,6 +251,7 @@ export function fromCampaign(c: CampaignDetail): FormState {
     idleActivity: c.idle_activity,
     activityScope: c.activity_scope,
     activityReactionChance: String(c.activity_reaction_chance),
+    autoReplyId: c.auto_reply_template_id,
   }
 }
 
@@ -298,6 +301,7 @@ export function toPayload(f: FormState): CampaignPayload {
     activity_scope: f.activityScope,
     activity_reaction_chance: num(f.activityReactionChance) ?? 15,
     activity_chat_ids: f.idleActivity && f.activityScope === 'selected' ? enabled.map((t) => t.chatId) : null,
+    auto_reply_template_id: f.autoReplyId,
   }
 }
 

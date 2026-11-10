@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     AccountChat,
     AiTemplate,
+    AutoReplyTemplate,
     Campaign,
     CampaignAccount,
     CampaignPost,
@@ -82,11 +83,12 @@ _PLAIN = {
     "activity_chat_ids",
     "ai_template_id",
     "ai_buffer",
+    "auto_reply_template_id",
 }
 # Fields where None is a real value (cleared); for the others None means "not given".
 _NULLABLE = {
     "run_at", "interval_seconds", "cron", "starts_at", "ends_at", "pause_min_seconds", "pause_max_seconds",
-    "activity_chat_ids", "ai_template_id",
+    "activity_chat_ids", "ai_template_id", "auto_reply_template_id",
 }  # fmt: skip
 _SCHEDULE_FIELDS = {"schedule_type", "run_at", "interval_seconds", "cron", "timezone", "starts_at", "ends_at"}
 _LISTS = {"post_ids", "account_ids", "targets"}
@@ -337,6 +339,10 @@ async def _check_ai(db: AsyncSession, campaign: Campaign, values: Mapping[str, A
         raise _fail(
             "ai_buffer must be between 1 and 10", "VALUE_OUT_OF_RANGE", field="ai_buffer", min=1, max=AI_BUFFER_MAX
         )
+    if values.get("auto_reply_template_id") is not None:
+        auto = await db.get(AutoReplyTemplate, values["auto_reply_template_id"])
+        if auto is None or auto.user_id != campaign.user_id:
+            raise CampaignError("Auto-reply template not found", code="AUTO_REPLY_NOT_FOUND", kind="not_found")
     mode = values.get("ai_mode") or campaign.ai_mode
     if mode != CampaignAiMode.OFF and template_id is None:
         raise CampaignError("Choose an AI template first", code="AI_TEMPLATE_REQUIRED")

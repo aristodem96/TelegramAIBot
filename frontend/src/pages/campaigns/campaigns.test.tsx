@@ -154,6 +154,11 @@ describe('form <-> API', () => {
     expect(toPayload(filled({ scheduleType: 'once', runAt: '' })).run_at).toBeNull() // start at once
   })
 
+  it('sends the auto-reply template, none by default (ADR-038)', () => {
+    expect(toPayload(filled()).auto_reply_template_id).toBeNull()
+    expect(toPayload(filled({ autoReplyId: 7 })).auto_reply_template_id).toBe(7)
+  })
+
   it('sends a fixed sender and a channel offset only where they apply', () => {
     const fixed = toPayload(filled({ senderMode: 'fixed' }))
     expect(fixed.targets).toEqual([

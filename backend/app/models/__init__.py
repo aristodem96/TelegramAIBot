@@ -1,5 +1,6 @@
 from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
+from app.models.auto_reply import AutoReply, AutoReplyTemplate
 from app.models.billing import Payment, Plan, Subscription
 from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
 from app.models.catalog import CatalogEntry
@@ -30,6 +31,8 @@ __all__ = [
     "AccountEvent",
     "AccountFolder",
     "AuditLog",
+    "AutoReply",
+    "AutoReplyTemplate",
     "Chat",
     "InteractionGroup",
     "InteractionMember",

@@ -10,7 +10,7 @@ export interface LegalText {
 }
 
 export const CONTACT_EMAIL = 'telebot.my@gmail.com'
-export const UPDATED = '2026-11-09'
+export const UPDATED = '2026-11-10'
 
 export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
   uk: {
@@ -109,6 +109,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
             'Кабінет: email, пароль у вигляді незворотного хешу (сам пароль ми не зберігаємо), дата прийняття умов. Якщо ви входите через Telegram — ваш Telegram ID, ім’я, username і фото, які передає офіційний віджет входу Telegram.',
             'Підключені акаунти Telegram: номер телефону, ім’я, username, статус Premium, країна, список чатів і папок, а також сесія Telegram, яка зберігається тільки в зашифрованому вигляді.',
             'Ваш контент: пости, медіафайли, шаблони, кампанії, історія й результати публікацій, переписка з AI-помічником.',
+            'Автовідповіді: коли людина пише вашому акаунту в особисті, а в кампанії ввімкнено автовідповідач, ми зберігаємо її ім’я, username, Telegram id, текст її останніх повідомлень і нашу відповідь — щоб відповісти один раз і показати вам це у «Вхідних».',
             'Технічні дані: IP-адреса й браузер під час входу і змін у кабінеті (журнал безпеки), cookie входу.',
             'Оплата: номер, сума й статус рахунку CryptoBot. Даних гаманців чи банківських карт ми не отримуємо.',
           ],
@@ -126,7 +127,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
           h: '4. Кому передаються дані',
           p: [
             'Telegram — дії, які ви доручили виконати від імені своїх акаунтів.',
-            'Anthropic (модель Claude) — текст вашого завдання для AI, а в AI-чаті кампаній також імена й username ваших акаунтів, назви чатів і постів. Номери телефонів і сесії не передаються.',
+            'Anthropic (модель Claude) — текст вашого завдання для AI, а в AI-чаті кампаній також імена й username ваших акаунтів, назви чатів і постів; для AI-автовідповідей — ім’я людини й текст її повідомлень; для гортання за персоною — інтереси персони й назви чатів акаунта. Номери телефонів і сесії не передаються.',
             'CryptoBot — сума й опис рахунку для оплати підписки.',
             'Хостинг-провайдер — зберігає сервер, на якому працює сервіс.',
             'Державним органам — лише якщо цього вимагає закон.',
@@ -262,6 +263,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
             'Workspace: e-mail, the password as an irreversible hash (we do not store the password itself), the date you accepted the terms. If you sign in with Telegram — your Telegram ID, name, username and photo passed by the official Telegram Login Widget.',
             'Connected Telegram accounts: phone number, name, username, Premium status, country, the list of chats and folders, and the Telegram session, which is stored only encrypted.',
             'Your content: posts, media files, templates, campaigns, the history and results of publications, conversations with the AI assistant.',
+            'Auto-replies: when someone messages your account privately and the campaign has an auto-reply, we keep their name, username, Telegram id, the text of their latest messages and our reply — to answer them once and show it to you in “Incoming”.',
             'Technical data: IP address and browser when you sign in and change things in the workspace (security log), the sign-in cookie.',
             'Payments: number, amount and status of the CryptoBot invoice. We do not receive wallet or bank card details.',
           ],
@@ -279,7 +281,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
           h: '4. Who data is shared with',
           p: [
             'Telegram — the actions you asked to perform on behalf of your accounts.',
-            'Anthropic (the Claude model) — the text of your AI task, and in the campaign AI chat also the names and usernames of your accounts and the titles of chats and posts. Phone numbers and sessions are not shared.',
+            'Anthropic (the Claude model) — the text of your AI task, and in the campaign AI chat also the names and usernames of your accounts and the titles of chats and posts; for AI auto-replies, the person’s first name and the text of their messages; for browsing by persona, the persona’s interests and the titles of the account’s chats. Phone numbers and sessions are not shared.',
             'CryptoBot — the amount and description of the invoice for a subscription payment.',
             'Hosting provider — keeps the server the service runs on.',
             'Public authorities — only when required by law.',
@@ -415,6 +417,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
             'Кабинет: email, пароль в виде необратимого хеша (сам пароль мы не храним), дата принятия условий. Если вы входите через Telegram — ваш Telegram ID, имя, username и фото, которые передаёт официальный виджет входа Telegram.',
             'Подключённые аккаунты Telegram: номер телефона, имя, username, статус Premium, страна, список чатов и папок, а также сессия Telegram, которая хранится только в зашифрованном виде.',
             'Ваш контент: посты, медиафайлы, шаблоны, кампании, история и результаты публикаций, переписка с AI-помощником.',
+            'Автоответы: когда человек пишет вашему аккаунту в личные, а в кампании включён автоответчик, мы храним его имя, username, Telegram id, текст его последних сообщений и наш ответ — чтобы ответить один раз и показать вам это во «Входящих».',
             'Технические данные: IP-адрес и браузер при входе и изменениях в кабинете (журнал безопасности), cookie входа.',
             'Оплата: номер, сумма и статус счёта CryptoBot. Данных кошельков или банковских карт мы не получаем.',
           ],
@@ -432,7 +435,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
           h: '4. Кому передаются данные',
           p: [
             'Telegram — действия, которые вы поручили выполнить от имени своих аккаунтов.',
-            'Anthropic (модель Claude) — текст вашего задания для AI, а в AI-чате кампаний также имена и username ваших аккаунтов, названия чатов и постов. Номера телефонов и сессии не передаются.',
+            'Anthropic (модель Claude) — текст вашего задания для AI, а в AI-чате кампаний также имена и username ваших аккаунтов, названия чатов и постов; для AI-автоответов — имя человека и текст его сообщений; для листания по персоне — интересы персоны и названия чатов аккаунта. Номера телефонов и сессии не передаются.',
             'CryptoBot — сумма и описание счёта для оплаты подписки.',
             'Хостинг-провайдер — хранит сервер, на котором работает сервис.',
             'Государственным органам — только если этого требует закон.',

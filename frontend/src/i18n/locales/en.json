@@ -36,7 +36,8 @@
     "faq": "FAQ",
     "settings": "Settings",
     "admin": "Admin",
-    "catalog": "Catalog"
+    "catalog": "Catalog",
+    "autoReplies": "Auto-replies"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -262,7 +263,15 @@
     "ENTRY_NO_TITLE": "Give the entry a title before publishing.",
     "NOT_PAUSED": "The account is not paused.",
     "PAUSED_BY_ADMIN": "The pause was set by the administration; only it can end it.",
-    "INVALID_BROWSE_SCOPE": "Unknown browsing scope."
+    "INVALID_BROWSE_SCOPE": "Unknown browsing scope.",
+    "POSTS_REQUIRED": "Choose at least one post to reply with.",
+    "INSTRUCTION_REQUIRED": "Write the instruction for the AI.",
+    "DELAY_RANGE": "The minimum delay is above the maximum.",
+    "TOO_MANY_POSTS": "At most {{max}} posts in a template.",
+    "INSTRUCTION_TOO_LONG": "The instruction is too long (up to {{max}} characters).",
+    "ABOUT_TOO_LONG": "The product description is too long (up to {{max}} characters).",
+    "AUTO_REPLY_NOT_FOUND": "Auto-reply template not found.",
+    "TEMPLATE_NAME_REQUIRED": "Enter the template name."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -803,7 +812,8 @@
         "edit": "Editing",
         "profile": "Account profiles",
         "persona": "Personas",
-        "interaction": "Account interaction"
+        "interaction": "Account interaction",
+        "auto_reply": "Auto-replies"
       },
       "times": "requests: {{count}}",
       "byDay": "By day"
@@ -1001,7 +1011,13 @@
     "loadOk": "Account {{account}} needs {{required}} per run ({{sends}} sends, pause up to {{pause}}). The interval is fine.",
     "runAtEmpty": "Right after “Start”",
     "startsAtEmpty": "Right after “Start”",
-    "endsAtEmpty": "No end: runs until you stop it"
+    "endsAtEmpty": "No end: runs until you stop it",
+    "autoReplyTitle": "Auto-reply",
+    "autoReply": "Auto-reply template",
+    "autoReplyHint": "While the campaign runs, its accounts answer people who message them privately — each person once.",
+    "autoReplyNone": "Do not answer",
+    "autoReplyManage": "Auto-reply templates →",
+    "autoReplyCreate": "Create an auto-reply template →"
   },
   "campaignView": {
     "new": "New campaign",
@@ -2493,7 +2509,8 @@
       "interaction": "A group of accounts that message each other, react and browse chats and channels. AI writes the replies according to each account’s persona. It makes accounts look alive.",
       "analytics": "How much was sent, and where and why it failed: by account, chat and campaign. The level of detail and CSV export depend on your plan.",
       "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
-      "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login."
+      "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login.",
+      "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got."
     },
     "flowTitle": "The path from an account to a running campaign",
     "flowIntro": "This is how a typical launch goes. Every step has its own menu section.",
@@ -2846,5 +2863,72 @@
     "contactTitle": "Contact",
     "contactText": "Questions about the service, payments, these documents or your data — write to",
     "home": "Home"
+  },
+  "autoReplies": {
+    "title": "Auto-replies",
+    "subtitle": "Accounts answer people who message them privately while a campaign runs. The template is picked in the campaign (step “Options”).",
+    "tabs": {
+      "templates": "Templates",
+      "incoming": "Incoming"
+    },
+    "templatesTitle": "Auto-reply templates",
+    "templatesHint": "An account answers each person once — then you take over. Bots, your own accounts and (optionally) contacts are not answered.",
+    "create": "New template",
+    "empty": "No templates yet. Create one and pick it in a campaign.",
+    "newTitle": "New auto-reply template",
+    "editTitle": "Auto-reply template",
+    "dialogHint": "The reply comes a few minutes after the person’s message, with “typing…” — like from a real person.",
+    "name": "Name",
+    "mode": "What to answer",
+    "modes": {
+      "text": "Ready text",
+      "textHint": "One of your posts (with Premium emoji and media). Several — at random.",
+      "ai": "AI by instruction",
+      "aiHint": "The AI reads what the person wrote and answers by your instruction."
+    },
+    "searchPosts": "Search posts",
+    "noPosts": "No posts found.",
+    "newPost": "Create a post",
+    "mediaOnly": "(media only)",
+    "postsHint": "{{count}} of {{max}} chosen. Accounts without Premium send regular emoji instead of Premium ones.",
+    "instruction": "Instruction for the AI",
+    "instructionPlaceholder": "E.g.: thank for the interest, answer questions briefly and invite to write to the manager @manager",
+    "about": "About the product (optional)",
+    "aboutPlaceholder": "What you offer, prices, terms — the AI relies only on this and invents nothing",
+    "aiCost": "Each AI reply is one AI request of the plan.",
+    "delayMin": "Delay from, min",
+    "delayMax": "to, min",
+    "delayHint": "How long to wait after the person’s message (random within these bounds).",
+    "delayRange": "after {{min}}–{{max}} min",
+    "skipContacts": "Do not answer the account’s contacts",
+    "skipContactsHint": "People in the account’s address book know you; they need no auto-reply.",
+    "postsCount": "posts: {{count}}",
+    "usedIn": "campaigns: {{count}}",
+    "replies24h": "replies in 24 h: {{count}}",
+    "deleteConfirm": "Delete the template “{{name}}”? Campaigns using it stop answering.",
+    "delete": "Delete “{{name}}”",
+    "incomingTitle": "Who wrote to the accounts",
+    "incomingHint": "People the accounts answered (or why not). These are your leads — continue the chat in Telegram.",
+    "search": "Name, @username or text",
+    "status": "Status",
+    "allStatuses": "All",
+    "statuses": {
+      "sent": "Answered",
+      "skipped": "Skipped",
+      "failed": "Failed"
+    },
+    "noIncoming": "Nobody answered yet.",
+    "noName": "No name",
+    "byAccount": "account {{name}}",
+    "reasons": {
+      "STOP_WORD": "the reply has a forbidden word",
+      "NO_POST": "the template’s posts were deleted",
+      "PLAN_LIMIT": "the plan’s AI requests are used up",
+      "SUBSCRIPTION_EXPIRED": "the subscription has ended",
+      "FEATURE_RESTRICTED": "AI is restricted by the administration",
+      "USERISBLOCKED": "the person blocked the account",
+      "USERPRIVACYRESTRICTED": "the person’s privacy settings",
+      "INPUTUSERDEACTIVATED": "the person’s account was deleted"
+    }
   }
 }

@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 import { DateTimePicker, type Preset } from '@/components/DateTimePicker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { addMinutes, nextDayAt } from '@/lib/wallTime'
+import { useAutoReplyTemplates } from '@/pages/autoReplies/queries'
 
 import { Check, Choices, Field } from './fields'
 import { LoadNotice } from './LoadNotice'
@@ -117,6 +119,31 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
   )
 }
 
+/** The auto-reply template of the campaign (ADR-038): its accounts answer private messages while it runs. */
+function AutoReplySection({ form, set }: StepProps) {
+  const { t } = useTranslation()
+  const templates = useAutoReplyTemplates()
+  const items = templates.data ?? []
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="text-sm font-medium">{t('campaignForm.autoReplyTitle')}</h3>
+      <Field label={t('campaignForm.autoReply')} htmlFor="c-autoreply" hint={t('campaignForm.autoReplyHint')} className="max-w-md">
+        <Select id="c-autoreply" value={form.autoReplyId ?? ''} onChange={(e) => set({ autoReplyId: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">{t('campaignForm.autoReplyNone')}</option>
+          {items.map((tpl) => (
+            <option key={tpl.id} value={tpl.id}>
+              {tpl.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Link to="/auto-replies" className="text-xs text-primary hover:underline">
+        {items.length ? t('campaignForm.autoReplyManage') : t('campaignForm.autoReplyCreate')}
+      </Link>
+    </section>
+  )
+}
+
 export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
   const comments = form.targetMode !== 'groups'
@@ -184,6 +211,8 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
           </div>
         )}
       </section>
+
+      <AutoReplySection form={form} set={set} />
     </div>
   )
 }

@@ -2143,6 +2143,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auto-replies/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Auto Reply Templates */
+        get: operations["list_auto_reply_templates"];
+        put?: never;
+        /**
+         * Create Auto Reply Template
+         * @description A text template needs posts (`POSTS_REQUIRED`), an AI one an instruction (`INSTRUCTION_REQUIRED`).
+         */
+        post: operations["create_auto_reply_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auto-replies/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Auto Reply Template
+         * @description Campaigns that used it stop answering; the journal stays.
+         */
+        delete: operations["delete_auto_reply_template"];
+        options?: never;
+        head?: never;
+        /** Update Auto Reply Template */
+        patch: operations["update_auto_reply_template"];
+        trace?: never;
+    };
+    "/api/v1/auto-replies/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auto Reply Log
+         * @description People the accounts answered, newest first.
+         */
+        get: operations["auto_reply_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/plans": {
         parameters: {
             query?: never;
@@ -4674,6 +4736,142 @@ export interface components {
             /** Ip */
             ip: string | null;
         };
+        /**
+         * AutoReplyMode
+         * @description What an auto-reply template answers with (ADR-038).
+         * @enum {string}
+         */
+        AutoReplyMode: "text" | "ai";
+        /**
+         * AutoReplyOut
+         * @description One answered person (the journal, "Incoming").
+         */
+        AutoReplyOut: {
+            /** Id */
+            id: number;
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string | null;
+            /** Template Id */
+            template_id: number | null;
+            /** Template Name */
+            template_name: string | null;
+            /** Campaign Id */
+            campaign_id: number | null;
+            /** Campaign Name */
+            campaign_name: string | null;
+            /** Peer Tg Id */
+            peer_tg_id: string;
+            /** Peer Name */
+            peer_name: string | null;
+            /** Peer Username */
+            peer_username: string | null;
+            /** Incoming Text */
+            incoming_text: string | null;
+            /** Reply Text */
+            reply_text: string | null;
+            status: components["schemas"]["AutoReplyStatus"];
+            /** Error Code */
+            error_code: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * AutoReplyStatus
+         * @enum {string}
+         */
+        AutoReplyStatus: "sent" | "failed" | "skipped";
+        /** AutoReplyTemplateIn */
+        AutoReplyTemplateIn: {
+            /** Name */
+            name: string;
+            /** @default text */
+            mode: components["schemas"]["AutoReplyMode"];
+            /**
+             * Post Ids
+             * @description Text mode: one of them at random
+             */
+            post_ids?: number[];
+            /**
+             * Instruction
+             * @description AI mode: what to answer
+             */
+            instruction?: string | null;
+            /**
+             * About
+             * @description AI mode: the product the answers rely on
+             */
+            about?: string | null;
+            /**
+             * Delay Min Seconds
+             * @default 60
+             */
+            delay_min_seconds: number;
+            /**
+             * Delay Max Seconds
+             * @default 240
+             */
+            delay_max_seconds: number;
+            /**
+             * Skip Contacts
+             * @default true
+             */
+            skip_contacts: boolean;
+        };
+        /** AutoReplyTemplateOut */
+        AutoReplyTemplateOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            mode: components["schemas"]["AutoReplyMode"];
+            /** Post Ids */
+            post_ids: number[];
+            /** Instruction */
+            instruction: string | null;
+            /** About */
+            about: string | null;
+            /** Delay Min Seconds */
+            delay_min_seconds: number;
+            /** Delay Max Seconds */
+            delay_max_seconds: number;
+            /** Skip Contacts */
+            skip_contacts: boolean;
+            /** Campaigns */
+            campaigns: number;
+            /** Replies 24H */
+            replies_24h: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * AutoReplyTemplateUpdate
+         * @description Only the sent fields change.
+         */
+        AutoReplyTemplateUpdate: {
+            /** Name */
+            name?: string | null;
+            mode?: components["schemas"]["AutoReplyMode"] | null;
+            /** Post Ids */
+            post_ids?: number[] | null;
+            /** Instruction */
+            instruction?: string | null;
+            /** About */
+            about?: string | null;
+            /** Delay Min Seconds */
+            delay_min_seconds?: number | null;
+            /** Delay Max Seconds */
+            delay_max_seconds?: number | null;
+            /** Skip Contacts */
+            skip_contacts?: boolean | null;
+        };
         /** BatchCreate */
         BatchCreate: {
             /** Account Ids */
@@ -4892,6 +5090,11 @@ export interface components {
             ai_mode?: components["schemas"]["CampaignAiMode"] | null;
             /** Ai Buffer */
             ai_buffer?: number | null;
+            /**
+             * Auto Reply Template Id
+             * @description Auto-replies to private messages (ADR-038)
+             */
+            auto_reply_template_id?: number | null;
             /** Post Ids */
             post_ids?: number[] | null;
             /** Account Ids */
@@ -4974,6 +5177,8 @@ export interface components {
             ai_template_id: number | null;
             /** Ai Buffer */
             ai_buffer: number;
+            /** Auto Reply Template Id */
+            auto_reply_template_id: number | null;
             /** Posts */
             posts: components["schemas"]["CampaignPostOut"][];
             /** Accounts */
@@ -5184,6 +5389,11 @@ export interface components {
             ai_mode?: components["schemas"]["CampaignAiMode"] | null;
             /** Ai Buffer */
             ai_buffer?: number | null;
+            /**
+             * Auto Reply Template Id
+             * @description Auto-replies to private messages (ADR-038)
+             */
+            auto_reply_template_id?: number | null;
             /** Post Ids */
             post_ids?: number[] | null;
             /** Account Ids */
@@ -6974,6 +7184,17 @@ export interface components {
         Page_AuditOut_: {
             /** Items */
             items: components["schemas"]["AuditOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[AutoReplyOut] */
+        Page_AutoReplyOut_: {
+            /** Items */
+            items: components["schemas"]["AutoReplyOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -16193,6 +16414,303 @@ export interface operations {
                 };
                 content: {
                     "text/csv": unknown;
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_auto_reply_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoReplyTemplateOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_auto_reply_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoReplyTemplateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoReplyTemplateOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_auto_reply_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_auto_reply_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoReplyTemplateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoReplyTemplateOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    auto_reply_log: {
+        parameters: {
+            query?: {
+                account_id?: number | null;
+                status?: components["schemas"]["AutoReplyStatus"] | null;
+                /** @description Name, @username or text */
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AutoReplyOut_"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

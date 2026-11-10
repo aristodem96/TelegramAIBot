@@ -15,4 +15,5 @@
 - [Ліміти Telegram](docs/05-telegram-limits.md)
 - Модулі: [акаунти](docs/modules/accounts.md) · [постинг і валідація](docs/modules/posting.md) ·
   [AI](docs/modules/ai.md) · [аналітика](docs/modules/analytics.md) · [білінг](docs/modules/billing.md) ·
-  [веб-панель](docs/modules/web-panel.md) · [адмінка](docs/modules/admin.md)
+  [веб-панель](docs/modules/web-panel.md) · [адмінка](docs/modules/admin.md) ·
+  [автовідповідач](docs/modules/auto-reply.md)

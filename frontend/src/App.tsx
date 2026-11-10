@@ -46,6 +46,7 @@ const CampaignChatPage = page(() => import('@/pages/campaigns/CampaignChatPage')
 const CampaignFormPage = page(() => import('@/pages/campaigns/CampaignForm'), 'CampaignFormPage')
 const CampaignPage = page(() => import('@/pages/campaigns/CampaignPage'), 'CampaignPage')
 const CampaignsPage = page(() => import('@/pages/campaigns/CampaignsPage'), 'CampaignsPage')
+const AutoRepliesPage = page(() => import('@/pages/autoReplies/AutoRepliesPage'), 'AutoRepliesPage')
 const ChatsPage = page(() => import('@/pages/chats/ChatsPage'), 'ChatsPage')
 const DashboardPage = page(() => import('@/pages/DashboardPage'), 'DashboardPage')
 const FaqPage = page(() => import('@/pages/FaqPage'), 'FaqPage')
@@ -121,6 +122,7 @@ export default function App() {
             <Route path="posts/:id" element={<PostEditorPage />} />
             <Route path="ai" element={<AiPage />} />
             <Route path="campaigns" element={<CampaignsPage />} />
+            <Route path="auto-replies" element={<AutoRepliesPage />} />
             <Route path="campaigns/new" element={<CampaignFormPage />} />
             <Route path="campaigns/ai" element={<CampaignChatPage />} />
             <Route path="campaigns/ai/:chatId" element={<CampaignChatPage />} />

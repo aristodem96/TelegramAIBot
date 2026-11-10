@@ -22,6 +22,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import random
 import socket
 import time
 from datetime import UTC, datetime, timedelta
@@ -35,7 +36,17 @@ from telethon import errors as tg_errors
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory
-from app.models import Campaign, CatalogEntry, JoinItem, OwnerTask, OwnerTaskItem, ProfileItem, Publication, TgAccount
+from app.models import (
+    AutoReplyTemplate,
+    Campaign,
+    CatalogEntry,
+    JoinItem,
+    OwnerTask,
+    OwnerTaskItem,
+    ProfileItem,
+    Publication,
+    TgAccount,
+)
 from app.models.enums import (
     AccountEventType,
     AccountStatus,
@@ -48,6 +59,7 @@ from app.models.enums import (
 from app.services import catalog
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.analytics.problems import reconcile as reconcile_problems
+from app.services.auto_reply import runner as auto_reply
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
 from app.services.billing.payments import pending_payments, sync_invoices
@@ -269,6 +281,66 @@ async def saved_import(ctx: dict[str, Any], result_id: str) -> str:
             return f"failed {type(exc).__name__}"
         await store.finish("saved_import", result_id, post_id=post.id)
         return f"post {post.id}"
+
+
+async def auto_reply_scan(ctx: dict[str, Any], account_id: int) -> str:
+    """Answer the account's unread private chats with its campaign's auto-reply template (ADR-038)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        assignment = (await auto_reply.assignments(db)).get(account_id)
+        account = await db.get(TgAccount, account_id)
+        template = await db.get(AutoReplyTemplate, assignment.template_id) if assignment else None
+        if assignment is None or account is None or template is None:
+            return "no template"
+        if account.paused_until and account.paused_until > _now():
+            return "account paused"
+        await db.commit()  # no DB connection is held while waiting for the account
+        try:
+            async with pool.client(account, keep_alive=True) as client:
+                result = await auto_reply.scan(db, client, account, template, assignment.campaign_id,
+                                               ai_semaphore=ctx["ai_semaphore"])  # fmt: skip
+        except AccountBusy:
+            return "busy"  # the next tick checks it again
+        except tg_errors.FloodWaitError as exc:
+            await ctx["redis"].set(auto_reply_key(account_id), 1, ex=exc.seconds + 60)
+            return f"flood wait {exc.seconds} s"
+        except (tg_errors.PeerFloodError, tg_errors.UserRestrictedError) as exc:
+            await db.rollback()
+            account = await db.get(TgAccount, account_id)
+            assert account is not None
+            code = "PEER_FLOOD" if isinstance(exc, tg_errors.PeerFloodError) else "ACCOUNT_RESTRICTED"
+            account.status = AccountStatus.PAUSED
+            account.paused_until = _now() + timedelta(hours=get_settings().spam_pause_hours)
+            account.last_error = code
+            account_event(db, account.id, AccountEventType.ERROR, code=code, during="auto_reply")
+            await db.commit()
+            await enqueue_spam_check(ctx["redis"], account.id, "auto_reply")
+            return f"restricted {code}"
+        except DEAD_SESSION_ERRORS as exc:
+            await db.rollback()
+            await mark_dead(account_id, exc)
+            await pool.forget(account_id)
+            return f"dead {type(exc).__name__}"
+    return f"sent={result.sent} skipped={result.skipped} failed={result.failed} waiting={result.waiting}"
+
+
+def auto_reply_key(account_id: int) -> str:
+    """Set while the account's next auto-reply check is not due yet."""
+    return f"auto_reply:next:{account_id}"
+
+
+async def _auto_reply_tick(ctx: dict[str, Any], db: Any, now: datetime) -> int:
+    """Queue a check of every answering account every AUTO_REPLY_SCAN_MIN..MAX seconds (spread, ADR-038)."""
+    settings = get_settings()
+    queued = 0
+    for account_id in await auto_reply.assignments(db):
+        low = settings.auto_reply_scan_min_seconds
+        pause = random.randint(low, max(low, settings.auto_reply_scan_max_seconds))
+        if not await ctx["redis"].set(auto_reply_key(account_id), 1, ex=pause, nx=True):
+            continue
+        job_id = f"auto_reply:{account_id}:{int(now.timestamp())}"
+        queued += await ctx["redis"].enqueue_job("auto_reply_scan", account_id, _job_id=job_id) is not None
+    return queued
 
 
 async def account_access(ctx: dict[str, Any], kind: str, result_id: str) -> str:
@@ -636,6 +708,8 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
 
         await _owner_tasks_tick(ctx, db, now)
 
+        if not paused:  # maintenance stops answering too (ADR-027)
+            await _auto_reply_tick(ctx, db, now)
         due_members = [] if paused else await interaction_scheduler.due_members(db, now)
         await db.commit()  # leases are saved before the jobs can start
         for member_id in due_members:
@@ -729,6 +803,7 @@ class WorkerSettings:
         func(owner_task_prepare, timeout=1800),
         func(catalog_check, timeout=1800),
         owner_task_item,
+        auto_reply_scan,
     ]
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),

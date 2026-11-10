@@ -188,6 +188,7 @@ async def _detail(db: Db, campaign_id: int) -> CampaignDetailOut:
         activity_reaction_chance=c.activity_reaction_chance,
         activity_chat_ids=c.activity_chat_ids,
         ai_template_id=c.ai_template_id,
+        auto_reply_template_id=c.auto_reply_template_id,
         ai_buffer=c.ai_buffer,
         posts=[
             CampaignPostOut(

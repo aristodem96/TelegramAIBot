@@ -301,3 +301,16 @@ class CatalogKind(StrEnum):
     CHANNEL = "channel"
     FOLDER = "folder"
     UNKNOWN = "unknown"
+
+
+class AutoReplyMode(StrEnum):
+    """What an auto-reply template answers with (ADR-038)."""
+
+    TEXT = "text"  # one of the chosen posts (Premium emoji and media as in the editor)
+    AI = "ai"  # written by the AI from the template's instruction and the person's message
+
+
+class AutoReplyStatus(StrEnum):
+    SENT = "sent"
+    FAILED = "failed"  # Telegram refused: the person is not answered again
+    SKIPPED = "skipped"  # not sent on purpose (AI limit of the plan, stop word): not answered again either

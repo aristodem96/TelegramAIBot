@@ -135,6 +135,12 @@ class Settings(BaseSettings):
     interaction_enabled: bool = True
     interaction_max_messages_per_hour: int = Field(default=8, ge=0)  # per account, VERIFY
     interaction_max_messages_per_day: int = Field(default=30, ge=0)  # per account (owner decision 2026-11-06)
+    # Auto-replies (ADR-038): how often an account's unread private chats are checked, and replies per account.
+    auto_reply_scan_min_seconds: int = Field(default=60, ge=10)
+    auto_reply_scan_max_seconds: int = Field(default=180, ge=10)
+    auto_reply_max_per_hour: int = Field(default=20, ge=0)
+    auto_reply_max_per_day: int = Field(default=100, ge=0)
+    auto_reply_dialogs: int = Field(default=30, ge=1, le=100)  # latest dialogs looked at per check
     interaction_max_new_dialogs_per_day: int = Field(default=5, ge=0)  # per account (owner decision 2026-11-06)
     interaction_max_messages_per_group_day: int = Field(default=1500, ge=0)
     interaction_max_active_dialogs: int = Field(default=3, ge=1)  # per account at the same time

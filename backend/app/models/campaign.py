@@ -59,6 +59,10 @@ class Campaign(TimestampMixin, Base):
 
     # AI generation (ADR-015): a fresh post from the template for every run, `ai_buffer` posts prepared ahead.
     ai_template_id: Mapped[int | None] = mapped_column(ForeignKey("ai_templates.id", ondelete="SET NULL"))
+    # Auto-replies to private messages while the campaign runs (ADR-038).
+    auto_reply_template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("auto_reply_templates.id", ondelete="SET NULL")
+    )
     ai_mode: Mapped[CampaignAiMode] = mapped_column(
         str_enum(CampaignAiMode), default=CampaignAiMode.OFF, server_default=CampaignAiMode.OFF.value
     )
