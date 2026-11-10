@@ -2618,6 +2618,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chats/grouped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chats Grouped
+         * @description One row per chat with the user's accounts in it (the same filters as the list per account) and its activity.
+         */
+        get: operations["list_chats_grouped"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/activity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Activity Check
+         * @description Measure members and messages of the last 24 hours of the chosen chats (ADR-039). Each chat is measured by a
+         *     working account of the user that is in it; the numbers land on the chats, the progress is polled.
+         */
+        post: operations["start_activity_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/activity-check/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity Check */
+        get: operations["get_activity_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chats/folders": {
         parameters: {
             query?: never;
@@ -3946,6 +4004,30 @@ export interface components {
             id: number;
             /** Code */
             code: string;
+        };
+        /** ActivityCheckIn */
+        ActivityCheckIn: {
+            /** Chat Ids */
+            chat_ids: number[];
+        };
+        /** ActivityCheckOut */
+        ActivityCheckOut: {
+            /** Id */
+            id: string;
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /** Missing */
+            missing: number[];
+            /** Errors */
+            errors: {
+                [key: string]: number;
+            };
+            /** Finished */
+            finished: boolean;
         };
         /**
          * ActivityScope
@@ -5577,6 +5659,36 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * ChatAccountOut
+         * @description One account of the user in the chat (the list per chat).
+         */
+        ChatAccountOut: {
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string;
+            /** Is Member */
+            is_member: boolean;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Can Write */
+            can_write: boolean | null;
+            /** Is Excluded */
+            is_excluded: boolean;
+            /** Excluded Reason */
+            excluded_reason: string | null;
+            /** Consecutive Errors */
+            consecutive_errors: number;
+            /** Write Forbidden Errors */
+            write_forbidden_errors: number;
+            /** Is Problem */
+            is_problem: boolean;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Folders */
+            folders: components["schemas"]["FolderRef"][];
+        };
         /** ChatAccountStatsOut */
         ChatAccountStatsOut: {
             /** Account Id */
@@ -5639,6 +5751,33 @@ export interface components {
             chat_id: number;
             /** Code */
             code: string;
+        };
+        /**
+         * ChatGroupOut
+         * @description One chat with the user's accounts in it (no row per account) and its activity (ADR-039).
+         */
+        ChatGroupOut: {
+            /** Chat Id */
+            chat_id: number;
+            /** Tg Chat Id */
+            tg_chat_id: number;
+            type: components["schemas"]["ChatType"];
+            /** Title */
+            title: string;
+            /** Username */
+            username: string | null;
+            /** Members Count */
+            members_count: number | null;
+            /** Slowmode Seconds */
+            slowmode_seconds: number;
+            /** Has Comments */
+            has_comments: boolean;
+            /** Messages 24H */
+            messages_24h: number | null;
+            /** Activity Checked At */
+            activity_checked_at: string | null;
+            /** Accounts */
+            accounts: components["schemas"]["ChatAccountOut"][];
         };
         /**
          * ChatLinkOut
@@ -7291,6 +7430,17 @@ export interface components {
         Page_CampaignStatsOut_: {
             /** Items */
             items: components["schemas"]["CampaignStatsOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[ChatGroupOut] */
+        Page_ChatGroupOut_: {
+            /** Items */
+            items: components["schemas"]["ChatGroupOut"][];
             /** Total */
             total: number;
             /** Limit */
@@ -18155,6 +18305,195 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_ChatLinkOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_chats_grouped: {
+        parameters: {
+            query?: {
+                account_id?: number[] | null;
+                type?: components["schemas"]["ChatType"][] | null;
+                folder_id?: number | null;
+                state?: string | null;
+                can_write?: boolean | null;
+                q?: string | null;
+                /** @description By the last activity check and the thresholds below */
+                activity?: string | null;
+                /** @description Messages a day from which a chat is alive */
+                alive_from?: number;
+                /** @description Fewer members = dead */
+                min_members?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ChatGroupOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_activity_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityCheckOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_activity_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityCheckOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

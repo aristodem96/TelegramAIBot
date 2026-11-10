@@ -81,3 +81,50 @@ class ChatActionResult(BaseModel):
 
     done: list[ChatRef]
     skipped: list[ChatActionSkipped]
+
+
+class ChatAccountOut(BaseModel):
+    """One account of the user in the chat (the list per chat)."""
+
+    account_id: int
+    account_name: str
+    is_member: bool
+    is_admin: bool
+    can_write: bool | None
+    is_excluded: bool
+    excluded_reason: str | None
+    consecutive_errors: int
+    write_forbidden_errors: int
+    is_problem: bool
+    last_success_at: datetime | None
+    folders: list[FolderRef]
+
+
+class ChatGroupOut(BaseModel):
+    """One chat with the user's accounts in it (no row per account) and its activity (ADR-039)."""
+
+    chat_id: int
+    tg_chat_id: int
+    type: ChatType
+    title: str
+    username: str | None
+    members_count: int | None
+    slowmode_seconds: int
+    has_comments: bool
+    messages_24h: int | None  # posts for a channel; null = not checked yet
+    activity_checked_at: datetime | None
+    accounts: list[ChatAccountOut]  # the accounts that match the filters
+
+
+class ActivityCheckIn(BaseModel):
+    chat_ids: list[int] = Field(min_length=1, max_length=300)
+
+
+class ActivityCheckOut(ApiModel):
+    id: str
+    total: int  # chats that will be measured
+    done: int
+    failed: int
+    missing: list[int]  # chats no working account of the user is in (not measured)
+    errors: dict[str, int]  # code -> chats
+    finished: bool

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -6,6 +7,10 @@ import { updateUser } from '@/auth/store'
 
 type Schemas = components['schemas']
 export type ChatLink = Schemas['ChatLinkOut']
+export type ChatGroup = Schemas['ChatGroupOut']
+export type ChatAccount = Schemas['ChatAccountOut']
+export type ActivityCheck = Schemas['ActivityCheckOut']
+export type ActivityFilter = 'alive' | 'quiet' | 'dead' | 'unchecked'
 export type ChatActionKind = Schemas['ChatActionRequest']['action']
 export type ChatState = 'active' | 'excluded' | 'problem' | 'left'
 
@@ -55,4 +60,47 @@ export function useAutoLeave() {
       unwrap(await api.PATCH('/api/v1/me', { body: { auto_leave_forbidden_chats: enabled } })),
     onSuccess: (user) => updateUser(user),
   })
+}
+
+export type ChatGroupFilters = Omit<ChatFilters, 'limit' | 'offset'> & {
+  activity?: ActivityFilter
+  alive_from?: number
+  min_members?: number
+  limit: number
+  offset: number
+}
+
+/** One row per chat with the user's accounts in it (ADR-039). */
+export function useChatGroups(filters: ChatGroupFilters, fast: boolean) {
+  return useQuery({
+    queryKey: [...KEY, 'grouped', filters],
+    queryFn: async () => unwrap(await api.GET('/api/v1/chats/grouped', { params: { query: filters } })),
+    refetchInterval: fast ? 3000 : 15000,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useStartActivityCheck() {
+  return useMutation({
+    mutationFn: async (chatIds: number[]) =>
+      unwrap(await api.POST('/api/v1/chats/activity-check', { body: { chat_ids: chatIds } })),
+  })
+}
+
+/** The progress of an activity check, polled until it finishes; then the chat lists are refreshed once
+ * (not from inside the query itself: invalidating it there would cancel the fetch and loop). */
+export function useActivityCheck(id: string | null) {
+  const client = useQueryClient()
+  const query = useQuery({
+    queryKey: ['chat-activity', id],
+    enabled: id !== null,
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/chats/activity-check/{check_id}', { params: { path: { check_id: id as string } } })),
+    refetchInterval: (q) => (q.state.data?.finished ? false : 2000),
+  })
+  const finished = query.data?.finished === true
+  useEffect(() => {
+    if (finished) void client.invalidateQueries({ queryKey: KEY })
+  }, [finished, client])
+  return query
 }

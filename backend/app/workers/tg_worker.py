@@ -74,8 +74,8 @@ from app.services.posting.planner import due_campaigns, fallback_publication, pl
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import maintenance_on
+from app.services.telegram import chat_activity, profiles
 from app.services.telegram import imports as account_imports
-from app.services.telegram import profiles
 from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
@@ -341,6 +341,50 @@ async def _auto_reply_tick(ctx: dict[str, Any], db: Any, now: datetime) -> int:
         job_id = f"auto_reply:{account_id}:{int(now.timestamp())}"
         queued += await ctx["redis"].enqueue_job("auto_reply_scan", account_id, _job_id=job_id) is not None
     return queued
+
+
+async def chat_activity_check(ctx: dict[str, Any], check_id: str) -> str:
+    """Measure the chats of an activity check (ADR-039): each account goes through its chats, accounts side by side."""
+    pool: ClientPool = ctx["pool"]
+    store = chat_activity.CheckStore(ctx["redis"])
+    state = await store.get(check_id)
+    if state is None:
+        return "expired"
+    by_account: dict[int, list[int]] = {}
+    for account_id, chat_id in state.pairs:
+        by_account.setdefault(account_id, []).append(chat_id)
+    lock = asyncio.Lock()
+
+    async def one(account_id: int, chat_ids: list[int]) -> None:
+        async with SessionFactory() as db:
+            account = await db.get(TgAccount, account_id)
+            code = None
+            try:
+                if account is None:
+                    code = "NOT_FOUND"
+                else:
+                    async with pool.client(account) as client:
+                        await chat_activity.run_account(db, store, check_id, client, account_id, chat_ids, lock=lock)
+                    return
+            except AccountBusy:
+                code = "ACCOUNT_BUSY"
+            except DEAD_SESSION_ERRORS:
+                code = "ACCOUNT_DEAD"
+            except Exception:  # noqa: BLE001 - network trouble: this account's chats fail, the others go on
+                log.exception("Activity check %s, account %s", check_id, account_id)
+                code = "NETWORK"
+            async with lock:
+                current = await store.get(check_id)
+                if current is not None:
+                    left = current.total - current.done - current.failed
+                    current.failed += min(len(chat_ids), left)
+                    current.errors[code] = current.errors.get(code, 0) + min(len(chat_ids), left)
+                    current.finished = current.done + current.failed >= current.total
+                    await store.save(current)
+
+    await asyncio.gather(*(one(a, c) for a, c in by_account.items()))
+    final = await store.get(check_id)
+    return f"done={final.done if final else '?'} failed={final.failed if final else '?'}"
 
 
 async def account_access(ctx: dict[str, Any], kind: str, result_id: str) -> str:
@@ -804,6 +848,7 @@ class WorkerSettings:
         func(catalog_check, timeout=1800),
         owner_task_item,
         auto_reply_scan,
+        func(chat_activity_check, timeout=1800),
     ]
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),

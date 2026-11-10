@@ -11,9 +11,24 @@ import { poolView, suggestLeave, writeView } from './state'
 
 const page = (items: unknown[]) => json(200, { items, total: items.length, limit: 50, offset: 0 })
 
-const chat = (over: Record<string, unknown> = {}) => ({
+const member = (over: Record<string, unknown> = {}) => ({
   account_id: 1,
   account_name: 'Alice',
+  is_member: true,
+  is_admin: false,
+  can_write: true,
+  is_excluded: false,
+  excluded_reason: null,
+  consecutive_errors: 0,
+  write_forbidden_errors: 0,
+  is_problem: false,
+  last_success_at: null,
+  folders: [{ id: 5, title: 'Work' }],
+  ...over,
+})
+
+/** One chat (one row) with the user's accounts in it. */
+const chat = (over: Record<string, unknown> = {}, accounts: Record<string, unknown>[] = [{}]) => ({
   chat_id: 10,
   tg_chat_id: -1001,
   type: 'supergroup',
@@ -22,24 +37,14 @@ const chat = (over: Record<string, unknown> = {}) => ({
   members_count: 1200,
   slowmode_seconds: 0,
   has_comments: false,
-  is_member: true,
-  is_admin: false,
-  can_write: true,
-  rights: { send_text: true },
-  is_excluded: false,
-  excluded_reason: null,
-  excluded_at: null,
-  consecutive_errors: 0,
-  write_forbidden_errors: 0,
-  is_problem: false,
-  last_success_at: null,
-  last_error_at: null,
-  folders: [{ id: 5, title: 'Work' }],
+  messages_24h: null,
+  activity_checked_at: null,
+  accounts: accounts.map(member),
   ...over,
 })
 
 const routes = (items: unknown[], extra: Parameters<typeof mockApi>[0] = {}) => ({
-  'GET /api/v1/chats': () => page(items),
+  'GET /api/v1/chats/grouped': () => page(items),
   'GET /api/v1/chats/folders': () => json(200, []),
   'GET /api/v1/accounts': () => page([account()]),
   ...extra,
@@ -79,15 +84,66 @@ describe('chats page', () => {
     mockApi(
       routes([
         chat(),
-        chat({ chat_id: 11, title: 'Silent', can_write: false, is_excluded: true, excluded_reason: 'muted', folders: [] }),
+        chat({ chat_id: 11, title: 'Silent' }, [{ can_write: false, is_excluded: true, excluded_reason: 'muted', folders: [] }]),
       ]),
     )
     renderApp(<ChatsPage />)
     expect((await screen.findAllByText('Crypto Chat')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Work').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Cannot write').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Excluded').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('muted').length).toBeGreaterThan(0)
+    const excluded = screen.getAllByRole('link', { name: /Alice/ }).find((a) => a.title.includes('muted'))!
+    expect(excluded.title).toContain('Excluded') // the account's state and reason are in its chip
+    expect(excluded.title).toContain('Cannot write')
+  })
+
+  it('shows one row per chat with every account in it', async () => {
+    mockApi(routes([chat({}, [{}, { account_id: 2, account_name: 'Bob', is_problem: true, consecutive_errors: 4 }])]))
+    renderApp(<ChatsPage />)
+    const table = (await screen.findAllByRole('table'))[0]
+    expect(within(table).getAllByText('Crypto Chat')).toHaveLength(1)
+    expect(within(table).getByRole('link', { name: 'Alice' })).toBeTruthy()
+    expect(within(table).getByRole('link', { name: 'Bob' }).title).toContain('errors in a row: 4')
+  })
+
+  it('shows activity by the thresholds and checks the chosen chats', async () => {
+    const checked = new Date(Date.now() - 3600_000).toISOString()
+    const calls = mockApi(
+      routes(
+        [
+          chat({ messages_24h: 40, activity_checked_at: checked }),
+          chat({ chat_id: 11, title: 'Quiet one', messages_24h: 3, activity_checked_at: checked }),
+          chat({ chat_id: 12, title: 'Ghost town', messages_24h: 0, activity_checked_at: checked }),
+          chat({ chat_id: 13, title: 'New one' }),
+        ],
+        {
+          'POST /api/v1/chats/activity-check': () => json(201, { id: 'c1', total: 2, done: 0, failed: 0, missing: [], errors: {}, finished: false }),
+          'GET /api/v1/chats/activity-check/c1': () => json(200, { id: 'c1', total: 2, done: 2, failed: 0, missing: [], errors: {}, finished: true }),
+        },
+      ),
+    )
+    renderApp(<ChatsPage />)
+    const table = (await screen.findAllByRole('table'))[0]
+    expect(within(table).getByText('Alive')).toBeTruthy()
+    expect(within(table).getByText('Quiet')).toBeTruthy()
+    expect(within(table).getByText('Dead')).toBeTruthy()
+    expect(within(table).getByText('Not checked')).toBeTruthy()
+    expect(within(table).getByText('messages in 24 h: 40')).toBeTruthy()
+
+    await userEvent.selectOptions(screen.getByLabelText('Activity'), 'dead')
+    const threshold = screen.getByLabelText('Alive from, messages a day')
+    await userEvent.clear(threshold)
+    await userEvent.type(threshold, '50')
+    await waitFor(() => {
+      const last = new URL(calls.filter((c) => c.url.includes('/grouped')).at(-1)!.url).searchParams
+      expect(last.get('activity')).toBe('dead')
+      expect(last.get('alive_from')).toBe('50')
+    })
+
+    await userEvent.click(within(table).getByLabelText('Crypto Chat'))
+    await userEvent.click(within(table).getByLabelText('New one'))
+    await userEvent.click(screen.getByRole('button', { name: 'Check activity' }))
+    expect(await screen.findByText('Activity checked: 2 of 2')).toBeTruthy()
+    const post = calls.find((c) => c.method === 'POST')!
+    expect(await post.json()).toEqual({ chat_ids: [10, 13] })
   })
 
   it('explains an empty list', async () => {
@@ -132,7 +188,7 @@ describe('chats page', () => {
 
   it('excludes the selected chats and reports skipped ones', async () => {
     const calls = mockApi(
-      routes([chat(), chat({ chat_id: 11, title: 'Other' })], {
+      routes([chat({}, [{}, { account_id: 2, account_name: 'Bob' }]), chat({ chat_id: 11, title: 'Other' })], {
         'POST /api/v1/chats/actions': () =>
           json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [{ account_id: 1, chat_id: 11, code: 'NOT_MEMBER' }] }),
       }),
@@ -148,6 +204,7 @@ describe('chats page', () => {
       action: 'exclude',
       items: [
         { account_id: 1, chat_id: 10 },
+        { account_id: 2, chat_id: 10 }, // every account of the chosen chat
         { account_id: 1, chat_id: 11 },
       ],
     })
@@ -155,13 +212,13 @@ describe('chats page', () => {
 
   it('offers to leave a group the account cannot write to, and asks before leaving', async () => {
     const calls = mockApi(
-      routes([chat({ is_problem: true, consecutive_errors: 3, write_forbidden_errors: 2, can_write: false })], {
+      routes([chat({}, [{ is_problem: true, consecutive_errors: 3, write_forbidden_errors: 2, can_write: false }])], {
         'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [] }),
       }),
     )
     renderApp(<ChatsPage />)
     await screen.findAllByText('Crypto Chat')
-    expect(screen.getAllByText(/errors in a row: 3/).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: /Alice/ })[0].title).toContain('errors in a row: 3')
     await userEvent.click(within(screen.getAllByRole('table')[0]).getByRole('button', { name: 'Leave the group' }))
     expect(calls.some((c) => c.method === 'POST')).toBe(false) // nothing happens before the confirmation
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
@@ -191,7 +248,7 @@ describe('chats page', () => {
   })
 
   it('shows a failed request', async () => {
-    mockApi({ ...routes([]), 'GET /api/v1/chats': () => failure(503, 'QUEUE_UNAVAILABLE') })
+    mockApi({ ...routes([]), 'GET /api/v1/chats/grouped': () => failure(503, 'QUEUE_UNAVAILABLE') })
     renderApp(<ChatsPage />)
     expect((await screen.findByRole('alert')).textContent).toContain('Background jobs')
   })

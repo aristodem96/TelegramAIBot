@@ -40,7 +40,11 @@ describe('admin area', () => {
   it('shows the menu item and the audit tab to an admin', async () => {
     mockApi({
       ...session('admin'),
-      'GET /api/v1/admin/audit': () => json(200, { items: [entry({})], total: 1, limit: 50, offset: 0 }),
+      'GET /api/v1/admin/audit': () =>
+        json(200, {
+          items: [entry({}), entry({ id: 2, action: 'admin.settings.limits', target_type: 'setting', target_id: null, data: { changes: { x: [5, 8] } } })],
+          total: 2, limit: 50, offset: 0,
+        }), // fmt: skip
       'GET /api/v1/admin/audit/actions': () => json(200, ['admin.user.block']),
       'GET /api/v1/admin/audit/actors': () => json(200, []),
     })
@@ -59,11 +63,14 @@ describe('admin area', () => {
     expect(await screen.findByRole('link', { name: 'Audit log' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/admin/overview')
     expect(screen.queryByText('soon')).toBeNull() // every tab of the admin area is ready
-    expect(await screen.findByText('admin@x.io')).toBeTruthy()
+    expect((await screen.findAllByText('admin@x.io')).length).toBe(2) // two entries by the same admin
     expect(screen.getByText('admin.user.block', { selector: 'td' })).toBeTruthy()
     expect(screen.getByText('user #5')).toBeTruthy()
     expect(screen.getByText('reason: spam')).toBeTruthy()
-    expect(screen.getByText('10.0.0.1')).toBeTruthy()
+    expect(screen.getAllByText('10.0.0.1')).toHaveLength(2)
+    expect(screen.getByText('setting')).toBeTruthy() // no object id: no dangling "#"
+    expect(screen.getByText('changes: {"x":[5,8]}').getAttribute('title')).toBe('changes: {"x":[5,8]}') // full text on hover
+    expect(screen.getAllByRole('link', { name: 'admin@x.io' })[0].getAttribute('title')).toBe('admin@x.io')
   })
 
   it('hides the admin area from an ordinary user', async () => {

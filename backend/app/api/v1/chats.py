@@ -5,16 +5,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, Db, Paging
+from app.api.deps import CurrentUser, Db, Paging, RedisDep
+from app.api.errors import NotFound
 from app.api.naming import account_name
 from app.api.queue import Queue, get_queue
 from app.core.config import get_settings
 from app.models import AccountChat, AccountFolder, Chat, TgAccount
 from app.models.enums import AccountStatus, ChatType
 from app.schemas.chats import (
+    ActivityCheckIn,
+    ActivityCheckOut,
+    ChatAccountOut,
     ChatActionRequest,
     ChatActionResult,
     ChatActionSkipped,
+    ChatGroupOut,
     ChatLinkOut,
     ChatRef,
     FolderOut,
@@ -22,6 +27,7 @@ from app.schemas.chats import (
 )
 from app.schemas.common import Page
 from app.services.posting.exclusions import exclude_chats, include_chats
+from app.services.telegram import chat_activity
 from app.services.telegram.rights import can_send_text
 
 router = APIRouter(prefix="/chats", tags=["chats"])
@@ -61,27 +67,18 @@ def _out(link: AccountChat, chat: Chat, account: TgAccount, folders: list[Folder
     )
 
 
-@router.get("")
-async def list_chats(
-    user: CurrentUser,
+async def _link_filters(
     db: Db,
-    paging: Paging,
-    account_id: Annotated[list[int] | None, Query()] = None,
-    type: Annotated[list[ChatType] | None, Query()] = None,
-    folder_id: Annotated[int | None, Query(description="Only chats of this folder (of one account)")] = None,
-    state: Annotated[
-        str | None,
-        Query(
-            pattern="^(active|excluded|problem|left)$",
-            description="active = in the sending pool, excluded = member but excluded, problem = errors in a row, "
-            "left = no longer a member. Without it: every chat the account is a member of.",
-        ),
-    ] = None,
-    can_write: Annotated[bool | None, Query(description="Text allowed / forbidden (channels are left out)")] = None,
-    q: Annotated[str | None, Query(max_length=64, description="Search in title and @username")] = None,
-) -> Page[ChatLinkOut]:
-    """Chats of the user's accounts, one row per (account, chat), with rights, folders and sending-pool state."""
-    threshold = get_settings().exclusion_suggest_threshold
+    user: CurrentUser,
+    account_id: list[int] | None,
+    type: list[ChatType] | None,
+    folder_id: int | None,
+    state: str | None,
+    can_write: bool | None,
+    q: str | None,
+    threshold: int,
+) -> list:  # type: ignore[type-arg]
+    """Conditions on (account, chat) rows shared by the list per account and the list per chat."""
     where = [TgAccount.user_id == user.id]
     if account_id:
         where.append(TgAccount.id.in_(account_id))
@@ -115,6 +112,32 @@ async def list_chats(
         # An unknown folder shows nothing (not an error: the filter just matches no chat).
         where += [AccountChat.account_id == (folder.account_id if folder else -1)]
         where.append(Chat.id.in_(folder.chat_ids if folder else []))
+
+    return where
+
+
+@router.get("")
+async def list_chats(
+    user: CurrentUser,
+    db: Db,
+    paging: Paging,
+    account_id: Annotated[list[int] | None, Query()] = None,
+    type: Annotated[list[ChatType] | None, Query()] = None,
+    folder_id: Annotated[int | None, Query(description="Only chats of this folder (of one account)")] = None,
+    state: Annotated[
+        str | None,
+        Query(
+            pattern="^(active|excluded|problem|left)$",
+            description="active = in the sending pool, excluded = member but excluded, problem = errors in a row, "
+            "left = no longer a member. Without it: every chat the account is a member of.",
+        ),
+    ] = None,
+    can_write: Annotated[bool | None, Query(description="Text allowed / forbidden (channels are left out)")] = None,
+    q: Annotated[str | None, Query(max_length=64, description="Search in title and @username")] = None,
+) -> Page[ChatLinkOut]:
+    """Chats of the user's accounts, one row per (account, chat), with rights, folders and sending-pool state."""
+    threshold = get_settings().exclusion_suggest_threshold
+    where = await _link_filters(db, user, account_id, type, folder_id, state, can_write, q, threshold)
 
     base = (
         select(AccountChat, Chat, TgAccount)
@@ -158,6 +181,149 @@ async def list_chats(
         for link, chat, account in rows
     ]
     return Page[ChatLinkOut](items=items, total=total, limit=paging.limit, offset=paging.offset)
+
+
+ActivityFilter = Annotated[
+    str | None,
+    Query(pattern="^(alive|quiet|dead|unchecked)$", description="By the last activity check and the thresholds below"),
+]
+
+
+def _activity_filter(activity: str | None, alive_from: int, min_members: int) -> list:  # type: ignore[type-arg]
+    """dead = no messages in a day or fewer members than `min_members`; quiet = fewer than `alive_from` messages;
+    alive = at least `alive_from` messages and `min_members` members; unchecked = never measured."""
+    checked = Chat.activity_checked_at.is_not(None)
+    enough = func.coalesce(Chat.members_count, 0) >= min_members
+    if activity == "unchecked":
+        return [Chat.activity_checked_at.is_(None)]
+    if activity == "dead":
+        return [checked, (Chat.messages_24h == 0) | ~enough]
+    if activity == "quiet":
+        return [checked, enough, Chat.messages_24h > 0, Chat.messages_24h < alive_from]
+    if activity == "alive":
+        return [checked, enough, Chat.messages_24h >= alive_from]
+    return []
+
+
+@router.get("/grouped")
+async def list_chats_grouped(
+    user: CurrentUser,
+    db: Db,
+    paging: Paging,
+    account_id: Annotated[list[int] | None, Query()] = None,
+    type: Annotated[list[ChatType] | None, Query()] = None,
+    folder_id: Annotated[int | None, Query()] = None,
+    state: Annotated[str | None, Query(pattern="^(active|excluded|problem|left)$")] = None,
+    can_write: Annotated[bool | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=64)] = None,
+    activity: ActivityFilter = None,
+    alive_from: Annotated[int, Query(ge=1, le=100_000, description="Messages a day from which a chat is alive")] = 10,
+    min_members: Annotated[int, Query(ge=0, le=10_000_000, description="Fewer members = dead")] = 0,
+) -> Page[ChatGroupOut]:
+    """One row per chat with the user's accounts in it (the same filters as the list per account) and its activity."""
+    threshold = get_settings().exclusion_suggest_threshold
+    where = await _link_filters(db, user, account_id, type, folder_id, state, can_write, q, threshold)
+    where += _activity_filter(activity, alive_from, min_members)
+    joined = (
+        select(Chat.id)
+        .select_from(AccountChat)
+        .join(Chat, Chat.id == AccountChat.chat_id)
+        .join(TgAccount, TgAccount.id == AccountChat.account_id)
+        .where(*where)
+        .distinct()
+    )
+    total = await db.scalar(select(func.count()).select_from(joined.subquery())) or 0
+    chat_ids = list(
+        await db.scalars(
+            select(Chat.id)
+            .where(Chat.id.in_(joined))
+            .order_by(func.lower(Chat.title), Chat.id)
+            .limit(paging.limit)
+            .offset(paging.offset)
+        )
+    )
+    rows = (
+        await db.execute(
+            select(AccountChat, Chat, TgAccount)
+            .join(Chat, Chat.id == AccountChat.chat_id)
+            .join(TgAccount, TgAccount.id == AccountChat.account_id)
+            .where(*where, Chat.id.in_(chat_ids))
+            .order_by(AccountChat.account_id)
+        )
+    ).all() if chat_ids else []  # fmt: skip
+    by_account: dict[int, list[AccountFolder]] = defaultdict(list)
+    account_ids = {account.id for _, _, account in rows}
+    if account_ids:
+        for folder in await db.scalars(
+            select(AccountFolder).where(AccountFolder.account_id.in_(account_ids)).order_by(AccountFolder.id)
+        ):
+            by_account[folder.account_id].append(folder)
+    chats: dict[int, Chat] = {}
+    accounts: dict[int, list[ChatAccountOut]] = defaultdict(list)
+    for link, chat, account in rows:
+        chats[chat.id] = chat
+        accounts[chat.id].append(
+            ChatAccountOut(
+                account_id=account.id,
+                account_name=account_name(account),
+                is_member=link.is_member,
+                is_admin=link.is_admin,
+                can_write=_can_write(chat, link),
+                is_excluded=link.is_excluded,
+                excluded_reason=link.excluded_reason,
+                consecutive_errors=link.consecutive_errors or 0,
+                write_forbidden_errors=link.write_forbidden_errors or 0,
+                is_problem=link.is_member and not link.is_excluded and (link.consecutive_errors or 0) >= threshold,
+                last_success_at=link.last_success_at,
+                folders=[
+                    FolderRef(id=f.id, title=f.title) for f in by_account[account.id] if chat.id in (f.chat_ids or [])
+                ],
+            )
+        )
+    items = [
+        ChatGroupOut(
+            chat_id=c.id,
+            tg_chat_id=c.tg_chat_id,
+            type=c.type,
+            title=c.title,
+            username=c.username,
+            members_count=c.members_count,
+            slowmode_seconds=c.slowmode_seconds,
+            has_comments=c.type == ChatType.CHANNEL and bool(c.linked_chat_id),
+            messages_24h=c.messages_24h,
+            activity_checked_at=c.activity_checked_at,
+            accounts=accounts[c.id],
+        )
+        for c in (chats[i] for i in chat_ids if i in chats)
+    ]
+    return Page[ChatGroupOut](items=items, total=total, limit=paging.limit, offset=paging.offset)
+
+
+def _check_out(state: chat_activity.CheckState) -> ActivityCheckOut:
+    return ActivityCheckOut(id=state.id, total=state.total, done=state.done, failed=state.failed,
+                            missing=state.missing, errors=state.errors, finished=state.finished)  # fmt: skip
+
+
+@router.post("/activity-check", status_code=201)
+async def start_activity_check(
+    body: ActivityCheckIn, user: CurrentUser, db: Db, redis: RedisDep, queue: Annotated[Queue, Depends(get_queue)]
+) -> ActivityCheckOut:
+    """Measure members and messages of the last 24 hours of the chosen chats (ADR-039). Each chat is measured by a
+    working account of the user that is in it; the numbers land on the chats, the progress is polled."""
+    state = await chat_activity.plan_check(db, user.id, body.chat_ids)
+    store = chat_activity.CheckStore(redis)
+    await store.save(state)
+    if state.pairs:
+        await queue.enqueue("chat_activity_check", state.id, job_id=f"chat_activity:{state.id}")
+    return _check_out(state)
+
+
+@router.get("/activity-check/{check_id}")
+async def get_activity_check(check_id: str, user: CurrentUser, redis: RedisDep) -> ActivityCheckOut:
+    state = await chat_activity.CheckStore(redis).get(check_id)
+    if state is None or state.user_id != user.id:
+        raise NotFound("Activity check")
+    return _check_out(state)
 
 
 @router.get("/folders")

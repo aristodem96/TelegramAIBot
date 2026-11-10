@@ -28,3 +28,19 @@ export const suggestLeave = (c: Pick<ChatLink, 'is_member' | 'write_forbidden_er
   c.is_member && c.write_forbidden_errors > 0
 
 export const rowKey = (c: Pick<ChatLink, 'account_id' | 'chat_id'>) => `${c.account_id}:${c.chat_id}`
+
+export type Thresholds = { aliveFrom: number; minMembers: number }
+export const DEFAULT_THRESHOLDS: Thresholds = { aliveFrom: 10, minMembers: 0 }
+
+export type ActivityView = { key: 'alive' | 'quiet' | 'dead' | 'unchecked'; variant: 'success' | 'warning' | 'danger' | 'muted' }
+
+/** The chat's activity by the last check and the user's thresholds (the same rule as the server's filter). */
+export function activityView(
+  c: { messages_24h: number | null; members_count: number | null; activity_checked_at: string | null },
+  t: Thresholds,
+): ActivityView {
+  if (!c.activity_checked_at || c.messages_24h == null) return { key: 'unchecked', variant: 'muted' }
+  if (c.messages_24h === 0 || (c.members_count ?? 0) < t.minMembers) return { key: 'dead', variant: 'danger' }
+  if (c.messages_24h < t.aliveFrom) return { key: 'quiet', variant: 'warning' }
+  return { key: 'alive', variant: 'success' }
+}

@@ -93,6 +93,9 @@ class Chat(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(255))
     username: Mapped[str | None] = mapped_column(String(64))
     members_count: Mapped[int | None] = mapped_column(Integer)
+    # Activity check by the user (ADR-039): messages (posts for a channel) in the 24 hours before the check.
+    messages_24h: Mapped[int | None] = mapped_column(Integer)
+    activity_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     slowmode_seconds: Mapped[int] = mapped_column(Integer, default=0)
     default_banned_rights: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     # For CHANNEL: marked id of the linked discussion group where comments go; NULL = no comments

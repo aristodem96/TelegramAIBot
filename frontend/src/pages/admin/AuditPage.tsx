@@ -23,6 +23,12 @@ function details(data: AuditEntry['data']): string {
 }
 
 /** Local `YYYY-MM-DD` start of day as an ISO instant (the end of the range is the start of the next day). */
+/** "campaign #12", or just the kind when the entry has no object id ("setting", "me"). */
+function target(e: AuditEntry): string {
+  if (!e.target_type) return '—'
+  return e.target_id != null ? `${e.target_type} #${e.target_id}` : e.target_type
+}
+
 function dayStart(value: string, plusDays = 0): string | undefined {
   if (!value) return undefined
   const date = new Date(`${value}T00:00:00`)
@@ -128,19 +134,27 @@ export function AuditPage() {
             <tbody className="divide-y">
               {rows.map((e) => (
                 <tr key={e.id} className="align-top">
-                  <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(e.created_at)}</td>
-                  <td className="px-3 py-2 break-all">
+                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{formatDateTime(e.created_at)}</td>
+                  <td className="max-w-52 px-3 py-2">
                     {e.actor_id ? (
-                      <Link to={`/admin/users/${e.actor_id}`} className="text-primary hover:underline">
+                      <Link
+                        to={`/admin/users/${e.actor_id}`}
+                        title={actorLabel(e, t('admin.audit.system'))}
+                        className="block truncate text-primary hover:underline"
+                      >
                         {actorLabel(e, t('admin.audit.system'))}
                       </Link>
                     ) : (
                       t('admin.audit.system')
                     )}
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{e.action}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{e.target_type ? `${e.target_type} #${e.target_id ?? ''}` : '—'}</td>
-                  <td className="max-w-xs px-3 py-2 break-words text-muted-foreground">{details(e.data) || '—'}</td>
+                  <td className="px-3 py-2 font-mono text-xs [overflow-wrap:anywhere]">{e.action}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{target(e)}</td>
+                  <td className="max-w-md px-3 py-2 text-muted-foreground">
+                    <span className="line-clamp-2 [overflow-wrap:anywhere]" title={details(e.data) || undefined}>
+                      {details(e.data) || '—'}
+                    </span>
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{e.ip ?? '—'}</td>
                 </tr>
               ))}

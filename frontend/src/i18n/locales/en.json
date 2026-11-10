@@ -495,7 +495,37 @@
     "empty": "No chats yet",
     "emptyHint": "Chats appear after an account sync (the \"Sync chats\" button on the accounts page).",
     "autoLeave": "Automatically leave groups where writing is forbidden",
-    "autoLeaveHint": "After several \"write forbidden\" errors in a row the account leaves the group by itself. Channels without comments are left alone. Off by default."
+    "autoLeaveHint": "After several \"write forbidden\" errors in a row the account leaves the group by itself. Channels without comments are left alone. Off by default.",
+    "accounts": "Accounts in the chat",
+    "activity": {
+      "column": "Activity",
+      "filter": "Activity",
+      "any": "Any activity",
+      "alive": "Alive",
+      "quiet": "Quiet",
+      "dead": "Dead",
+      "unchecked": "Not checked",
+      "aliveFrom": "Alive from, messages a day",
+      "minMembers": "Min. members",
+      "thresholdsHint": "Dead — no messages in a day or fewer members than the minimum; quiet — below the threshold.",
+      "check": "Check activity",
+      "messages24h": "messages in 24 h: {{count}}",
+      "posts24h": "posts in 24 h: {{count}}",
+      "checked": "checked {{time}}",
+      "running": "Checking activity: {{done}} of {{total}}…",
+      "finished": "Activity checked: {{done}} of {{total}}",
+      "failed": "failed: {{count}}",
+      "missing": "no working account in the chat: {{count}}",
+      "errors": {
+        "FLOOD_WAIT": "Telegram asked to wait",
+        "ACCOUNT_DEAD": "the account session is invalid",
+        "ACCOUNT_BUSY": "the account is busy in another worker",
+        "NETWORK": "network error",
+        "NO_ACCESS_HASH": "sync the account’s chats first",
+        "NOT_FOUND": "chat not found",
+        "CHANNELPRIVATE": "the account lost access"
+      }
+    }
   },
   "joining": {
     "newTitle": "New join task",

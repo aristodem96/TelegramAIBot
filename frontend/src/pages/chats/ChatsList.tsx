@@ -1,4 +1,4 @@
-import { Ban, CirclePlay, Loader2, LogOut, MessagesSquare } from 'lucide-react'
+import { Activity, Ban, CirclePlay, Loader2, LogOut, MessagesSquare } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -11,18 +11,31 @@ import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { formatRelative } from '@/lib/format'
+import { formatNumber, formatRelative } from '@/lib/format'
 import { useAccounts } from '@/pages/accounts/queries'
 import { accountTitle } from '@/pages/accounts/state'
 
 import { LeaveDialog } from './LeaveDialog'
-import { useChatAction, useChats, useFolders, type ChatActionKind, type ChatLink, type ChatState } from './queries'
-import { poolView, rowKey, suggestLeave, writeView } from './state'
+import {
+  useActivityCheck,
+  useChatAction,
+  useChatGroups,
+  useFolders,
+  useStartActivityCheck,
+  type ActivityFilter,
+  type ChatAccount,
+  type ChatActionKind,
+  type ChatGroup,
+  type ChatState,
+} from './queries'
+import { activityView, DEFAULT_THRESHOLDS, poolView, suggestLeave, writeView, type Thresholds } from './state'
 
 const PAGE_SIZE = 50
 const FAST_POLL_MS = 60_000 // leaving runs in the background, one group after another
 const STATES: ChatState[] = ['active', 'excluded', 'problem', 'left']
 const TYPES = ['supergroup', 'group', 'channel'] as const
+const ACTIVITY: ActivityFilter[] = ['alive', 'quiet', 'dead', 'unchecked']
+const THRESHOLDS_KEY = 'chats.thresholds'
 
 function useDebounced<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value)
@@ -33,13 +46,52 @@ function useDebounced<T>(value: T, delay = 300): T {
   return debounced
 }
 
-function ChatName({ chat }: { chat: ChatLink }) {
+/** The user's thresholds of "alive / quiet / dead", remembered in this browser. */
+function useThresholds(): [Thresholds, (t: Thresholds) => void] {
+  const [value, setValue] = useState<Thresholds>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(THRESHOLDS_KEY) ?? 'null')
+      return saved ? { ...DEFAULT_THRESHOLDS, ...saved } : DEFAULT_THRESHOLDS
+    } catch {
+      return DEFAULT_THRESHOLDS
+    }
+  })
+  const save = (next: Thresholds) => {
+    setValue(next)
+    try {
+      localStorage.setItem(THRESHOLDS_KEY, JSON.stringify(next))
+    } catch {
+      // private mode: the thresholds live until the page is closed
+    }
+  }
+  return [value, save]
+}
+
+/** A number the user may clear and retype: applied while it is a whole number not below `min`. */
+function ThresholdInput({ label, value, min, onChange }: { label: string; value: number; min: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft(String(value)), [value])
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="whitespace-nowrap">{label}</span>
+      <Input
+        inputMode="numeric"
+        className="h-9 w-20"
+        aria-label={label}
+        value={draft}
+        aria-invalid={!/^\d+$/.test(draft) || Number(draft) < min ? true : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          if (/^\d+$/.test(e.target.value) && Number(e.target.value) >= min) onChange(Number(e.target.value))
+        }}
+      />
+    </label>
+  )
+}
+
+function ChatName({ chat }: { chat: ChatGroup }) {
   const { t } = useTranslation()
-  const meta = [
-    chat.username && `@${chat.username}`,
-    chat.members_count != null && t('chats.members', { count: chat.members_count }),
-    chat.slowmode_seconds > 0 && t('chats.slowmode', { seconds: chat.slowmode_seconds }),
-  ].filter(Boolean)
+  const meta = [chat.username && `@${chat.username}`, chat.slowmode_seconds > 0 && t('chats.slowmode', { seconds: chat.slowmode_seconds })].filter(Boolean)
   return (
     <div className="min-w-0">
       <p className="flex items-center gap-1.5 font-medium">
@@ -51,53 +103,57 @@ function ChatName({ chat }: { chat: ChatLink }) {
   )
 }
 
-function WriteBadge({ chat }: { chat: ChatLink }) {
+/** Members, messages (posts) of the last day and the label by the user's thresholds. */
+function ActivityCell({ chat, thresholds }: { chat: ChatGroup; thresholds: Thresholds }) {
   const { t } = useTranslation()
-  const view = writeView(chat)
+  const view = activityView(chat, thresholds)
+  const unit = chat.type === 'channel' ? 'posts24h' : 'messages24h'
   return (
-    <Badge variant={view.variant}>
-      {t(`chats.write.${view.key}`)}
-      {chat.is_admin && ` · ${t('chats.admin')}`}
-    </Badge>
-  )
-}
-
-function PoolBadge({ chat }: { chat: ChatLink }) {
-  const { t } = useTranslation()
-  const view = poolView(chat)
-  return (
-    <div className="flex flex-col items-start gap-0.5">
-      <Badge variant={view.variant}>
-        {t(`chats.pool.${view.key}`)}
-        {view.key === 'problem' && ` · ${t('chats.errorsInRow', { count: chat.consecutive_errors })}`}
-      </Badge>
-      {chat.is_excluded && chat.excluded_reason && (
-        <span className="max-w-48 truncate text-xs text-muted-foreground" title={chat.excluded_reason}>
-          {chat.excluded_reason}
-        </span>
+    <div className="flex flex-col items-start gap-0.5 text-xs">
+      {chat.members_count != null && <span>{t('chats.members', { count: chat.members_count })}</span>}
+      <Badge variant={view.variant}>{t(`chats.activity.${view.key}`)}</Badge>
+      {chat.messages_24h != null && <span>{t(`chats.activity.${unit}`, { count: formatNumber(chat.messages_24h) })}</span>}
+      {chat.activity_checked_at && (
+        <span className="text-muted-foreground">{t('chats.activity.checked', { time: formatRelative(chat.activity_checked_at) })}</span>
       )}
     </div>
   )
 }
 
-function Folders({ chat }: { chat: ChatLink }) {
+/** One account in the chat: its sending state at a glance, the rest in the tooltip. */
+function AccountChip({ chat, account }: { chat: ChatGroup; account: ChatAccount }) {
+  const { t } = useTranslation()
+  const pool = poolView(account)
+  const write = writeView({ type: chat.type, can_write: account.can_write, has_comments: chat.has_comments })
+  const details = [
+    t(`chats.pool.${pool.key}`),
+    t(`chats.write.${write.key}`),
+    account.is_admin && t('chats.admin'),
+    account.is_excluded && account.excluded_reason,
+    pool.key === 'problem' && t('chats.errorsInRow', { count: account.consecutive_errors }),
+    account.last_success_at && t('chats.lastSuccess', { time: formatRelative(account.last_success_at) }),
+  ].filter(Boolean)
   return (
-    <div className="flex flex-wrap gap-1">
-      {chat.folders.map((f) => (
-        <Badge key={f.id} variant="default">
-          {f.title}
-        </Badge>
-      ))}
-    </div>
+    <Link to={`/accounts/${account.account_id}`} title={details.join(' · ')} className="hover:opacity-80">
+      <Badge variant={pool.variant}>
+        {account.account_name}
+        {write.key === 'no' && chat.type !== 'channel' && ' · ✕'}
+      </Badge>
+    </Link>
   )
 }
 
+function folderTitles(chat: ChatGroup): string[] {
+  return [...new Set(chat.accounts.flatMap((a) => a.folders.map((f) => f.title)))]
+}
+
 type Props = {
-  /** One account (its card): no account column or filter. */
+  /** One account (its card): only its chats. */
   accountId?: number
 }
 
-/** Chats of the user's accounts: filters, selection, exclude / include / leave. Used by the page and the account card. */
+/** Chats of the user's accounts, one row per chat with the accounts in it (ADR-039): filters by state and activity,
+ * selection, activity check, exclude / include / leave for every account of the chosen chats. */
 export function ChatsList({ accountId }: Props) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
@@ -106,13 +162,18 @@ export function ChatsList({ accountId }: Props) {
   const [state, setState] = useState('')
   const [type, setType] = useState('')
   const [write, setWrite] = useState('')
+  const [activity, setActivity] = useState('')
+  const [thresholds, setThresholds] = useThresholds()
   const [page, setPage] = useState(0)
-  const [selected, setSelected] = useState<Map<string, ChatLink>>(new Map())
+  const [selected, setSelected] = useState<Map<number, ChatGroup>>(new Map())
   const [notice, setNotice] = useState<string | null>(null)
   const [fastUntil, setFastUntil] = useState(0)
   const [now, setNow] = useState(() => Date.now())
-  const [leaving, setLeaving] = useState<ChatLink[] | null>(null)
+  const [leaving, setLeaving] = useState<{ account_id: number; chat_id: number }[] | null>(null)
+  const [checkId, setCheckId] = useState<string | null>(null)
   const q = useDebounced(search.trim())
+  const aliveFrom = useDebounced(thresholds.aliveFrom)
+  const minMembers = useDebounced(thresholds.minMembers)
 
   const chosenAccount = accountId ?? (account ? Number(account) : undefined)
   const accounts = useAccounts({ limit: 200, offset: 0 }, false)
@@ -125,38 +186,45 @@ export function ChatsList({ accountId }: Props) {
       type: type ? [type as (typeof TYPES)[number]] : undefined,
       can_write: write === '' ? undefined : write === 'yes',
       q: q || undefined,
+      activity: (activity || undefined) as ActivityFilter | undefined,
+      alive_from: aliveFrom,
+      min_members: minMembers,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }),
-    [chosenAccount, folder, state, type, write, q, page],
+    [chosenAccount, folder, state, type, write, q, activity, aliveFrom, minMembers, page],
   )
   useEffect(() => {
     if (fastUntil <= Date.now()) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [fastUntil])
-  const list = useChats(filters, fastUntil > now)
+  const list = useChatGroups(filters, fastUntil > now)
   const action = useChatAction()
+  const startCheck = useStartActivityCheck()
+  const check = useActivityCheck(checkId)
 
   const items = list.data?.items ?? []
   const total = list.data?.total ?? 0
-  const anyFilter = Boolean(q || account || folder || state || type || write)
-  const allOnPage = items.length > 0 && items.every((c) => selected.has(rowKey(c)))
-  const showAccount = accountId === undefined
+  const anyFilter = Boolean(q || account || folder || state || type || write || activity)
+  const allOnPage = items.length > 0 && items.every((c) => selected.has(c.chat_id))
+  const showAccounts = accountId === undefined
   const folderOptions = folders.data ?? []
 
   // Filters change the list: a selection of rows that are gone would be confusing.
-  useEffect(() => setSelected(new Map()), [chosenAccount, folder, state, type, write, q, page])
+  useEffect(() => setSelected(new Map()), [chosenAccount, folder, state, type, write, q, activity, page])
 
-  function toggle(chat: ChatLink) {
+  function toggle(chat: ChatGroup) {
     const next = new Map(selected)
-    if (!next.delete(rowKey(chat))) next.set(rowKey(chat), chat)
+    if (!next.delete(chat.chat_id)) next.set(chat.chat_id, chat)
     setSelected(next)
   }
 
+  const chosen = [...selected.values()]
+  const pairs = (chats: ChatGroup[]) => chats.flatMap((c) => c.accounts.map((a) => ({ account_id: a.account_id, chat_id: c.chat_id })))
+
   function describe(kind: ChatActionKind, result: { done: unknown[]; skipped: { account_id: number; chat_id: number; code: string }[] }) {
-    const title = (s: { account_id: number; chat_id: number }) =>
-      items.find((c) => c.account_id === s.account_id && c.chat_id === s.chat_id)?.title ?? `#${s.chat_id}`
+    const title = (s: { chat_id: number }) => items.find((c) => c.chat_id === s.chat_id)?.title ?? `#${s.chat_id}`
     const skipped = result.skipped.map((s) => `${title(s)}: ${t(`errors.${s.code}`, { defaultValue: s.code })}`)
     return [t(`chats.done.${kind}`, { count: result.done.length }), ...(skipped.length ? [skipped.join('; ')] : [])].join(' — ')
   }
@@ -164,13 +232,23 @@ export function ChatsList({ accountId }: Props) {
   function run(kind: 'exclude' | 'include') {
     setNotice(null)
     action.mutate(
-      {
-        action: kind,
-        items: [...selected.values()].map((c) => ({ account_id: c.account_id, chat_id: c.chat_id })),
-      },
+      { action: kind, items: pairs(chosen) },
       {
         onSuccess: (result) => {
           setNotice(describe(kind, result))
+          setSelected(new Map())
+        },
+      },
+    )
+  }
+
+  function checkActivity() {
+    setNotice(null)
+    startCheck.mutate(
+      chosen.map((c) => c.chat_id),
+      {
+        onSuccess: (started) => {
+          setCheckId(started.id)
           setSelected(new Map())
         },
       },
@@ -184,7 +262,18 @@ export function ChatsList({ accountId }: Props) {
     setNow(Date.now())
   }
 
-  const chosen = [...selected.values()]
+  const progress = check.data ?? startCheck.data
+  const numberInput = (value: number, key: keyof Thresholds, label: string, min: number) => (
+    <ThresholdInput
+      label={label}
+      value={value}
+      min={min}
+      onChange={(next) => {
+        setThresholds({ ...thresholds, [key]: next })
+        setPage(0)
+      }}
+    />
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -200,7 +289,7 @@ export function ChatsList({ accountId }: Props) {
             setPage(0)
           }}
         />
-        {showAccount && (
+        {showAccounts && (
           <Select
             aria-label={t('chats.account')}
             value={account}
@@ -221,8 +310,8 @@ export function ChatsList({ accountId }: Props) {
         <Select
           aria-label={t('chats.folder')}
           value={folder}
-          disabled={showAccount && !account}
-          title={showAccount && !account ? t('chats.folderNeedsAccount') : undefined}
+          disabled={showAccounts && !account}
+          title={showAccounts && !account ? t('chats.folderNeedsAccount') : undefined}
           onChange={(e) => {
             setFolder(e.target.value)
             setPage(0)
@@ -236,14 +325,7 @@ export function ChatsList({ accountId }: Props) {
             </option>
           ))}
         </Select>
-        <Select
-          aria-label={t('chats.state')}
-          value={state}
-          onChange={(e) => {
-            setState(e.target.value)
-            setPage(0)
-          }}
-        >
+        <Select aria-label={t('chats.state')} value={state} onChange={(e) => (setState(e.target.value), setPage(0))}>
           <option value="">{t('chats.anyState')}</option>
           {STATES.map((s) => (
             <option key={s} value={s}>
@@ -251,14 +333,7 @@ export function ChatsList({ accountId }: Props) {
             </option>
           ))}
         </Select>
-        <Select
-          aria-label={t('chats.type')}
-          value={type}
-          onChange={(e) => {
-            setType(e.target.value)
-            setPage(0)
-          }}
-        >
+        <Select aria-label={t('chats.type')} value={type} onChange={(e) => (setType(e.target.value), setPage(0))}>
           <option value="">{t('chats.anyType')}</option>
           {TYPES.map((x) => (
             <option key={x} value={x}>
@@ -266,23 +341,33 @@ export function ChatsList({ accountId }: Props) {
             </option>
           ))}
         </Select>
-        <Select
-          aria-label={t('chats.rights')}
-          value={write}
-          onChange={(e) => {
-            setWrite(e.target.value)
-            setPage(0)
-          }}
-        >
+        <Select aria-label={t('chats.rights')} value={write} onChange={(e) => (setWrite(e.target.value), setPage(0))}>
           <option value="">{t('chats.anyRights')}</option>
           <option value="yes">{t('chats.canWrite')}</option>
           <option value="no">{t('chats.cannotWrite')}</option>
         </Select>
+        <Select aria-label={t('chats.activity.filter')} value={activity} onChange={(e) => (setActivity(e.target.value), setPage(0))}>
+          <option value="">{t('chats.activity.any')}</option>
+          {ACTIVITY.map((a) => (
+            <option key={a} value={a}>
+              {t(`chats.activity.${a}`)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {numberInput(thresholds.aliveFrom, 'aliveFrom', t('chats.activity.aliveFrom'), 1)}
+        {numberInput(thresholds.minMembers, 'minMembers', t('chats.activity.minMembers'), 0)}
+        <span className="text-xs text-muted-foreground">{t('chats.activity.thresholdsHint')}</span>
       </div>
 
       {chosen.length > 0 && (
         <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm">
           <span className="px-2 text-sm font-medium">{t('accounts.selected', { count: chosen.length })}</span>
+          <Button variant="secondary" size="sm" disabled={startCheck.isPending || (progress != null && !progress.finished)} onClick={checkActivity}>
+            <Activity />
+            {t('chats.activity.check')}
+          </Button>
           <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('exclude')}>
             <Ban />
             {t('chats.exclude')}
@@ -291,7 +376,7 @@ export function ChatsList({ accountId }: Props) {
             <CirclePlay />
             {t('chats.include')}
           </Button>
-          <Button variant="destructive" size="sm" onClick={() => setLeaving(chosen)}>
+          <Button variant="destructive" size="sm" onClick={() => setLeaving(pairs(chosen))}>
             <LogOut />
             {t('chats.leave')}
           </Button>
@@ -301,12 +386,32 @@ export function ChatsList({ accountId }: Props) {
         </div>
       )}
 
+      {progress && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+          {!progress.finished && <Loader2 className="size-4 animate-spin" />}
+          <span>
+            {progress.finished
+              ? t('chats.activity.finished', { done: progress.done, total: progress.total })
+              : t('chats.activity.running', { done: progress.done + progress.failed, total: progress.total })}
+          </span>
+          {progress.failed > 0 && (
+            <span className="text-muted-foreground">
+              {t('chats.activity.failed', { count: progress.failed })}:{' '}
+              {Object.entries(progress.errors)
+                .map(([code, n]) => `${t(`chats.activity.errors.${code}`, { defaultValue: code })} (${n})`)
+                .join(', ')}
+            </span>
+          )}
+          {progress.missing.length > 0 && <span className="text-muted-foreground">{t('chats.activity.missing', { count: progress.missing.length })}</span>}
+        </div>
+      )}
+
       {notice && (
         <p role="status" className="text-sm text-primary">
           {notice}
         </p>
       )}
-      {(action.error || list.error) && <Alert>{errorMessage(t, action.error ?? list.error)}</Alert>}
+      {(action.error || list.error || startCheck.error) && <Alert>{errorMessage(t, action.error ?? list.error ?? startCheck.error)}</Alert>}
 
       {list.isPending ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -329,81 +434,72 @@ export function ChatsList({ accountId }: Props) {
                     <Checkbox
                       aria-label={t('accounts.selectAll')}
                       checked={allOnPage}
-                      onChange={(e) =>
-                        setSelected(e.target.checked ? new Map(items.map((c) => [rowKey(c), c])) : new Map())
-                      }
+                      onChange={(e) => setSelected(e.target.checked ? new Map(items.map((c) => [c.chat_id, c])) : new Map())}
                     />
                   </th>
                   <th className="p-3">{t('chats.chat')}</th>
-                  {showAccount && <th className="p-3">{t('chats.account')}</th>}
-                  <th className="p-3">{t('chats.rights')}</th>
+                  <th className="p-3">{t('chats.activity.column')}</th>
+                  <th className="p-3">{showAccounts ? t('chats.accounts') : t('chats.state')}</th>
                   <th className="p-3">{t('chats.folders')}</th>
-                  <th className="p-3">{t('chats.state')}</th>
                   <th className="p-3" />
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {items.map((c) => (
-                  <tr key={rowKey(c)} className={selected.has(rowKey(c)) ? 'bg-accent/50' : undefined}>
-                    <td className="p-3">
-                      <Checkbox aria-label={c.title} checked={selected.has(rowKey(c))} onChange={() => toggle(c)} />
-                    </td>
-                    <td className="max-w-72 p-3">
-                      <ChatName chat={c} />
-                    </td>
-                    {showAccount && (
-                      <td className="p-3">
-                        <Link to={`/accounts/${c.account_id}`} className="hover:underline">
-                          {c.account_name}
-                        </Link>
+                {items.map((c) => {
+                  const leaveable = c.accounts.filter(suggestLeave)
+                  return (
+                    <tr key={c.chat_id} className={selected.has(c.chat_id) ? 'bg-accent/50' : undefined}>
+                      <td className="p-3 align-top">
+                        <Checkbox aria-label={c.title} checked={selected.has(c.chat_id)} onChange={() => toggle(c)} />
                       </td>
-                    )}
-                    <td className="p-3">
-                      <WriteBadge chat={c} />
-                    </td>
-                    <td className="max-w-48 p-3">
-                      <Folders chat={c} />
-                    </td>
-                    <td className="p-3">
-                      <PoolBadge chat={c} />
-                      {c.last_success_at && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {t('chats.lastSuccess', { time: formatRelative(c.last_success_at) })}
-                        </p>
-                      )}
-                    </td>
-                    <td className="p-3 text-right">
-                      {suggestLeave(c) && (
-                        <Button variant="outline" size="sm" onClick={() => setLeaving([c])} title={t('chats.leaveHint')}>
-                          <LogOut />
-                          {t('chats.leave')}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="max-w-72 p-3 align-top">
+                        <ChatName chat={c} />
+                      </td>
+                      <td className="p-3 align-top">
+                        <ActivityCell chat={c} thresholds={thresholds} />
+                      </td>
+                      <td className="max-w-80 p-3 align-top">
+                        <div className="flex flex-wrap gap-1">
+                          {c.accounts.map((a) => (
+                            <AccountChip key={a.account_id} chat={c} account={a} />
+                          ))}
+                        </div>
+                      </td>
+                      <td className="max-w-48 p-3 align-top">
+                        <div className="flex flex-wrap gap-1">
+                          {folderTitles(c).map((f) => (
+                            <Badge key={f}>{f}</Badge>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="p-3 text-right align-top">
+                        {leaveable.length > 0 && (
+                          <Button variant="outline" size="sm" title={t('chats.leaveHint')}
+                            onClick={() => setLeaving(leaveable.map((a) => ({ account_id: a.account_id, chat_id: c.chat_id })))}>
+                            <LogOut />
+                            {t('chats.leave')}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </Card>
 
           <div className="flex flex-col gap-2 md:hidden">
             {items.map((c) => (
-              <Card key={rowKey(c)} className={`flex gap-3 p-3 ${selected.has(rowKey(c)) ? 'bg-accent/50' : ''}`}>
-                <Checkbox aria-label={c.title} checked={selected.has(rowKey(c))} onChange={() => toggle(c)} />
+              <Card key={c.chat_id} className={`flex gap-3 p-3 ${selected.has(c.chat_id) ? 'bg-accent/50' : ''}`}>
+                <Checkbox aria-label={c.title} checked={selected.has(c.chat_id)} onChange={() => toggle(c)} />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <ChatName chat={c} />
-                  {showAccount && <p className="text-xs text-muted-foreground">{c.account_name}</p>}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <WriteBadge chat={c} />
-                    <PoolBadge chat={c} />
+                  <ActivityCell chat={c} thresholds={thresholds} />
+                  <div className="flex flex-wrap gap-1">
+                    {c.accounts.map((a) => (
+                      <AccountChip key={a.account_id} chat={c} account={a} />
+                    ))}
                   </div>
-                  <Folders chat={c} />
-                  {suggestLeave(c) && (
-                    <Button variant="outline" size="sm" className="self-start" onClick={() => setLeaving([c])}>
-                      <LogOut />
-                      {t('chats.leave')}
-                    </Button>
-                  )}
                 </div>
               </Card>
             ))}
@@ -418,12 +514,7 @@ export function ChatsList({ accountId }: Props) {
                 <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
                   {t('common.back')}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={(page + 1) * PAGE_SIZE >= total}
-                  onClick={() => setPage(page + 1)}
-                >
+                <Button variant="outline" size="sm" disabled={(page + 1) * PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>
                   {t('common.next')}
                 </Button>
               </div>
@@ -432,14 +523,7 @@ export function ChatsList({ accountId }: Props) {
         </>
       )}
 
-      {leaving && (
-        <LeaveDialog
-          open
-          items={leaving.map((c) => ({ account_id: c.account_id, chat_id: c.chat_id }))}
-          onOpenChange={(o) => !o && setLeaving(null)}
-          onDone={afterLeave}
-        />
-      )}
+      {leaving && <LeaveDialog open items={leaving} onOpenChange={(o) => !o && setLeaving(null)} onDone={afterLeave} />}
     </div>
   )
 }
