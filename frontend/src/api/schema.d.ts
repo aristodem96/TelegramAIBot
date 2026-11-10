@@ -6318,6 +6318,10 @@ export interface components {
             dialogs_active: number;
             /** Members */
             members: components["schemas"]["MemberOut"][];
+            /** Max Messages Per Day */
+            max_messages_per_day: number;
+            /** Max New Dialogs Per Day */
+            max_new_dialogs_per_day: number;
         };
         /** GroupOut */
         GroupOut: {
@@ -6748,6 +6752,8 @@ export interface components {
             next_action_at: string | null;
             /** Sent 24H */
             sent_24h: number;
+            /** Dialogs Started 24H */
+            dialogs_started_24h: number;
             /** Active Dialogs */
             active_dialogs: number;
             /** Has Persona */

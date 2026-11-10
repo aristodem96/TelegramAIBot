@@ -106,6 +106,9 @@ class InteractionPair(TimestampMixin, Base):
     b_peer_hash: Mapped[int | None] = mapped_column(BigInteger)  # A's access hash as seen by B
     contacts_added: Mapped[bool] = mapped_column(Boolean, default=False)  # mutual contacts: safer to message
     messages_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Who wrote the first message of this dialog: the per-account limit of new dialogs counts only these
+    # (not dialogs the account was invited to, not attempts that never sent anything).
+    started_by: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="SET NULL"), index=True)
     last_sender_id: Mapped[int | None] = mapped_column(Integer)
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

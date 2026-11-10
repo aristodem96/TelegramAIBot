@@ -391,3 +391,22 @@ async def seed_more(db, accounts, **group_kw):
         setattr(g, key, value)
     await db.commit()
     return g, accs
+
+
+async def test_new_dialog_limit_counts_only_dialogs_the_account_started(db, monkeypatch) -> None:
+    """Bug 2026-11-10: the limit counted every dialog the account took part in (also invited ones, in any group), so
+    accounts that had talked in one group never started a dialog in a new one."""
+    g, (a, b, c) = await seed(db)
+    for partner, starter in ((b, b), (c, c), (b, None)):  # invited twice, one attempt that sent nothing
+        pair = await add_pair(db, g, a, partner, last_sender=starter, status=InteractionPairStatus.CLOSED)
+        pair.started_by = starter.id if starter else None
+    await db.commit()
+    assert await scheduler.dialogs_started_since(db, a.id, NOW - timedelta(days=1)) == 0
+    monkeypatch.setattr(scheduler.get_settings(), "interaction_max_new_dialogs_per_day", 1)
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "start"
+
+    pair = await add_pair(db, g, a, c, last_sender=a, status=InteractionPairStatus.CLOSED)
+    pair.started_by = a.id  # its own start (another group would count too)
+    await db.commit()
+    assert await scheduler.dialogs_started_since(db, a.id, NOW - timedelta(days=1)) == 1
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "browse"  # limit reached

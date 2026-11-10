@@ -28775,6 +28775,14 @@
             },
             "type": "array",
             "title": "Members"
+          },
+          "max_messages_per_day": {
+            "type": "integer",
+            "title": "Max Messages Per Day"
+          },
+          "max_new_dialogs_per_day": {
+            "type": "integer",
+            "title": "Max New Dialogs Per Day"
           }
         },
         "type": "object",
@@ -28800,7 +28808,9 @@
           "working_now",
           "messages_24h",
           "dialogs_active",
-          "members"
+          "members",
+          "max_messages_per_day",
+          "max_new_dialogs_per_day"
         ],
         "title": "GroupDetail"
       },
@@ -30189,6 +30199,10 @@
             "type": "integer",
             "title": "Sent 24H"
           },
+          "dialogs_started_24h": {
+            "type": "integer",
+            "title": "Dialogs Started 24H"
+          },
           "active_dialogs": {
             "type": "integer",
             "title": "Active Dialogs"
@@ -30228,6 +30242,7 @@
           "paused_until",
           "next_action_at",
           "sent_24h",
+          "dialogs_started_24h",
           "active_dialogs",
           "has_persona",
           "browse_chats",

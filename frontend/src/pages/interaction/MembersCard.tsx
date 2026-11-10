@@ -93,7 +93,9 @@ function BrowsePicks({ m }: { m: Member }) {
   )
 }
 
-function Row({ m, browse, onPersona, onRemove }: { m: Member; browse: boolean; onPersona: () => void; onRemove: () => void }) {
+type Limits = { messages: number; dialogs: number }
+
+function Row({ m, browse, limits, onPersona, onRemove }: { m: Member; browse: boolean; limits: Limits; onPersona: () => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const state = memberState(m)
   return (
@@ -116,8 +118,14 @@ function Row({ m, browse, onPersona, onRemove }: { m: Member; browse: boolean; o
           </span>
         )}
         <span className="text-xs text-muted-foreground">
-          {t('interaction.sent24h', { count: m.sent_24h })} · {t('interaction.dialogsOpen', { count: m.active_dialogs })}
+          {t('interaction.sent24hOf', { count: m.sent_24h, max: limits.messages })} ·{' '}
+          {t('interaction.startedOf', { count: m.dialogs_started_24h, max: limits.dialogs })} · {t('interaction.dialogsOpen', { count: m.active_dialogs })}
         </span>
+        {(m.sent_24h >= limits.messages || m.dialogs_started_24h >= limits.dialogs) && (
+          <span className="text-xs text-amber-700 dark:text-amber-300">
+            {m.sent_24h >= limits.messages ? t('interaction.messagesLimitReached') : t('interaction.dialogsLimitReached')}
+          </span>
+        )}
         {browse && <BrowsePicks m={m} />}
       </div>
       <div className="flex gap-2">
@@ -162,7 +170,7 @@ export function MembersCard({ group }: { group: GroupDetail }) {
         ) : (
           <ul className="divide-y">
             {group.members.map((m) => (
-              <Row key={m.account_id} m={m} browse={group.browse_enabled} onPersona={() => setPersonaFor(m.account_id)} onRemove={() => setRemoving(m)} />
+              <Row key={m.account_id} m={m} browse={group.browse_enabled} limits={{ messages: group.max_messages_per_day, dialogs: group.max_new_dialogs_per_day }} onPersona={() => setPersonaFor(m.account_id)} onRemove={() => setRemoving(m)} />
             ))}
           </ul>
         )}

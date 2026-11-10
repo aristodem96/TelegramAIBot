@@ -186,6 +186,8 @@ async def test_dialog_step_sends_and_journals(db) -> None:
     result = await service.dialog_step(db, group.id, a, b, tg, ai_client=client, sleep=no_sleep, rng=random.Random(2))
     assert result.status == "sent" and result.text == "hola luis" and tg.sent[0][1] == "hola luis"
     pair = await db.get(InteractionPair, result.pair_id)
+    assert pair.started_by == a.id  # the first message makes it a's own new dialog (the per-day limit)
+    pair = await db.get(InteractionPair, result.pair_id)
     assert pair.a_peer_hash == 55 and pair.b_peer_hash is None and not pair.contacts_added
     assert pair.messages_count == 1 and pair.last_sender_id == a.id and pair.topic
     message = (await db.scalars(select(InteractionMessage))).one()

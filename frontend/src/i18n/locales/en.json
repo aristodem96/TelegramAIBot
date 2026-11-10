@@ -1550,7 +1550,11 @@
       "notPicked": "Own chats not picked yet — the AI picks them on the first scroll",
       "noneFits": "No chat fits the persona’s interests — it scrolls all of them. Add groups on its interests:",
       "picked": "own chats: {{count}}"
-    }
+    },
+    "sent24hOf": "lines in 24 h: {{count}} of {{max}}",
+    "startedOf": "new dialogs in 24 h: {{count}} of {{max}}",
+    "messagesLimitReached": "The account’s daily limit of lines is used up (all groups count): until the day passes it only reacts and scrolls.",
+    "dialogsLimitReached": "The account’s daily limit of new dialogs is used up (all groups count): it starts no new chats but answers those who write."
   },
   "analytics": {
     "subtitle": "Send statistics by account, group and campaign, with errors explained.",

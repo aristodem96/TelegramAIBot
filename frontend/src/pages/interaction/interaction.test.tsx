@@ -24,6 +24,7 @@ const member = (over: Record<string, unknown> = {}) => ({
   paused_until: null,
   next_action_at: '2026-11-07T12:30:00Z',
   sent_24h: 3,
+  dialogs_started_24h: 1,
   active_dialogs: 1,
   has_persona: true,
   browse_chats: null,
@@ -53,6 +54,8 @@ const group = (over: Record<string, unknown> = {}) => ({
   browse_scope: 'both',
   browse_reaction_chance: null,
   browse_reaction_default: 10,
+  max_messages_per_day: 30,
+  max_new_dialogs_per_day: 5,
   members: [member(), member({ account_id: 2, account_name: 'Bob', account_username: null })],
   ...over,
 })
@@ -207,7 +210,7 @@ describe('group page', () => {
                 member(),
                 member({ account_id: 2, account_name: 'Bob', status: 'left', left_reason: 'ACCOUNT_DEAD', next_action_at: null }),
                 member({ account_id: 3, account_name: 'Carol', account_status: 'dead', browse_chats: 0 }),
-                member({ account_id: 4, account_name: 'Dan', browse_chats: 3, browse_topics: ['football', 'coffee'] }),
+                member({ account_id: 4, account_name: 'Dan', browse_chats: 3, browse_topics: ['football', 'coffee'], dialogs_started_24h: 5 }),
               ],
             }),
           ),
@@ -224,6 +227,9 @@ describe('group page', () => {
     expect(screen.getByText(/No chat fits the persona’s interests/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe('/catalog')
     expect(screen.getByText('own chats: 3 · football, coffee')).toBeTruthy()
+    // per-account daily limits are visible: Dan started 5 of 5 new dialogs today
+    expect(screen.getAllByText(/new dialogs in 24 h: 1 of 5/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/daily limit of new dialogs is used up/)).toBeTruthy()
   })
 
   it('reads a dialog from the journal', async () => {

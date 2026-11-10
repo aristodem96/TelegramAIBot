@@ -354,3 +354,6 @@ async def test_browsing_settings_and_what_the_ai_picked(world):
     members = {m["account_id"]: m for m in (await w.c.get(url, headers=auth(w.a))).json()["members"]}
     assert (members[w.a1.id]["browse_chats"], members[w.a1.id]["browse_topics"]) == (0, ["football"])
     assert members[w.a2.id]["browse_chats"] is None
+    assert (members[w.a1.id]["sent_24h"], members[w.a1.id]["dialogs_started_24h"]) == (0, 0)
+    detail = (await w.c.get(url, headers=auth(w.a))).json()
+    assert (detail["max_messages_per_day"], detail["max_new_dialogs_per_day"]) == (30, 5)

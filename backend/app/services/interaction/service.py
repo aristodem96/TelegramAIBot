@@ -520,6 +520,8 @@ async def dialog_step(
             ai_tokens=line.usage.total,
         )
     )
+    if pair.messages_count == 0:
+        pair.started_by = sender.id
     pair.messages_count += 1
     pair.last_sender_id = sender.id
     pair.last_message_at = now

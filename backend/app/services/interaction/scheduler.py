@@ -219,14 +219,13 @@ async def sent_since(db: AsyncSession, account_id: int, since: datetime) -> int:
 
 
 async def dialogs_started_since(db: AsyncSession, account_id: int, since: datetime) -> int:
+    """Dialogs the account itself started (wrote the first message) since `since`, in any group: the limit of new
+    dialogs. Dialogs it was invited to and attempts that sent nothing do not count."""
     return await _count(
         db,
         select(func.count())
         .select_from(InteractionPair)
-        .where(
-            or_(InteractionPair.account_a_id == account_id, InteractionPair.account_b_id == account_id),
-            InteractionPair.created_at >= since,
-        ),
+        .where(InteractionPair.started_by == account_id, InteractionPair.created_at >= since),
     )
 
 

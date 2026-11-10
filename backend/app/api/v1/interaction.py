@@ -8,6 +8,7 @@ from app.api.deps import CurrentUser, Db, Paging, get_owned_or_404, get_throttle
 from app.api.errors import ApiError, NotFound
 from app.api.limits import check_ai_rate
 from app.api.naming import account_name
+from app.core.config import get_settings
 from app.models import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair, TgAccount
 from app.models.enums import AccountStatus, InteractionGroupStatus, InteractionMemberStatus, InteractionPairStatus
 from app.schemas.common import Page
@@ -54,6 +55,18 @@ async def _sent_24h(db: Db, account_ids: list[int], now: datetime) -> dict[int, 
             InteractionMessage.created_at >= now - timedelta(days=1),
         )
         .group_by(InteractionMessage.sender_account_id)
+    )
+    return dict(rows.all())
+
+
+async def _started_24h(db: Db, account_ids: list[int], now: datetime) -> dict[int, int]:
+    """New dialogs each account started in the last 24 hours, in any group (the per-account limit)."""
+    if not account_ids:
+        return {}
+    rows = await db.execute(
+        select(InteractionPair.started_by, func.count())
+        .where(InteractionPair.started_by.in_(account_ids), InteractionPair.created_at >= now - timedelta(days=1))
+        .group_by(InteractionPair.started_by)
     )
     return dict(rows.all())
 
@@ -137,6 +150,7 @@ async def _detail(db: Db, group: InteractionGroup) -> GroupDetail:
     ids = [m.account_id for m in group.members]
     accounts = {a.id: a for a in await db.scalars(select(TgAccount).where(TgAccount.id.in_(ids)))} if ids else {}
     sent = await _sent_24h(db, ids, now)
+    started = await _started_24h(db, ids, now)
     dialogs: dict[int, int] = {}
     for pair in await db.scalars(
         select(InteractionPair).where(
@@ -160,13 +174,21 @@ async def _detail(db: Db, group: InteractionGroup) -> GroupDetail:
                 paused_until=m.paused_until,
                 next_action_at=m.next_action_at,
                 sent_24h=sent.get(a.id, 0),
+                dialogs_started_24h=started.get(a.id, 0),
                 active_dialogs=dialogs.get(a.id, 0),
                 has_persona=bool(a.persona),
                 browse_chats=_picked(a),
                 browse_topics=list((a.browse_picks or {}).get("topics") or []),
             )
         )
-    return GroupDetail(**_group_fields(group), **stats, members=members)
+    settings = get_settings()
+    return GroupDetail(
+        **_group_fields(group),
+        **stats,
+        members=members,
+        max_messages_per_day=settings.interaction_max_messages_per_day,
+        max_new_dialogs_per_day=settings.interaction_max_new_dialogs_per_day,
+    )
 
 
 # ---- groups ----

@@ -59,7 +59,8 @@ class MemberOut(BaseModel):
     left_reason: str | None
     paused_until: datetime | None
     next_action_at: datetime | None
-    sent_24h: int
+    sent_24h: int  # lines the account wrote in 24 hours, in any group (the per-account limit)
+    dialogs_started_24h: int  # dialogs the account started in 24 hours, in any group (the per-account limit)
     active_dialogs: int
     has_persona: bool
     # Browsing by persona (ADR-037): the account's own chats picked by the AI; null = not picked yet (or no chats /
@@ -94,6 +95,8 @@ class GroupOut(BaseModel):
 
 class GroupDetail(GroupOut):
     members: list[MemberOut]
+    max_messages_per_day: int  # per account, all groups together
+    max_new_dialogs_per_day: int  # per account, all groups together
 
 
 class StopOut(BaseModel):
