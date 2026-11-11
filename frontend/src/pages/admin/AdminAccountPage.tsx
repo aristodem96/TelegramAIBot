@@ -208,7 +208,7 @@ export function AdminAccountPage() {
             <h2 className="text-xl font-semibold">{card.name}</h2>
             <Badge variant={STATUS_BADGE[card.status]}>{t(`status.${card.status}`)}</Badge>
             {card.is_premium && <Badge variant="default">Premium</Badge>}
-            {card.spam_status === 'limited' && <Badge variant="warning">{t('spam.limited')}</Badge>}
+            {(card.spam_status === 'limited' || card.spam_status === 'blocked') && <Badge variant="warning">{t(`spam.${card.spam_status}`)}</Badge>}
           </div>
           <Card>
             <CardContent className="grid gap-x-6 gap-y-1 pt-4 text-sm sm:grid-cols-2">

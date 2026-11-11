@@ -323,7 +323,7 @@ export function useAdminAccounts(filters: AccountFilters, page: number) {
               owner: filters.owner || undefined,
               status: (filters.status || undefined) as AdminAccountRow['status'] | undefined,
               premium: filters.premium ? filters.premium === 'yes' : undefined,
-              spam: (filters.spam || undefined) as 'free' | 'limited' | 'unknown' | undefined,
+              spam: (filters.spam || undefined) as 'free' | 'limited' | 'blocked' | 'unknown' | undefined,
               country: filters.country || undefined,
               limit: MODERATION_PAGE,
               offset: page * MODERATION_PAGE,

@@ -248,3 +248,17 @@ async def test_the_pool_pause_and_the_dispatcher_use_the_owner_defaults(db) -> N
     await dispatch(db, NOW + timedelta(seconds=30))
     times = [p.scheduled_at - NOW for p in await pubs_of(db)]
     assert times == [timedelta(0), timedelta(seconds=60)]
+
+
+async def test_a_blocked_account_hands_its_queued_sends_to_another(db) -> None:
+    from app.services.posting.campaigns import hand_over_account_sends
+
+    camp, (a1, a2), (g, _), _ = await seed(db, sender_mode=SenderMode.FIXED)
+    await run(db, camp, NOW)  # FIXED without a fixed account: the least loaded, a1
+    pub = (await pubs_of(db))[0]
+    assert pub.account_id == a1.id
+    a1.status, a1.paused_until = AccountStatus.PAUSED, NOW + timedelta(days=7)  # SpamBot: blocked
+    assert await hand_over_account_sends(db, a1.id, "TG_BLOCKED") == 1
+    assert (pub.status, pub.error_code) == (PublicationStatus.SKIPPED, "TG_BLOCKED")
+    await dispatch(db, NOW + timedelta(minutes=1))
+    assert [p.account_id for p in await pubs_of(db)] == [a1.id, a2.id]  # the chat is not stuck for a week

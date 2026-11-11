@@ -32,8 +32,11 @@ FLOOD_CHECK_MARGIN = 10  # seconds after a FloodWait on messaging SpamBot itself
 _GUESSED_PAUSES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
 SUSPECTED = "SPAM_SUSPECTED"  # TgAccount.last_error while the account waits for the SpamBot check
 BLOCKED = "SPAM_BLOCK"  # TgAccount.last_error when SpamBot confirmed the limit
+TG_BLOCKED = "TG_BLOCKED"  # TgAccount.last_error when SpamBot says the account is blocked / frozen for ToS violations
 # Codes of sends put off until the end of an account pause (Publication.error_code with status RETRY).
-PAUSE_CODES = {"ACCOUNT_PAUSED", "FLOOD_WAIT", "PEER_FLOOD", "ACCOUNT_RESTRICTED", SUSPECTED, BLOCKED}
+# Pauses for spam (suspicion, a confirmed limit or block, our guess after PeerFlood): a SpamBot "free" lifts them.
+_SPAM_PAUSES = _GUESSED_PAUSES | {SUSPECTED, BLOCKED, TG_BLOCKED}
+PAUSE_CODES = {"ACCOUNT_PAUSED", "FLOOD_WAIT", "PEER_FLOOD", "ACCOUNT_RESTRICTED", SUSPECTED, BLOCKED, TG_BLOCKED}
 
 # SpamBot answers in the account's language (set by the session's lang_code). Free answers are checked first
 # ("no existen limitaciones" must not match "limitad"). VERIFY / extend on live accounts: unknown texts are kept
@@ -49,6 +52,21 @@ _FREE_MARKERS = (
     "bebas seperti burung", "tidak ada batasan",  # id
     "свободен как птица", "свободны как птица", "свободен от каких-либо ограничений", "нет никаких ограничений",  # ru
     "вільні як птах", "вільний як птах", "немає жодних обмежень", "жодних обмежень",  # uk
+)  # fmt: skip
+# The account is blocked / frozen for violations of the Terms of Service (checked before "limited"): live answer
+# 2026-11-11 "Your account was blocked for violations of the Telegram Terms of Service based on user reports ...".
+_BLOCKED_MARKERS = (
+    "was blocked", "has been blocked", "is blocked", "was frozen", "has been frozen", "is frozen", "account frozen",
+    "terms of service",  # en
+    "fue bloqueada", "ha sido bloqueada", "está bloqueada", "congelada", "términos de servicio",  # es
+    "foi bloqueada", "está bloqueada", "termos de serviço",  # pt
+    "wurde gesperrt", "ist gesperrt", "eingefroren", "nutzungsbedingungen",  # de
+    "a été bloqué", "est bloqué", "gelé", "conditions d'utilisation",  # fr
+    "è stato bloccato", "bloccato", "congelato", "termini di servizio",  # it
+    "engellendi", "donduruldu", "hizmet şartları",  # tr
+    "diblokir", "dibekukan", "ketentuan layanan",  # id
+    "заблокирован", "заморожен", "условий использования", "условия использования",  # ru
+    "заблоковано", "заблокований", "заморожено", "заморожений", "умов використання", "умови використання",  # uk
 )  # fmt: skip
 _LIMITED_MARKERS = (
     "limited", "restricted", "unfortunately",  # en
@@ -118,6 +136,8 @@ def parse_spambot_reply(text: str) -> SpamCheck:
     lowered = text.lower()
     if any(m in lowered for m in _FREE_MARKERS):
         return SpamCheck(SpamStatus.FREE, None, text)
+    if any(m in lowered for m in _BLOCKED_MARKERS):
+        return SpamCheck(SpamStatus.BLOCKED, None, text)
     until = _parse_until(text)
     if until is not None or any(m in lowered for m in _LIMITED_MARKERS):  # a date is only given for a limit
         return SpamCheck(SpamStatus.LIMITED, until, text)
@@ -197,11 +217,22 @@ def apply_spam_check(
                   until=check.until.isoformat() if check.until else None, text=check.text[:300])  # fmt: skip
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
         return False
+    if check.status == SpamStatus.BLOCKED:
+        # It cannot write anywhere: a long pause (a FloodWait is never shortened). The account is checked again when
+        # the pause ends or by the button; SpamBot saying "free" then lifts it.
+        until = now + timedelta(days=settings.spam_blocked_pause_days)
+        if account.paused_until and account.paused_until > until:
+            until = account.paused_until
+        if account.status != AccountStatus.PAUSED or account.last_error != TG_BLOCKED:
+            account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status.value, new="paused",
+                          reason="spambot_blocked")  # fmt: skip
+        account.status, account.paused_until, account.last_error = AccountStatus.PAUSED, until, TG_BLOCKED
+        return False
     if check.status == SpamStatus.LIMITED:
         # SpamBot's date wins over a pause we guessed (spam hold, 24 h after PeerFlood); no date -> default pause.
         # A pause Telegram asked for (FloodWait) is never shortened.
         until = check.until if check.until and check.until > now else now + timedelta(hours=settings.spam_pause_hours)
-        guessed = account.last_error in _GUESSED_PAUSES | {SUSPECTED, BLOCKED} or account.status != AccountStatus.PAUSED
+        guessed = account.last_error in _SPAM_PAUSES or account.status != AccountStatus.PAUSED
         if not guessed and account.paused_until and account.paused_until > until:
             until = account.paused_until
         account.status, account.paused_until, account.last_error = AccountStatus.PAUSED, until, BLOCKED
@@ -210,7 +241,7 @@ def apply_spam_check(
         note_success(account)
         # A pause for spam (suspicion, a confirmed block, our 24 h guess after PeerFlood / UserRestricted) ends when
         # SpamBot says the account is free (ADR-019).
-        if account.status == AccountStatus.PAUSED and account.last_error in {SUSPECTED, BLOCKED} | _GUESSED_PAUSES:
+        if account.status == AccountStatus.PAUSED and account.last_error in _SPAM_PAUSES:
             account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="paused", new="active",
                           reason="spambot_free", cause=account.last_error)  # fmt: skip
             account.status, account.paused_until, account.last_error = AccountStatus.ACTIVE, None, None

@@ -286,7 +286,9 @@ async def telegram_stats(db: AsyncSession, period: StatsPeriod) -> TelegramStats
     ]
     accounts = sum(item.count for item in by_status)
     premium = await db.scalar(select(func.count()).select_from(TgAccount).where(TgAccount.is_premium.is_(True)))
-    limited = await db.scalar(select(func.count()).select_from(TgAccount).where(TgAccount.spam_status == "limited"))
+    limited = await db.scalar(
+        select(func.count()).select_from(TgAccount).where(TgAccount.spam_status.in_(["limited", "blocked"]))
+    )
     chats = await db.scalar(
         select(func.count(func.distinct(AccountChat.chat_id))).where(
             AccountChat.is_member.is_(True), AccountChat.is_excluded.is_(False)

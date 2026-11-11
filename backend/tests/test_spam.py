@@ -206,3 +206,34 @@ def test_limited_never_shortens_flood_wait_pause() -> None:
                            last_error="PEER_FLOOD")  # fmt: skip
     apply_spam_check(db, peer_flood, SpamCheck(SpamStatus.LIMITED, NOW + timedelta(hours=3), ""), "publish", NOW)  # type: ignore[arg-type]
     assert peer_flood.paused_until == NOW + timedelta(hours=3)  # our 24 h guess is replaced by SpamBot's date
+
+
+# ---- "blocked for violations of the Terms of Service" (live answer 2026-11-11) ----
+
+BLOCKED_EN = (
+    "Your account was blocked for violations of the Telegram Terms of Service based on user reports confirmed by "
+    "our moderators."
+)
+
+
+def test_a_blocked_answer_is_recognised_in_several_languages() -> None:
+    assert parse_spambot_reply(BLOCKED_EN).status == SpamStatus.BLOCKED  # it used to be "unknown": nothing changed
+    assert parse_spambot_reply("Ваш аккаунт заблокирован за нарушение Условий использования Telegram.").status == (
+        SpamStatus.BLOCKED
+    )
+    assert parse_spambot_reply("Ваш акаунт заблоковано за порушення умов використання.").status == SpamStatus.BLOCKED
+    assert parse_spambot_reply("Your account has been frozen.").status == SpamStatus.BLOCKED
+    assert parse_spambot_reply(FREE_EN).status == SpamStatus.FREE
+    assert parse_spambot_reply(LIMITED_EN).status == SpamStatus.LIMITED  # a limit stays a limit
+
+
+def test_a_blocked_account_is_paused_for_long_and_free_lifts_it() -> None:
+    db = FakeDB()
+    account = TgAccount(id=1, status=AccountStatus.ACTIVE)
+    apply_spam_check(db, account, parse_spambot_reply(BLOCKED_EN), "manual", NOW)  # type: ignore[arg-type]
+    assert (account.status, account.last_error, account.spam_status) == (
+        AccountStatus.PAUSED, spam.TG_BLOCKED, SpamStatus.BLOCKED)  # fmt: skip
+    assert account.paused_until == NOW + timedelta(days=7)
+    assert db.added[-1].data == {"old": "active", "new": "paused", "reason": "spambot_blocked"}
+    assert apply_spam_check(db, account, SpamCheck(SpamStatus.FREE, None, FREE_EN), "manual", NOW)  # type: ignore[arg-type]
+    assert (account.status, account.paused_until, account.last_error) == (AccountStatus.ACTIVE, None, None)

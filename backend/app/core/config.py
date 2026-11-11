@@ -123,6 +123,7 @@ class Settings(BaseSettings):
     spam_check_hold_minutes: int = Field(default=30, ge=1)
     spam_pause_hours: int = Field(default=24, ge=1)
     spam_unknown_pause_hours: int = Field(default=6, ge=1)
+    spam_blocked_pause_days: int = Field(default=7, ge=1)  # SpamBot: blocked / frozen for ToS violations
     # Write to @SpamBot right after a long FloodWait: some accounts get a "mute" that lasts until they message SpamBot.
     # "free" after a FloodWait shortens the pause to a retry in N minutes; FloodWait alone does not re-ask SpamBot
     # for some hours after a "free" answer.

@@ -8643,7 +8643,7 @@ export interface components {
          * @description Last @SpamBot answer for an account (ADR-019).
          * @enum {string}
          */
-        SpamStatus: "free" | "limited" | "unknown";
+        SpamStatus: "free" | "limited" | "blocked" | "unknown";
         /** StateCount */
         StateCount: {
             state: components["schemas"]["SubscriptionState"];

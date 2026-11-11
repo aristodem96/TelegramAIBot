@@ -72,6 +72,7 @@ from app.services.owner_tasks import sender as owner_sender
 from app.services.owner_tasks import service as owner_tasks
 from app.services.owner_tasks import texts as owner_texts
 from app.services.posting import ai_campaign, limits
+from app.services.posting.campaigns import hand_over_account_sends
 from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
@@ -502,6 +503,9 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             await pool.forget(account.id)
         if apply_spam_check(db, account, check, trigger):
             await release_waiting(db, account.id)
+        if check.status in (SpamStatus.BLOCKED, SpamStatus.LIMITED) and account.status == AccountStatus.PAUSED:
+            # it cannot write for long: other accounts of the chats take its queued sends
+            await hand_over_account_sends(db, account.id, account.last_error or "SPAM_BLOCK")
         await db.commit()
         return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
 

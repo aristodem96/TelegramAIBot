@@ -141,6 +141,7 @@ async def pick_checkers(db: AsyncSession, count: int, now: datetime | None = Non
         a
         for a in await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.ACTIVE))
         if not (a.paused_until and a.paused_until > now)
+        and a.spam_status != SpamStatus.BLOCKED
         and not (a.spam_status == SpamStatus.LIMITED and (a.spam_until is None or a.spam_until > now))
     ]
     random.shuffle(accounts)

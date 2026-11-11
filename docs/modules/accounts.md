@@ -78,6 +78,10 @@ paused_until, last_error, bad_request_streak, spam_status, spam_until, spam_chec
 - Підозра → пауза 30 хв (`last_error = SPAM_SUSPECTED`) → задача воркера `spam_check`: `/start` у @SpamBot (не частіше 1 разу на 10 хв).
 - Відповідь: `limited` → пауза до дати від SpamBot (без дати 24 год, `last_error = SPAM_BLOCK`); `free` → повернути в роботу
   (якщо пауза була через спам: підозра, блок, 24 год після `PeerFlood` / `UserRestricted`; FloodWait лишається); немає відповіді → пауза 6 год.
+- `blocked` (2026-11-11, відповідь «Your account was blocked / frozen for violations of the Telegram Terms of Service…», та сама фраза
+  іншими мовами) → пауза 7 днів (`SPAM_BLOCKED_PAUSE_DAYS`, `last_error = TG_BLOCKED`, у панелі «Заблоковано Telegram»); раніше така
+  відповідь читалась як `unknown` і статус не змінювався. Відправки цього акаунта, що вже стояли в черзі, повертаються в кампанію й ідуть
+  з іншого акаунта групи (з відправником «кожен акаунт» — чекають сам акаунт). Відповідь `free` (кнопка «Перевірити в SpamBot») знімає паузу.
 - **Зняти паузу** (дія `resume`, масово або на сторінці акаунта): власник повертає акаунт у роботу до кінця автоматичної паузи (FloodWait,
   PeerFlood, спам); паузу адміністрації (`ADMIN_PAUSE`) не знімає (`PAUSED_BY_ADMIN`), не на паузі — `NOT_PAUSED`. Подія `STATUS_CHANGED`
   (`reason = manual`, `cause` — код паузи), запис `account.resume` у журнал. Після зняття паузи (вручну чи відповіддю `free`) `release_waiting`

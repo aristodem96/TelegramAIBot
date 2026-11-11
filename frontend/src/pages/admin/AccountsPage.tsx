@@ -73,7 +73,7 @@ export function AccountsPage() {
           <Label htmlFor="a-spam">{t('admin.accounts.spam')}</Label>
           <Select id="a-spam" value={spam} onChange={(e) => reset(setSpam)(e.target.value)}>
             <option value="">{t('admin.users.any')}</option>
-            {['free', 'limited', 'unknown'].map((s) => (
+            {['free', 'limited', 'blocked', 'unknown'].map((s) => (
               <option key={s} value={s}>
                 {t(`spam.${s}`)}
               </option>
@@ -135,7 +135,7 @@ export function AccountsPage() {
                   </td>
                   <td className="px-3 py-2">
                     <Badge variant={STATUS_BADGE[a.status]}>{t(`status.${a.status}`)}</Badge>
-                    {a.spam_status === 'limited' && <Badge variant="warning" className="ml-1">{t('spam.limited')}</Badge>}
+                    {(a.spam_status === 'limited' || a.spam_status === 'blocked') && <Badge variant="warning" className="ml-1">{t(`spam.${a.spam_status}`)}</Badge>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{a.chats}</td>
                   <td className={`px-3 py-2 text-right tabular-nums ${a.failed_24h > 0 ? 'text-destructive' : ''}`}>{a.failed_24h}</td>

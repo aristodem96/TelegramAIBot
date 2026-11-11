@@ -68,6 +68,7 @@ class SpamStatus(StrEnum):
 
     FREE = "free"
     LIMITED = "limited"
+    BLOCKED = "blocked"  # "blocked / frozen for violations of the Terms of Service": the account cannot work
     UNKNOWN = "unknown"  # no reply / unrecognised text
 
 

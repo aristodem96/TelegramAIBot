@@ -67,7 +67,9 @@ def skip_reason(account: TgAccount, now: datetime, deadline: datetime | None = N
         return "ACCOUNT_DEAD"
     if account.status == AccountStatus.DISCONNECTED:
         return "ACCOUNT_DISCONNECTED"
-    if account.spam_status == SpamStatus.LIMITED and (account.spam_until is None or account.spam_until > now):
+    if account.spam_status == SpamStatus.BLOCKED or (
+        account.spam_status == SpamStatus.LIMITED and (account.spam_until is None or account.spam_until > now)
+    ):
         return "SPAM_BLOCK"
     if telegram_pause(account, now) and deadline and account.paused_until and account.paused_until > deadline:
         return "ACCOUNT_PAUSED"

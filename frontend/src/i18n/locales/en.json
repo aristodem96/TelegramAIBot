@@ -309,13 +309,15 @@
     "FLOOD_WAIT": "Telegram rate limit (FloodWait)",
     "ACCOUNT_RESTRICTED": "Account restricted by Telegram",
     "ADMIN_DISABLED": "Switched off by the administration",
-    "ADMIN_PAUSE": "Paused by the administration"
+    "ADMIN_PAUSE": "Paused by the administration",
+    "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write"
   },
   "spam": {
     "free": "No limits",
     "limited": "Limited",
     "unknown": "Unknown",
-    "never": "Not checked"
+    "never": "Not checked",
+    "blocked": "Blocked by Telegram"
   },
   "actions": {
     "sync": "Sync chats",
@@ -1294,7 +1296,8 @@
     "PLAN_LIMIT": "The plan's daily publication limit is used up. The send moved to the time when a slot frees up.",
     "SUBSCRIPTION_EXPIRED": "The subscription has ended, the send was cancelled. Pay for a plan and start the campaign again.",
     "MAINTENANCE": "The service is under maintenance, the send was postponed. It goes as soon as the work is over.",
-    "STOP_WORD": "The post contains a forbidden word or link, the send was cancelled. Change the post text."
+    "STOP_WORD": "The post contains a forbidden word or link, the send was cancelled. Change the post text.",
+    "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write"
   },
   "picker": {
     "time": "Time",

@@ -25,7 +25,7 @@ export function statusView(a: Pick<Account, 'status' | 'paused_until'>, now: Dat
   }
 }
 
-export type SpamView = { key: 'free' | 'limited' | 'unknown' | 'never'; variant: 'success' | 'danger' | 'muted' }
+export type SpamView = { key: 'free' | 'limited' | 'blocked' | 'unknown' | 'never'; variant: 'success' | 'danger' | 'muted' }
 
 export function spamView(a: Pick<Account, 'spam_status'>): SpamView {
   switch (a.spam_status) {
@@ -33,6 +33,8 @@ export function spamView(a: Pick<Account, 'spam_status'>): SpamView {
       return { key: 'free', variant: 'success' }
     case 'limited':
       return { key: 'limited', variant: 'danger' }
+    case 'blocked':
+      return { key: 'blocked', variant: 'danger' }
     case 'unknown':
       return { key: 'unknown', variant: 'muted' }
     default:

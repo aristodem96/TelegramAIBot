@@ -6,7 +6,7 @@ import { formatDateTime } from '@/lib/format'
 
 import { spamView, statusView, type Account } from './state'
 
-const KNOWN_REASONS = new Set(['SPAM_SUSPECTED', 'SPAM_BLOCK', 'PEER_FLOOD', 'FLOOD_WAIT', 'ACCOUNT_RESTRICTED', 'ADMIN_DISABLED', 'ADMIN_PAUSE'])
+const KNOWN_REASONS = new Set(['SPAM_SUSPECTED', 'SPAM_BLOCK', 'TG_BLOCKED', 'PEER_FLOOD', 'FLOOD_WAIT', 'ACCOUNT_RESTRICTED', 'ADMIN_DISABLED', 'ADMIN_PAUSE'])
 
 export function StatusBadge({ account }: { account: Account }) {
   const { t } = useTranslation()

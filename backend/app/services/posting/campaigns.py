@@ -505,6 +505,40 @@ async def pause_campaign(db: AsyncSession, campaign: Campaign) -> int:
     return await _skip_queued(db, campaign, "CAMPAIGN_PAUSED")
 
 
+async def hand_over_account_sends(db: AsyncSession, account_id: int, code: str) -> int:
+    """An account that cannot write for long (blocked / limited by Telegram): its queued campaign sends are skipped
+    and go back into their rounds, so another account of the chat takes them (ADR-040). With sender mode ALL the chat
+    stays the account's own: it waits for the account. Returns how many sends were handed over."""
+    queued = list(
+        await db.scalars(
+            select(Publication).where(
+                Publication.account_id == account_id,
+                Publication.campaign_id.is_not(None),
+                Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+            )
+        )
+    )
+    handed = 0
+    for pub in queued:
+        campaign = await db.get(Campaign, pub.campaign_id)
+        pub.status, pub.error_code = PublicationStatus.SKIPPED, code
+        if campaign is None or campaign.sender_mode == SenderMode.ALL:
+            continue
+        exists_due = await db.scalar(
+            select(CampaignDue.id).where(
+                CampaignDue.campaign_id == campaign.id,
+                CampaignDue.chat_id == pub.chat_id,
+                CampaignDue.account_id.is_(None),
+            )
+        )
+        if exists_due is None:
+            db.add(CampaignDue(campaign_id=campaign.id, chat_id=pub.chat_id, account_id=None, post_id=pub.post_id,
+                               due_since=pub.created_at))  # fmt: skip
+            handed += 1
+    await db.flush()
+    return handed
+
+
 async def _return_queued_to_round(db: AsyncSession, campaign: Campaign) -> None:
     """Sends handed out but not made go back into the round as due chats, so resuming does not lose them."""
     every = campaign.sender_mode == SenderMode.ALL

@@ -36320,6 +36320,7 @@
         "enum": [
           "free",
           "limited",
+          "blocked",
           "unknown"
         ],
         "title": "SpamStatus",
