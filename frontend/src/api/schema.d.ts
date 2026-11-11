@@ -3785,9 +3785,18 @@ export interface components {
         AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "error";
         /**
          * AccountLimits
-         * @description Per-account limits of interaction and auto-replies (owner decision 2026-11-10); null = back to the default.
+         * @description Per-account limits of sending, interaction and auto-replies (owner decisions 2026-11-10, 2026-11-11); null =
+         *     back to the default. Sending limits are the defaults: an account's own values (accounts page) win.
          */
         AccountLimits: {
+            /** Tg Max Messages Per Hour */
+            tg_max_messages_per_hour?: number | null;
+            /** Tg Max Messages Per Day */
+            tg_max_messages_per_day?: number | null;
+            /** Tg Max Comments Per Hour */
+            tg_max_comments_per_hour?: number | null;
+            /** Tg Max Comments Per Day */
+            tg_max_comments_per_day?: number | null;
             /** Interaction Max Messages Per Hour */
             interaction_max_messages_per_hour?: number | null;
             /** Interaction Max Messages Per Day */
@@ -8460,6 +8469,12 @@ export interface components {
             sends_per_account: number;
             /** Pause Seconds */
             pause_seconds: number;
+            /** Wanted Seconds */
+            wanted_seconds: number;
+            /** Limit Per Hour */
+            limit_per_hour: number;
+            /** Limit Per Day */
+            limit_per_day: number;
             /** Account Id */
             account_id: number | null;
             /** Account Name */

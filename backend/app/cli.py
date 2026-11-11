@@ -95,6 +95,7 @@ from app.services.posting.exclusions import exclude_chats, exclusion_suggestions
 from app.services.posting.formatting import FormatError, has_custom_emoji, parse_html, to_html
 from app.services.posting.planner import send_pause_range
 from app.services.posting.validator import ValidationResult, preflight, validate_post
+from app.services.settings import account_limits as settings_account_limits
 from app.services.telegram import accounts as acc
 from app.services.telegram import profiles
 from app.services.telegram.activity import ActivityOptions, ActivityRunner, ActivitySwitch
@@ -454,10 +455,11 @@ async def account_limits(args: argparse.Namespace) -> None:
             if args.comments:
                 a.max_comments_per_hour, a.max_comments_per_day = map(value, args.comments)
         await db.commit()
+        defaults = await settings_account_limits(db)
         for a in accounts:
             m, c = (
-                sending_limits.limits_for(a, sending_limits.MESSAGE),
-                sending_limits.limits_for(a, sending_limits.COMMENT),
+                sending_limits.limits_for(a, sending_limits.MESSAGE, defaults),
+                sending_limits.limits_for(a, sending_limits.COMMENT, defaults),
             )
             interval = f"{a.send_interval_seconds} s" if a.send_interval_seconds else "campaign pause"
             print(f"#{a.id}: interval={interval}  messages {m.per_hour}/h {m.per_day}/day  "

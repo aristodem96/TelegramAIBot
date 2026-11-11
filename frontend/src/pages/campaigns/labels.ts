@@ -23,10 +23,12 @@ export function describeSchedule(s: ScheduleLike, t: TFunction): string {
     const { value, unit } = splitInterval(s.interval_seconds ?? null)
     main = t(`campaignView.every.${unit}`, { count: Number(value) })
   } else if (s.schedule_type === 'continuous') {
-    const pace = s.pause_min_seconds ?? s.pause_max_seconds
+    const lo = s.pause_min_seconds ?? s.pause_max_seconds
+    const hi = s.pause_max_seconds ?? s.pause_min_seconds
+    const pace = lo && hi && lo !== hi ? `${formatDuration(t, lo)}–${formatDuration(t, hi)}` : lo ? formatDuration(t, lo) : null
     main = t('campaignView.continuous', {
       gap: formatDuration(t, s.interval_seconds ?? 0),
-      pace: pace ? formatDuration(t, pace) : t('campaignView.paceDefault'),
+      pace: pace ?? t('campaignView.paceDefault'),
     })
   } else if (s.schedule_type === 'cron') {
     main = t('campaignView.cronAt', { cron: s.cron ?? '', timezone: s.timezone ?? 'UTC' })

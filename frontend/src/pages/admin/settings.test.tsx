@@ -19,6 +19,7 @@ const session = (role: string) => ({
 
 const empty = { uk: '', en: '', ru: '' }
 const defaults = {
+  tg_max_messages_per_hour: 30, tg_max_messages_per_day: 200, tg_max_comments_per_hour: 20, tg_max_comments_per_day: 120,
   interaction_max_messages_per_hour: 8, interaction_max_messages_per_day: 30, interaction_max_new_dialogs_per_day: 5,
   interaction_max_active_dialogs: 3, interaction_max_messages_per_group_day: 1500, auto_reply_max_per_hour: 20,
   auto_reply_max_per_day: 100,
@@ -82,6 +83,9 @@ describe('admin settings', () => {
     expect(perDay.value).toBe('') // the server default, shown as the placeholder
     expect(perDay.placeholder).toBe('default: 30')
     await userEvent.type(perDay, '40')
+    const sending = screen.getByLabelText('Group messages per account per hour') as HTMLInputElement
+    expect(sending.placeholder).toBe('default: 30') // the sending limits are here too (ADR-040)
+    await userEvent.type(sending, '60')
     await userEvent.clear(dialogs)
     await userEvent.type(screen.getByLabelText('Dialogs at once per account'), '0')
     expect((screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLButtonElement).disabled).toBe(true) // 0 dialogs at once
@@ -90,6 +94,7 @@ describe('admin settings', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
     expect(await calls.find((c) => c.method === 'PUT')!.json()).toMatchObject({
       interaction_max_messages_per_day: 40, interaction_max_new_dialogs_per_day: null, interaction_max_active_dialogs: null,
+      tg_max_messages_per_hour: 60, tg_max_messages_per_day: null,
     })
   })
 

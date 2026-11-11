@@ -1031,7 +1031,7 @@
       "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
       "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often."
     },
-    "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set separately in the options.",
+    "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set above.",
     "scheduleRuns": "About {{count}} runs fit in this period.",
     "scheduleNoEnd": "There is no end time: the campaign runs until you stop it.",
     "dur": {
@@ -1049,11 +1049,14 @@
     "autoReplyNone": "Do not answer",
     "autoReplyManage": "Auto-reply templates →",
     "autoReplyCreate": "Create an auto-reply template →",
-    "continuousPace": "Each account writes once every, seconds",
-    "continuousPaceHint": "If the account's hourly limit is lower, the pace slows down evenly: with 30 an hour, once every 2 min.",
+    "continuousPace": "Each account writes once every",
+    "continuousPaceHint": "Random within the range, e.g. 45–55 s: it looks more natural. If the account's hourly limit is lower, the pace slows down evenly: with 30 an hour, once every 2 min.",
     "continuousGap": "To one group — at most once every",
     "continuousGapHint": "Having gone through all its groups, the account starts a new round, but writes to the same group only after this time.",
-    "loadContinuous": "One round over all groups: account {{account}} — {{sends}} sends, one every {{pause}}, ≈ {{required}} in all. The account writes to one group at most once every {{gap}}."
+    "loadContinuous": "One round over all groups: account {{account}} — {{sends}} sends, one every {{pause}}, ≈ {{required}} in all. Each group gets a post about once every {{period}}.",
+    "loadLimitedHour": "Once every {{pause}}, not {{wanted}}: that is the account's limit — {{perHour}} messages an hour. Change it: Accounts → “Pace & limits” (or for everyone in the admin area).",
+    "loadOverDay": "That is more than the limit of {{perDay}} a day: a round takes more than a day. Raise the daily limit or add accounts.",
+    "paceLimited": "With its limit of {{perHour}} an hour, account {{account}} writes at most once every {{pause}}."
   },
   "campaignView": {
     "new": "New campaign",
@@ -2075,12 +2078,17 @@
       "hidden": "Hidden",
       "catalog": "Catalog of groups and folders",
       "limitsTitle": "Account limits",
-      "limitsHint": "How much each account may do in interaction and auto-replies. They apply at once, no restart. An empty field is the server default (shown in grey).",
+      "limitsHint": "What each account may do in sending, interaction and auto-replies. Works at once, no restart. An empty field is the server default (shown in grey). Sending limits apply to accounts without their own (Accounts → “Pace & limits”); the hourly limit sets an even pace: 30 an hour — once every 2 min.",
       "limitGroups": {
+        "sending": "Sending to groups and comments (default for accounts)",
         "interaction": "Account interaction",
         "autoReply": "Auto-replies"
       },
       "limits": {
+        "tg_max_messages_per_hour": "Group messages per account per hour",
+        "tg_max_messages_per_day": "Group messages per account per day",
+        "tg_max_comments_per_hour": "Comments per account per hour",
+        "tg_max_comments_per_day": "Comments per account per day",
         "interaction_max_messages_per_hour": "Lines per account per hour",
         "interaction_max_messages_per_day": "Lines per account per day",
         "interaction_max_new_dialogs_per_day": "New dialogs per account per day",

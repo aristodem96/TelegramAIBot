@@ -439,6 +439,9 @@ async def check_schedule(body: ScheduleCheckIn, user: CurrentUser, db: Db) -> Sc
         current_seconds=report.gap_seconds,
         sends_per_account=report.sends_per_account,
         pause_seconds=report.pause_seconds,
+        wanted_seconds=report.wanted_seconds,
+        limit_per_hour=report.limit_per_hour,
+        limit_per_day=report.limit_per_day,
         account_id=report.account_id,
         account_name=account_name(account) if account and account.user_id == user.id else None,
     )

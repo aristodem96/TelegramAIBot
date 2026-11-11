@@ -76,7 +76,7 @@ from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
-from app.services.settings import maintenance_on
+from app.services.settings import account_limits, maintenance_on
 from app.services.telegram import chat_activity, profiles
 from app.services.telegram import imports as account_imports
 from app.services.telegram.access import AccessError, run_access
@@ -141,12 +141,14 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         campaign = await db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
         chat = await db.get(Chat, pub.chat_id)
         kind = limits.kind_of(chat) if chat is not None else None
+        defaults = await account_limits(db)  # the owner's sending limits from the admin area (ADR-040)
         await db.commit()  # release the DB connection while the account waits its pause (with idle activity)
         try:
             if account.status == AccountStatus.DEAD:  # fails at the check (ACCOUNT_DEAD, fallback) without connecting
                 outcome = await Publisher(db).publish(publication_id)
             else:
-                interval, activity = send_interval(campaign, account=account, kind=kind), activity_options(campaign)
+                interval = send_interval(campaign, account=account, kind=kind, defaults=defaults)
+                activity = activity_options(campaign)
                 async with pool.client(account, send=True, interval=interval, activity=activity,
                                        keep_alive=True) as client:  # fmt: skip
                     db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, links)

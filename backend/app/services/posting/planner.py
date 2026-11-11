@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -24,6 +25,7 @@ from app.models.enums import (
 from app.services.billing.limits import SUBSCRIPTION_EXPIRED, send_budget
 from app.services.posting import ai_campaign, limits
 from app.services.posting.schedule import ScheduleError, next_run
+from app.services.settings import account_limits
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +85,7 @@ def send_interval(
     rng: random.Random | None = None,
     account: TgAccount | None = None,
     kind: str | None = None,
+    defaults: Mapping[str, int] | None = None,
 ) -> float | None:
     """Random pause before this send: the campaign's range, never shorter than the account's own interval
     (None: pool default). For a campaign send of `kind` also never shorter than 1 h / the account's hourly limit, so
@@ -91,10 +94,7 @@ def send_interval(
     if campaign is None:
         return own or None
     lo, hi = send_pause_range(campaign)
-    floor = 0.0
-    if account is not None and kind is not None:
-        per_hour = limits.limits_for(account, kind).per_hour
-        floor = 3600 / per_hour if per_hour else 0.0
+    floor = limits.hourly_floor(account, kind, defaults) if account is not None and kind is not None else 0.0
     return max((rng or random).uniform(lo, hi), own, floor)
 
 
@@ -442,7 +442,8 @@ async def fallback_publication(
     if chat is not None:
         kind = limits.kind_of(chat)
         used = await limits.usage(db, candidates, now, include_planned=True)
-        candidates = [a for a in candidates if limits.can_send(accounts[a], kind, used)]
+        defaults = await account_limits(db)
+        candidates = [a for a in candidates if limits.can_send(accounts[a], kind, used, defaults)]
     if not candidates:
         return None
     pub = Publication(

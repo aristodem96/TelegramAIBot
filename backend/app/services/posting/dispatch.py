@@ -9,6 +9,7 @@ wait (another account of the chat may take them). Campaigns sharing an account t
 
 import logging
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -30,6 +31,7 @@ from app.services.posting.planner import (
     target_allowed,
 )
 from app.services.posting.schedule import TICK_SECONDS
+from app.services.settings import account_limits
 
 log = logging.getLogger(__name__)
 
@@ -38,11 +40,10 @@ BEHIND = 2  # an account with this many overdue sends gets nothing new until it 
 LATE = timedelta(seconds=60)  # a planned send this late is overdue (the account cannot keep up, or it waits a pause)
 
 
-def pace_seconds(campaign: Campaign, account: TgAccount, kind: str) -> float:
+def pace_seconds(campaign: Campaign, account: TgAccount, kind: str, defaults: Mapping[str, int] | None = None) -> float:
     """Average time between two sends of the account in this campaign (see the module docstring)."""
     lo, hi = send_pause_range(campaign)
-    per_hour = limits.limits_for(account, kind).per_hour
-    return max((lo + hi) / 2, float(account.send_interval_seconds or 0), 3600 / per_hour if per_hour else 0.0)
+    return max((lo + hi) / 2, float(account.send_interval_seconds or 0), limits.hourly_floor(account, kind, defaults))
 
 
 @dataclass
@@ -97,6 +98,7 @@ async def _hand_out(db: AsyncSession, campaigns: dict[int, Campaign], now: datet
     ids = list(accounts)
     last, overdue, load = await _queue_state(db, ids, now)
     used = await limits.usage(db, ids, now, include_planned=True)
+    defaults = await account_limits(db)  # the owner's values from the admin area (ADR-040)
     rooms: dict[int, int | None] = {}
     for user_id in {c.user_id for c in campaigns.values()}:
         budget = await send_budget(db, user_id, now)
@@ -106,10 +108,12 @@ async def _hand_out(db: AsyncSession, campaigns: dict[int, Campaign], now: datet
         """When the account would make its next send, or None if it can take nothing now."""
         if not account_available(account, now) or overdue.get(account.id, 0) >= BEHIND:
             return None
-        if not limits.can_send(account, kind, used):
+        if not limits.can_send(account, kind, used, defaults):
             return None
         previous = last.get(account.id)
-        at = now if previous is None else max(now, previous + timedelta(seconds=pace_seconds(campaign, account, kind)))
+        if previous is None:
+            return now
+        at = max(now, previous + timedelta(seconds=pace_seconds(campaign, account, kind, defaults)))
         return at if at <= now + AHEAD else None
 
     drops: dict[int, list[tuple[int, str]]] = defaultdict(list)

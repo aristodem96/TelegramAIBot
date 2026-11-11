@@ -10,7 +10,8 @@ import { addMinutes, nextDayAt } from '@/lib/wallTime'
 import { useAutoReplyTemplates } from '@/pages/autoReplies/queries'
 
 import { Check, Choices, Field } from './fields'
-import { LoadNotice } from './LoadNotice'
+import { formatDuration } from './labels'
+import { limitedByHour, LoadNotice } from './LoadNotice'
 import type { ScheduleCheck } from './queries'
 import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, scheduleTypePatch, timeZones, usesInterval, utcToZoned, type IntervalUnit } from './state'
 import type { StepProps } from './steps1'
@@ -60,11 +61,7 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
         </Field>
       )}
 
-      {continuous && (
-        <Field label={t('campaignForm.continuousPace')} htmlFor="c-pace" hint={t('campaignForm.continuousPaceHint')} className="max-w-md">
-          <Input id="c-pace" type="number" min={5} value={form.pauseMin} onChange={(e) => set({ pauseMin: e.target.value, pauseMax: e.target.value })} />
-        </Field>
-      )}
+      <PaceFields form={form} set={set} load={load} />
 
       {usesInterval(form) && (
         <div className="flex max-w-md flex-col gap-2">
@@ -151,7 +148,7 @@ function AutoReplySection({ form, set }: StepProps) {
   )
 }
 
-export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
+export function OptionsStep({ form, set }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
   const comments = form.targetMode !== 'groups'
   return (
@@ -185,20 +182,6 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
       </section>
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium">{t('campaignForm.pauseTitle')}</h3>
-        <p className="text-xs text-muted-foreground">{t('campaignForm.pauseHint')}</p>
-        <div className="grid max-w-sm gap-4 sm:grid-cols-2">
-          <Field label={t('campaignForm.pauseMin')} htmlFor="c-pmin">
-            <Input id="c-pmin" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMin} onChange={(e) => set({ pauseMin: e.target.value })} />
-          </Field>
-          <Field label={t('campaignForm.pauseMax')} htmlFor="c-pmax">
-            <Input id="c-pmax" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMax} onChange={(e) => set({ pauseMax: e.target.value })} />
-          </Field>
-        </div>
-        <LoadNotice check={load} continuous={form.scheduleType === 'continuous'} />
-      </section>
-
-      <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">{t('campaignForm.activityTitle')}</h3>
         <Check checked={form.idleActivity} onChange={(idleActivity) => set({ idleActivity })} label={t('campaignForm.activity')} hint={t('campaignForm.activityHint')} />
         {form.idleActivity && (
@@ -221,5 +204,38 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
 
       <AutoReplySection form={form} set={set} />
     </div>
+  )
+}
+
+/** The pause between two sends of one account, in the schedule step (owner 2026-11-11: one place for the pace). In the
+ *  non-stop mode it is "each account writes once every 45–55 s"; the hourly limit may make it slower (ADR-040). */
+function PaceFields({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
+  const { t } = useTranslation()
+  const continuous = form.scheduleType === 'continuous'
+  const wrong = Number(form.pauseMin) > Number(form.pauseMax) && form.pauseMin.trim() !== '' && form.pauseMax.trim() !== ''
+  return (
+    <section className="flex max-w-md flex-col gap-2">
+      <p className="text-sm font-medium">{continuous ? t('campaignForm.continuousPace') : t('campaignForm.pauseTitle')}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('campaignForm.pauseMin')} htmlFor="c-pmin">
+          <Input id="c-pmin" type="number" min={0} placeholder={t('campaignForm.byDefault')} aria-invalid={wrong || undefined} value={form.pauseMin} onChange={(e) => set({ pauseMin: e.target.value })} />
+        </Field>
+        <Field label={t('campaignForm.pauseMax')} htmlFor="c-pmax">
+          <Input id="c-pmax" type="number" min={0} placeholder={t('campaignForm.byDefault')} aria-invalid={wrong || undefined} value={form.pauseMax} onChange={(e) => set({ pauseMax: e.target.value })} />
+        </Field>
+      </div>
+      {wrong ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('campaignForm.problems.PAUSE_RANGE')}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{continuous ? t('campaignForm.continuousPaceHint') : t('campaignForm.pauseHint')}</p>
+      )}
+      {limitedByHour(load) && (
+        <p role="note" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+          {t('campaignForm.paceLimited', { account: load.account_name ?? '—', perHour: load.limit_per_hour, pause: formatDuration(t, load.pause_seconds) })}
+        </p>
+      )}
+    </section>
   )
 }

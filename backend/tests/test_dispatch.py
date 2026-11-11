@@ -232,3 +232,19 @@ async def test_an_interval_campaign_is_saved_as_continuous(db) -> None:
     await service.update_campaign(db, camp, schedule_type="interval", interval_seconds=600)
     assert camp.schedule_type == ScheduleType.CONTINUOUS and camp.interval_seconds == 600
     assert camp.sender_mode == SenderMode.ROUND_ROBIN  # one account per group, as before
+
+
+async def test_the_pool_pause_and_the_dispatcher_use_the_owner_defaults(db) -> None:
+    from app.services.settings import ACCOUNT_LIMITS, account_limits, set_setting
+
+    camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY)
+    a2.status = AccountStatus.DEAD
+    a1.max_messages_per_hour = None  # no own limit
+    await set_setting(db, ACCOUNT_LIMITS, {"tg_max_messages_per_hour": 60}, None)  # one a minute
+    await add_groups(db, camp, [a1], 2)
+    defaults = await account_limits(db)
+    assert send_interval(camp, account=a1, kind="message", defaults=defaults) == 60
+    await run(db, camp, NOW)
+    await dispatch(db, NOW + timedelta(seconds=30))
+    times = [p.scheduled_at - NOW for p in await pubs_of(db)]
+    assert times == [timedelta(0), timedelta(seconds=60)]

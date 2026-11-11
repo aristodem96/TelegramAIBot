@@ -212,12 +212,12 @@ export function toScheduleCheck(f: FormState): ScheduleCheckBody | null {
 export const usesInterval = (f: Pick<FormState, 'scheduleType'>): boolean =>
   f.scheduleType === 'interval' || f.scheduleType === 'continuous'
 
-/** Switching to "continuous" fills sensible values: a post per account every 45 s, one hour per chat (ADR-040). */
+/** Switching to "continuous" fills sensible values: a post per account every 45–55 s, one hour per chat (ADR-040). */
 export function scheduleTypePatch(f: FormState, scheduleType: FormState['scheduleType']): Partial<FormState> {
   if (scheduleType !== 'continuous' || f.scheduleType === 'continuous') return { scheduleType }
   const patch: Partial<FormState> = { scheduleType }
   if (f.intervalUnit === 'days' || f.intervalUnit === 'seconds') Object.assign(patch, { intervalValue: '60', intervalUnit: 'minutes' })
-  if (f.pauseMin.trim() === '' && f.pauseMax.trim() === '') Object.assign(patch, { pauseMin: '45', pauseMax: '45' })
+  if (f.pauseMin.trim() === '' && f.pauseMax.trim() === '') Object.assign(patch, { pauseMin: '45', pauseMax: '55' })
   if (f.senderMode === 'any') patch.senderMode = 'all' // the owner's simple mode: every account to all its groups
   return patch
 }
@@ -337,6 +337,7 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
   }
   if (f.scheduleType === 'cron' && f.cron.trim() === '') schedule.push('CRON')
   if (f.startsAt && f.endsAt && f.endsAt <= f.startsAt) schedule.push('END_BEFORE_START')
+  if (pauseMin !== null && pauseMax !== null && pauseMin > pauseMax) schedule.push('PAUSE_RANGE') // the pace lives in the schedule step
   return {
     basics: f.name.trim() === '' ? ['NAME'] : [],
     content:
@@ -353,7 +354,7 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
       ...(f.senderMode === 'fixed' && enabled.some((t) => t.accountId === null) ? ['FIXED_WITHOUT_ACCOUNT'] : []),
     ],
     schedule,
-    options: pauseMin !== null && pauseMax !== null && pauseMin > pauseMax ? ['PAUSE_RANGE'] : [],
+    options: [],
     review: [],
   }
 }

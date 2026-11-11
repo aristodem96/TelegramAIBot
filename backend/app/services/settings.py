@@ -36,6 +36,11 @@ async def maintenance_on(db: AsyncSession) -> bool:
 ACCOUNT_LIMITS = "account_limits"
 # Field -> the `.env` setting that is its default. Every value is per account unless the name says otherwise.
 LIMIT_DEFAULTS = {
+    # sending to groups / comments under channel posts (campaigns), overridden per account by TgAccount.max_*
+    "tg_max_messages_per_hour": "tg_max_messages_per_hour",
+    "tg_max_messages_per_day": "tg_max_messages_per_day",
+    "tg_max_comments_per_hour": "tg_max_comments_per_hour",
+    "tg_max_comments_per_day": "tg_max_comments_per_day",
     "interaction_max_messages_per_hour": "interaction_max_messages_per_hour",
     "interaction_max_messages_per_day": "interaction_max_messages_per_day",
     "interaction_max_new_dialogs_per_day": "interaction_max_new_dialogs_per_day",

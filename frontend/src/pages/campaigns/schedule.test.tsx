@@ -130,16 +130,38 @@ describe('time zone helpers with a name that is not finished', () => {
 })
 
 describe('schedule step: non-stop', () => {
-  it('fills a pace of 45 s and an hour per group, and sends them as pause and interval', async () => {
+  it('fills a pace of 45–55 s and an hour per group, and sends them as pause and interval', async () => {
     renderApp(<Harness start={{ scheduleType: 'once' }} />)
     await userEvent.click(screen.getByLabelText(/Non-stop/))
-    const pace = screen.getByLabelText(/Each account writes once every/) as HTMLInputElement
-    expect(pace.value).toBe('45')
+    expect(screen.getByText('Each account writes once every')).toBeTruthy()
+    const from = screen.getByLabelText('From, s') as HTMLInputElement
+    const to = screen.getByLabelText('To, s') as HTMLInputElement
+    expect([from.value, to.value]).toEqual(['45', '55'])
     expect((screen.getByLabelText(/To one group/) as HTMLInputElement).value).toBe('60')
     expect(screen.getByText(/with 30 an hour, once every 2 min/)).toBeTruthy()
-    await userEvent.clear(pace)
-    await userEvent.type(pace, '30')
+    await userEvent.clear(from)
+    await userEvent.type(from, '60')
+    expect((await screen.findByRole('alert')).textContent).toContain('minimal pause is greater') // 60 > 55
+    await userEvent.clear(from)
+    await userEvent.type(from, '30')
+    expect(screen.queryByRole('alert')).toBeNull()
     const body = toPayload(latest!)
-    expect(body).toMatchObject({ schedule_type: 'continuous', interval_seconds: 3600, pause_min_seconds: 30, pause_max_seconds: 30 })
+    expect(body).toMatchObject({ schedule_type: 'continuous', interval_seconds: 3600, pause_min_seconds: 30, pause_max_seconds: 55 })
+  })
+
+  it('shows the pause of a one-time campaign in the schedule step too', () => {
+    renderApp(<Harness start={{ scheduleType: 'once' }} />)
+    expect(screen.getByText('Pause between sends of one account')).toBeTruthy()
+    expect((screen.getByLabelText('From, s') as HTMLInputElement).placeholder).toBe('default')
+  })
+})
+
+describe('round notice', () => {
+  it('warns when a round does not fit into the daily limit', async () => {
+    const { LoadNotice } = await import('./LoadNotice')
+    const check = { repeating: true, required_seconds: 90000, current_seconds: 3600, sends_per_account: 250, pause_seconds: 45, wanted_seconds: 45, limit_per_hour: 80, limit_per_day: 200, account_id: 1, account_name: 'Bob' }
+    renderApp(<LoadNotice check={check} continuous />)
+    expect(screen.getByText(/That is more than the limit of 200 a day: a round takes more than a day/)).toBeTruthy()
+    expect(screen.queryByText(/that is the account's limit/)).toBeNull() // 45 s is what was asked: the hourly limit does not slow it
   })
 })

@@ -233,7 +233,8 @@ async def test_schedule_check_endpoint_answers_without_saving(db, w, client):
     assert r.status_code == 200, r.text
     assert r.json() == {
         "repeating": True, "required_seconds": 40, "current_seconds": 30, "sends_per_account": 4,
-        "pause_seconds": 10, "account_id": w.a1.id, "account_name": f"#{w.a1.id}",
+        "pause_seconds": 10, "wanted_seconds": 10, "limit_per_hour": 0, "limit_per_day": 200,
+        "account_id": w.a1.id, "account_name": f"#{w.a1.id}",
     }  # fmt: skip
     assert (await db.scalar(select(Campaign.id))) is None  # nothing was saved
 
@@ -253,3 +254,19 @@ async def test_the_api_saves_a_dense_schedule(db, w, client):
     body = {"name": "Dense", **draft(w), "post_ids": [w.post.id]}
     r = await client.post("/api/v1/campaigns", json=body, headers=auth(w.a))
     assert r.status_code == 201, r.text
+
+
+async def test_the_owner_default_sending_limits_slow_accounts_without_their_own(db, w):
+    """Owner's admin values for sending (ADR-040) are the defaults; the report says the hourly limit slows it down."""
+    from app.services.settings import ACCOUNT_LIMITS, set_setting
+
+    w.a1.max_messages_per_hour = None  # no own limit: the default applies
+    await set_setting(db, ACCOUNT_LIMITS, {"tg_max_messages_per_hour": 20, "tg_max_messages_per_day": 3}, None)
+    await db.commit()
+    r = await round_of(db, w, accounts=1, chats=4, interval=60, pause_min_seconds=45, pause_max_seconds=45)
+    assert (r.pause_seconds, r.wanted_seconds, r.limit_per_hour, r.limit_per_day) == (180, 45, 20, 3)
+    assert r.required_seconds > 86400  # 4 sends, 3 a day
+    w.a1.max_messages_per_hour = 0  # the account's own value wins over the owner's default
+    await db.commit()
+    r = await round_of(db, w, accounts=1, chats=1, interval=60, pause_min_seconds=45, pause_max_seconds=45)
+    assert (r.pause_seconds, r.limit_per_hour) == (45, 0)

@@ -200,7 +200,7 @@ describe('form <-> API', () => {
     expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '0.4', intervalUnit: 'minutes' })).schedule).toEqual(['INTERVAL_TOO_SHORT'])
     expect(stepProblems(filled({ scheduleType: 'interval', intervalValue: '30', intervalUnit: 'seconds' })).schedule).toEqual([])
     expect(stepProblems(filled({ startsAt: '2026-12-02T00:00', endsAt: '2026-12-01T00:00' })).schedule).toEqual(['END_BEFORE_START'])
-    expect(stepProblems(filled({ pauseMin: '60', pauseMax: '30' })).options).toEqual(['PAUSE_RANGE'])
+    expect(stepProblems(filled({ pauseMin: '60', pauseMax: '30' })).schedule).toEqual(['PAUSE_RANGE']) // the pace is in the schedule step
   })
 
   it('asks the server about the schedule only when there is something to check', () => {
@@ -423,7 +423,7 @@ describe('campaign wizard', () => {
     'GET /api/v1/campaigns/chat-options': () => page([option(21, 'Alpha chat'), option(22, 'Beta chat')]),
     'GET /api/v1/campaigns/chat-options/all': () => json(200, [option(21, 'Alpha chat'), option(22, 'Beta chat')]),
     'POST /api/v1/campaigns/schedule-check': () =>
-      json(200, { repeating: true, required_seconds: 10, current_seconds: 7200, sends_per_account: 2, pause_seconds: 5, account_id: 1, account_name: 'Alice' }),
+      json(200, { repeating: true, required_seconds: 10, current_seconds: 7200, sends_per_account: 2, pause_seconds: 5, wanted_seconds: 5, limit_per_hour: 0, limit_per_day: 0, account_id: 1, account_name: 'Alice' }),
     ...extra,
   })
   const renderWizard = (path = '/campaigns/new') =>
@@ -484,7 +484,7 @@ describe('campaign wizard', () => {
       schedule_type: 'continuous',
       interval_seconds: 7200,
       pause_min_seconds: 45,
-      pause_max_seconds: 45,
+      pause_max_seconds: 55,
       ai_mode: 'off',
       sender_mode: 'all', // non-stop starts with every account writing to all its groups
       target_mode: 'groups',
@@ -494,7 +494,8 @@ describe('campaign wizard', () => {
   })
 
   it('allows a frequent schedule and shows how long one round takes', async () => {
-    const dense = { repeating: true, required_seconds: 150, current_seconds: 60, sends_per_account: 5, pause_seconds: 30, account_id: 1, account_name: 'Alice' }
+    // The owner's case: 173 groups, 45 s asked, the account's limit of 30 an hour makes it once every 2 min.
+    const dense = { repeating: true, required_seconds: 20760, current_seconds: 60, sends_per_account: 173, pause_seconds: 120, wanted_seconds: 45, limit_per_hour: 30, limit_per_day: 200, account_id: 1, account_name: 'Alice' }
     const calls = mockApi(wizardApi({ 'POST /api/v1/campaigns/schedule-check': () => json(200, dense) }))
     renderWizard()
     await userEvent.type(screen.getByLabelText(/^Name/), 'Spring')
@@ -510,8 +511,11 @@ describe('campaign wizard', () => {
     await userEvent.type(screen.getByLabelText(/To one group/, { selector: 'input' }), '1')
 
     const notice = await screen.findByText(/One round over all groups/, {}, { timeout: 3000 })
-    expect(notice.textContent).toContain('account Alice — 5 sends, one every 30 s, ≈ 2 min 30 s in all')
-    expect(notice.textContent).toContain('at most once every 1 min')
+    expect(notice.textContent).toContain('account Alice — 173 sends, one every 2 min, ≈ 5 h 46 min in all')
+    expect(notice.textContent).toContain('Each group gets a post about once every 5 h 46 min')
+    expect(screen.getByText(/Once every 2 min, not 45 s: that is the account's limit — 30 messages an hour/)).toBeTruthy()
+    expect(screen.getByRole('note').textContent).toBe('With its limit of 30 an hour, account Alice writes at most once every 2 min.')
+    expect(screen.queryByText(/more than the limit of 200 a day/)).toBeNull() // 173 fit into a day
     const check = calls.filter((c) => new URL(c.url).pathname.endsWith('/schedule-check')).at(-1)!
     expect(await check.json()).toMatchObject({ schedule_type: 'continuous', interval_seconds: 60, account_ids: [1], sender_mode: 'all' })
 

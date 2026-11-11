@@ -6,6 +6,7 @@ nothing while its daily limit is used up; the chat waits. The publisher checks t
 (`retry_time`). `round_seconds` estimates a round for the campaign form."""
 
 from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import ceil
@@ -32,13 +33,17 @@ class Limits:
     per_day: int
 
 
-def limits_for(account: TgAccount, kind: str) -> Limits:
-    """The account's own limits where set (NULL = default from settings; 0 = no limit)."""
+def limits_for(account: TgAccount, kind: str, defaults: Mapping[str, int] | None = None) -> Limits:
+    """The account's own limits where set (NULL = the default; 0 = no limit). `defaults` = `settings.account_limits()`
+    (the owner's values from the admin area over `.env`); without it the `.env` values are used."""
     settings = get_settings()
 
     def pick(field: str) -> int:
         own = getattr(account, f"max_{field}")
-        return own if own is not None else getattr(settings, f"tg_max_{field}")
+        if own is not None:
+            return int(own)
+        key = f"tg_max_{field}"
+        return int(defaults[key]) if defaults is not None and key in defaults else int(getattr(settings, key))
 
     noun = "comments" if kind == COMMENT else "messages"
     return Limits(pick(f"{noun}_per_hour"), pick(f"{noun}_per_day"))
@@ -54,8 +59,16 @@ def within(limits: Limits, used: Used) -> bool:
     return (not limits.per_hour or used.hour < limits.per_hour) and (not limits.per_day or used.day < limits.per_day)
 
 
-def can_send(account: TgAccount, kind: str, used: dict[tuple[int, str], Used]) -> bool:
-    return within(limits_for(account, kind), used.get((account.id, kind), Used()))
+def can_send(
+    account: TgAccount, kind: str, used: dict[tuple[int, str], Used], defaults: Mapping[str, int] | None = None
+) -> bool:
+    return within(limits_for(account, kind, defaults), used.get((account.id, kind), Used()))
+
+
+def hourly_floor(account: TgAccount, kind: str, defaults: Mapping[str, int] | None = None) -> float:
+    """The shortest pause the hourly limit allows when sends are spread evenly (ADR-040): 30 an hour -> 120 s."""
+    per_hour = limits_for(account, kind, defaults).per_hour
+    return 3600 / per_hour if per_hour else 0.0
 
 
 async def usage(
@@ -88,7 +101,9 @@ async def usage(
 
 async def retry_time(db: AsyncSession, account: TgAccount, kind: str, now: datetime) -> datetime | None:
     """When the account may send `kind` again (the oldest send leaves the full window), or None if within limits."""
-    limits = limits_for(account, kind)
+    from app.services.settings import account_limits
+
+    limits = limits_for(account, kind, await account_limits(db))
     used = (await usage(db, [account.id], now, include_planned=False)).get((account.id, kind), Used())
     if within(limits, used):
         return None

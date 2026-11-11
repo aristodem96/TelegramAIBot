@@ -88,6 +88,7 @@ function MaintenanceCard({ canEdit }: { canEdit: boolean }) {
 }
 
 const LIMIT_GROUPS = [
+  { key: 'sending', fields: ['tg_max_messages_per_hour', 'tg_max_messages_per_day', 'tg_max_comments_per_hour', 'tg_max_comments_per_day'] },
   {
     key: 'interaction',
     fields: [
@@ -101,7 +102,7 @@ const LIMIT_GROUPS = [
   { key: 'autoReply', fields: ['auto_reply_max_per_hour', 'auto_reply_max_per_day'] },
 ] as const
 
-/** Per-account limits of interaction and auto-replies (owner decision 2026-11-10): empty = the server default. */
+/** Per-account limits of sending (defaults; an account's own values win), interaction and auto-replies: empty = the server default. */
 function LimitsCard({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation()
   const settings = useServiceSettings().data

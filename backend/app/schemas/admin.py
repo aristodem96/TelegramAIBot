@@ -144,8 +144,13 @@ class MaintenanceOut(MaintenanceIn):
 
 
 class AccountLimits(BaseModel):
-    """Per-account limits of interaction and auto-replies (owner decision 2026-11-10); null = back to the default."""
+    """Per-account limits of sending, interaction and auto-replies (owner decisions 2026-11-10, 2026-11-11); null =
+    back to the default. Sending limits are the defaults: an account's own values (accounts page) win."""
 
+    tg_max_messages_per_hour: int | None = Field(default=None, ge=0, le=100_000)
+    tg_max_messages_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    tg_max_comments_per_hour: int | None = Field(default=None, ge=0, le=100_000)
+    tg_max_comments_per_day: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_messages_per_hour: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_messages_per_day: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_new_dialogs_per_day: int | None = Field(default=None, ge=0, le=100_000)

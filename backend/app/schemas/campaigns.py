@@ -264,6 +264,9 @@ class ScheduleCheckOut(BaseModel):
     required_seconds: int  # one round over all chats for the busiest account: pause and hourly / daily limits
     current_seconds: int | None  # the shortest gap between runs of the schedule
     sends_per_account: int
-    pause_seconds: int
+    pause_seconds: int  # the busiest account's pace: its pause, or slower when its hourly limit says so
+    wanted_seconds: int  # the pause asked for; pause_seconds > wanted_seconds = the hourly limit slows it down
+    limit_per_hour: int  # the busiest account's sending limits in force (0 = none)
+    limit_per_day: int
     account_id: int | None
     account_name: str | None

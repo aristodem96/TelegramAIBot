@@ -15,6 +15,7 @@ from app.models import AccountChat, Chat, TgAccount
 from app.models.enums import AccountStatus, SenderMode, TargetMode
 from app.services.posting import limits
 from app.services.posting.planner import accepts_posts, choose_sender, pause_range, target_allowed
+from app.services.settings import account_limits
 
 
 @dataclass
@@ -30,7 +31,10 @@ class ScheduleLoad:
     sends_per_account: dict[int, int] = field(default_factory=dict)  # sends one run gives each account
     busiest_account_id: int | None = None
     busiest_sends: int = 0
-    pause_seconds: float = 0.0  # the longest pause between two sends of the busiest account
+    pause_seconds: float = 0.0  # the pace of the busiest account: its pause, or slower when its hourly limit says so
+    wanted_seconds: float = 0.0  # the pause the campaign / the account itself asks for (without the hourly limit)
+    limit_per_hour: int = 0  # the busiest account's limits for the kind that slows it down most (0 = none)
+    limit_per_day: int = 0
 
 
 async def estimate_load(
@@ -91,20 +95,21 @@ async def estimate_load(
             per_kind[key] = per_kind.get(key, 0) + 1
     load.sends_per_account = counts
     _, hi = pause_range(pause_min_seconds, pause_max_seconds, idle_activity)
+    defaults = await account_limits(db)  # the owner's values from the admin area (ADR-040)
     for account_id, sends in counts.items():
         account = accounts[account_id]
         kinds = {kind: n for (a, kind), n in per_kind.items() if a == account_id}
-        pause = max(hi, float(account.send_interval_seconds or 0), *(_hourly_floor(account, k) for k in kinds))
+        wanted = max(hi, float(account.send_interval_seconds or 0))
+        # the kind whose limit slows this account most (messages unless only comments are sent)
+        slowest = max(kinds, key=lambda k: (limits.hourly_floor(account, k, defaults), k == limits.MESSAGE))
+        pause = max(wanted, limits.hourly_floor(account, slowest, defaults))
         needed = max(
             ceil(sends * pause),
-            *(limits.round_seconds(n, pause, limits.limits_for(account, kind)) for kind, n in kinds.items()),
+            *(limits.round_seconds(n, pause, limits.limits_for(account, k, defaults)) for k, n in kinds.items()),
         )
         if needed > load.required_seconds:
+            own = limits.limits_for(account, slowest, defaults)
             load.required_seconds, load.busiest_account_id = needed, account_id
-            load.busiest_sends, load.pause_seconds = sends, pause
+            load.busiest_sends, load.pause_seconds, load.wanted_seconds = sends, pause, wanted
+            load.limit_per_hour, load.limit_per_day = own.per_hour, own.per_day
     return load
-
-
-def _hourly_floor(account: TgAccount, kind: str) -> float:
-    per_hour = limits.limits_for(account, kind).per_hour
-    return 3600 / per_hour if per_hour else 0.0

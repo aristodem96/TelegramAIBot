@@ -178,6 +178,9 @@ class LoadReport:
     sends_per_account: int
     pause_seconds: int
     account_id: int | None
+    wanted_seconds: int = 0  # the pause asked for; less than pause_seconds = the hourly limit slows the account down
+    limit_per_hour: int = 0
+    limit_per_day: int = 0
 
 
 async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadReport:
@@ -205,7 +208,8 @@ async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadRe
         idle_activity=campaign.idle_activity,
         every_account=campaign.sender_mode == SenderMode.ALL,
     )
-    return LoadReport(gap, load.required_seconds, load.busiest_sends, ceil(load.pause_seconds), load.busiest_account_id)
+    return LoadReport(gap, load.required_seconds, load.busiest_sends, ceil(load.pause_seconds), load.busiest_account_id,
+                      ceil(load.wanted_seconds), load.limit_per_hour, load.limit_per_day)  # fmt: skip
 
 
 async def _owned_accounts(db: AsyncSession, user_id: int, ids: list[int]) -> list[int]:
