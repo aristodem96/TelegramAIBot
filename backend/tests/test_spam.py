@@ -237,3 +237,75 @@ def test_a_blocked_account_is_paused_for_long_and_free_lifts_it() -> None:
     assert db.added[-1].data == {"old": "active", "new": "paused", "reason": "spambot_blocked"}
     assert apply_spam_check(db, account, SpamCheck(SpamStatus.FREE, None, FREE_EN), "manual", NOW)  # type: ignore[arg-type]
     assert (account.status, account.paused_until, account.last_error) == (AccountStatus.ACTIVE, None, None)
+
+
+# ---- the AI reads what the keywords miss (2026-11-11) ----
+
+
+def fake_ai(answer: dict):
+    import json
+    from types import SimpleNamespace
+
+    calls: list[dict] = []
+
+    async def create(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            content=[SimpleNamespace(type="text", text=json.dumps(answer))], stop_reason="end_turn", model="m",
+            usage=SimpleNamespace(input_tokens=200, output_tokens=10, cache_read_input_tokens=0,
+                                  cache_creation_input_tokens=0),
+        )  # fmt: skip
+
+    return SimpleNamespace(messages=SimpleNamespace(create=create)), calls
+
+
+PERSIAN_BLOCKED = "حساب کاربری شما به دلیل نقض شرایط خدمات تلگرام مسدود شده است."
+
+
+async def test_the_ai_reads_an_answer_in_a_language_the_keywords_do_not_know() -> None:
+    from app.services.telegram.spam_ai import classify_spambot_reply
+
+    assert parse_spambot_reply(PERSIAN_BLOCKED).status == SpamStatus.UNKNOWN  # no keywords for it
+    client, calls = fake_ai({"status": "blocked", "until": ""})
+    check, usage, model = await classify_spambot_reply(PERSIAN_BLOCKED, client=client)  # type: ignore[arg-type]
+    assert (check.status, check.until, check.text, usage.output_tokens) == (
+        SpamStatus.BLOCKED,
+        None,
+        PERSIAN_BLOCKED,
+        10,
+    )
+    assert PERSIAN_BLOCKED in calls[0]["messages"][0]["content"]
+
+    client, _ = fake_ai({"status": "limited", "until": "2026-11-25T14:35:00Z"})
+    check, _, _ = await classify_spambot_reply("…", client=client)  # type: ignore[arg-type]
+    assert check.status == SpamStatus.LIMITED and check.until == datetime(2026, 11, 25, 14, 35, tzinfo=UTC)
+    client, _ = fake_ai({"status": "limited", "until": "soon"})  # not a date: no end
+    assert (await classify_spambot_reply("…", client=client))[0].until is None  # type: ignore[arg-type]
+
+
+async def test_the_worker_asks_the_ai_only_for_unrecognised_answers_and_survives_its_failure(monkeypatch) -> None:
+    import asyncio
+
+    from app.services.ai.generator import AiError, Usage
+    from app.workers import tg_worker
+
+    ctx = {"ai_semaphore": asyncio.Semaphore(1)}
+    db, account = FakeDB(), TgAccount(id=1, user_id=5, status=AccountStatus.ACTIVE)
+
+    async def blocked(text):
+        return SpamCheck(SpamStatus.BLOCKED, None, text), Usage(input_tokens=200, output_tokens=10), "m"
+
+    monkeypatch.setattr(tg_worker, "classify_spambot_reply", blocked)
+    check = await tg_worker._spam_check_by_ai(ctx, db, account, SpamCheck(SpamStatus.UNKNOWN, None, PERSIAN_BLOCKED))
+    assert (check.status, check.by_ai) == (SpamStatus.BLOCKED, True)
+    assert db.added[-1].kind == "spam_check" and db.added[-1].user_id == 5  # recorded, not in the plan's AI limit
+    apply_spam_check(db, account, check, "manual", NOW)  # type: ignore[arg-type]
+    assert account.status == AccountStatus.PAUSED and account.last_error == spam.TG_BLOCKED
+    assert db.added[-2].type == AccountEventType.SPAM_CHECK and db.added[-2].data["by_ai"] is True  # seen in the log
+
+    async def down(text):
+        raise AiError("AI_UNAVAILABLE", "no")
+
+    monkeypatch.setattr(tg_worker, "classify_spambot_reply", down)
+    unknown = SpamCheck(SpamStatus.UNKNOWN, None, PERSIAN_BLOCKED)
+    assert await tg_worker._spam_check_by_ai(ctx, FakeDB(), account, unknown) is unknown  # stays unknown, no crash

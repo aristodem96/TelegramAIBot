@@ -26,6 +26,7 @@ from app.services.events import account_event
 from app.services.telegram.errors import is_unexplained_bad_request
 
 SPAMBOT = "SpamBot"
+NO_REPLY = "no reply from @SpamBot"
 FLOOD_SUFFIX = "_flood"  # trigger of a check after FloodWait: "publish_flood", "join_flood", "activity_flood"
 FLOOD_CHECK_MARGIN = 10  # seconds after a FloodWait on messaging SpamBot itself before the next try
 # Our own pause guesses that a SpamBot date replaces; any other pause (e.g. FloodWait) is only extended.
@@ -116,6 +117,7 @@ class SpamCheck:
     status: SpamStatus
     until: datetime | None = None  # end of the limit, when SpamBot names it
     text: str = ""
+    by_ai: bool = False  # the keywords did not recognise the text: the AI read it (spam_ai.py)
 
 
 def _parse_until(text: str) -> datetime | None:
@@ -155,7 +157,7 @@ async def ask_spambot(
         replies = [m for m in await client.get_messages(bot, limit=5, min_id=sent.id) if not m.out and m.message]
         if replies:
             return parse_spambot_reply("\n".join(m.message for m in reversed(replies)))
-    return SpamCheck(SpamStatus.UNKNOWN, None, "no reply from @SpamBot")
+    return SpamCheck(SpamStatus.UNKNOWN, None, NO_REPLY)
 
 
 # ---- suspicion bookkeeping (sending / joining) ----
@@ -214,7 +216,8 @@ def apply_spam_check(
     account.spam_until = check.until
     account.spam_checked_at = now
     account_event(db, account.id, AccountEventType.SPAM_CHECK, status=check.status.value, trigger=trigger,
-                  until=check.until.isoformat() if check.until else None, text=check.text[:300])  # fmt: skip
+                  until=check.until.isoformat() if check.until else None, text=check.text[:300],
+                  **({"by_ai": True} if check.by_ai else {}))  # fmt: skip
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
         return False
     if check.status == SpamStatus.BLOCKED:

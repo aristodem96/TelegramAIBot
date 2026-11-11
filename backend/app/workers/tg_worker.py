@@ -59,6 +59,7 @@ from app.models.enums import (
 )
 from app.services import catalog
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
+from app.services.ai.generator import AiError, record_usage
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.auto_reply import runner as auto_reply
 from app.services.auto_reply.inbox import Inbox
@@ -99,12 +100,14 @@ from app.services.telegram.saved_import import ImportError_, import_saved_messag
 from app.services.telegram.spam import (
     FLOOD_CHECK_MARGIN,
     FLOOD_SUFFIX,
+    NO_REPLY,
     SpamCheck,
     apply_spam_check,
     ask_spambot,
     release_waiting,
     should_ask,
 )
+from app.services.telegram.spam_ai import classify_spambot_reply
 
 log = logging.getLogger(__name__)
 
@@ -480,10 +483,12 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             return "skipped: SpamBot said free recently"
         await db.commit()  # release the DB connection while waiting for the account and SpamBot
         dead: str | None = None
+        answered = False  # SpamBot really answered (not an error / no reply): its text may go to the AI
         try:
             async with pool.client(account) as client:
                 try:
                     check = await ask_spambot(client)
+                    answered = check.text != NO_REPLY
                 except DEAD_SESSION_ERRORS as exc:
                     dead, check = type(exc).__name__, SpamCheck(SpamStatus.UNKNOWN, None, type(exc).__name__)
                 except tg_errors.FloodWaitError as exc:  # messaging SpamBot is limited too: try again after it
@@ -501,6 +506,8 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             account_event(db, account.id, AccountEventType.STATUS_CHANGED, old=account.status, new="dead")
             account.status, account.last_error = AccountStatus.DEAD, dead
             await pool.forget(account.id)
+        elif answered and check.status == SpamStatus.UNKNOWN:  # a language / wording the keywords do not know
+            check = await _spam_check_by_ai(ctx, db, account, check)
         if apply_spam_check(db, account, check, trigger):
             await release_waiting(db, account.id)
         if check.status in (SpamStatus.BLOCKED, SpamStatus.LIMITED) and account.status == AccountStatus.PAUSED:
@@ -508,6 +515,18 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             await hand_over_account_sends(db, account.id, account.last_error or "SPAM_BLOCK")
         await db.commit()
         return f"{check.status.value} until={check.until.isoformat() if check.until else '-'}"
+
+
+async def _spam_check_by_ai(ctx: dict[str, Any], db: Any, account: TgAccount, check: SpamCheck) -> SpamCheck:
+    """The AI reads a SpamBot text the keywords missed (spam_ai.py); on an AI failure the answer stays unknown."""
+    try:
+        async with ctx["ai_semaphore"]:
+            result, usage, model = await classify_spambot_reply(check.text)
+    except AiError as exc:
+        log.warning("SpamBot answer of account %s not classified by AI: %s", account.id, exc.code)
+        return check
+    await record_usage(db, account.user_id, "spam_check", model, usage)  # not in the user's AI limit
+    return SpamCheck(result.status, result.until, check.text, by_ai=True)
 
 
 async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason: str = "manual") -> str:

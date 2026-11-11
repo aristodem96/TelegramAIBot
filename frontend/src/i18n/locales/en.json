@@ -844,7 +844,8 @@
         "profile": "Account profiles",
         "persona": "Personas",
         "interaction": "Account interaction",
-        "auto_reply": "Auto-replies"
+        "auto_reply": "Auto-replies",
+        "spam_check": "SpamBot answer check"
       },
       "times": "requests: {{count}}",
       "byDay": "By day"

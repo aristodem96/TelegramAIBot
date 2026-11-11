@@ -844,7 +844,8 @@
         "profile": "Профили аккаунтов",
         "persona": "Персоны",
         "interaction": "Взаимодействие аккаунтов",
-        "auto_reply": "Автоответы"
+        "auto_reply": "Автоответы",
+        "spam_check": "Проверка ответа SpamBot"
       },
       "times": "запросов: {{count}}",
       "byDay": "По дням"
