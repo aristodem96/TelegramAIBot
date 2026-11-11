@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import { renderApp } from '@/test-utils'
 
-import { emptyForm, type FormState } from './state'
+import { emptyForm, toPayload, type FormState } from './state'
 import { ScheduleStep } from './steps2'
+
+let latest: FormState | null = null
 
 function Harness({ start }: { start: Partial<FormState> }) {
   const [form, setForm] = useState<FormState>({ ...emptyForm('UTC'), scheduleType: 'interval', ...start })
+  latest = form
   return <ScheduleStep form={form} set={(patch) => setForm({ ...form, ...patch })} />
 }
 
@@ -123,5 +126,20 @@ describe('time zone helpers with a name that is not finished', () => {
     expect(utcToZoned('2026-11-07T10:00:00Z', '')).toBe('2026-11-07T10:00')
     expect(utcToZoned('2026-11-07T10:00:00Z', 'Київ')).toBe('2026-11-07T10:00')
     expect(zonedToUtc('2026-11-07T10:00', 'Ki')).toBe('2026-11-07T10:00:00.000Z')
+  })
+})
+
+describe('schedule step: non-stop', () => {
+  it('fills a pace of 45 s and an hour per group, and sends them as pause and interval', async () => {
+    renderApp(<Harness start={{ scheduleType: 'once' }} />)
+    await userEvent.click(screen.getByLabelText(/Non-stop/))
+    const pace = screen.getByLabelText(/Each account writes once every/) as HTMLInputElement
+    expect(pace.value).toBe('45')
+    expect((screen.getByLabelText(/To one group/) as HTMLInputElement).value).toBe('60')
+    expect(screen.getByText(/with 30 an hour, once every 2 min/)).toBeTruthy()
+    await userEvent.clear(pace)
+    await userEvent.type(pace, '30')
+    const body = toPayload(latest!)
+    expect(body).toMatchObject({ schedule_type: 'continuous', interval_seconds: 3600, pause_min_seconds: 30, pause_max_seconds: 30 })
   })
 })

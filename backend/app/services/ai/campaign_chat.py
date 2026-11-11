@@ -21,7 +21,9 @@ SYSTEM = """You help a user of a Telegram auto-posting service set up a campaign
 
 A campaign posts from the user's own Telegram accounts into groups (messages) or under channel posts (comments), on \
 a schedule. It needs: accounts, target chats, what to post (saved posts, or an AI template that writes a new post for \
-every run), and a schedule (once, every N minutes, or cron).
+every run), and a schedule: once, every N minutes, cron, or continuous (schedule_type "continuous": every account \
+writes to all its groups non-stop, one post every pause_min_seconds = pause_max_seconds seconds, and to the same group \
+at most once every interval_seconds; good for "post all the time, every 45 seconds").
 
 How to work:
 - Find out what is needed in as few questions as possible: which accounts and how many, which chats or topics, what \

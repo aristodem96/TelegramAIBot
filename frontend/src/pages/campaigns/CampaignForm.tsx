@@ -28,10 +28,9 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
   const control = useControl()
 
   const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }))
-  // The server knows which accounts sit in which chats: it says whether the schedule leaves them time between runs.
+  // The server knows which accounts sit in which chats: it says how long one round over all chats takes.
   const load = useScheduleCheck(toScheduleCheck(form)).data
   const problems = stepProblems(form)
-  if (load && !load.ok) problems.schedule = [...problems.schedule, 'SCHEDULE_TOO_DENSE']
   const index = STEPS.indexOf(step)
   const last = step === 'review'
   const firstBad = firstBadStep(problems)

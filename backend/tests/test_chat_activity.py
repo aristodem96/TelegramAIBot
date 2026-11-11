@@ -18,7 +18,7 @@ from tests.test_chats_api import auth, world  # isort: skip  # noqa: F401
 
 # ruff: noqa: F811
 
-NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+NOW = datetime.now(UTC).replace(microsecond=0)  # the job measures against the real clock
 
 
 class FakeRedis:

@@ -412,9 +412,8 @@ async def all_chat_options(
 
 @router.post("/schedule-check")
 async def check_schedule(body: ScheduleCheckIn, user: CurrentUser, db: Db) -> ScheduleCheckOut:
-    """Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per
-    pause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused
-    (`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved."""
+    """How long one round over all chats takes for the busiest account (its pause and hourly / daily limits). The form
+    shows it while it is being filled in; nothing is saved and nothing is refused (ADR-040)."""
     draft = Campaign(
         user_id=user.id,
         schedule_type=body.schedule_type,
@@ -435,7 +434,6 @@ async def check_schedule(body: ScheduleCheckIn, user: CurrentUser, db: Db) -> Sc
     report = await service.evaluate_schedule_load(db, draft)
     account = await db.get(TgAccount, report.account_id) if report.account_id else None
     return ScheduleCheckOut(
-        ok=not report.too_dense,
         repeating=report.gap_seconds is not None,
         required_seconds=report.required_seconds,
         current_seconds=report.gap_seconds,

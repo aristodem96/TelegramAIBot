@@ -1,4 +1,4 @@
-"""Turns due campaigns into Publications: picks the post and the sending account for every target."""
+"""Runs of campaigns (ADR-040): a run marks the campaign's chats as due; `dispatch.py` turns due chats into sends."""
 
 import logging
 import random
@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import AccountChat, Campaign, CampaignTarget, Chat, Post, Publication, TgAccount
+from app.models import AccountChat, Campaign, CampaignDue, CampaignTarget, Chat, Post, Publication, TgAccount
 from app.models.enums import (
     AccountStatus,
     CampaignAiMode,
@@ -17,19 +17,17 @@ from app.models.enums import (
     ChatType,
     PostRotation,
     PublicationStatus,
+    ScheduleType,
     SenderMode,
     TargetMode,
 )
-from app.services.billing.limits import PLAN_LIMIT, send_budget
+from app.services.billing.limits import SUBSCRIPTION_EXPIRED, send_budget
 from app.services.posting import ai_campaign, limits
 from app.services.posting.schedule import ScheduleError, next_run
 
 log = logging.getLogger(__name__)
 
 DUE_TOLERANCE = timedelta(seconds=2)  # a run due a moment after the tick is taken by this tick
-# A planned send still waiting this long after its time means the account cannot keep up (or the worker is down):
-# the account gets no new sends from this campaign until it has caught up, so a queue never piles up.
-BACKLOG_GRACE = timedelta(seconds=60)
 
 
 SKIPPED_KEPT = 300  # reasons kept per run for the panel (a campaign may have thousands of targets)
@@ -38,13 +36,15 @@ SKIPPED_KEPT = 300  # reasons kept per run for the panel (a campaign may have th
 @dataclass
 class PlanResult:
     campaign_id: int
-    created: int = 0
+    created: int = 0  # chats marked due in this run
     skipped: list[tuple[int, str]] = field(default_factory=list)  # (chat_id, reason)
+    waiting: int = 0  # chats still due / queued from an earlier run: not added again
 
     def summary(self, now: datetime) -> dict[str, object]:
         return {
             "at": now.isoformat(),
             "created": self.created,
+            "waiting": self.waiting,
             "skipped": [{"chat_id": c, "reason": r} for c, r in self.skipped[:SKIPPED_KEPT]],
             "skipped_total": len(self.skipped),
         }
@@ -79,15 +79,23 @@ def pause_range(lo: int | None, hi: int | None, idle_activity: bool) -> tuple[fl
 
 
 def send_interval(
-    campaign: Campaign | None, rng: random.Random | None = None, account: TgAccount | None = None
+    campaign: Campaign | None,
+    rng: random.Random | None = None,
+    account: TgAccount | None = None,
+    kind: str | None = None,
 ) -> float | None:
     """Random pause before this send: the campaign's range, never shorter than the account's own interval
-    (None: pool default)."""
+    (None: pool default). For a campaign send of `kind` also never shorter than 1 h / the account's hourly limit, so
+    the limit spreads the sends evenly instead of a burst and a long wait (ADR-040)."""
     own = float(account.send_interval_seconds or 0) if account is not None else 0.0
     if campaign is None:
         return own or None
     lo, hi = send_pause_range(campaign)
-    return max((rng or random).uniform(lo, hi), own)
+    floor = 0.0
+    if account is not None and kind is not None:
+        per_hour = limits.limits_for(account, kind).per_hour
+        floor = 3600 / per_hour if per_hour else 0.0
+    return max((rng or random).uniform(lo, hi), own, floor)
 
 
 def accepts_posts(chat: Chat) -> bool:
@@ -125,35 +133,6 @@ def choose_sender(
         start = candidates.index(last) + 1
         candidates = candidates[start:] + candidates[: start - 1]  # rotation order, without the previous sender
     return min(candidates, key=lambda a: load.get(a, 0))  # ties keep the order: lowest id / rotation
-
-
-async def overdue_accounts(db: AsyncSession, campaign_id: int, now: datetime) -> set[int]:
-    """Accounts of the campaign with a planned send that is long overdue (they cannot keep up with the schedule)."""
-    rows = await db.scalars(
-        select(Publication.account_id)
-        .where(
-            Publication.campaign_id == campaign_id,
-            Publication.status == PublicationStatus.PENDING,
-            Publication.scheduled_at < now - BACKLOG_GRACE,
-        )
-        .distinct()
-    )
-    return set(rows)
-
-
-async def queued_sends(db: AsyncSession, account_ids: list[int]) -> dict[int, int]:
-    """Publications waiting to be sent per account (all campaigns)."""
-    if not account_ids:
-        return {}
-    rows = await db.execute(
-        select(Publication.account_id, func.count())
-        .where(
-            Publication.account_id.in_(account_ids),
-            Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
-        )
-        .group_by(Publication.account_id)
-    )
-    return {account_id: count for account_id, count in rows}
 
 
 def pick_post(campaign: Campaign, posts: list[Post]) -> Post | None:
@@ -213,105 +192,102 @@ def candidate_accounts(
     return result
 
 
-async def plan_campaign(
-    db: AsyncSession, campaign: Campaign, now: datetime | None = None, *, maintenance: bool = False
-) -> PlanResult:
-    """Create Publications for one run of the campaign and move its schedule forward. Caller commits.
-    In maintenance mode (ADR-027) the run is skipped: nothing is created, the schedule still moves on, so the
-    missed run is not made up afterwards."""
-    now = now or _now()
-    result = PlanResult(campaign.id)
-    # Next run is counted from the scheduled time, not the actual one, so ticks never drift.
-    scheduled = campaign.next_run_at or now
-    if campaign.ends_at and scheduled > campaign.ends_at:  # run planned after the campaign end: no run
-        campaign.next_run_at = None
+def static_candidates(
+    chat_id: int, account_ids: list[int], accounts: dict[int, TgAccount], links: dict[tuple[int, int], AccountChat]
+) -> list[int]:
+    """Accounts that can write to the chat at all: in it, not excluded, not dead / disconnected. An account on a pause
+    stays a candidate: its sends wait for it (ADR-040)."""
+    result = []
+    for account_id in sorted(account_ids):
+        account = accounts.get(account_id)
+        link = links.get((account_id, chat_id))
+        if (
+            account is not None
+            and account.status not in (AccountStatus.DEAD, AccountStatus.DISCONNECTED)
+            and link is not None
+            and link.is_member
+            and not link.is_excluded
+        ):
+            result.append(account_id)
+    return result
+
+
+async def _waiting(db: AsyncSession, campaign_id: int) -> set[tuple[int, int | None]]:
+    """(chat, account) of the campaign still waiting: due in the round or queued (pending / retry). Queued sends are
+    keyed both with their account and with None, so classic campaigns (key None) see them too."""
+    keys: set[tuple[int, int | None]] = set()
+    for chat_id, account_id in await db.execute(
+        select(CampaignDue.chat_id, CampaignDue.account_id).where(CampaignDue.campaign_id == campaign_id)
+    ):
+        keys.add((chat_id, account_id))
+        keys.add((chat_id, None))
+    for chat_id, account_id in await db.execute(
+        select(Publication.chat_id, Publication.account_id).where(
+            Publication.campaign_id == campaign_id,
+            Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+        )
+    ):
+        keys.add((chat_id, account_id))
+        keys.add((chat_id, None))
+    return keys
+
+
+async def _last_posts(db: AsyncSession, campaign_id: int, since: datetime) -> dict[tuple[int, int], datetime]:
+    """When each account last posted (or tried to) to each chat in this campaign since `since` (older ones do not
+    matter: the gap has passed); skipped sends do not count."""
+    rows = await db.execute(
+        select(
+            Publication.chat_id,
+            Publication.account_id,
+            func.max(func.coalesce(Publication.sent_at, Publication.scheduled_at)),
+        )
+        .where(
+            Publication.campaign_id == campaign_id,
+            Publication.status != PublicationStatus.SKIPPED,
+            Publication.scheduled_at >= since - timedelta(hours=1),  # a send waits its pause at most this long
+        )
+        .group_by(Publication.chat_id, Publication.account_id)
+    )
+    return {(chat_id, account_id): at for chat_id, account_id, at in rows}
+
+
+async def _continuous_ai_post(db: AsyncSession, campaign: Campaign, now: datetime) -> Post | None:
+    """A continuous AI campaign takes a fresh post at most once per its gap, not for every send."""
+    gap = timedelta(seconds=campaign.interval_seconds or 0)
+    current = await db.scalar(
+        select(Post)
+        .where(Post.campaign_id == campaign.id, Post.used_at.is_not(None), Post.is_blocked.is_(False))
+        .order_by(Post.used_at.desc())
+        .limit(1)
+    )
+    if current is not None and current.used_at is not None and current.used_at > now - gap:
+        return current
+    fresh = await ai_campaign.next_post(db, campaign)
+    if fresh is not None:
+        fresh.used_at = now
+    return fresh
+
+
+async def finish_if_done(db: AsyncSession, campaign: Campaign) -> bool:
+    """An active campaign without further runs becomes FINISHED once nothing of it is due or queued any more."""
+    if campaign.status != CampaignStatus.ACTIVE or campaign.next_run_at is not None:
+        return False
+    due = await db.scalar(select(CampaignDue.id).where(CampaignDue.campaign_id == campaign.id).limit(1))
+    queued = await db.scalar(
+        select(Publication.id)
+        .where(
+            Publication.campaign_id == campaign.id,
+            Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+        )
+        .limit(1)
+    )
+    if due is None and queued is None:
         campaign.status = CampaignStatus.FINISHED
-        return result
-    posts, accounts, chats, links = await _campaign_context(db, campaign)
-    if maintenance:
-        post = None
-    elif campaign.ai_mode != CampaignAiMode.OFF:
-        # AI campaign (ADR-015): a fresh generated post for every run; without a ready (approved) post the run
-        # is postponed — the schedule does not move, the next tick tries again.
-        post = await ai_campaign.next_post(db, campaign)
-        if post is None:
-            result.skipped.append((0, "AI_POST_NOT_READY"))
-            campaign.last_run_result = result.summary(now)
-            return result
-        post.used_at = now
-    else:
-        post = pick_post(campaign, posts)
-    budget = await send_budget(db, campaign.user_id, now)  # plan limit of sends per day (ADR-026)
-    room = budget.room
-    used = await limits.usage(db, list(accounts), now, include_planned=True)
-    load = await queued_sends(db, list(accounts))
-    backlog = await overdue_accounts(db, campaign.id, now)
-    # Sends of one account are spread over time by its pause, so the worker queues them gradually
-    # and every send waits (with idle activity) inside the pool, not in a long queue.
-    step = timedelta(seconds=sum(send_pause_range(campaign)) / 2)
-    per_sender: dict[int, int] = {}
+        return True
+    return False
 
-    if post is None:
-        result.skipped.append((0, "MAINTENANCE" if maintenance else "NO_POSTS"))
-    else:
-        for target in campaign.targets:
-            chat = chats.get(target.chat_id)
-            if not target.enabled or chat is None:
-                continue
-            if not target_allowed(campaign.target_mode, chat.type):
-                continue
-            if not accepts_posts(chat):
-                result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
-                continue
-            if room is not None and room <= 0:
-                result.skipped.append((target.chat_id, budget.blocked or PLAN_LIMIT))
-                continue
-            candidates = candidate_accounts(target, accounts, links, now)
-            if candidates and all(a in backlog for a in candidates):
-                result.skipped.append((target.chat_id, "RUN_BACKLOG"))
-                continue
-            candidates = [a for a in candidates if a not in backlog]
-            kind = limits.kind_of(chat)
-            free = [a for a in candidates if limits.can_send(accounts[a], kind, used)]
-            if candidates and not free:
-                result.skipped.append((target.chat_id, "ACCOUNT_LIMIT"))
-                continue
-            candidates = free
-            sender = choose_sender(
-                campaign.sender_mode,
-                candidates,
-                fixed=target.account_id,
-                last=target.last_account_id,
-                allow_fallback=campaign.allow_fallback,
-                load=load,
-            )
-            if sender is None:
-                result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
-                continue
-            target.last_account_id = sender
-            load[sender] = load.get(sender, 0) + 1
-            counter = used.setdefault((sender, kind), limits.Used())
-            counter.hour += 1
-            counter.day += 1
-            order = per_sender[sender] = per_sender.get(sender, -1) + 1
-            sender_step = max(step, timedelta(seconds=accounts[sender].send_interval_seconds or 0))
-            db.add(
-                Publication(
-                    user_id=campaign.user_id,
-                    campaign_id=campaign.id,
-                    account_id=sender,
-                    chat_id=target.chat_id,
-                    post_id=post.id,
-                    scheduled_at=now + order * sender_step,
-                    status=PublicationStatus.PENDING,
-                )
-            )
-            result.created += 1
-            if room is not None:
-                room -= 1
 
-    campaign.last_run_at = now
-    campaign.last_run_result = result.summary(now)
+def _move_schedule(campaign: Campaign, now: datetime, scheduled: datetime) -> None:
     try:
         campaign.next_run_at = next_run(
             campaign.schedule_type,
@@ -327,9 +303,95 @@ async def plan_campaign(
     except ScheduleError as exc:
         log.warning("Campaign %s has invalid schedule: %s", campaign.id, exc)
         campaign.next_run_at = None
-    if campaign.next_run_at is None:
-        campaign.status = CampaignStatus.FINISHED
+
+
+async def plan_campaign(
+    db: AsyncSession, campaign: Campaign, now: datetime | None = None, *, maintenance: bool = False
+) -> PlanResult:
+    """One run of the campaign (ADR-040): marks its chats as due (`CampaignDue`) and moves the schedule forward; the
+    dispatcher hands the due chats to the accounts as they become free. A chat still due or queued from an earlier run
+    is not added again. A continuous campaign runs every tick and marks a chat due for each of its accounts once the
+    gap since that account's last post there has passed. Caller commits.
+    In maintenance mode (ADR-027) the run is skipped: nothing is marked, the schedule still moves on."""
+    now = now or _now()
+    result = PlanResult(campaign.id)
+    # Next run is counted from the scheduled time, not the actual one, so ticks never drift.
+    scheduled = campaign.next_run_at or now
+    continuous = campaign.schedule_type == ScheduleType.CONTINUOUS
+    if campaign.ends_at and scheduled > campaign.ends_at:  # run planned after the campaign end: no run
+        campaign.next_run_at = None
+        await finish_if_done(db, campaign)
+        return result
+    posts, accounts, chats, links = await _campaign_context(db, campaign)
+    budget = await send_budget(db, campaign.user_id, now)  # an ended subscription marks nothing (ADR-026)
+
+    new: list[tuple[int, int | None]] = []  # (chat, account) to mark due
+    if maintenance:
+        result.skipped.append((0, "MAINTENANCE"))
+    else:
+        waiting = await _waiting(db, campaign.id)
+        gap = timedelta(seconds=campaign.interval_seconds or 0)
+        last = await _last_posts(db, campaign.id, now - gap) if continuous else {}
+        account_ids = list(accounts)
+        for target in campaign.targets:
+            chat = chats.get(target.chat_id)
+            if not target.enabled or chat is None or not target_allowed(campaign.target_mode, chat.type):
+                continue
+            if not accepts_posts(chat):
+                result.skipped.append((target.chat_id, "COMMENTS_DISABLED"))
+                continue
+            if budget.blocked == SUBSCRIPTION_EXPIRED:
+                result.skipped.append((target.chat_id, SUBSCRIPTION_EXPIRED))
+                continue
+            candidates = static_candidates(target.chat_id, account_ids, accounts, links)
+            if not candidates:
+                result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
+                continue
+            for account_id in candidates if continuous else [None]:
+                if (target.chat_id, account_id) in waiting:
+                    result.waiting += 1
+                elif continuous and (at := last.get((target.chat_id, account_id))) and at > now - gap:
+                    continue  # this account posted here recently
+                else:
+                    new.append((target.chat_id, account_id))
+
+    if new:
+        if campaign.ai_mode != CampaignAiMode.OFF:
+            # AI campaign (ADR-015): a fresh generated post for every run (continuous: once per gap); without a ready
+            # (approved) post the run is postponed — the schedule does not move, the next tick tries again.
+            post = await (_continuous_ai_post(db, campaign, now) if continuous else ai_campaign.next_post(db, campaign))
+            if post is None:
+                result.skipped.append((0, "AI_POST_NOT_READY"))
+                campaign.last_run_result = result.summary(now)
+                return result
+            post.used_at = post.used_at or now
+            chosen = [post] * len(new)
+        elif posts:
+            first = pick_post(campaign, posts)
+            # A classic run sends one post everywhere; a continuous campaign rotates the posts send by send.
+            chosen = [first, *(pick_post(campaign, posts) for _ in new[1:])] if continuous else [first] * len(new)
+        else:
+            chosen = []
+            result.skipped.append((0, "NO_POSTS"))
+        for (chat_id, account_id), post in zip(new, chosen, strict=False):
+            db.add(CampaignDue(campaign_id=campaign.id, chat_id=chat_id, account_id=account_id, post_id=post.id,
+                               due_since=now))  # fmt: skip
+            result.created += 1
+    elif not maintenance and not posts and campaign.ai_mode == CampaignAiMode.OFF:
+        result.skipped.append((0, "NO_POSTS"))
+
+    campaign.last_run_at = now
+    # A continuous campaign runs every tick: its report changes only when something happened.
+    if not continuous or result.created or result.skipped != _stored_skips(campaign):
+        campaign.last_run_result = result.summary(now)
+    _move_schedule(campaign, now, scheduled)
+    await finish_if_done(db, campaign)
     return result
+
+
+def _stored_skips(campaign: Campaign) -> list[tuple[int, str]]:
+    stored = campaign.last_run_result or {}
+    return [(s["chat_id"], s["reason"]) for s in stored.get("skipped", [])]
 
 
 async def due_campaigns(db: AsyncSession, now: datetime, limit: int = 50) -> list[Campaign]:

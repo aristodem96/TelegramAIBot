@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.models import Campaign, Publication, TgAccount
 from app.models.enums import PublicationStatus, SenderMode, TargetMode
 from app.services.posting import limits
-from app.services.posting.planner import plan_campaign, send_interval
+from app.services.posting.planner import send_interval
 from tests.test_planner import NOW, seed
 
 
@@ -51,27 +51,29 @@ async def test_usage_counts_messages_and_comments(db) -> None:
     assert planned[(a1.id, limits.MESSAGE)] == limits.Used(hour=2, day=3)
 
 
-async def test_planner_moves_to_free_account_or_skips(db) -> None:
+async def test_a_free_account_takes_the_chat_of_one_at_its_limit(db) -> None:
+    from tests.test_planner import run
+
     camp, (a1, a2), (g, ch), _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.GROUPS)
     a1.max_messages_per_hour = 1
     add_sent(db, camp, a1, g, 10)
     await db.commit()
-    r = await plan_campaign(db, camp, NOW)
+    r = await run(db, camp, NOW)
     pub = (await db.scalars(select(Publication).where(Publication.status == PublicationStatus.PENDING))).one()
-    assert r.created == 1 and pub.account_id == a2.id  # a1 is at its hourly limit -> a2 writes
-
-    a2.max_messages_per_day = 1  # a2 now has one planned publication -> also full
-    await db.commit()
-    r = await plan_campaign(db, camp, NOW + timedelta(minutes=1))
-    assert r.created == 0 and r.skipped == [(g.id, "ACCOUNT_LIMIT")]
+    assert r.created == 1 and r.skipped == [] and pub.account_id == a2.id  # a1 is at its hourly limit
 
 
-async def test_planner_spreads_sends_by_account_interval(db) -> None:
+async def test_an_account_paced_by_its_own_interval(db) -> None:
+    from tests.test_planner import run
+
     camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.MIXED)
     a1.send_interval_seconds = 120
     a2.status = a2.status.__class__.DEAD
     await db.commit()
-    await plan_campaign(db, camp, NOW)
+    await run(db, camp, NOW)
+    from app.services.posting.dispatch import dispatch
+
+    await dispatch(db, NOW + timedelta(seconds=90))
     pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
     assert [p.scheduled_at - NOW for p in pubs] == [timedelta(0), timedelta(seconds=120)]
 
@@ -102,9 +104,10 @@ async def test_publisher_never_sends_a_publication_skipped_while_it_waited(db) -
     The publisher reads it fresh after the wait and must not send (it used to: only SENT was checked)."""
     from app.services.posting.campaigns import stop_campaign
     from app.services.telegram.publisher import Publisher
+    from tests.test_planner import run
 
     camp, _, _, _ = await seed(db)
-    await plan_campaign(db, camp, NOW)
+    await run(db, camp, NOW)
     await db.commit()
     pub = (await db.scalars(select(Publication))).first()
     await stop_campaign(db, camp)

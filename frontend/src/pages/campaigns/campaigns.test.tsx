@@ -228,6 +228,9 @@ describe('form <-> API', () => {
     expect(describeSchedule({ schedule_type: 'interval', interval_seconds: 45 }, t)).toBe('Every 45 s')
     expect(describeSchedule({ schedule_type: 'cron', cron: '0 9 * * *', timezone: 'Europe/Kyiv' }, t)).toBe('On schedule 0 9 * * * (Europe/Kyiv)')
     expect(describeSchedule({ schedule_type: 'once', run_at: null }, t)).toBe('Once, right after the start')
+    expect(describeSchedule({ schedule_type: 'continuous', interval_seconds: 3600, pause_min_seconds: 45 }, t)).toBe(
+      'Non-stop: each account once every 45 s, to one group at most once every 1 h',
+    )
   })
 })
 
@@ -419,7 +422,7 @@ describe('campaign wizard', () => {
     'GET /api/v1/campaigns/chat-options': () => page([option(21, 'Alpha chat'), option(22, 'Beta chat')]),
     'GET /api/v1/campaigns/chat-options/all': () => json(200, [option(21, 'Alpha chat'), option(22, 'Beta chat')]),
     'POST /api/v1/campaigns/schedule-check': () =>
-      json(200, { ok: true, repeating: true, required_seconds: 10, current_seconds: 7200, sends_per_account: 2, pause_seconds: 5, account_id: 1, account_name: 'Alice' }),
+      json(200, { repeating: true, required_seconds: 10, current_seconds: 7200, sends_per_account: 2, pause_seconds: 5, account_id: 1, account_name: 'Alice' }),
     ...extra,
   })
   const renderWizard = (path = '/campaigns/new') =>
@@ -487,8 +490,8 @@ describe('campaign wizard', () => {
     expect(calls.some((c) => c.url.endsWith('/campaigns/9/start'))).toBe(true)
   })
 
-  it('blocks saving a schedule that would pile up a queue, and says why', async () => {
-    const dense = { ok: false, repeating: true, required_seconds: 150, current_seconds: 60, sends_per_account: 5, pause_seconds: 30, account_id: 1, account_name: 'Alice' }
+  it('allows a frequent schedule and shows how long one round takes', async () => {
+    const dense = { repeating: true, required_seconds: 150, current_seconds: 60, sends_per_account: 5, pause_seconds: 30, account_id: 1, account_name: 'Alice' }
     const calls = mockApi(wizardApi({ 'POST /api/v1/campaigns/schedule-check': () => json(200, dense) }))
     renderWizard()
     await userEvent.type(screen.getByLabelText(/^Name/), 'Spring')
@@ -504,16 +507,15 @@ describe('campaign wizard', () => {
     await userEvent.type(screen.getByLabelText('Every', { selector: 'input' }), '1')
     await userEvent.selectOptions(screen.getByLabelText('Unit'), 'minutes')
 
-    const notice = await screen.findByText(/The interval is too short for these accounts and targets/, {}, { timeout: 3000 })
-    expect(notice.textContent).toContain('Account Alice must make 5 sends per run')
-    expect(notice.textContent).toContain('at least 2 min 30 s in all, while runs come every 1 min')
+    const notice = await screen.findByText(/One round over all chats/, {}, { timeout: 3000 })
+    expect(notice.textContent).toContain('account Alice — 5 sends, pause up to 30 s')
+    expect(notice.textContent).toContain('≈ 2 min 30 s. Runs may come more often')
     const check = calls.filter((c) => new URL(c.url).pathname.endsWith('/schedule-check')).at(-1)!
     expect(await check.json()).toMatchObject({ schedule_type: 'interval', interval_seconds: 60, account_ids: [1] })
 
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))
-    expect((screen.getByRole('button', { name: 'Save and start' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Save as a draft' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText(/The interval is too short for the accounts/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save and start' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('Fix before saving:')).toBeNull()
   })
 
   it('keeps Next available but blocks saving until everything is filled in', async () => {

@@ -1,4 +1,5 @@
-"""A schedule that starts runs faster than the accounts can send them would pile sends up in a queue: it is refused."""
+"""One round of a campaign over all its chats: how long it takes the busiest account (shown, never refused, ADR-040),
+and the planner never piling sends up however often runs come."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -12,8 +13,8 @@ from app.main import create_app
 from app.models import AccountChat, Campaign, Chat, Post, Publication, TgAccount, User
 from app.models.enums import AccountStatus, CampaignStatus, ChatType, PublicationStatus, ScheduleType
 from app.services.posting import campaigns
-from app.services.posting.campaigns import CampaignError, TargetInput
-from app.services.posting.planner import BACKLOG_GRACE, plan_campaign
+from app.services.posting.campaigns import TargetInput
+from app.services.posting.planner import plan_campaign
 from app.services.posting.schedule import shortest_gap_seconds
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -25,7 +26,8 @@ async def w(db):
     a, b = User(email="a@x.io"), User(email="b@x.io")
     db.add_all([a, b])
     await db.flush()
-    a1, a2 = (TgAccount(user_id=a.id, tg_user_id=i, session_enc="x") for i in (1, 2))
+    # No hourly limit by default, so a round is sends x pause (a limit test sets one).
+    a1, a2 = (TgAccount(user_id=a.id, tg_user_id=i, session_enc="x", max_messages_per_hour=0) for i in (1, 2))
     b1 = TgAccount(user_id=b.id, tg_user_id=3, session_enc="x")
     groups = [Chat(tg_chat_id=-100 - i, type=ChatType.SUPERGROUP, title=f"g{i}") for i in range(4)]
     post = Post(user_id=a.id, text="one")
@@ -50,93 +52,90 @@ async def make(db, w, *, accounts=1, chats=2, interval=30, **extra) -> Campaign:
     )
 
 
-async def too_dense(db, w, **kw) -> dict:
-    with pytest.raises(CampaignError) as exc:
-        await make(db, w, **kw)
-    assert exc.value.code == "SCHEDULE_TOO_DENSE"
-    return exc.value.params
+async def round_of(db, w, **kw) -> campaigns.LoadReport:
+    """Any schedule is saved; the report says how long one round takes."""
+    return await campaigns.evaluate_schedule_load(db, await make(db, w, **kw))
 
 
-# --- the rule ---------------------------------------------------------------------------------------------------------
+# --- one round --------------------------------------------------------------------------------------------------------
 
 
-async def test_default_pause_fits_a_few_chats_into_30_seconds(db, w):
-    await make(db, w, accounts=1, chats=4, interval=30)  # 4 sends x 5 s pause = 20 s <= 30 s
+async def test_a_pause_longer_than_the_interval_is_saved_and_reported(db, w):
+    r = await round_of(db, w, accounts=1, chats=1, interval=30, pause_min_seconds=40, pause_max_seconds=60)
+    assert (r.required_seconds, r.gap_seconds, r.sends_per_account, r.pause_seconds, r.account_id) == (
+        60, 30, 1, 60, w.a1.id)  # fmt: skip
 
 
-async def test_a_pause_longer_than_the_interval_is_refused_with_the_numbers(db, w):
-    params = await too_dense(db, w, accounts=1, chats=1, interval=30, pause_min_seconds=40, pause_max_seconds=60)
-    assert params == {
-        "required_seconds": 60,
-        "current_seconds": 30,
-        "sends_per_account": 1,
-        "pause_seconds": 60,
-        "account_id": w.a1.id,
-    }
-    await make(db, w, accounts=1, chats=1, interval=60, pause_min_seconds=40, pause_max_seconds=60)  # exactly enough
+async def test_many_chats_for_one_account_take_longer(db, w):
+    r = await round_of(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=10)
+    assert (r.required_seconds, r.sends_per_account) == (40, 4)
 
 
-async def test_many_chats_for_one_account_need_a_longer_interval(db, w):
-    params = await too_dense(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=10)
-    assert (params["required_seconds"], params["sends_per_account"]) == (40, 4)
-
-
-async def test_more_accounts_share_the_chats_so_the_same_schedule_fits(db, w):
-    await make(db, w, accounts=2, chats=4, interval=30, pause_max_seconds=10)  # 2 sends each: 20 s
+async def test_more_accounts_share_the_chats(db, w):
+    r = await round_of(db, w, accounts=2, chats=4, interval=30, pause_max_seconds=10)
+    assert (r.required_seconds, r.sends_per_account) == (20, 2)
 
 
 async def test_the_accounts_own_interval_counts(db, w):
     w.a1.send_interval_seconds = 120
     await db.commit()
-    params = await too_dense(db, w, accounts=1, chats=1, interval=60)
-    assert params["required_seconds"] == 120 and params["pause_seconds"] == 120
+    r = await round_of(db, w, accounts=1, chats=1, interval=60)
+    assert r.required_seconds == 120 and r.pause_seconds == 120
 
 
 async def test_idle_activity_default_pause_counts(db, w):
-    params = await too_dense(db, w, accounts=1, chats=1, interval=30, idle_activity=True)
-    assert params["pause_seconds"] == 40  # the default activity pause is 30-40 s
+    r = await round_of(db, w, accounts=1, chats=1, interval=30, idle_activity=True)
+    assert r.pause_seconds == 40  # the default activity pause is 30-40 s
+
+
+async def test_the_hourly_and_daily_limits_lengthen_the_round(db, w):
+    w.a1.max_messages_per_hour = 2
+    await db.commit()
+    r = await round_of(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=10)
+    assert (r.required_seconds, r.pause_seconds) == (4 * 1800, 1800)  # 2 an hour: one send per 30 min, evenly
+    w.a1.max_messages_per_hour, w.a1.max_messages_per_day = 0, 3
+    await db.commit()
+    r = await round_of(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=10)
+    assert r.required_seconds == 86400 + 10  # the 4th send waits a day after the 1st
+
+
+async def test_a_continuous_round_counts_every_account_in_every_chat(db, w):
+    c = await campaigns.create_campaign(
+        db, w.a.id, "Loop", post_ids=[w.post.id], account_ids=[w.a1.id, w.a2.id],
+        targets=[TargetInput(g.id) for g in w.groups], schedule_type="continuous", interval_seconds=3600,
+        pause_min_seconds=45, pause_max_seconds=45,
+    )  # fmt: skip
+    r = await campaigns.evaluate_schedule_load(db, c)
+    assert (r.sends_per_account, r.required_seconds, r.gap_seconds) == (4, 180, 3600)
 
 
 async def test_fixed_senders_are_counted_exactly(db, w):
     targets = [TargetInput(g.id, account_id=w.a1.id) for g in w.groups[:3]]
-    with pytest.raises(CampaignError) as exc:
-        await campaigns.create_campaign(
-            db, w.a.id, "Fixed", account_ids=[w.a1.id, w.a2.id], targets=targets, sender_mode="fixed",
-            schedule_type="interval", interval_seconds=30, pause_max_seconds=15,
-        )  # fmt: skip
-    assert exc.value.params["sends_per_account"] == 3 and exc.value.params["required_seconds"] == 45
+    c = await campaigns.create_campaign(
+        db, w.a.id, "Fixed", account_ids=[w.a1.id, w.a2.id], targets=targets, sender_mode="fixed",
+        schedule_type="interval", interval_seconds=30, pause_max_seconds=15,
+    )  # fmt: skip
+    r = await campaigns.evaluate_schedule_load(db, c)
+    assert (r.sends_per_account, r.required_seconds) == (3, 45)
 
 
 async def test_a_dead_account_does_not_count_but_a_paused_one_does(db, w):
     w.a2.status = AccountStatus.DEAD
     await db.commit()
-    await too_dense(db, w, accounts=2, chats=4, interval=30, pause_max_seconds=10)  # only a1 can send: 4 x 10 s
-    w.a2.status = AccountStatus.PAUSED  # a pause passes: the schedule is still judged by both accounts
+    assert (await round_of(db, w, accounts=2, chats=4, pause_max_seconds=10)).required_seconds == 40  # a1 alone
+    w.a2.status = AccountStatus.PAUSED  # a pause passes: both accounts share the chats
     await db.commit()
-    await make(db, w, accounts=2, chats=4, interval=30, pause_max_seconds=10)
+    assert (await round_of(db, w, accounts=2, chats=4, pause_max_seconds=10)).required_seconds == 20
 
 
-async def test_one_time_campaigns_and_drafts_without_targets_are_not_checked(db, w):
-    await campaigns.create_campaign(
-        db, w.a.id, "Once", account_ids=[w.a1.id], targets=[TargetInput(g.id) for g in w.groups],
-        schedule_type="once", pause_max_seconds=600,
-    )  # fmt: skip
-    await campaigns.create_campaign(
-        db, w.a.id, "Empty", schedule_type="interval", interval_seconds=30, pause_max_seconds=600
-    )
+def test_round_seconds_with_limits() -> None:
+    from app.services.posting.limits import Limits, round_seconds
 
-
-async def test_cron_is_judged_by_its_shortest_gap(db, w):
-    with pytest.raises(CampaignError) as exc:
-        await campaigns.create_campaign(
-            db, w.a.id, "Cron", account_ids=[w.a1.id], targets=[TargetInput(w.groups[0].id)],
-            schedule_type="cron", cron="* * * * *", pause_max_seconds=90,
-        )  # fmt: skip
-    assert exc.value.code == "SCHEDULE_TOO_DENSE" and exc.value.params["current_seconds"] == 60
-    await campaigns.create_campaign(
-        db, w.a.id, "Daily", account_ids=[w.a1.id], targets=[TargetInput(w.groups[0].id)],
-        schedule_type="cron", cron="0 9 * * *", pause_max_seconds=90,
-    )  # fmt: skip
+    assert round_seconds(0, 40, Limits(30, 200)) == 0
+    assert round_seconds(10, 40, Limits(30, 200)) == 400  # within the hour: only the pause
+    assert round_seconds(31, 40, Limits(30, 200)) == 3600 + 40  # the 31st waits for the 1st to leave the hour
+    assert round_seconds(300, 40, Limits(30, 200)) > 86400  # 200 a day: the rest goes on the next day
+    assert round_seconds(5, 10, Limits(0, 0)) == 50  # 0 = no limit
 
 
 def test_shortest_gap_of_a_schedule() -> None:
@@ -148,69 +147,53 @@ def test_shortest_gap_of_a_schedule() -> None:
     assert shortest_gap_seconds(ScheduleType.ONCE) is None
 
 
-# --- when it is checked -----------------------------------------------------------------------------------------------
+# --- nothing is refused any more --------------------------------------------------------------------------------------
 
 
-async def test_editing_the_pace_is_checked_but_renaming_is_not(db, w):
-    c = await make(db, w, accounts=1, chats=1, interval=60)
+async def test_dense_schedules_save_and_start(db, w):
+    c = await make(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=60)  # a round of 4 min, runs every 30 s
     await db.commit()
-    with pytest.raises(CampaignError) as exc:
-        await campaigns.update_campaign(db, c, pause_max_seconds=120)
-    assert exc.value.code == "SCHEDULE_TOO_DENSE"
-    await db.rollback()
-    c.pause_max_seconds = 120  # a campaign saved before the rule existed: renaming must still work
-    await campaigns.update_campaign(db, c, name="Renamed")
-    assert c.name == "Renamed"
-    with pytest.raises(CampaignError):
-        await campaigns.update_campaign(db, c, interval_seconds=30)  # touching the schedule checks it again
-
-
-async def test_start_checks_again_after_the_chats_changed(db, w):
-    c = await make(db, w, accounts=2, chats=4, interval=30, pause_max_seconds=10)
-    await db.commit()
-    await db.execute(
-        AccountChat.__table__.update().where(AccountChat.account_id == w.a2.id).values(is_excluded=True)
-    )  # a2 may no longer write anywhere: a1 would have all 4 sends (40 s > 30 s)
-    await db.commit()
-    with pytest.raises(CampaignError) as exc:
-        await campaigns.start_campaign(db, c, NOW)
-    assert exc.value.code == "SCHEDULE_TOO_DENSE"
-    assert c.status == CampaignStatus.DRAFT
-
-
-# --- planner: an account that fell behind gets nothing more -----------------------------------------------------------
-
-
-async def test_planner_skips_targets_of_an_overdue_account_and_uses_the_other(db, w):
-    c = await make(db, w, accounts=2, chats=1, interval=300)
-    await db.commit()
-    db.add(  # a1 still has a send planned long ago
-        Publication(user_id=w.a.id, campaign_id=c.id, account_id=w.a1.id, chat_id=w.groups[0].id, post_id=w.post.id,
-                    status=PublicationStatus.PENDING, scheduled_at=NOW - BACKLOG_GRACE - timedelta(seconds=5))
+    await campaigns.update_campaign(db, c, pause_max_seconds=120)
+    await campaigns.start_campaign(db, c, NOW)
+    assert c.status == CampaignStatus.ACTIVE
+    await campaigns.create_campaign(
+        db, w.a.id, "Cron", account_ids=[w.a1.id], targets=[TargetInput(w.groups[0].id)],
+        schedule_type="cron", cron="* * * * *", pause_max_seconds=90,
     )  # fmt: skip
+
+
+# --- a run never adds a chat still waiting from an earlier one -------------------------------------------------------
+
+
+async def test_runs_skip_chats_still_waiting_so_no_queue_piles_up(db, w):
+    from app.services.posting.dispatch import dispatch
+
+    c = await make(db, w, accounts=1, chats=4, interval=30, pause_max_seconds=60)
+    await campaigns.start_campaign(db, c, NOW)
     await db.commit()
-    result = await plan_campaign(db, c, NOW)
-    pubs = list(await db.scalars(select(Publication).where(Publication.id != 0).order_by(Publication.id)))
-    assert result.created == 1 and result.skipped == []
-    assert pubs[-1].account_id == w.a2.id  # a1 is behind: the new send goes to a2
+    first = await plan_campaign(db, c, NOW)
+    await dispatch(db, NOW)
+    await db.commit()
+    assert first.created == 4
+    second = await plan_campaign(db, c, NOW + timedelta(seconds=30))
+    assert (second.created, second.waiting, second.skipped) == (0, 4, [])
+    sent = (await db.scalars(select(Publication))).one()
+    sent.status, sent.sent_at = PublicationStatus.SENT, NOW + timedelta(seconds=5)  # the first chat got its post
+    await db.commit()
+    third = await plan_campaign(db, c, NOW + timedelta(seconds=60))
+    assert (third.created, third.waiting) == (1, 3)
 
 
-async def test_planner_skips_the_run_when_every_account_is_behind(db, w):
+async def test_a_retry_waits_too(db, w):
     c = await make(db, w, accounts=1, chats=1, interval=300)
     await db.commit()
     db.add(
         Publication(user_id=w.a.id, campaign_id=c.id, account_id=w.a1.id, chat_id=w.groups[0].id, post_id=w.post.id,
-                    status=PublicationStatus.PENDING, scheduled_at=NOW - BACKLOG_GRACE - timedelta(seconds=5))
+                    status=PublicationStatus.RETRY, scheduled_at=NOW + timedelta(minutes=20))
     )  # fmt: skip
     await db.commit()
     result = await plan_campaign(db, c, NOW)
-    assert result.created == 0 and result.skipped == [(w.groups[0].id, "RUN_BACKLOG")]
-    assert len(list(await db.scalars(select(Publication)))) == 1  # nothing piled up
-    # A send that is only a little late, or one waiting by design (RETRY), is not a backlog.
-    pub = (await db.scalars(select(Publication))).one()
-    pub.scheduled_at = NOW - timedelta(seconds=10)
-    await db.commit()
-    assert (await plan_campaign(db, c, NOW)).created == 1
+    assert (result.created, result.waiting, result.skipped) == (0, 1, [])
 
 
 # --- the check the form uses ------------------------------------------------------------------------------------------
@@ -248,13 +231,9 @@ async def test_schedule_check_endpoint_answers_without_saving(db, w, client):
     r = await client.post("/api/v1/campaigns/schedule-check", json=draft(w), headers=auth(w.a))
     assert r.status_code == 200, r.text
     assert r.json() == {
-        "ok": False, "repeating": True, "required_seconds": 40, "current_seconds": 30, "sends_per_account": 4,
+        "repeating": True, "required_seconds": 40, "current_seconds": 30, "sends_per_account": 4,
         "pause_seconds": 10, "account_id": w.a1.id, "account_name": f"#{w.a1.id}",
     }  # fmt: skip
-    ok = (
-        await client.post("/api/v1/campaigns/schedule-check", json=draft(w, interval_seconds=40), headers=auth(w.a))
-    ).json()
-    assert ok["ok"] is True and ok["required_seconds"] == 40
     assert (await db.scalar(select(Campaign.id))) is None  # nothing was saved
 
 
@@ -262,16 +241,14 @@ async def test_schedule_check_of_a_one_time_campaign_and_of_foreign_accounts(db,
     once = (
         await client.post("/api/v1/campaigns/schedule-check", json=draft(w, schedule_type="once"), headers=auth(w.a))
     ).json()
-    assert once["ok"] is True and once["repeating"] is False
+    assert once["repeating"] is False
     foreign = draft(w, account_ids=[w.b1.id])  # another user's account is ignored: no senders, nothing to count
     r = (await client.post("/api/v1/campaigns/schedule-check", json=foreign, headers=auth(w.a))).json()
-    assert r["ok"] is True and r["sends_per_account"] == 0 and r["account_name"] is None
+    assert r["sends_per_account"] == 0 and r["account_name"] is None
     assert (await client.post("/api/v1/campaigns/schedule-check", json=draft(w))).status_code == 401
 
 
-async def test_the_api_refuses_to_save_a_dense_schedule(db, w, client):
+async def test_the_api_saves_a_dense_schedule(db, w, client):
     body = {"name": "Dense", **draft(w), "post_ids": [w.post.id]}
     r = await client.post("/api/v1/campaigns", json=body, headers=auth(w.a))
-    assert r.status_code == 422 and r.json()["code"] == "SCHEDULE_TOO_DENSE"
-    assert r.json()["params"]["required_seconds"] == 40
-    assert (await db.scalar(select(Campaign.id))) is None
+    assert r.status_code == 201, r.text

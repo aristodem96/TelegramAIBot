@@ -2404,9 +2404,8 @@ export interface paths {
         put?: never;
         /**
          * Check Schedule
-         * @description Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per
-         *     pause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused
-         *     (`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved.
+         * @description How long one round over all chats takes for the busiest account (its pause and hourly / daily limits). The form
+         *     shows it while it is being filled in; nothing is saved and nothing is refused (ADR-040).
          */
         post: operations["check_schedule"];
         delete?: never;
@@ -8447,11 +8446,10 @@ export interface components {
         };
         /**
          * ScheduleCheckOut
-         * @description `ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up.
+         * @description How long one round over all chats takes for the busiest account (ADR-040). Shown only: runs that come more often
+         *     skip the chats still waiting for their previous post.
          */
         ScheduleCheckOut: {
-            /** Ok */
-            ok: boolean;
             /** Repeating */
             repeating: boolean;
             /** Required Seconds */
@@ -8471,7 +8469,7 @@ export interface components {
          * ScheduleType
          * @enum {string}
          */
-        ScheduleType: "once" | "interval" | "cron";
+        ScheduleType: "once" | "interval" | "cron" | "continuous";
         /** SendIn */
         SendIn: {
             /** Account Id */

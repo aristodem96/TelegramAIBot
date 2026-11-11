@@ -4,11 +4,11 @@ import pytest
 from sqlalchemy import select
 
 from app.models import AiTemplate, AiUsage, Campaign, Post, Publication
-from app.models.enums import CampaignAiMode, PostReview
+from app.models.enums import CampaignAiMode, PostReview, PublicationStatus
 from app.services.posting import ai_campaign
 from app.services.posting.planner import plan_campaign
 from tests.test_ai_generator import fake_client
-from tests.test_planner import NOW, seed
+from tests.test_planner import NOW, run, seed
 
 
 async def ai_seed(db, mode=CampaignAiMode.APPROVAL, buffer=2):
@@ -74,12 +74,15 @@ async def test_run_waits_for_approved_post_then_uses_each_once(db) -> None:
     await ai_campaign.review_posts(db, camp.user_id, [p.id for p in pending], approve=True)
     await db.commit()
 
-    r1 = await plan_campaign(db, camp, NOW)
-    r2 = await plan_campaign(db, camp, NOW + timedelta(hours=1))
+    r1 = await run(db, camp, NOW)
+    r_wait = await run(db, camp, NOW + timedelta(minutes=30))  # the chat still waits for the first post
+    assert (r_wait.created, r_wait.waiting, r_wait.skipped) == (0, 1, [])
+    (await db.scalars(select(Publication))).one().status = PublicationStatus.SENT
+    r2 = await run(db, camp, NOW + timedelta(hours=1))
     await db.commit()
     assert r1.created == 1 and r2.created == 1
     pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
     first, second = (await db.get(Post, pubs[0].post_id)), (await db.get(Post, pubs[1].post_id))
     assert (first.text, second.text) == ("First", "Second")  # a fresh post every run
-    assert first.used_at is not None and second.used_at is not None
-    assert camp.next_run_at == NOW + timedelta(hours=2)
+    assert first.used_at is not None and second.used_at is not None  # the waiting run did not use "Second"
+    assert camp.next_run_at == NOW + timedelta(hours=3)  # three runs

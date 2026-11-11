@@ -2,7 +2,7 @@ from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.auto_reply import AutoReply, AutoReplyTemplate
 from app.models.billing import Payment, Plan, Subscription
-from app.models.campaign import Campaign, CampaignAccount, CampaignPost, CampaignTarget
+from app.models.campaign import Campaign, CampaignAccount, CampaignDue, CampaignPost, CampaignTarget
 from app.models.catalog import CatalogEntry
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
@@ -25,6 +25,7 @@ __all__ = [
     "Campaign",
     "CatalogEntry",
     "CampaignAccount",
+    "CampaignDue",
     "CampaignPost",
     "CampaignTarget",
     "AccountChat",

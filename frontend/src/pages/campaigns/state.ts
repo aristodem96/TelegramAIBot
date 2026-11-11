@@ -188,8 +188,8 @@ export function estimateRuns(f: Pick<FormState, 'scheduleType' | 'intervalValue'
 /** What the server needs to tell whether the schedule fits the accounts' pace; null while there is nothing to check. */
 export function toScheduleCheck(f: FormState): ScheduleCheckBody | null {
   if (f.scheduleType === 'once') return null
-  const interval = f.scheduleType === 'interval' ? intervalSeconds(f.intervalValue, f.intervalUnit) : null
-  if (f.scheduleType === 'interval' && (interval === null || interval < MIN_INTERVAL_SECONDS)) return null
+  const interval = usesInterval(f) ? intervalSeconds(f.intervalValue, f.intervalUnit) : null
+  if (usesInterval(f) && (interval === null || interval < MIN_INTERVAL_SECONDS)) return null
   if (f.scheduleType === 'cron' && f.cron.trim() === '') return null
   if (f.accountIds.length === 0 || !f.targets.some((t) => t.enabled)) return null
   return {
@@ -206,6 +206,19 @@ export function toScheduleCheck(f: FormState): ScheduleCheckBody | null {
     cron: f.scheduleType === 'cron' ? f.cron.trim() : null,
     timezone: f.timezone,
   }
+}
+
+/** Interval campaigns and continuous ones (there it is the gap between two posts of an account to one chat). */
+export const usesInterval = (f: Pick<FormState, 'scheduleType'>): boolean =>
+  f.scheduleType === 'interval' || f.scheduleType === 'continuous'
+
+/** Switching to "continuous" fills sensible values: a post per account every 45 s, one hour per chat (ADR-040). */
+export function scheduleTypePatch(f: FormState, scheduleType: FormState['scheduleType']): Partial<FormState> {
+  if (scheduleType !== 'continuous' || f.scheduleType === 'continuous') return { scheduleType }
+  const patch: Partial<FormState> = { scheduleType }
+  if (f.intervalUnit === 'days' || f.intervalUnit === 'seconds') Object.assign(patch, { intervalValue: '60', intervalUnit: 'minutes' })
+  if (f.pauseMin.trim() === '' && f.pauseMax.trim() === '') Object.assign(patch, { pauseMin: '45', pauseMax: '45' })
+  return patch
 }
 
 // ---- form <-> API ----
@@ -283,7 +296,7 @@ export function toPayload(f: FormState): CampaignPayload {
 
     schedule_type: f.scheduleType,
     run_at: once && f.runAt ? zonedToUtc(f.runAt, f.timezone) : null,
-    interval_seconds: f.scheduleType === 'interval' ? intervalSeconds(f.intervalValue, f.intervalUnit) : null,
+    interval_seconds: usesInterval(f) ? intervalSeconds(f.intervalValue, f.intervalUnit) : null,
     cron: f.scheduleType === 'cron' ? f.cron.trim() : null,
     timezone: f.timezone,
     starts_at: !once && f.startsAt ? zonedToUtc(f.startsAt, f.timezone) : null,
@@ -316,7 +329,7 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
   const pauseMax = num(f.pauseMax)
   const enabled = f.targets.filter((t) => t.enabled)
   const schedule: string[] = []
-  if (f.scheduleType === 'interval') {
+  if (usesInterval(f)) {
     const seconds = intervalSeconds(f.intervalValue, f.intervalUnit)
     if (seconds === null) schedule.push('INTERVAL')
     else if (seconds < MIN_INTERVAL_SECONDS) schedule.push('INTERVAL_TOO_SHORT')

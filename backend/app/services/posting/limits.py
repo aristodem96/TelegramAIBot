@@ -1,8 +1,14 @@
 """Per-account sending limits: messages to groups and comments under channel posts, per hour and per day,
-across all campaigns. Defaults come from settings; an account may have its own values (TgAccount.max_*)."""
+across all campaigns. Defaults come from settings; an account may have its own values (TgAccount.max_*).
 
+A limit never drops a chat (ADR-040): the dispatcher paces each account at 1 h / its hourly limit at most and hands it
+nothing while its daily limit is used up; the chat waits. The publisher checks the real sends again before sending
+(`retry_time`). `round_seconds` estimates a round for the campaign form."""
+
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import ceil
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -101,3 +107,37 @@ async def retry_time(db: AsyncSession, account: TgAccount, kind: str, now: datet
             )
             candidates.append((oldest or now) + window)
     return max(candidates) + timedelta(seconds=5)
+
+
+def next_slot(times: list[datetime], limits: Limits, earliest: datetime) -> datetime:
+    """The first moment >= `earliest` when one more send fits both windows. `times` (sorted) are the account's sends of
+    this kind: done and planned. A window (t - 1 h, t] holding `per_hour` sends is full: the send waits until the oldest
+    of them leaves it. Sends planned after `earliest` are not looked at: the planner always appends to the account's
+    queue, so there are none."""
+    t = earliest
+    while True:
+        moved = False
+        for window, limit in ((HOUR, limits.per_hour), (DAY, limits.per_day)):
+            if not limit:
+                continue
+            end = bisect_right(times, t)
+            start = bisect_right(times, t - window)
+            if end - start >= limit:
+                t = times[end - limit] + window  # the send that must leave the window first
+                moved = True
+        if not moved:
+            return t
+
+
+def round_seconds(sends: int, pause: float, limits: Limits) -> int:
+    """How long `sends` sends of one account take from scratch: one per `pause`, within the hour / day limits."""
+    if sends <= 0:
+        return 0
+    start = datetime(2000, 1, 1)
+    times: list[datetime] = []
+    at = start
+    for _ in range(sends):
+        at = next_slot(times, limits, at)
+        times.append(at)
+        at += timedelta(seconds=pause)
+    return ceil((times[-1] - start).total_seconds() + pause)

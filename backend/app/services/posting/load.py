@@ -1,9 +1,8 @@
-"""How much one run of a campaign asks of its accounts, and whether the schedule leaves them enough time.
+"""How long one round of a campaign over all its chats takes for its busiest account (shown in the form, ADR-040).
 
-Every run gives each sending account `k` sends, and the account may send at most once per pause (the pool enforces it).
-So a cycle needs at least `k * pause` seconds; if the schedule starts runs more often, planned sends pile up in a queue
-that never empties. Such a schedule is refused when it is saved or started (`SCHEDULE_TOO_DENSE`), and the planner
-holds back an account that has fallen behind (`planner.BACKLOG_GRACE`) as a second line of defence.
+An account sends once per its pace: the campaign's pause, its own interval and 1 h / its hourly limit, whichever is
+longest (the limit spreads sends evenly). A round of `k` sends takes about `k * pace`, longer when the daily limit is
+reached. Nothing is refused: a run never adds a chat that is still waiting from an earlier run.
 """
 
 from dataclasses import dataclass, field
@@ -14,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountChat, Chat, TgAccount
 from app.models.enums import AccountStatus, SenderMode, TargetMode
+from app.services.posting import limits
 from app.services.posting.planner import accepts_posts, choose_sender, pause_range, target_allowed
 
 
@@ -45,6 +45,7 @@ async def estimate_load(
     pause_min_seconds: int | None,
     pause_max_seconds: int | None,
     idle_activity: bool,
+    every_account: bool = False,
 ) -> ScheduleLoad:
     """Assigns the targets to accounts the way the planner does (least loaded account that is in the chat) and counts
     the sends per account. Accounts that are only paused for a while still count; dead / disconnected ones do not."""
@@ -67,6 +68,7 @@ async def estimate_load(
         )
     }
     counts: dict[int, int] = {}
+    per_kind: dict[tuple[int, str], int] = {}
     for target in enabled:
         chat = chats.get(target.chat_id)
         if chat is None or not target_allowed(target_mode, chat.type) or not accepts_posts(chat):
@@ -76,17 +78,33 @@ async def estimate_load(
             for a in sorted(usable)
             if (link := links.get((a, target.chat_id))) is not None and link.is_member and not link.is_excluded
         ]
-        sender = choose_sender(
-            sender_mode, candidates, fixed=target.account_id, allow_fallback=allow_fallback, load=counts
-        )
-        if sender is not None:
+        if every_account:  # a continuous campaign: every account writes to all its chats
+            senders = candidates
+        else:
+            sender = choose_sender(
+                sender_mode, candidates, fixed=target.account_id, allow_fallback=allow_fallback, load=counts
+            )
+            senders = [] if sender is None else [sender]
+        for sender in senders:
             counts[sender] = counts.get(sender, 0) + 1
+            key = (sender, limits.kind_of(chat))
+            per_kind[key] = per_kind.get(key, 0) + 1
     load.sends_per_account = counts
     _, hi = pause_range(pause_min_seconds, pause_max_seconds, idle_activity)
     for account_id, sends in counts.items():
-        pause = max(hi, float(accounts[account_id].send_interval_seconds or 0))
-        needed = ceil(sends * pause)
+        account = accounts[account_id]
+        kinds = {kind: n for (a, kind), n in per_kind.items() if a == account_id}
+        pause = max(hi, float(account.send_interval_seconds or 0), *(_hourly_floor(account, k) for k in kinds))
+        needed = max(
+            ceil(sends * pause),
+            *(limits.round_seconds(n, pause, limits.limits_for(account, kind)) for kind, n in kinds.items()),
+        )
         if needed > load.required_seconds:
             load.required_seconds, load.busiest_account_id = needed, account_id
             load.busiest_sends, load.pause_seconds = sends, pause
     return load
+
+
+def _hourly_floor(account: TgAccount, kind: str) -> float:
+    per_hour = limits.limits_for(account, kind).per_hour
+    return 3600 / per_hour if per_hour else 0.0

@@ -18,10 +18,12 @@ from app.models.enums import (
     AccountStatus,
     CampaignStatus,
     ChatType,
+    PublicationStatus,
     ScheduleType,
     SenderMode,
     TargetMode,
 )
+from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import (
     choose_sender,
     fallback_publication,
@@ -32,6 +34,18 @@ from app.services.posting.planner import (
 )
 
 NOW = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
+
+
+async def run(db, camp, now):
+    """A tick: the campaign's run marks its chats due, the dispatcher hands them to free accounts."""
+    result = await plan_campaign(db, camp, now)
+    await dispatch(db, now)
+    await db.flush()
+    return result
+
+
+async def pubs_of(db) -> list[Publication]:
+    return list(await db.scalars(select(Publication).order_by(Publication.id)))
 
 
 # ---- pure ----
@@ -67,8 +81,8 @@ async def test_one_run_spreads_chats_over_accounts(db) -> None:
         db.add(CampaignTarget(campaign_id=camp.id, chat_id=chat.id))
     await db.commit()
     await db.refresh(camp, ["targets"])
-    r = await plan_campaign(db, camp, NOW)
-    pubs = list(await db.scalars(select(Publication)))
+    r = await run(db, camp, NOW)
+    pubs = await pubs_of(db)
     assert r.created == 4
     assert sorted(p.account_id for p in pubs) == sorted([a1.id, a1.id, a2.id, a2.id])  # 2 + 2, not 4 + 0
 
@@ -88,8 +102,9 @@ async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode
     user = User(email="u@x.io")
     db.add(user)
     await db.flush()
-    a1 = TgAccount(user_id=user.id, tg_user_id=1, session_enc="x", status=AccountStatus.ACTIVE)
-    a2 = TgAccount(user_id=user.id, tg_user_id=2, session_enc="x", status=AccountStatus.ACTIVE)
+    # No hourly limit by default: the pace is the campaign's pause (limit tests set their own values).
+    a1, a2 = (TgAccount(user_id=user.id, tg_user_id=i, session_enc="x", status=AccountStatus.ACTIVE,
+                        max_messages_per_hour=0, max_comments_per_hour=0) for i in (1, 2))  # fmt: skip
     g = Chat(tg_chat_id=-1001, type=ChatType.SUPERGROUP, title="G")
     ch = Chat(tg_chat_id=-1002, type=ChatType.CHANNEL, title="C", linked_chat_id=-1003)
     p1 = Post(user_id=user.id, text="one", entities=[], media=[])
@@ -130,41 +145,56 @@ async def seed(db, *, sender_mode=SenderMode.ROUND_ROBIN, target_mode=TargetMode
     return camp, (a1, a2), (g, ch), (p1, p2)
 
 
+async def mark_sent(db, at: datetime) -> None:
+    """The worker sent everything planned so far."""
+    for pub in await db.scalars(select(Publication).where(Publication.status == PublicationStatus.PENDING)):
+        pub.status, pub.sent_at = PublicationStatus.SENT, at
+    await db.flush()
+
+
 async def test_plan_rotates_posts_and_senders(db) -> None:
     camp, (a1, a2), (g, _), (p1, p2) = await seed(db)
-    r1 = await plan_campaign(db, camp, NOW)
-    r2 = await plan_campaign(db, camp, NOW + timedelta(hours=1))
+    r1 = await run(db, camp, NOW)
+    await mark_sent(db, NOW + timedelta(seconds=5))
+    r2 = await run(db, camp, NOW + timedelta(hours=1))
     await db.commit()
     assert r1.created == 1 and r2.created == 1  # channel filtered out by target_mode=groups
-    pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
+    pubs = await pubs_of(db)
     assert [p.post_id for p in pubs] == [p1.id, p2.id]
     assert [p.account_id for p in pubs] == [a1.id, a2.id]
     assert all(p.chat_id == g.id for p in pubs)
     assert camp.next_run_at == NOW + timedelta(hours=2)
 
 
-async def test_plan_mixed_and_skips_unavailable(db) -> None:
+async def test_a_paused_account_is_waited_for_and_a_dead_one_is_not_a_candidate(db) -> None:
     camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.MIXED)
     a1.status = AccountStatus.DEAD
     a2.paused_until = NOW + timedelta(minutes=5)
-    r = await plan_campaign(db, camp, NOW)
-    assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}
+    r = await run(db, camp, NOW)
+    assert r.created == 2 and r.skipped == [] and await pubs_of(db) == []  # group + channel wait for a2
     a2.paused_until = None
-    r = await plan_campaign(db, camp, NOW + timedelta(hours=1))
-    assert r.created == 2  # group + channel, both from a2
+    await dispatch(db, NOW + timedelta(minutes=6))
+    assert [p.account_id for p in await pubs_of(db)] == [a2.id, a2.id]
+    a2.status = AccountStatus.DEAD  # nobody can write any more
+    await mark_sent(db, NOW + timedelta(minutes=7))
+    r = await run(db, camp, NOW + timedelta(hours=1))
+    assert r.created == 0 and {reason for _, reason in r.skipped} == {"NO_AVAILABLE_ACCOUNT"}
 
 
-async def test_once_campaign_finishes(db) -> None:
+async def test_once_campaign_finishes_when_its_last_chat_is_sent(db) -> None:
     camp, *_ = await seed(db)
     camp.schedule_type = ScheduleType.ONCE
     camp.run_at = NOW
-    await plan_campaign(db, camp, NOW)
-    assert camp.status == CampaignStatus.FINISHED and camp.next_run_at is None
+    await run(db, camp, NOW)
+    assert camp.status == CampaignStatus.ACTIVE and camp.next_run_at is None  # still sending
+    await mark_sent(db, NOW + timedelta(seconds=5))
+    await dispatch(db, NOW + timedelta(seconds=30))
+    assert camp.status == CampaignStatus.FINISHED
 
 
 async def test_fallback_uses_another_account(db) -> None:
     camp, (a1, a2), (g, _), _ = await seed(db)
-    await plan_campaign(db, camp, NOW)
+    await run(db, camp, NOW)
     await db.commit()
     failed = await db.scalar(select(Publication))
     replacement = await fallback_publication(db, failed, NOW)
@@ -184,11 +214,16 @@ async def test_non_admin_accounts_are_senders(db) -> None:
 async def test_interval_counts_from_scheduled_time_and_respects_end(db) -> None:
     camp, *_ = await seed(db)
     camp.next_run_at = NOW
-    await plan_campaign(db, camp, NOW + timedelta(seconds=0.7))  # tick came slightly late
+    await run(db, camp, NOW + timedelta(seconds=0.7))  # tick came slightly late
     assert camp.next_run_at == NOW + timedelta(hours=1)  # no drift
+    await mark_sent(db, NOW + timedelta(seconds=5))
     camp.ends_at = NOW + timedelta(hours=1, seconds=30)
-    r = await plan_campaign(db, camp, NOW + timedelta(hours=1, minutes=1))  # picked up after ends_at, planned before
-    assert r.created == 1 and camp.status == CampaignStatus.FINISHED  # runs, then finishes (next run > ends_at)
+    r = await run(db, camp, NOW + timedelta(hours=1, minutes=1))  # picked up after ends_at, planned before
+    assert r.created == 1 and camp.next_run_at is None  # runs; no next run (it would be after the end)
+    assert camp.status == CampaignStatus.ACTIVE  # until its send is made
+    await mark_sent(db, NOW + timedelta(hours=1, minutes=2))
+    await dispatch(db, NOW + timedelta(hours=1, minutes=3))
+    assert camp.status == CampaignStatus.FINISHED
     camp.status, camp.next_run_at, camp.ends_at = CampaignStatus.ACTIVE, NOW + timedelta(hours=3), NOW
     r = await plan_campaign(db, camp, NOW + timedelta(hours=3))  # planned after ends_at
     assert r.created == 0 and camp.status == CampaignStatus.FINISHED
@@ -219,9 +254,19 @@ async def test_sends_of_one_account_are_spread_by_pause(db) -> None:
     camp, (a1, a2), _, _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.MIXED)
     camp.idle_activity, camp.pause_min_seconds, camp.pause_max_seconds = True, 30, 40
     a2.status = AccountStatus.DEAD
-    r = await plan_campaign(db, camp, NOW)
-    await db.commit()
-    assert r.created == 2
-    pubs = list(await db.scalars(select(Publication).order_by(Publication.id)))
+    r = await run(db, camp, NOW)
+    assert r.created == 2 and len(await pubs_of(db)) == 1  # the 2nd send comes a pause (35 s) later: next tick
+    await dispatch(db, NOW + timedelta(seconds=30))
+    pubs = await pubs_of(db)
     assert [p.account_id for p in pubs] == [a1.id, a1.id]
     assert [p.scheduled_at - NOW for p in pubs] == [timedelta(0), timedelta(seconds=35)]
+
+
+async def test_a_run_that_plans_nothing_keeps_the_post_order(db) -> None:
+    camp, _, (g, _), (p1, p2) = await seed(db)
+    await run(db, camp, NOW)
+    r = await run(db, camp, NOW + timedelta(hours=1))  # the chat still waits for the first post
+    assert (r.created, r.waiting, r.skipped) == (0, 1, [])
+    await mark_sent(db, NOW + timedelta(hours=1, minutes=1))
+    await run(db, camp, NOW + timedelta(hours=2))
+    assert [p.post_id for p in await pubs_of(db)] == [p1.id, p2.id]  # the waiting run did not use up p2

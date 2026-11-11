@@ -116,3 +116,22 @@ class CampaignTarget(Base):
     account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="SET NULL"))  # FIXED mode
     comment_post_offset: Mapped[int | None] = mapped_column(Integer)  # overrides campaign value for this channel
     last_account_id: Mapped[int | None] = mapped_column(Integer)  # ROUND_ROBIN cursor
+
+
+class CampaignDue(Base):
+    """A chat waiting for its send in the current round of a campaign (ADR-040, "live" sending).
+
+    A run of the campaign only marks its chats as due; the dispatcher (services/posting/dispatch.py) hands them to the
+    accounts as they become free, at each account's pace, so nothing is planned hours ahead. `account_id` is set for a
+    continuous campaign (every account writes to all its chats) and NULL when the campaign's sender mode chooses the
+    account. A chat that is still due is not added again by the next run, so no queue piles up."""
+
+    __tablename__ = "campaign_dues"
+    __table_args__ = (UniqueConstraint("campaign_id", "chat_id", "account_id", postgresql_nulls_not_distinct=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"))
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"))
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    due_since: Mapped[datetime] = mapped_column(DateTime(timezone=True))

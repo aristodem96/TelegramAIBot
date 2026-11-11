@@ -19,7 +19,7 @@ from app.services.settings import maintenance_on, set_setting
 from app.services.telegram.publisher import Publisher
 from app.workers import tg_worker
 
-from tests.test_planner import seed  # isort: skip
+from tests.test_planner import run, seed  # isort: skip
 
 NOW = datetime.now(UTC)
 
@@ -213,7 +213,7 @@ async def test_planner_skips_the_run_but_moves_the_schedule(db):
     assert camp.last_run_result["skipped"] == [{"chat_id": 0, "reason": "MAINTENANCE"}]
     assert camp.next_run_at is not None and camp.next_run_at > NOW  # the missed run is not made up
     assert camp.status == CampaignStatus.ACTIVE
-    await plan_campaign(db, camp, camp.next_run_at, maintenance=False)  # afterwards it works again
+    await run(db, camp, camp.next_run_at)  # afterwards it works again
     assert len(list(await db.scalars(select(Publication)))) > 0
 
 

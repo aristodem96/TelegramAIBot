@@ -1,7 +1,7 @@
 """Auto-replies (ADR-038): which accounts answer, and one check of an account's unread private chats.
 
-- An account answers while it is in an ACTIVE campaign that has an auto-reply template (the oldest such campaign wins
-  when there are several).
+- An account answers while it is in a campaign with an auto-reply template that is ACTIVE or still sending (a one-time
+  campaign is FINISHED right after planning, its sends go on for hours); the oldest such campaign wins.
 - The worker's tick queues a check of each such account every AUTO_REPLY_SCAN_MIN..MAX seconds. A check reads the
   latest dialogs, answers people whose last message is older than the template's delay (a person-specific random value
   in its range, so replies come 1-5 minutes after, like a human), once per person and account, within the hourly and
@@ -18,9 +18,10 @@ import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import anthropic
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
 from telethon import errors as tg_errors
@@ -29,10 +30,18 @@ from telethon.tl.functions.messages import SetTypingRequest
 from telethon.tl.types import SendMessageTypingAction, User
 
 from app.core.config import get_settings
-from app.models import AutoReply, AutoReplyTemplate, Campaign, CampaignAccount, Post, TgAccount
-from app.models.enums import AccountStatus, AutoReplyMode, AutoReplyStatus, CampaignStatus, LimitKind
+from app.models import AutoReply, AutoReplyTemplate, Campaign, CampaignAccount, Post, Publication, TgAccount
+from app.models.enums import (
+    AccountStatus,
+    AutoReplyMode,
+    AutoReplyStatus,
+    CampaignStatus,
+    LimitKind,
+    PublicationStatus,
+)
 from app.services.ai.generator import AiError, record_usage
 from app.services.auto_reply.ai import compose_reply
+from app.services.auto_reply.inbox import Inbox, PrivateChat
 from app.services.billing.limits import BillingLimitError, check_limit
 from app.services.interaction.messaging import send_typed, typing_seconds
 from app.services.moderation.stopwords import find_in_content
@@ -63,13 +72,18 @@ class Assignment:
 
 
 async def assignments(db: AsyncSession) -> dict[int, Assignment]:
-    """Accounts that answer now, with their template: working accounts of active campaigns that have one."""
+    """Accounts that answer now, with their template: working accounts of campaigns that have one and are active or
+    still sending (a paused / stopped campaign has its waiting sends skipped, so it stops answering)."""
+    sending = exists().where(
+        Publication.campaign_id == Campaign.id,
+        Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+    )
     rows = await db.execute(
         select(CampaignAccount.account_id, Campaign.auto_reply_template_id, Campaign.id)
         .join(Campaign, Campaign.id == CampaignAccount.campaign_id)
         .join(TgAccount, TgAccount.id == CampaignAccount.account_id)
         .where(
-            Campaign.status == CampaignStatus.ACTIVE,
+            or_(Campaign.status == CampaignStatus.ACTIVE, and_(Campaign.status == CampaignStatus.FINISHED, sending)),
             Campaign.auto_reply_template_id.is_not(None),
             TgAccount.status == AccountStatus.ACTIVE,
         )
@@ -133,13 +147,25 @@ def _skip_person(user: User, template: AutoReplyTemplate, own: set[int], answere
 
 
 async def due_dialogs(
-    db: AsyncSession, client: TelegramClient, account: TgAccount, template: AutoReplyTemplate, now: datetime
-) -> tuple[list[Dialog], int]:
-    """Unread private chats whose person may be answered now, and how many still wait for their delay."""
+    db: AsyncSession,
+    client: TelegramClient,
+    account: TgAccount,
+    template: AutoReplyTemplate,
+    now: datetime,
+    inbox: Inbox | None = None,
+) -> tuple[list[Dialog | PrivateChat], list[User]]:
+    """Unread private chats whose person may be answered now, and the people who still wait for their delay.
+    Looks at the latest dialogs and, with an `inbox`, at everyone who wrote since the previous check."""
     own = set(await db.scalars(select(TgAccount.tg_user_id).where(TgAccount.user_id == account.user_id)))
     answered = set(await db.scalars(select(AutoReply.peer_tg_id).where(AutoReply.account_id == account.id)))
-    due, waiting = [], 0
-    for dialog in await client.get_dialogs(limit=get_settings().auto_reply_dialogs):
+    dialogs: list[Dialog | PrivateChat] = list(await client.get_dialogs(limit=get_settings().auto_reply_dialogs))
+    if inbox is not None:
+        await inbox.collect(client)
+        seen = {d.entity.id for d in dialogs if d.is_user and isinstance(d.entity, User)}
+        dialogs += await inbox.chats(client, skip=seen)
+    due: list[Dialog | PrivateChat] = []
+    waiting: list[User] = []
+    for dialog in dialogs:
         user = dialog.entity
         if not dialog.is_user or not dialog.unread_count or not isinstance(user, User):
             continue
@@ -149,7 +175,7 @@ async def due_dialogs(
         if last is None or last.out or last.date is None:
             continue  # the account's own message is the last one: answered by hand
         if (now - last.date).total_seconds() < reply_delay(template, account.id, user.id):
-            waiting += 1
+            waiting.append(user)
             continue
         due.append(dialog)
     return due, waiting
@@ -205,7 +231,7 @@ async def answer(
     account: TgAccount,
     template: AutoReplyTemplate,
     campaign_id: int | None,
-    dialog: Dialog,
+    dialog: Dialog | PrivateChat,
     *,
     ai_client: anthropic.AsyncAnthropic | None = None,
     ai_semaphore: asyncio.Semaphore | None = None,
@@ -271,34 +297,58 @@ async def scan(
     campaign_id: int | None,
     *,
     now: datetime | None = None,
+    inbox: Inbox | None = None,
     ai_client: anthropic.AsyncAnthropic | None = None,
     ai_semaphore: asyncio.Semaphore | None = None,
     sleep: Sleep = asyncio.sleep,
     rng: random.Random | None = None,
 ) -> ScanResult:
-    """One check of the account: answer the due people within the account's limits."""
+    """One check of the account: answer the due people within the account's limits. With an `inbox` people who wrote
+    since the previous check are found however far down the dialog list they are (inbox.py)."""
     now = now or _now()
     result = ScanResult()
     room = await room_left(db, account.id, now)
     if room <= 0:
         result.stopped = "LIMIT"
-        return result
-    due, result.waiting = await due_dialogs(db, client, account, template, now)
+        return result  # the inbox is not read: its state stays, the people are found on a later check
+    due, waiting = await due_dialogs(db, client, account, template, now, inbox)
+    result.waiting = len(waiting)
+    pending = {d.entity.id: d.entity for d in due}  # answered people leave it; the rest are watched for a later check
+    try:
+        await _answer_due(db, client, account, template, campaign_id, due, room, result, pending,
+                          ai_client=ai_client, ai_semaphore=ai_semaphore, sleep=sleep, rng=rng)  # fmt: skip
+    finally:
+        if inbox is not None:
+            await inbox.watch_only([*waiting, *pending.values()])
+    return result
+
+
+async def _answer_due(
+    db: AsyncSession,
+    client: TelegramClient,
+    account: TgAccount,
+    template: AutoReplyTemplate,
+    campaign_id: int | None,
+    due: list[Dialog | PrivateChat],
+    room: int,
+    result: ScanResult,
+    pending: dict[int, User],
+    **kwargs: Any,
+) -> None:
     for dialog in due:
         if result.sent >= room:
             result.stopped = "LIMIT"
             break
         try:
-            status = await answer(db, client, account, template, campaign_id, dialog, ai_client=ai_client,
-                                  ai_semaphore=ai_semaphore, sleep=sleep, rng=rng)  # fmt: skip
+            status = await answer(db, client, account, template, campaign_id, dialog, **kwargs)
         except AiError as exc:  # the AI is unavailable: these people are answered on a later check
             log.warning("Auto-reply AI failed for account %s: %s", account.id, exc.code)
             result.stopped = exc.code
             break
+        pending.pop(dialog.entity.id, None)  # journalled: never answered again
         if status == AutoReplyStatus.SENT:
             result.sent += 1
         elif status == AutoReplyStatus.SKIPPED:
             result.skipped += 1
         else:
             result.failed += 1
-    return result

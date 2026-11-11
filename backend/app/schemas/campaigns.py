@@ -257,11 +257,11 @@ class ScheduleCheckIn(BaseModel):
 
 
 class ScheduleCheckOut(BaseModel):
-    """`ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up."""
+    """How long one round over all chats takes for the busiest account (ADR-040). Shown only: runs that come more often
+    skip the chats still waiting for their previous post."""
 
-    ok: bool
-    repeating: bool  # false for a one-time campaign: nothing to check
-    required_seconds: int  # per run, for the busiest account
+    repeating: bool  # false for a one-time campaign
+    required_seconds: int  # one round over all chats for the busiest account: pause and hourly / daily limits
     current_seconds: int | None  # the shortest gap between runs of the schedule
     sends_per_account: int
     pause_seconds: int

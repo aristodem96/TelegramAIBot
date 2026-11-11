@@ -154,6 +154,9 @@ class ScheduleType(StrEnum):
     ONCE = "once"
     INTERVAL = "interval"
     CRON = "cron"
+    # Every account writes to all its chats non-stop at its pace; a chat gets a post from the same account at most
+    # once per `interval_seconds` (ADR-040).
+    CONTINUOUS = "continuous"
 
 
 class PostRotation(StrEnum):

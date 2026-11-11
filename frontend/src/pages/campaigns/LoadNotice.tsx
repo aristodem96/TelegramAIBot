@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next'
 
-import { Alert } from '@/components/ui/alert'
-
 import { formatDuration } from './labels'
 import type { ScheduleCheck } from './queries'
 
-/** Whether the schedule leaves the busiest account enough time per run. When it does not, saving is blocked. */
-export function LoadNotice({ check }: { check: ScheduleCheck | undefined }) {
+/** How long one round over all chats takes for the busiest account (pause and hourly / daily limits). Only shown:
+ *  runs that come more often skip the chats still waiting for their previous post (ADR-040). */
+export function LoadNotice({ check, continuous = false }: { check: ScheduleCheck | undefined; continuous?: boolean }) {
   const { t } = useTranslation()
   if (!check || !check.repeating || check.sends_per_account === 0) return null
   const values = {
@@ -14,8 +13,7 @@ export function LoadNotice({ check }: { check: ScheduleCheck | undefined }) {
     sends: check.sends_per_account,
     pause: formatDuration(t, check.pause_seconds),
     required: formatDuration(t, check.required_seconds),
-    current: check.current_seconds === null ? '—' : formatDuration(t, check.current_seconds),
+    gap: check.current_seconds === null ? '—' : formatDuration(t, check.current_seconds),
   }
-  if (!check.ok) return <Alert>{t('campaignForm.loadTooDense', values)}</Alert>
-  return <p className="text-xs text-muted-foreground">{t('campaignForm.loadOk', values)}</p>
+  return <p className="text-xs text-muted-foreground">{t(continuous ? 'campaignForm.loadContinuous' : 'campaignForm.loadOk', values)}</p>
 }

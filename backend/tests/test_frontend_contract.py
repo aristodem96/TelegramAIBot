@@ -61,7 +61,6 @@ def test_error_codes_are_translated_in_every_language():
     codes |= {"ANNOUNCEMENT_EMPTY"}  # admin settings
     codes |= {"STOP_WORD", "STOP_WORD_EXISTS", "INVALID_STOP_WORD"}  # stop words (services/moderation, admin API)
     codes |= {"PLAN_LIMIT", "SUBSCRIPTION_EXPIRED"}  # the plan allows nothing more (402, services/billing/limits.py)
-    codes |= {"SCHEDULE_TOO_DENSE"}  # a schedule that would pile sends up in a queue (api/v1/campaigns.py)
     assert {"INVALID_CREDENTIALS", "TOKEN_EXPIRED", "BAD_ZIP", "INVALID_PHONE", "ORPHAN_JSON", "IMPORT_FAILED"} <= codes
     for lang in ("uk", "en", "ru"):
         errors = json.loads((FRONTEND / "src/i18n/locales" / f"{lang}.json").read_text(encoding="utf-8"))["errors"]
@@ -105,7 +104,8 @@ def test_campaign_skip_reasons_are_explained_in_every_language():
     """The planner's reasons for skipping a target are shown with a name and a hint on the campaign page."""
     source = (ROOT / "backend/app/services/posting/planner.py").read_text(encoding="utf-8")
     reasons = set(re.findall(r'skipped\.append\(\([^,]+,\s*"([A-Z_]+)"\)\)', source))
-    assert {"NO_AVAILABLE_ACCOUNT", "ACCOUNT_LIMIT", "COMMENTS_DISABLED", "RUN_BACKLOG"} <= reasons
+    assert {"NO_AVAILABLE_ACCOUNT", "COMMENTS_DISABLED"} <= reasons
+    reasons |= {"ACCOUNT_LIMIT", "RUN_BACKLOG"}  # still shown for runs planned before ADR-040 (chats now wait)
     reasons |= {
         "PLAN_LIMIT",
         "SUBSCRIPTION_EXPIRED",

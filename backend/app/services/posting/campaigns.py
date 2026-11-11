@@ -11,7 +11,7 @@ from math import ceil
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -20,6 +20,7 @@ from app.models import (
     AutoReplyTemplate,
     Campaign,
     CampaignAccount,
+    CampaignDue,
     CampaignPost,
     CampaignTarget,
     Post,
@@ -92,11 +93,6 @@ _NULLABLE = {
 }  # fmt: skip
 _SCHEDULE_FIELDS = {"schedule_type", "run_at", "interval_seconds", "cron", "timezone", "starts_at", "ends_at"}
 _LISTS = {"post_ids", "account_ids", "targets"}
-# What decides how many sends one run gives each account and how often runs come: checked together (SCHEDULE_TOO_DENSE).
-_LOAD_FIELDS = _SCHEDULE_FIELDS | {
-    "account_ids", "targets", "target_mode", "sender_mode", "allow_fallback",
-    "pause_min_seconds", "pause_max_seconds", "idle_activity",
-}  # fmt: skip
 FIELDS = {"name", *_ENUMS, *_PLAIN, *_LISTS}
 
 
@@ -178,18 +174,15 @@ def _check_schedule(campaign: Campaign) -> None:
 @dataclass(slots=True)
 class LoadReport:
     gap_seconds: int | None  # the shortest time between runs; None: the schedule does not repeat
-    required_seconds: int  # what the busiest account needs per run
+    required_seconds: int  # one round over all chats for the busiest account (pause and limits)
     sends_per_account: int
     pause_seconds: int
     account_id: int | None
 
-    @property
-    def too_dense(self) -> bool:
-        return self.gap_seconds is not None and self.required_seconds > self.gap_seconds
-
 
 async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadReport:
-    """The schedule against the accounts' pace. `campaign` may be a transient object (the form's draft)."""
+    """How long one round takes for the busiest account (`campaign` may be a transient draft of the form). Only shown:
+    runs that come more often never pile sends up, the planner skips chats still waiting (ADR-040)."""
     try:
         gap = shortest_gap_seconds(
             campaign.schedule_type,
@@ -210,26 +203,9 @@ async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadRe
         pause_min_seconds=campaign.pause_min_seconds,
         pause_max_seconds=campaign.pause_max_seconds,
         idle_activity=campaign.idle_activity,
+        every_account=campaign.schedule_type == ScheduleType.CONTINUOUS,
     )
     return LoadReport(gap, load.required_seconds, load.busiest_sends, ceil(load.pause_seconds), load.busiest_account_id)
-
-
-async def check_schedule_load(db: AsyncSession, campaign: Campaign) -> None:
-    """Refuse a repeating schedule that starts runs faster than the accounts can send them: the planned sends would
-    pile up in a queue. The busiest account needs `sends x pause` seconds per run (see services/posting/load.py)."""
-    report = await evaluate_schedule_load(db, campaign)
-    if report.too_dense:
-        raise CampaignError(
-            "The schedule is too dense for the accounts: sends would pile up in a queue",
-            code="SCHEDULE_TOO_DENSE",
-            params={
-                "required_seconds": report.required_seconds,
-                "current_seconds": report.gap_seconds,
-                "sends_per_account": report.sends_per_account,
-                "pause_seconds": report.pause_seconds,
-                "account_id": report.account_id,
-            },
-        )
 
 
 async def _owned_accounts(db: AsyncSession, user_id: int, ids: list[int]) -> list[int]:
@@ -384,8 +360,6 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
         await _set_accounts(db, campaign, values["account_ids"])
     if values.get("targets") is not None:
         await _set_targets(db, campaign, values["targets"])
-    if _LOAD_FIELDS & set(values):
-        await check_schedule_load(db, campaign)
 
 
 async def create_campaign(db: AsyncSession, user_id: int, name: str, **values: Any) -> Campaign:
@@ -471,7 +445,6 @@ async def start_campaign(db: AsyncSession, campaign: Campaign, now: datetime | N
         raise CampaignError(
             "The campaign is not ready to start", code="CAMPAIGN_NOT_READY", params={"problems": problems}
         )
-    await check_schedule_load(db, campaign)  # chats / accounts may have changed since the campaign was saved
     restart = campaign.status in (CampaignStatus.DRAFT, CampaignStatus.FINISHED)
     if campaign.schedule_type == ScheduleType.ONCE:
         past = campaign.run_at is not None and campaign.run_at < now - RUN_AT_TOLERANCE
@@ -483,8 +456,11 @@ async def start_campaign(db: AsyncSession, campaign: Campaign, now: datetime | N
         next_at = _first_run(campaign, now, restart=restart)
     except ScheduleError as exc:
         raise CampaignError(str(exc), code="INVALID_SCHEDULE") from exc
-    if next_at is None:
+    # Resumed after its last run (a one-time campaign paused while sending): its round still has chats to send.
+    if next_at is None and (restart or not await _has_dues(db, campaign)):
         raise CampaignError("The schedule has no upcoming run", code="NOTHING_TO_RUN")
+    if restart:
+        await _clear_dues(db, campaign)  # a fresh start: nothing of an earlier round is left
     campaign.status, campaign.next_run_at = CampaignStatus.ACTIVE, next_at
     if restart:
         campaign.last_run_at = None
@@ -505,12 +481,48 @@ async def _skip_queued(db: AsyncSession, campaign: Campaign, code: str) -> int:
     return result.rowcount or 0  # type: ignore[attr-defined]
 
 
+async def _has_dues(db: AsyncSession, campaign: Campaign) -> bool:
+    return (await db.scalar(select(CampaignDue.id).where(CampaignDue.campaign_id == campaign.id).limit(1))) is not None
+
+
+async def _clear_dues(db: AsyncSession, campaign: Campaign) -> None:
+    await db.execute(delete(CampaignDue).where(CampaignDue.campaign_id == campaign.id))
+
+
 async def pause_campaign(db: AsyncSession, campaign: Campaign) -> int:
-    """Pause a running campaign; returns the number of queued sends that were skipped."""
+    """Pause a running campaign; returns the number of queued sends that were skipped. The chats still due in the
+    round stay due: resuming goes on with them (ADR-040)."""
     if campaign.status != CampaignStatus.ACTIVE:
         raise CampaignError("Only a running campaign can be paused", code="CAMPAIGN_NOT_ACTIVE", kind="conflict")
     campaign.status = CampaignStatus.PAUSED
+    await _return_queued_to_round(db, campaign)
     return await _skip_queued(db, campaign, "CAMPAIGN_PAUSED")
+
+
+async def _return_queued_to_round(db: AsyncSession, campaign: Campaign) -> None:
+    """Sends handed out but not made go back into the round as due chats, so resuming does not lose them."""
+    continuous = campaign.schedule_type == ScheduleType.CONTINUOUS
+    due = {
+        (chat_id, account_id)
+        for chat_id, account_id in await db.execute(
+            select(CampaignDue.chat_id, CampaignDue.account_id).where(CampaignDue.campaign_id == campaign.id)
+        )
+    }
+    queued = await db.scalars(
+        select(Publication)
+        .where(
+            Publication.campaign_id == campaign.id,
+            Publication.status.in_([PublicationStatus.PENDING, PublicationStatus.RETRY]),
+        )
+        .order_by(Publication.created_at)
+    )
+    for pub in queued:
+        key = (pub.chat_id, pub.account_id if continuous else None)
+        if key not in due:
+            due.add(key)
+            db.add(CampaignDue(campaign_id=campaign.id, chat_id=key[0], account_id=key[1], post_id=pub.post_id,
+                               due_since=pub.created_at))  # fmt: skip
+    await db.flush()
 
 
 async def stop_campaign(db: AsyncSession, campaign: Campaign) -> int:
@@ -518,6 +530,7 @@ async def stop_campaign(db: AsyncSession, campaign: Campaign) -> int:
     if campaign.status not in (CampaignStatus.ACTIVE, CampaignStatus.PAUSED):
         raise CampaignError("The campaign is not running", code="CAMPAIGN_NOT_ACTIVE", kind="conflict")
     campaign.status, campaign.next_run_at = CampaignStatus.FINISHED, None
+    await _clear_dues(db, campaign)
     return await _skip_queued(db, campaign, "CAMPAIGN_STOPPED")
 
 
@@ -526,6 +539,7 @@ async def delete_campaign(db: AsyncSession, campaign: Campaign, actor_user_id: i
     if campaign.status == CampaignStatus.ACTIVE:
         raise CampaignError("Stop the campaign before deleting it", code="CAMPAIGN_ACTIVE", kind="conflict")
     await _skip_queued(db, campaign, "CAMPAIGN_DELETED")
+    await _clear_dues(db, campaign)
     audit(db, actor_user_id, "campaign.delete", "campaign", campaign.id)
     await db.delete(campaign)
     await db.flush()

@@ -201,7 +201,6 @@
     "CAMPAIGN_ERROR": "Campaign error: {{message}}",
     "AI_CAMPAIGN_ERROR": "AI generation is unavailable: {{message}}",
     "PUBLICATION_NOT_RETRYABLE": "This send cannot be retried: it is already queued or sent.",
-    "SCHEDULE_TOO_DENSE": "The schedule is too dense for the accounts: sends would pile up in a queue. At least {{required_seconds}} s between runs are needed, now it is {{current_seconds}} s.",
     "PROFILE_ERROR": "Profile change error: {{message}}",
     "PROFILE_UNKNOWN_FIELD": "Unknown profile field.",
     "PROFILE_NOT_DRAFT": "Only a draft can be changed.",
@@ -943,7 +942,9 @@
       "interval": "At an interval",
       "intervalHint": "Every N minutes, hours or days.",
       "cron": "By schedule (cron)",
-      "cronHint": "Particular weekdays and hours."
+      "cronHint": "Particular weekdays and hours.",
+      "continuous": "Non-stop",
+      "continuousHint": "Every account writes to all its groups in turn, once every N seconds."
     },
     "timezone": "Time zone",
     "timezoneHint": "The run time and cron are read in it. Yours by default.",
@@ -1026,8 +1027,7 @@
       "CRON": "Give a cron expression.",
       "END_BEFORE_START": "The end must be after the start.",
       "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
-      "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often.",
-      "SCHEDULE_TOO_DENSE": "The interval is too short for the accounts: see the explanation in the “Schedule” step."
+      "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often."
     },
     "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set separately in the options.",
     "scheduleRuns": "About {{count}} runs fit in this period.",
@@ -1037,8 +1037,7 @@
       "minutes": "{{count}} min",
       "seconds": "{{count}} s"
     },
-    "loadTooDense": "The interval is too short for these accounts and targets: the send queue would pile up. Account {{account}} must make {{sends}} sends per run, with a pause of up to {{pause}} between them — at least {{required}} in all, while runs come every {{current}}. Raise the interval to {{required}} or more, shorten the pause (the “Options” step), add accounts or remove targets.",
-    "loadOk": "Account {{account}} needs {{required}} per run ({{sends}} sends, pause up to {{pause}}). The interval is fine.",
+    "loadOk": "One round over all chats: account {{account}} — {{sends}} sends, pause up to {{pause}}, with the hourly and daily limits ≈ {{required}}. Runs may come more often: a chat gets a new post once the previous one is sent.",
     "runAtEmpty": "Right after “Start”",
     "startsAtEmpty": "Right after “Start”",
     "endsAtEmpty": "No end: runs until you stop it",
@@ -1047,7 +1046,13 @@
     "autoReplyHint": "While the campaign runs, its accounts answer people who message them privately — each person once.",
     "autoReplyNone": "Do not answer",
     "autoReplyManage": "Auto-reply templates →",
-    "autoReplyCreate": "Create an auto-reply template →"
+    "autoReplyCreate": "Create an auto-reply template →",
+    "continuousPace": "Each account writes once every, seconds",
+    "continuousPaceHint": "If the account's hourly limit is lower, the pace slows down evenly: with 30 an hour, once every 2 min.",
+    "continuousGap": "To one group — at most once every",
+    "continuousGapHint": "Having gone through all its groups, the account starts a new round, but writes to the same group only after this time.",
+    "continuousSender": "In “Non-stop” mode every account writes to all its groups: no need to choose an account per group.",
+    "loadContinuous": "One round over all groups: account {{account}} — {{sends}} sends, one every {{pause}}, ≈ {{required}} in all. The account writes to one group at most once every {{gap}}."
   },
   "campaignView": {
     "new": "New campaign",
@@ -1064,7 +1069,8 @@
     "types": {
       "once": "Once",
       "interval": "At an interval",
-      "cron": "By schedule"
+      "cron": "By schedule",
+      "continuous": "Non-stop"
     },
     "aiModes": {
       "off": "off",
@@ -1145,7 +1151,9 @@
     "generated": "New posts: {{count}}",
     "bufferFull": "The post buffer is already full.",
     "nothingToReview": "No posts are waiting for approval.",
-    "history": "Send history"
+    "history": "Send history",
+    "continuous": "Non-stop: each account once every {{pace}}, to one group at most once every {{gap}}",
+    "paceDefault": "the default pause"
   },
   "skip": {
     "NO_AVAILABLE_ACCOUNT": "No free account",
@@ -1153,7 +1161,7 @@
     "COMMENTS_DISABLED": "Comments are off",
     "AI_POST_NOT_READY": "No AI post ready",
     "NO_POSTS": "No posts",
-    "RUN_BACKLOG": "Account cannot keep up",
+    "RUN_BACKLOG": "Previous one still queued",
     "PLAN_LIMIT": "Plan limit",
     "SUBSCRIPTION_EXPIRED": "Subscription ended",
     "MAINTENANCE": "Maintenance"
@@ -1164,7 +1172,7 @@
     "COMMENTS_DISABLED": "The channel has no discussion group, or comments are off.",
     "AI_POST_NOT_READY": "The run is postponed to the next minute: approve the generated posts or wait for new ones.",
     "NO_POSTS": "The campaign has no posts to publish.",
-    "RUN_BACKLOG": "The account has not yet sent this campaign’s earlier messages, so no new ones are planned for it, to keep a queue from piling up. Raise the interval or shorten the pause between messages.",
+    "RUN_BACKLOG": "The previous post of this campaign to this chat is still waiting to be sent, so no new one is planned and no queue piles up. The chat gets a post on one of the next runs.",
     "PLAN_LIMIT": "The daily publication limit of your plan is used up. Switch to a higher plan or wait.",
     "SUBSCRIPTION_EXPIRED": "The subscription has ended and sending is stopped. Pay for a plan and start the campaign again.",
     "MAINTENANCE": "The service is under maintenance: this run was skipped, the next one follows the schedule."

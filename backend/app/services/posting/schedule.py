@@ -56,6 +56,17 @@ def next_run(
             result = last_run_at + step
             if result <= after:  # missed runs (worker was down): do not burst, continue from now
                 result = after + step
+    elif schedule_type == ScheduleType.CONTINUOUS:
+        # Looked at every tick: chats whose gap since the account's last post there has passed become due.
+        if not interval_seconds or interval_seconds < MIN_INTERVAL_SECONDS:
+            raise ScheduleError(f"interval_seconds must be >= {MIN_INTERVAL_SECONDS}")
+        step = timedelta(seconds=TICK_SECONDS)
+        if last_run_at is None:
+            result = starts_at if starts_at and starts_at > after else after
+        else:
+            result = last_run_at + step
+            if result <= after:
+                result = after + step
     elif schedule_type == ScheduleType.CRON:
         if not cron:
             raise ScheduleError("cron expression is required")
@@ -83,7 +94,7 @@ def shortest_gap_seconds(
 ) -> int | None:
     """The shortest time between two runs of a repeating schedule (None: one-time / unknown). For cron it is the
     smallest gap among the next `samples` runs (`* * * * *` -> 60 s, `0 9 * * 1-5` -> a day)."""
-    if schedule_type == ScheduleType.INTERVAL:
+    if schedule_type in (ScheduleType.INTERVAL, ScheduleType.CONTINUOUS):
         return interval_seconds
     if schedule_type != ScheduleType.CRON or not cron:
         return None

@@ -314,3 +314,113 @@ async def test_tick_queues_each_answering_account_with_a_pause(world):
     finally:
         await redis.flushdb()
         await redis.aclose()
+
+
+# ---- fixes 2026-11-11: a finished campaign still sending; people pushed down the dialog list ----
+
+
+async def test_a_finished_campaign_answers_while_its_sends_go_on(world):
+    """A one-time campaign is FINISHED right after planning; it answers until its last send is done."""
+    from app.models import Chat, Publication
+    from app.models.enums import ChatType, PublicationStatus
+
+    w = world
+    template = await text_template(w)
+    once = Campaign(user_id=w.a.id, name="once", status=CampaignStatus.FINISHED, auto_reply_template_id=template.id)
+    chat = Chat(tg_chat_id=-100, type=ChatType.SUPERGROUP, title="g")
+    w.db.add_all([once, chat])
+    await w.db.flush()
+    w.db.add(CampaignAccount(campaign_id=once.id, account_id=w.a1.id))
+    pub = Publication(user_id=w.a.id, campaign_id=once.id, account_id=w.a1.id, chat_id=chat.id, post_id=w.post.id,
+                      status=PublicationStatus.PENDING, scheduled_at=NOW)  # fmt: skip
+    w.db.add(pub)
+    await w.db.commit()
+    assert await runner.assignments(w.db) == {w.a1.id: runner.Assignment(w.a1.id, template.id, once.id)}
+    pub.status = PublicationStatus.RETRY
+    await w.db.commit()
+    assert w.a1.id in await runner.assignments(w.db)
+    pub.status = PublicationStatus.SENT  # the last send is done
+    await w.db.commit()
+    assert await runner.assignments(w.db) == {}
+    pub.status, once.status = PublicationStatus.SKIPPED, CampaignStatus.PAUSED  # paused: its sends were skipped
+    await w.db.commit()
+    assert await runner.assignments(w.db) == {}
+
+
+class DiffTg(FakeTg):
+    """FakeTg whose latest dialogs are all groups; private messages come only through getDifference."""
+
+    def __init__(self, people: dict[int, tuple[tl.User, int]], history=None):
+        super().__init__([], history)
+        self.people = people  # user id -> (user, minutes ago of their message)
+        self.pts = 10
+        self.delivered = False
+        self.calls: list[str] = []
+
+    async def __call__(self, request):
+        from telethon.tl.functions.messages import GetPeerDialogsRequest
+        from telethon.tl.functions.updates import GetDifferenceRequest, GetStateRequest
+        from telethon.tl.types import updates as upd
+
+        name = type(request).__name__
+        self.calls.append(name)
+        state = upd.State(pts=self.pts, qts=0, date=NOW, seq=1, unread_count=0)
+        if isinstance(request, GetStateRequest):
+            return state
+        if isinstance(request, GetDifferenceRequest):
+            assert request.pts == 10
+            if self.delivered:
+                return upd.DifferenceEmpty(date=NOW, seq=1)
+            self.delivered = True
+            messages = [
+                tl.Message(id=40 + i, peer_id=tl.PeerUser(uid), date=NOW - timedelta(minutes=ago), message="hi")
+                for i, (uid, (_, ago)) in enumerate(self.people.items())
+            ]
+            return upd.Difference(new_messages=messages, new_encrypted_messages=[], other_updates=[], chats=[],
+                                  users=[u for u, _ in self.people.values()], state=state)  # fmt: skip
+        if isinstance(request, GetPeerDialogsRequest):
+            ids = [p.peer.user_id for p in request.peers]
+            zero = dict(read_inbox_max_id=0, read_outbox_max_id=0, unread_mentions_count=0, unread_reactions_count=0,
+                        unread_poll_votes_count=0, notify_settings=tl.PeerNotifySettings())  # fmt: skip
+            dialogs = [tl.Dialog(peer=tl.PeerUser(uid), top_message=40 + i, unread_count=1, **zero)
+                       for i, uid in enumerate(self.people) if uid in ids]  # fmt: skip
+            messages = [
+                tl.Message(id=40 + i, peer_id=tl.PeerUser(uid), date=NOW - timedelta(minutes=ago), message="hi")
+                for i, (uid, (_, ago)) in enumerate(self.people.items())
+            ]
+            return SimpleNamespace(dialogs=dialogs, messages=messages, users=[u for u, _ in self.people.values()])
+        return await super().__call__(request)
+
+
+async def test_people_pushed_down_the_dialog_list_are_found_through_the_inbox(world):
+    from redis.asyncio import Redis
+
+    from app.services.auto_reply.inbox import Inbox
+
+    w = world
+    redis = Redis.from_url("redis://localhost:6379/14")
+    try:
+        await redis.ping()
+    except Exception:
+        pytest.skip("Redis is not running")
+    await redis.flushdb()
+    try:
+        template = await text_template(w)
+        inbox = Inbox(redis, w.a1.id)
+        ivan, olga = person(801), person(802, first="Olga")
+        tg = DiffTg({801: (ivan, 10), 802: (olga, 0)})  # Olga wrote just now: she waits for her delay
+
+        first = await runner.scan(w.db, tg, w.a1, template, None, now=NOW, inbox=inbox, sleep=no_sleep)
+        assert first.sent == 0 and tg.calls == ["GetStateRequest"]  # the first check only saves the state
+
+        second = await runner.scan(w.db, tg, w.a1, template, None, now=NOW, inbox=inbox, sleep=no_sleep)
+        assert (second.sent, second.waiting) == (1, 1) and tg.sent == [(801, "Hi! Details are in our channel")]
+        assert set(await redis.hkeys(inbox.watch_key)) == {b"802"}  # Olga is watched, Ivan is answered
+
+        later = NOW + timedelta(minutes=10)  # nothing new arrives, Olga's delay has passed
+        third = await runner.scan(w.db, tg, w.a1, template, None, now=later, inbox=inbox, sleep=no_sleep)
+        assert third.sent == 1 and tg.sent[-1][0] == 802
+        assert await redis.hkeys(inbox.watch_key) == []
+    finally:
+        await redis.flushdb()
+        await redis.aclose()

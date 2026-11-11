@@ -13072,7 +13072,7 @@
           "campaigns"
         ],
         "summary": "Check Schedule",
-        "description": "Does the schedule leave the accounts enough time? Each run gives an account some sends, and it can send once per\npause: runs that come faster would pile sends up in a queue, so saving / starting such a campaign is refused\n(`SCHEDULE_TOO_DENSE`). The form asks this while it is being filled in; nothing is saved.",
+        "description": "How long one round over all chats takes for the busiest account (its pause and hourly / daily limits). The form\nshows it while it is being filled in; nothing is saved and nothing is refused (ADR-040).",
         "operationId": "check_schedule",
         "requestBody": {
           "content": {
@@ -35720,10 +35720,6 @@
       },
       "ScheduleCheckOut": {
         "properties": {
-          "ok": {
-            "type": "boolean",
-            "title": "Ok"
-          },
           "repeating": {
             "type": "boolean",
             "title": "Repeating"
@@ -35776,7 +35772,6 @@
         },
         "type": "object",
         "required": [
-          "ok",
           "repeating",
           "required_seconds",
           "current_seconds",
@@ -35786,14 +35781,15 @@
           "account_name"
         ],
         "title": "ScheduleCheckOut",
-        "description": "`ok` = the schedule leaves the busiest account enough time between runs, so no queue builds up."
+        "description": "How long one round over all chats takes for the busiest account (ADR-040). Shown only: runs that come more often\nskip the chats still waiting for their previous post."
       },
       "ScheduleType": {
         "type": "string",
         "enum": [
           "once",
           "interval",
-          "cron"
+          "cron",
+          "continuous"
         ],
         "title": "ScheduleType"
       },

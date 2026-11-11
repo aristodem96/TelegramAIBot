@@ -40,6 +40,7 @@ from app.models import (
     AutoReplyTemplate,
     Campaign,
     CatalogEntry,
+    Chat,
     JoinItem,
     OwnerTask,
     OwnerTaskItem,
@@ -60,6 +61,7 @@ from app.services import catalog
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.auto_reply import runner as auto_reply
+from app.services.auto_reply.inbox import Inbox
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
 from app.services.billing.payments import pending_payments, sync_invoices
@@ -69,7 +71,8 @@ from app.services.job_results import ResultStore
 from app.services.owner_tasks import sender as owner_sender
 from app.services.owner_tasks import service as owner_tasks
 from app.services.owner_tasks import texts as owner_texts
-from app.services.posting import ai_campaign
+from app.services.posting import ai_campaign, limits
+from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
@@ -136,12 +139,14 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         if account is None:
             return "no account"
         campaign = await db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
+        chat = await db.get(Chat, pub.chat_id)
+        kind = limits.kind_of(chat) if chat is not None else None
         await db.commit()  # release the DB connection while the account waits its pause (with idle activity)
         try:
             if account.status == AccountStatus.DEAD:  # fails at the check (ACCOUNT_DEAD, fallback) without connecting
                 outcome = await Publisher(db).publish(publication_id)
             else:
-                interval, activity = send_interval(campaign, account=account), activity_options(campaign)
+                interval, activity = send_interval(campaign, account=account, kind=kind), activity_options(campaign)
                 async with pool.client(account, send=True, interval=interval, activity=activity,
                                        keep_alive=True) as client:  # fmt: skip
                     db.expunge_all()  # the pause may be long: the publisher loads fresh rows (status, pause, links)
@@ -298,6 +303,7 @@ async def auto_reply_scan(ctx: dict[str, Any], account_id: int) -> str:
         try:
             async with pool.client(account, keep_alive=True) as client:
                 result = await auto_reply.scan(db, client, account, template, assignment.campaign_id,
+                                               inbox=Inbox(ctx["redis"], account_id),
                                                ai_semaphore=ctx["ai_semaphore"])  # fmt: skip
         except AccountBusy:
             return "busy"  # the next tick checks it again
@@ -697,10 +703,12 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             if paused and campaign.schedule_type == ScheduleType.ONCE:
                 continue  # a one-time run is not lost: it waits for the end of maintenance
             result = await plan_campaign(db, campaign, now, maintenance=paused)
-            planned += result.created
             if result.skipped:
                 log.info("Campaign %s skipped targets: %s", campaign.id, result.skipped)
         await db.commit()
+        if not paused:  # due chats become sends as the accounts get free (ADR-040)
+            planned = (await dispatch(db, now)).created
+            await db.commit()
 
         due = await db.scalars(
             select(Publication)

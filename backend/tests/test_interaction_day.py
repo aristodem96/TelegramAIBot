@@ -30,7 +30,8 @@ async def test_a_day_reaches_both_limits(db, monkeypatch):
     group.active_from_hour = group.active_to_hour = 0  # around the clock
     await db.commit()
 
-    clock = [datetime(2026, 11, 10, 0, 0, tzinfo=UTC)]
+    # Today: messages get their created_at from the database clock, so the simulated day must be the real one.
+    clock = [datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)]
     for module in (scheduler, service):
         monkeypatch.setattr(module, "_now", lambda: clock[0])
 

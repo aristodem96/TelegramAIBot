@@ -12,15 +12,16 @@ import { useAutoReplyTemplates } from '@/pages/autoReplies/queries'
 import { Check, Choices, Field } from './fields'
 import { LoadNotice } from './LoadNotice'
 import type { ScheduleCheck } from './queries'
-import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, timeZones, utcToZoned, type IntervalUnit } from './state'
+import { CRON_PRESETS, estimateRuns, intervalSeconds, MIN_INTERVAL_SECONDS, scheduleTypePatch, timeZones, usesInterval, utcToZoned, type IntervalUnit } from './state'
 import type { StepProps } from './steps1'
 
 export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
   const zones = useMemo(timeZones, [])
   const once = form.scheduleType === 'once'
+  const continuous = form.scheduleType === 'continuous'
   const seconds = intervalSeconds(form.intervalValue, form.intervalUnit)
-  const tooShort = form.scheduleType === 'interval' && seconds !== null && seconds < MIN_INTERVAL_SECONDS
+  const tooShort = usesInterval(form) && seconds !== null && seconds < MIN_INTERVAL_SECONDS
   const runs = estimateRuns(form)
   const now = utcToZoned(new Date().toISOString(), form.timezone)
   const presets = (from: string): Preset[] => [
@@ -39,8 +40,8 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
       <Choices
         name={t('campaignForm.schedule')}
         value={form.scheduleType}
-        onChange={(scheduleType) => set({ scheduleType })}
-        options={(['once', 'interval', 'cron'] as const).map((v) => ({ value: v, label: t(`campaignForm.schedules.${v}`), hint: t(`campaignForm.schedules.${v}Hint`) }))}
+        onChange={(scheduleType) => set(scheduleTypePatch(form, scheduleType))}
+        options={(['once', 'continuous', 'interval', 'cron'] as const).map((v) => ({ value: v, label: t(`campaignForm.schedules.${v}`), hint: t(`campaignForm.schedules.${v}Hint`) }))}
       />
 
       <Field label={t('campaignForm.timezone')} htmlFor="c-tz" hint={t('campaignForm.timezoneHint')} className="max-w-sm">
@@ -59,11 +60,17 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
         </Field>
       )}
 
-      {form.scheduleType === 'interval' && (
+      {continuous && (
+        <Field label={t('campaignForm.continuousPace')} htmlFor="c-pace" hint={t('campaignForm.continuousPaceHint')} className="max-w-md">
+          <Input id="c-pace" type="number" min={5} value={form.pauseMin} onChange={(e) => set({ pauseMin: e.target.value, pauseMax: e.target.value })} />
+        </Field>
+      )}
+
+      {usesInterval(form) && (
         <div className="flex max-w-md flex-col gap-2">
-          <p className="text-sm font-medium">{t('campaignForm.every')}</p>
+          <p className="text-sm font-medium">{continuous ? t('campaignForm.continuousGap') : t('campaignForm.every')}</p>
           <div className="flex gap-2">
-            <Input type="number" min={form.intervalUnit === 'seconds' ? MIN_INTERVAL_SECONDS : 1} aria-label={t('campaignForm.every')} aria-invalid={tooShort} value={form.intervalValue} onChange={(e) => set({ intervalValue: e.target.value })} />
+            <Input type="number" min={form.intervalUnit === 'seconds' ? MIN_INTERVAL_SECONDS : 1} aria-label={continuous ? t('campaignForm.continuousGap') : t('campaignForm.every')} aria-invalid={tooShort} value={form.intervalValue} onChange={(e) => set({ intervalValue: e.target.value })} />
             <Select aria-label={t('campaignForm.unit')} className="w-40" value={form.intervalUnit} onChange={(e) => set({ intervalUnit: e.target.value as IntervalUnit })}>
               {(['seconds', 'minutes', 'hours', 'days'] as const).map((u) => (
                 <option key={u} value={u}>
@@ -77,12 +84,12 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
               {t('campaignForm.problems.INTERVAL_TOO_SHORT')}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">{t('campaignForm.intervalHint')}</p>
+            <p className="text-xs text-muted-foreground">{continuous ? t('campaignForm.continuousGapHint') : t('campaignForm.intervalHint')}</p>
           )}
         </div>
       )}
 
-      {!once && <LoadNotice check={load} />}
+      {!once && <LoadNotice check={load} continuous={form.scheduleType === 'continuous'} />}
 
       {form.scheduleType === 'cron' && (
         <div className="flex max-w-xl flex-col gap-2">
@@ -151,13 +158,19 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">{t('campaignForm.senderTitle')}</h3>
-        <Choices
-          name={t('campaignForm.senderTitle')}
-          value={form.senderMode}
-          onChange={(senderMode) => set({ senderMode })}
-          options={(['any', 'round_robin', 'fixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.senders.${v}`), hint: t(`campaignForm.senders.${v}Hint`) }))}
-        />
-        <Check checked={form.allowFallback} onChange={(allowFallback) => set({ allowFallback })} label={t('campaignForm.fallback')} hint={t('campaignForm.fallbackHint')} />
+        {form.scheduleType === 'continuous' ? (
+          <p className="text-xs text-muted-foreground">{t('campaignForm.continuousSender')}</p>
+        ) : (
+          <>
+            <Choices
+              name={t('campaignForm.senderTitle')}
+              value={form.senderMode}
+              onChange={(senderMode) => set({ senderMode })}
+              options={(['any', 'round_robin', 'fixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.senders.${v}`), hint: t(`campaignForm.senders.${v}Hint`) }))}
+            />
+            <Check checked={form.allowFallback} onChange={(allowFallback) => set({ allowFallback })} label={t('campaignForm.fallback')} hint={t('campaignForm.fallbackHint')} />
+          </>
+        )}
       </section>
 
       {comments && (
@@ -188,7 +201,7 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
             <Input id="c-pmax" type="number" min={0} placeholder={t('campaignForm.byDefault')} value={form.pauseMax} onChange={(e) => set({ pauseMax: e.target.value })} />
           </Field>
         </div>
-        <LoadNotice check={load} />
+        <LoadNotice check={load} continuous={form.scheduleType === 'continuous'} />
       </section>
 
       <section className="flex flex-col gap-3">

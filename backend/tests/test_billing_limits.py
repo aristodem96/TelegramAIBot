@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import get_throttle
 from app.core.config import get_settings
@@ -13,6 +13,7 @@ from app.main import create_app
 from app.models import (
     AiUsage,
     Campaign,
+    CampaignDue,
     InteractionGroup,
     Plan,
     Publication,
@@ -45,7 +46,7 @@ from app.services.posting.planner import plan_campaign
 from app.services.telegram.publisher import Publisher
 
 from tests.test_auth import FakeCounter  # isort: skip
-from tests.test_planner import seed  # isort: skip
+from tests.test_planner import run, seed  # isort: skip
 
 NOW = datetime.now(UTC)  # the billing code reads the clock itself where `now` is not passed
 
@@ -189,9 +190,11 @@ async def test_planner_stops_at_the_daily_limit(db):
     plan = await db.get(Plan, sub.plan_id)
     plan.max_publications_per_day = 1  # two targets (group + channel), room for one
     await db.commit()
-    result = await plan_campaign(db, camp, NOW)
-    assert result.created == 1
-    assert [code for _, code in result.skipped] == ["PLAN_LIMIT"]
+    result = await run(db, camp, NOW)
+    assert result.created == 2 and result.skipped == []  # both chats are due
+    pubs = list(await db.scalars(select(Publication)))
+    assert len(pubs) == 1  # the plan has room for one send: the other chat waits (it is not dropped)
+    assert await db.scalar(select(func.count()).select_from(CampaignDue)) == 1
 
 
 async def test_planner_plans_nothing_for_an_ended_subscription(db):
