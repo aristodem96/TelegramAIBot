@@ -148,14 +148,15 @@ class SenderMode(StrEnum):
     FIXED = "fixed"  # target's own account (CampaignTarget.account_id)
     ANY = "any"  # first available campaign account that is in the chat
     ROUND_ROBIN = "round_robin"  # rotate campaign accounts that are in the chat
+    ALL = "all"  # every campaign account that is in the chat writes there (ADR-040)
 
 
 class ScheduleType(StrEnum):
     ONCE = "once"
-    INTERVAL = "interval"
+    INTERVAL = "interval"  # legacy: saved as CONTINUOUS since 2026-11-11 (ADR-040), kept for old clients
     CRON = "cron"
-    # Every account writes to all its chats non-stop at its pace; a chat gets a post from the same account at most
-    # once per `interval_seconds` (ADR-040).
+    # Non-stop at the accounts' pace; a chat gets a post at most once per `interval_seconds` (from each account with
+    # sender mode ALL, from one account otherwise) (ADR-040).
     CONTINUOUS = "continuous"
 
 

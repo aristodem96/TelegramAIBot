@@ -241,7 +241,8 @@ async def test_start_interval_pause_resume_stop(db, w):
 
     c.last_run_at = NOW
     await campaigns.start_campaign(db, c, NOW + timedelta(minutes=10))  # resume continues the schedule
-    assert c.status == CampaignStatus.ACTIVE and c.next_run_at == NOW + timedelta(minutes=60)
+    # an interval campaign is saved as continuous (ADR-040): it looks at its chats every tick
+    assert c.status == CampaignStatus.ACTIVE and c.next_run_at == NOW + timedelta(minutes=10, seconds=30)
     await campaigns.stop_campaign(db, c)
     assert c.status == CampaignStatus.FINISHED and c.next_run_at is None
 

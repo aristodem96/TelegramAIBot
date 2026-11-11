@@ -190,7 +190,7 @@ async def test_update_changes_only_what_is_sent_and_replaces_lists(world):
     assert (bad.status_code, bad.json()["code"]) == (422, "INVALID_SCHEDULE")
     assert (await w.c.get(url, headers=auth(w.a))).json()[
         "schedule_type"
-    ] == "interval"  # the failed change did not stick
+    ] == "continuous"  # the failed change did not stick (an interval is saved as continuous, ADR-040)
 
 
 # --- lifecycle ---

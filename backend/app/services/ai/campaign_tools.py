@@ -119,8 +119,9 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "sender_mode": {
                     "type": "string",
-                    "enum": [SenderMode.ANY.value, SenderMode.ROUND_ROBIN.value],
-                    "description": "any = the first free account in the chat; round_robin = take turns (default any).",
+                    "enum": [SenderMode.ANY.value, SenderMode.ROUND_ROBIN.value, SenderMode.ALL.value],
+                    "description": "any = the first free account in the chat; round_robin = take turns; all = every "
+                    "account in the chat writes there (default any).",
                 },
                 "account_ids": {"type": "array", "items": {"type": "integer"}},
                 "chat_ids": {"type": "array", "items": {"type": "integer"}, "description": "Targets from find_chats."},
@@ -131,9 +132,16 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "off = use post_ids; approval = AI posts wait for the user; auto = AI posts go out.",
                 },
                 "ai_template_id": {"type": "integer"},
-                "schedule_type": {"type": "string", "enum": [s.value for s in ScheduleType]},
+                "schedule_type": {
+                    "type": "string",
+                    "enum": [ScheduleType.ONCE.value, ScheduleType.CONTINUOUS.value, ScheduleType.CRON.value],
+                },
                 "run_at": {"type": "string", "description": "once: ISO date-time with offset; omit = at start."},
-                "interval_minutes": {"type": "integer", "minimum": 1, "description": "Minutes between runs."},
+                "interval_minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "continuous: a group gets a post at most once per this many minutes.",
+                },
                 "cron": {"type": "string", "description": "cron: e.g. '0 9,18 * * 1-5' in the time zone."},
                 "timezone": {"type": "string", "description": "IANA name; default the user's."},
                 "starts_at": {"type": "string", "description": "ISO date-time: no runs before."},

@@ -203,7 +203,7 @@ async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadRe
         pause_min_seconds=campaign.pause_min_seconds,
         pause_max_seconds=campaign.pause_max_seconds,
         idle_activity=campaign.idle_activity,
-        every_account=campaign.schedule_type == ScheduleType.CONTINUOUS,
+        every_account=campaign.sender_mode == SenderMode.ALL,
     )
     return LoadReport(gap, load.required_seconds, load.busiest_sends, ceil(load.pause_seconds), load.busiest_account_id)
 
@@ -342,6 +342,8 @@ def _normalize(values: Mapping[str, Any]) -> dict[str, Any]:
         out["name"] = out["name"].strip()
     if out.get("targets") is not None:
         out["targets"] = [t if isinstance(t, TargetInput) else TargetInput(**t) for t in out["targets"]]
+    if out.get("schedule_type") == ScheduleType.INTERVAL:
+        out["schedule_type"] = ScheduleType.CONTINUOUS  # the same thing since live sending (ADR-040)
     return out
 
 
@@ -501,7 +503,7 @@ async def pause_campaign(db: AsyncSession, campaign: Campaign) -> int:
 
 async def _return_queued_to_round(db: AsyncSession, campaign: Campaign) -> None:
     """Sends handed out but not made go back into the round as due chats, so resuming does not lose them."""
-    continuous = campaign.schedule_type == ScheduleType.CONTINUOUS
+    every = campaign.sender_mode == SenderMode.ALL
     due = {
         (chat_id, account_id)
         for chat_id, account_id in await db.execute(
@@ -517,7 +519,7 @@ async def _return_queued_to_round(db: AsyncSession, campaign: Campaign) -> None:
         .order_by(Publication.created_at)
     )
     for pub in queued:
-        key = (pub.chat_id, pub.account_id if continuous else None)
+        key = (pub.chat_id, pub.account_id if every else None)
         if key not in due:
             due.add(key)
             db.add(CampaignDue(campaign_id=campaign.id, chat_id=key[0], account_id=key[1], post_id=pub.post_id,

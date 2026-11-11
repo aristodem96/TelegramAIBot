@@ -41,7 +41,7 @@ export function ScheduleStep({ form, set, load }: StepProps & { load?: ScheduleC
         name={t('campaignForm.schedule')}
         value={form.scheduleType}
         onChange={(scheduleType) => set(scheduleTypePatch(form, scheduleType))}
-        options={(['once', 'continuous', 'interval', 'cron'] as const).map((v) => ({ value: v, label: t(`campaignForm.schedules.${v}`), hint: t(`campaignForm.schedules.${v}Hint`) }))}
+        options={(['once', 'continuous', 'cron'] as const).map((v) => ({ value: v, label: t(`campaignForm.schedules.${v}`), hint: t(`campaignForm.schedules.${v}Hint`) }))}
       />
 
       <Field label={t('campaignForm.timezone')} htmlFor="c-tz" hint={t('campaignForm.timezoneHint')} className="max-w-sm">
@@ -158,19 +158,13 @@ export function OptionsStep({ form, set, load }: StepProps & { load?: ScheduleCh
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">{t('campaignForm.senderTitle')}</h3>
-        {form.scheduleType === 'continuous' ? (
-          <p className="text-xs text-muted-foreground">{t('campaignForm.continuousSender')}</p>
-        ) : (
-          <>
-            <Choices
-              name={t('campaignForm.senderTitle')}
-              value={form.senderMode}
-              onChange={(senderMode) => set({ senderMode })}
-              options={(['any', 'round_robin', 'fixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.senders.${v}`), hint: t(`campaignForm.senders.${v}Hint`) }))}
-            />
-            <Check checked={form.allowFallback} onChange={(allowFallback) => set({ allowFallback })} label={t('campaignForm.fallback')} hint={t('campaignForm.fallbackHint')} />
-          </>
-        )}
+        <Choices
+          name={t('campaignForm.senderTitle')}
+          value={form.senderMode}
+          onChange={(senderMode) => set({ senderMode })}
+          options={(['all', 'any', 'round_robin', 'fixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.senders.${v}`), hint: t(`campaignForm.senders.${v}Hint`) }))}
+        />
+        {form.senderMode !== 'all' && <Check checked={form.allowFallback} onChange={(allowFallback) => set({ allowFallback })} label={t('campaignForm.fallback')} hint={t('campaignForm.fallbackHint')} />}
       </section>
 
       {comments && (

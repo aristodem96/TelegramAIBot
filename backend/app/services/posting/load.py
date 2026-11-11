@@ -78,7 +78,7 @@ async def estimate_load(
             for a in sorted(usable)
             if (link := links.get((a, target.chat_id))) is not None and link.is_member and not link.is_excluded
         ]
-        if every_account:  # a continuous campaign: every account writes to all its chats
+        if every_account:  # sender mode ALL: every account writes to all its chats
             senders = candidates
         else:
             sender = choose_sender(

@@ -103,6 +103,7 @@ async def test_a_continuous_round_counts_every_account_in_every_chat(db, w):
     c = await campaigns.create_campaign(
         db, w.a.id, "Loop", post_ids=[w.post.id], account_ids=[w.a1.id, w.a2.id],
         targets=[TargetInput(g.id) for g in w.groups], schedule_type="continuous", interval_seconds=3600,
+        sender_mode="all",
         pause_min_seconds=45, pause_max_seconds=45,
     )  # fmt: skip
     r = await campaigns.evaluate_schedule_load(db, c)

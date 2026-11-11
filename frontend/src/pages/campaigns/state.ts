@@ -218,6 +218,7 @@ export function scheduleTypePatch(f: FormState, scheduleType: FormState['schedul
   const patch: Partial<FormState> = { scheduleType }
   if (f.intervalUnit === 'days' || f.intervalUnit === 'seconds') Object.assign(patch, { intervalValue: '60', intervalUnit: 'minutes' })
   if (f.pauseMin.trim() === '' && f.pauseMax.trim() === '') Object.assign(patch, { pauseMin: '45', pauseMax: '45' })
+  if (f.senderMode === 'any') patch.senderMode = 'all' // the owner's simple mode: every account to all its groups
   return patch
 }
 
@@ -246,7 +247,7 @@ export function fromCampaign(c: CampaignDetail): FormState {
       accountId: t.account_id,
       offset: t.comment_post_offset === null ? '' : String(t.comment_post_offset),
     })),
-    scheduleType: c.schedule_type,
+    scheduleType: c.schedule_type === 'interval' ? 'continuous' : c.schedule_type, // legacy: the same since ADR-040
     runAt: utcToZoned(c.run_at, c.timezone),
     intervalValue: interval.value,
     intervalUnit: interval.unit,

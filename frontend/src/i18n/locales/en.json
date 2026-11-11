@@ -944,7 +944,7 @@
       "cron": "By schedule (cron)",
       "cronHint": "Particular weekdays and hours.",
       "continuous": "Non-stop",
-      "continuousHint": "Every account writes to all its groups in turn, once every N seconds."
+      "continuousHint": "Non-stop: each account posts once every N seconds, and a group gets a post at most once every M minutes."
     },
     "timezone": "Time zone",
     "timezoneHint": "The run time and cron are read in it. Yours by default.",
@@ -972,6 +972,8 @@
     "endsAtHint": "Optional. After this time there are no new runs and the campaign becomes “Finished” (the status appears after the last run that fits before this time, so it can be a little earlier). Sends already in the queue may still go out. Empty — it runs until you stop it.",
     "senderTitle": "Who sends",
     "senders": {
+      "all": "Every account — to all its groups",
+      "allHint": "If a group has several of your accounts, each of them posts there. The other options use one account per group.",
       "any": "Any free account",
       "anyHint": "Each chat gets the account with the shortest send queue. When queues are empty it is always the one with the lowest number, so in one chat the account usually stays the same. Different chats are spread over the accounts. To alternate accounts, choose “In turn”.",
       "round_robin": "In turn",
@@ -1051,7 +1053,6 @@
     "continuousPaceHint": "If the account's hourly limit is lower, the pace slows down evenly: with 30 an hour, once every 2 min.",
     "continuousGap": "To one group — at most once every",
     "continuousGapHint": "Having gone through all its groups, the account starts a new round, but writes to the same group only after this time.",
-    "continuousSender": "In “Non-stop” mode every account writes to all its groups: no need to choose an account per group.",
     "loadContinuous": "One round over all groups: account {{account}} — {{sends}} sends, one every {{pause}}, ≈ {{required}} in all. The account writes to one group at most once every {{gap}}."
   },
   "campaignView": {

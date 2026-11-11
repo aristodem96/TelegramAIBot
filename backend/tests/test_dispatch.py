@@ -176,8 +176,8 @@ def test_the_pool_pause_follows_the_hourly_limit() -> None:
 # ---- continuous mode ----
 
 
-async def continuous(db, gap_minutes: int, pause: int):
-    camp, (a1, a2), (g, _), _ = await seed(db)
+async def continuous(db, gap_minutes: int, pause: int, sender_mode=SenderMode.ALL):
+    camp, (a1, a2), (g, _), _ = await seed(db, sender_mode=sender_mode)
     camp.schedule_type, camp.interval_seconds = ScheduleType.CONTINUOUS, gap_minutes * 60
     camp.pause_min_seconds = camp.pause_max_seconds = pause
     camp.next_run_at = NOW
@@ -215,3 +215,20 @@ async def test_continuous_rotates_posts_send_by_send(db) -> None:
     await tick_until(db, camp, NOW, 1)
     posts = [p.post_id for p in await pubs_of(db)]
     assert len(posts) == 4 and len(set(posts)) == 2  # both posts are used, not one for everything
+
+
+async def test_continuous_with_one_account_per_group(db) -> None:
+    camp, (a1, a2), g = await continuous(db, gap_minutes=10, pause=30, sender_mode=SenderMode.ROUND_ROBIN)
+    await tick_until(db, camp, NOW, 25)
+    pubs = await pubs_of(db)
+    assert [p.chat_id for p in pubs] == [g.id] * 3  # the shared group: one post per gap, not one from each account
+    assert [p.account_id for p in pubs] == [a1.id, a2.id, a1.id]  # the accounts take turns
+    times = [p.scheduled_at for p in pubs]
+    assert all((b - a) >= timedelta(minutes=10) for a, b in zip(times, times[1:], strict=False))
+
+
+async def test_an_interval_campaign_is_saved_as_continuous(db) -> None:
+    camp, *_ = await seed(db)
+    await service.update_campaign(db, camp, schedule_type="interval", interval_seconds=600)
+    assert camp.schedule_type == ScheduleType.CONTINUOUS and camp.interval_seconds == 600
+    assert camp.sender_mode == SenderMode.ROUND_ROBIN  # one account per group, as before

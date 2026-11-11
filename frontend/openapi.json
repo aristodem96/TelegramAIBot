@@ -35816,7 +35816,8 @@
         "enum": [
           "fixed",
           "any",
-          "round_robin"
+          "round_robin",
+          "all"
         ],
         "title": "SenderMode"
       },

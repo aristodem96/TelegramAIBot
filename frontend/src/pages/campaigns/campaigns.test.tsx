@@ -180,6 +180,7 @@ describe('form <-> API', () => {
 
   it('fills the form from a saved campaign (times back in its zone)', () => {
     const form = fromCampaign(detail({ run_at: '2026-12-01T08:00:00Z', schedule_type: 'once', ai_mode: 'approval', ai_template_id: 4, interval_seconds: 10800 }) as never)
+    expect(fromCampaign(detail({ schedule_type: 'interval', interval_seconds: 600 }) as never)).toMatchObject({ scheduleType: 'continuous', intervalValue: '10', intervalUnit: 'minutes' }) // legacy
     expect(form).toMatchObject({ name: 'Spring', runAt: '2026-12-01T10:00', contentMode: 'ai', aiMode: 'approval', aiTemplateId: 4, intervalValue: '3', intervalUnit: 'hours', timezone: 'Europe/Kyiv' })
     expect(form.posts).toEqual([{ id: 11, title: 'First', preview: 'Hello' }])
   })
@@ -461,10 +462,10 @@ describe('campaign wizard', () => {
     expect(await screen.findByText('Campaign targets: 2')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
-    // schedule: every 2 hours
-    await userEvent.click(screen.getByLabelText(/At an interval/))
-    await userEvent.clear(screen.getByLabelText('Every', { selector: 'input' }))
-    await userEvent.type(screen.getByLabelText('Every', { selector: 'input' }), '2')
+    // schedule: non-stop, a group at most every 2 hours
+    await userEvent.click(screen.getByLabelText(/Non-stop/))
+    await userEvent.clear(screen.getByLabelText(/To one group/, { selector: 'input' }))
+    await userEvent.type(screen.getByLabelText(/To one group/, { selector: 'input' }), '2')
     await userEvent.selectOptions(screen.getByLabelText('Unit'), 'hours')
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
@@ -480,10 +481,12 @@ describe('campaign wizard', () => {
       name: 'Spring',
       post_ids: [11],
       account_ids: [1],
-      schedule_type: 'interval',
+      schedule_type: 'continuous',
       interval_seconds: 7200,
+      pause_min_seconds: 45,
+      pause_max_seconds: 45,
       ai_mode: 'off',
-      sender_mode: 'any',
+      sender_mode: 'all', // non-stop starts with every account writing to all its groups
       target_mode: 'groups',
     })
     expect(body.targets.map((t: { chat_id: number }) => t.chat_id)).toEqual([21, 22])
@@ -502,16 +505,15 @@ describe('campaign wizard', () => {
     await userEvent.click(screen.getByRole('button', { name: /Where/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Add all (2)' }))
     await userEvent.click(screen.getByRole('button', { name: /Schedule/ }))
-    await userEvent.click(screen.getByLabelText(/At an interval/))
-    await userEvent.clear(screen.getByLabelText('Every', { selector: 'input' }))
-    await userEvent.type(screen.getByLabelText('Every', { selector: 'input' }), '1')
-    await userEvent.selectOptions(screen.getByLabelText('Unit'), 'minutes')
+    await userEvent.click(screen.getByLabelText(/Non-stop/))
+    await userEvent.clear(screen.getByLabelText(/To one group/, { selector: 'input' }))
+    await userEvent.type(screen.getByLabelText(/To one group/, { selector: 'input' }), '1')
 
-    const notice = await screen.findByText(/One round over all chats/, {}, { timeout: 3000 })
-    expect(notice.textContent).toContain('account Alice — 5 sends, pause up to 30 s')
-    expect(notice.textContent).toContain('≈ 2 min 30 s. Runs may come more often')
+    const notice = await screen.findByText(/One round over all groups/, {}, { timeout: 3000 })
+    expect(notice.textContent).toContain('account Alice — 5 sends, one every 30 s, ≈ 2 min 30 s in all')
+    expect(notice.textContent).toContain('at most once every 1 min')
     const check = calls.filter((c) => new URL(c.url).pathname.endsWith('/schedule-check')).at(-1)!
-    expect(await check.json()).toMatchObject({ schedule_type: 'interval', interval_seconds: 60, account_ids: [1] })
+    expect(await check.json()).toMatchObject({ schedule_type: 'continuous', interval_seconds: 60, account_ids: [1], sender_mode: 'all' })
 
     await userEvent.click(screen.getByRole('button', { name: /Review/ }))
     expect((screen.getByRole('button', { name: 'Save and start' }) as HTMLButtonElement).disabled).toBe(false)

@@ -232,7 +232,7 @@ async def _waiting(db: AsyncSession, campaign_id: int) -> set[tuple[int, int | N
     return keys
 
 
-async def _last_posts(db: AsyncSession, campaign_id: int, since: datetime) -> dict[tuple[int, int], datetime]:
+async def _last_posts(db: AsyncSession, campaign_id: int, since: datetime) -> dict[tuple[int, int | None], datetime]:
     """When each account last posted (or tried to) to each chat in this campaign since `since` (older ones do not
     matter: the gap has passed); skipped sends do not count."""
     rows = await db.execute(
@@ -248,7 +248,12 @@ async def _last_posts(db: AsyncSession, campaign_id: int, since: datetime) -> di
         )
         .group_by(Publication.chat_id, Publication.account_id)
     )
-    return {(chat_id, account_id): at for chat_id, account_id, at in rows}
+    last: dict[tuple[int, int | None], datetime] = {}
+    for chat_id, account_id, at in rows:
+        last[(chat_id, account_id)] = at
+        if (chat_id, None) not in last or last[(chat_id, None)] < at:
+            last[(chat_id, None)] = at  # any account: for one account per chat
+    return last
 
 
 async def _continuous_ai_post(db: AsyncSession, campaign: Campaign, now: datetime) -> Post | None:
@@ -310,14 +315,16 @@ async def plan_campaign(
 ) -> PlanResult:
     """One run of the campaign (ADR-040): marks its chats as due (`CampaignDue`) and moves the schedule forward; the
     dispatcher hands the due chats to the accounts as they become free. A chat still due or queued from an earlier run
-    is not added again. A continuous campaign runs every tick and marks a chat due for each of its accounts once the
-    gap since that account's last post there has passed. Caller commits.
+    is not added again. With sender mode ALL a chat is due for each campaign account in it, otherwise for one account
+    (the dispatcher picks it). A continuous campaign runs every tick and marks a chat due once the gap since the last
+    post there (of that account with ALL, of any account otherwise) has passed. Caller commits.
     In maintenance mode (ADR-027) the run is skipped: nothing is marked, the schedule still moves on."""
     now = now or _now()
     result = PlanResult(campaign.id)
     # Next run is counted from the scheduled time, not the actual one, so ticks never drift.
     scheduled = campaign.next_run_at or now
-    continuous = campaign.schedule_type == ScheduleType.CONTINUOUS
+    continuous = campaign.schedule_type == ScheduleType.CONTINUOUS  # INTERVAL (legacy): a round every N, no gap
+    every = campaign.sender_mode == SenderMode.ALL
     if campaign.ends_at and scheduled > campaign.ends_at:  # run planned after the campaign end: no run
         campaign.next_run_at = None
         await finish_if_done(db, campaign)
@@ -347,7 +354,7 @@ async def plan_campaign(
             if not candidates:
                 result.skipped.append((target.chat_id, "NO_AVAILABLE_ACCOUNT"))
                 continue
-            for account_id in candidates if continuous else [None]:
+            for account_id in candidates if every else [None]:
                 if (target.chat_id, account_id) in waiting:
                     result.waiting += 1
                 elif continuous and (at := last.get((target.chat_id, account_id))) and at > now - gap:

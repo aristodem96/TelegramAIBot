@@ -8481,7 +8481,7 @@ export interface components {
          * SenderMode
          * @enum {string}
          */
-        SenderMode: "fixed" | "any" | "round_robin";
+        SenderMode: "fixed" | "any" | "round_robin" | "all";
         /** SendsDay */
         SendsDay: {
             /**
