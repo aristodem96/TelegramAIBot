@@ -1858,7 +1858,8 @@
       "accounts": "Accounts",
       "chats": "Groups",
       "campaigns": "Campaigns",
-      "errors": "Errors"
+      "errors": "Errors",
+      "limits": "Limits"
     },
     "tiles": {
       "sent": "Sent",
@@ -2039,6 +2040,71 @@
         "errors": "Errors (by code)",
         "publications": "All sends"
       }
+    },
+    "limits": {
+      "intro": "What the accounts did before Telegram limited them: how many posts, comments, private messages, joins and leaves in the hour, 6 hours and day before a FloodWait, PeerFlood, an @SpamBot restriction or a lost session. Together this shows the real limits of your accounts: what they take and what they do not.",
+      "chartTitle": "What the account did and when it was limited",
+      "chartHint": "The columns are the account’s actions, the marks under them are the moments Telegram limited it.",
+      "incidentLegend": "Telegram restrictions",
+      "incidents": "Restrictions",
+      "empty": "No actions or restrictions in this period",
+      "loadFailed": "Could not load the activity",
+      "action": {
+        "message": "Group posts",
+        "comment": "Comments",
+        "direct": "Private messages",
+        "join": "Joins",
+        "leave": "Leaves",
+        "dialog": "Account dialogs"
+      },
+      "kind": {
+        "flood_wait": "FloodWait (must wait)",
+        "peer_flood": "PeerFlood (spam limit)",
+        "spam_limited": "@SpamBot: limited",
+        "spam_blocked": "@SpamBot: blocked",
+        "dead": "Session lost"
+      },
+      "duringKind": {
+        "join": "joining groups",
+        "direct": "private messages",
+        "interaction": "account interaction",
+        "activity": "live activity",
+        "profile": "profile change",
+        "chats_sync": "chat refresh",
+        "peer_flood": "sending"
+      },
+      "incidentsTitle": "The account’s restrictions and what came before them",
+      "incidentsHint": "Each row shows how many actions the account made in the hour, 6 hours and day before the restriction. “Run” is the actions in a row without a pause longer than 30 minutes.",
+      "noIncidents": "No restrictions in this period.",
+      "cols": {
+        "when": "When",
+        "what": "What happened",
+        "before1h": "1 h before",
+        "before6h": "6 h before",
+        "before24h": "24 h before",
+        "run": "Run",
+        "since": "Since the previous"
+      },
+      "during": "while: {{what}}",
+      "wait": "wait {{time}}",
+      "repeats": "{{n}} more within half an hour",
+      "runValue": "{{n}} actions in {{time}}",
+      "first": "first in a month",
+      "hours": "{{n}} h later",
+      "age": "account is {{n}} d in the service",
+      "beforeTitle": "What happened in the 24 hours before a restriction",
+      "beforeHint": "Across all accounts in the period. For each kind of restriction: how many actions were made in the 24 hours before it.",
+      "kindSummary": "{{incidents}} cases on {{accounts}} accounts",
+      "few": "Few cases: this is not a pattern yet.",
+      "nothingBefore": "The accounts did nothing before these cases (the cause is not our activity).",
+      "noneInPeriod": "No restrictions in this period ({{n}} accounts). Good; the limits will show once there are some.",
+      "daysTitle": "A day with trouble and a quiet day",
+      "daysHint": "How many actions an account made in a day when it was limited and in a day without a restriction.",
+      "okDay": "Day without restrictions",
+      "troubleDay": "Day with a restriction",
+      "daysCount": "{{label}} ({{n}})",
+      "noActions": "The accounts did nothing in this period.",
+      "howToRead": "How to read: the thin line runs from the smallest to the largest, the thick bar is the middle half of the cases, the tick is the median. On the right: median (minimum–maximum)."
     }
   },
   "problems": {

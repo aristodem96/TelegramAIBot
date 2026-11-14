@@ -17,6 +17,14 @@ export type CampaignStats = Schemas['CampaignStatsOut']
 export type CampaignDetail = Schemas['CampaignStatsDetailOut']
 export type ErrorGroup = Schemas['ErrorGroup']
 export type ErrorSummary = Schemas['ErrorSummaryOut']
+export type AccountActivity = Schemas['AccountActivityOut']
+export type ActivityPoint = Schemas['ActivityPoint']
+export type Incident = Schemas['IncidentOut']
+export type ActionAmounts = Schemas['ActionAmounts']
+export type ActionKind = keyof ActionAmounts
+export type IncidentKind = Incident['kind']
+export type Limits = Schemas['LimitsOut']
+export type Spread = Schemas['Spread']
 
 const KEY = ['analytics'] as const
 const POLL = 30_000
@@ -55,6 +63,27 @@ export function useAccountDetail(id: number, filters: StatsQuery) {
           params: { path: { account_id: id }, query: { date_from: filters.date_from, date_to: filters.date_to } },
         }),
       ),
+    ...options,
+  })
+}
+
+export function useAccountActivity(id: number, filters: StatsQuery) {
+  return useQuery({
+    queryKey: [...KEY, 'activity', id, filters],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/analytics/accounts/{account_id}/activity', {
+          params: { path: { account_id: id }, query: { date_from: filters.date_from, date_to: filters.date_to } },
+        }),
+      ),
+    ...options,
+  })
+}
+
+export function useLimits(filters: StatsQuery) {
+  return useQuery({
+    queryKey: [...KEY, 'limits', filters],
+    queryFn: async () => unwrap(await api.GET('/api/v1/analytics/limits', { params: { query: filters } })),
     ...options,
   })
 }

@@ -2209,6 +2209,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/accounts/{account_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Activity
+         * @description What the account did per hour / day (posts, comments, private messages, joins, leaves, dialogs) and the
+         *     incidents (FloodWait, PeerFlood, SpamBot, a dead session) with what was done before each (ADR-050).
+         */
+        get: operations["get_account_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Activity Limits
+         * @description Across the accounts: the typical amounts before an incident of each kind and a day with trouble vs without.
+         */
+        get: operations["get_activity_limits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/chats": {
         parameters: {
             query?: never;
@@ -4119,6 +4160,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountActivityOut */
+        AccountActivityOut: {
+            period: components["schemas"]["PeriodOut"];
+            /** Series */
+            series: components["schemas"]["ActivityPoint"][];
+            /** Markers */
+            markers: components["schemas"]["ActivityMarker"][];
+            /** Incidents */
+            incidents: components["schemas"]["IncidentOut"][];
+            totals: components["schemas"]["ActionAmounts"];
+        };
         /**
          * AccountChatStatsOut
          * @description How one account works in one chat.
@@ -4491,6 +4543,44 @@ export interface components {
             /** Regular */
             regular: number;
         };
+        /**
+         * ActionAmounts
+         * @description How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,
+         *     `direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to
+         *     another account of the user.
+         */
+        ActionAmounts: {
+            /**
+             * Message
+             * @default 0
+             */
+            message: number;
+            /**
+             * Comment
+             * @default 0
+             */
+            comment: number;
+            /**
+             * Direct
+             * @default 0
+             */
+            direct: number;
+            /**
+             * Join
+             * @default 0
+             */
+            join: number;
+            /**
+             * Leave
+             * @default 0
+             */
+            leave: number;
+            /**
+             * Dialog
+             * @default 0
+             */
+            dialog: number;
+        };
         /** ActionRequest */
         ActionRequest: {
             /** Ids */
@@ -4590,6 +4680,51 @@ export interface components {
             };
             /** Finished */
             finished: boolean;
+        };
+        /** ActivityMarker */
+        ActivityMarker: {
+            /** T */
+            t: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+        };
+        /** ActivityPoint */
+        ActivityPoint: {
+            /**
+             * Message
+             * @default 0
+             */
+            message: number;
+            /**
+             * Comment
+             * @default 0
+             */
+            comment: number;
+            /**
+             * Direct
+             * @default 0
+             */
+            direct: number;
+            /**
+             * Join
+             * @default 0
+             */
+            join: number;
+            /**
+             * Leave
+             * @default 0
+             */
+            leave: number;
+            /**
+             * Dialog
+             * @default 0
+             */
+            dialog: number;
+            /** T */
+            t: string;
         };
         /**
          * ActivityScope
@@ -6780,6 +6915,19 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /**
+         * DayCompare
+         * @description How much of an action an account did in a day without an incident and in a day with one.
+         */
+        DayCompare: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "message" | "comment" | "direct" | "join" | "leave" | "dialog";
+            ok: components["schemas"]["DayStats"];
+            trouble: components["schemas"]["DayStats"];
+        };
         /** DayCount */
         DayCount: {
             /**
@@ -6798,6 +6946,12 @@ export interface components {
             clicks: number;
             /** Unique */
             unique: number;
+        };
+        /** DayStats */
+        DayStats: {
+            /** Days */
+            days: number;
+            spread: components["schemas"]["Spread"] | null;
         };
         /** DialogMessages */
         DialogMessages: {
@@ -7496,6 +7650,41 @@ export interface components {
          */
         ImportItemStatus: "pending" | "done" | "failed";
         /**
+         * IncidentOut
+         * @description One moment Telegram limited the account and what the account had done before it.
+         */
+        IncidentOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+            /** During */
+            during: string | null;
+            /** Code */
+            code: string | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Repeats */
+            repeats: number;
+            before_1h: components["schemas"]["ActionAmounts"];
+            before_6h: components["schemas"]["ActionAmounts"];
+            before_24h: components["schemas"]["ActionAmounts"];
+            /** Run Actions */
+            run_actions: number;
+            /** Run Minutes */
+            run_minutes: number;
+            /** Hours Since Previous */
+            hours_since_previous: number | null;
+            /** Account Age Days */
+            account_age_days: number;
+        };
+        /**
          * InteractionGroupStatus
          * @enum {string}
          */
@@ -7701,6 +7890,18 @@ export interface components {
             used: number;
             /** Over */
             over: boolean;
+        };
+        /** LimitsOut */
+        LimitsOut: {
+            period: components["schemas"]["PeriodOut"];
+            /** Accounts */
+            accounts: number;
+            /** Incidents */
+            incidents: number;
+            /** Kinds */
+            kinds: components["schemas"]["TypicalBefore"][];
+            /** Days */
+            days: components["schemas"]["DayCompare"][];
         };
         /**
          * LimitsUpdate
@@ -9976,6 +10177,19 @@ export interface components {
          * @enum {string}
          */
         SpamStatus: "free" | "limited" | "blocked" | "unknown";
+        /** Spread */
+        Spread: {
+            /** Min */
+            min: number;
+            /** P25 */
+            p25: number;
+            /** Median */
+            median: number;
+            /** P75 */
+            p75: number;
+            /** Max */
+            max: number;
+        };
         /** StateCount */
         StateCount: {
             state: components["schemas"]["SubscriptionState"];
@@ -10439,6 +10653,25 @@ export interface components {
             queued: number;
             /** Success Rate */
             success_rate: number | null;
+        };
+        /**
+         * TypicalBefore
+         * @description Incidents of one kind in all the accounts and the typical amounts in the 24 hours before them.
+         */
+        TypicalBefore: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+            /** Incidents */
+            incidents: number;
+            /** Accounts */
+            accounts: number;
+            /** Before 24H */
+            before_24h: {
+                [key: string]: components["schemas"]["Spread"];
+            };
         };
         /** UploadFailure */
         UploadFailure: {
@@ -18338,6 +18571,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountStatsDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_account_activity: {
+        parameters: {
+            query?: {
+                /** @description Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago */
+                date_from?: string | null;
+                /** @description End of the period (exclusive). Default: the end of today in the user's time zone */
+                date_to?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActivityOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_activity_limits: {
+        parameters: {
+            query?: {
+                /** @description Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago */
+                date_from?: string | null;
+                /** @description End of the period (exclusive). Default: the end of today in the user's time zone */
+                date_to?: string | null;
+                /** @description Only these accounts */
+                account_id?: number[] | null;
+                /** @description Only Premium (true) or only regular (false) accounts */
+                premium?: boolean | null;
+                /** @description Only these campaigns */
+                campaign_id?: number[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

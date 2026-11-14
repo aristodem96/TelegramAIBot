@@ -8,10 +8,11 @@ import { CampaignsTab } from './CampaignsTab'
 import { ChatsTab } from './ChatsTab'
 import { ErrorsTab } from './ErrorsTab'
 import { FilterBar } from './FilterBar'
+import { LimitsTab } from './LimitsTab'
 import { ExportMenu } from './level'
 import { usePeriod } from './period'
 
-const TABS = ['accounts', 'chats', 'campaigns', 'errors'] as const
+const TABS = ['accounts', 'chats', 'campaigns', 'errors', 'limits'] as const
 type Tab = (typeof TABS)[number]
 
 export function AnalyticsPage() {
@@ -48,6 +49,7 @@ export function AnalyticsPage() {
       {tab === 'chats' && <ChatsTab period={period} />}
       {tab === 'campaigns' && <CampaignsTab period={period} />}
       {tab === 'errors' && <ErrorsTab period={period} />}
+      {tab === 'limits' && <LimitsTab period={period} />}
     </div>
   )
 }

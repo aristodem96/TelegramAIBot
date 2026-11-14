@@ -8,10 +8,12 @@ import { Card } from '@/components/ui/card'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { ErrorGroups, LastError, Num, Section, useDuration } from './common'
+import { ActivityChart } from './ActivityChart'
 import { DetailFrame, TotalsTiles } from './DetailParts'
+import { IncidentsCard } from './IncidentsCard'
 import { FilterBar } from './FilterBar'
 import { usePeriod } from './period'
-import { useAccountDetail } from './queries'
+import { useAccountActivity, useAccountDetail } from './queries'
 import { SeriesChart } from './SeriesChart'
 import { formatRate } from './StatTile'
 
@@ -24,6 +26,7 @@ export function AccountStatsPage() {
   const duration = useDuration()
   const [allChats, setAllChats] = useState(false)
   const detail = useAccountDetail(id, period.query)
+  const activity = useAccountActivity(id, period.query)
   const a = detail.data
 
   return (
@@ -55,6 +58,15 @@ export function AccountStatsPage() {
           <Section title={t('analytics.chart.title')}>
             <SeriesChart points={a.series} bucket={a.period.bucket} busy={detail.isFetching} />
           </Section>
+
+          <Section title={t('analytics.limits.chartTitle')} hint={t('analytics.limits.chartHint')}>
+            {activity.data ? (
+              <ActivityChart data={activity.data} busy={activity.isFetching} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{activity.error ? t('analytics.limits.loadFailed') : t('common.loading')}</p>
+            )}
+          </Section>
+          {activity.data && <IncidentsCard incidents={activity.data.incidents} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title={t('analytics.account.state')}>

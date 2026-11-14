@@ -11507,6 +11507,289 @@
         }
       }
     },
+    "/api/v1/analytics/accounts/{account_id}/activity": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Account Activity",
+        "description": "What the account did per hour / day (posts, comments, private messages, joins, leaves, dialogs) and the\nincidents (FloodWait, PeerFlood, SpamBot, a dead session) with what was done before each (ADR-050).",
+        "operationId": "get_account_activity",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago",
+              "title": "Date From"
+            },
+            "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End of the period (exclusive). Default: the end of today in the user's time zone",
+              "title": "Date To"
+            },
+            "description": "End of the period (exclusive). Default: the end of today in the user's time zone"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountActivityOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/limits": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Get Activity Limits",
+        "description": "Across the accounts: the typical amounts before an incident of each kind and a day with trouble vs without.",
+        "operationId": "get_activity_limits",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago",
+              "title": "Date From"
+            },
+            "description": "Start of the period (inclusive). Without a zone: the user's time zone. Default: 7 days ago"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "End of the period (exclusive). Default: the end of today in the user's time zone",
+              "title": "Date To"
+            },
+            "description": "End of the period (exclusive). Default: the end of today in the user's time zone"
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these accounts",
+              "title": "Account Id"
+            },
+            "description": "Only these accounts"
+          },
+          {
+            "name": "premium",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only Premium (true) or only regular (false) accounts",
+              "title": "Premium"
+            },
+            "description": "Only Premium (true) or only regular (false) accounts"
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these campaigns",
+              "title": "Campaign Id"
+            },
+            "description": "Only these campaigns"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/chats": {
       "get": {
         "tags": [
@@ -22479,6 +22762,46 @@
   },
   "components": {
     "schemas": {
+      "AccountActivityOut": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityPoint"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "markers": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityMarker"
+            },
+            "type": "array",
+            "title": "Markers"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentOut"
+            },
+            "type": "array",
+            "title": "Incidents"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "series",
+          "markers",
+          "incidents",
+          "totals"
+        ],
+        "title": "AccountActivityOut"
+      },
       "AccountChatStatsOut": {
         "properties": {
           "chat_id": {
@@ -24046,6 +24369,43 @@
         ],
         "title": "AccountsBlock"
       },
+      "ActionAmounts": {
+        "properties": {
+          "message": {
+            "type": "integer",
+            "title": "Message",
+            "default": 0
+          },
+          "comment": {
+            "type": "integer",
+            "title": "Comment",
+            "default": 0
+          },
+          "direct": {
+            "type": "integer",
+            "title": "Direct",
+            "default": 0
+          },
+          "join": {
+            "type": "integer",
+            "title": "Join",
+            "default": 0
+          },
+          "leave": {
+            "type": "integer",
+            "title": "Leave",
+            "default": 0
+          },
+          "dialog": {
+            "type": "integer",
+            "title": "Dialog",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ActionAmounts",
+        "description": "How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,\n`direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to\nanother account of the user."
+      },
       "ActionRequest": {
         "properties": {
           "ids": {
@@ -24306,6 +24666,74 @@
           "finished"
         ],
         "title": "ActivityCheckOut"
+      },
+      "ActivityMarker": {
+        "properties": {
+          "t": {
+            "type": "string",
+            "title": "T"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "flood_wait",
+              "peer_flood",
+              "spam_limited",
+              "spam_blocked",
+              "dead"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "t",
+          "kind"
+        ],
+        "title": "ActivityMarker"
+      },
+      "ActivityPoint": {
+        "properties": {
+          "message": {
+            "type": "integer",
+            "title": "Message",
+            "default": 0
+          },
+          "comment": {
+            "type": "integer",
+            "title": "Comment",
+            "default": 0
+          },
+          "direct": {
+            "type": "integer",
+            "title": "Direct",
+            "default": 0
+          },
+          "join": {
+            "type": "integer",
+            "title": "Join",
+            "default": 0
+          },
+          "leave": {
+            "type": "integer",
+            "title": "Leave",
+            "default": 0
+          },
+          "dialog": {
+            "type": "integer",
+            "title": "Dialog",
+            "default": 0
+          },
+          "t": {
+            "type": "string",
+            "title": "T"
+          }
+        },
+        "type": "object",
+        "required": [
+          "t"
+        ],
+        "title": "ActivityPoint"
       },
       "ActivityScope": {
         "type": "string",
@@ -31665,6 +32093,36 @@
         ],
         "title": "DayAmount"
       },
+      "DayCompare": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "message",
+              "comment",
+              "direct",
+              "join",
+              "leave",
+              "dialog"
+            ],
+            "title": "Action"
+          },
+          "ok": {
+            "$ref": "#/components/schemas/DayStats"
+          },
+          "trouble": {
+            "$ref": "#/components/schemas/DayStats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "ok",
+          "trouble"
+        ],
+        "title": "DayCompare",
+        "description": "How much of an action an account did in a day without an incident and in a day with one."
+      },
       "DayCount": {
         "properties": {
           "day": {
@@ -31706,6 +32164,30 @@
           "unique"
         ],
         "title": "DayPoint"
+      },
+      "DayStats": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Spread"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "spread"
+        ],
+        "title": "DayStats"
       },
       "DialogMessages": {
         "properties": {
@@ -33638,6 +34120,113 @@
         ],
         "title": "ImportItemStatus"
       },
+      "IncidentOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "flood_wait",
+              "peer_flood",
+              "spam_limited",
+              "spam_blocked",
+              "dead"
+            ],
+            "title": "Kind"
+          },
+          "during": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "During"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "repeats": {
+            "type": "integer",
+            "title": "Repeats"
+          },
+          "before_1h": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          },
+          "before_6h": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          },
+          "before_24h": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          },
+          "run_actions": {
+            "type": "integer",
+            "title": "Run Actions"
+          },
+          "run_minutes": {
+            "type": "integer",
+            "title": "Run Minutes"
+          },
+          "hours_since_previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Since Previous"
+          },
+          "account_age_days": {
+            "type": "integer",
+            "title": "Account Age Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "kind",
+          "during",
+          "code",
+          "seconds",
+          "repeats",
+          "before_1h",
+          "before_6h",
+          "before_24h",
+          "run_actions",
+          "run_minutes",
+          "hours_since_previous",
+          "account_age_days"
+        ],
+        "title": "IncidentOut",
+        "description": "One moment Telegram limited the account and what the account had done before it."
+      },
       "InteractionGroupStatus": {
         "type": "string",
         "enum": [
@@ -34303,6 +34892,44 @@
           "over"
         ],
         "title": "LimitUsageOut"
+      },
+      "LimitsOut": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/TypicalBefore"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayCompare"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "accounts",
+          "incidents",
+          "kinds",
+          "days"
+        ],
+        "title": "LimitsOut"
       },
       "LimitsUpdate": {
         "properties": {
@@ -41420,6 +42047,39 @@
         "title": "SpamStatus",
         "description": "Last @SpamBot answer for an account (ADR-019)."
       },
+      "Spread": {
+        "properties": {
+          "min": {
+            "type": "integer",
+            "title": "Min"
+          },
+          "p25": {
+            "type": "integer",
+            "title": "P25"
+          },
+          "median": {
+            "type": "integer",
+            "title": "Median"
+          },
+          "p75": {
+            "type": "integer",
+            "title": "P75"
+          },
+          "max": {
+            "type": "integer",
+            "title": "Max"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min",
+          "p25",
+          "median",
+          "p75",
+          "max"
+        ],
+        "title": "Spread"
+      },
       "StateCount": {
         "properties": {
           "state": {
@@ -42662,6 +43322,55 @@
         ],
         "title": "Totals",
         "description": "Sends by outcome. `queued` = waiting for the worker or for a retry. `success_rate` = sent / (sent + failed),\nin %; null when nothing was sent or failed."
+      },
+      "TypicalBefore": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "flood_wait",
+              "peer_flood",
+              "spam_limited",
+              "spam_blocked",
+              "dead"
+            ],
+            "title": "Kind"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "before_24h": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Spread"
+            },
+            "propertyNames": {
+              "enum": [
+                "message",
+                "comment",
+                "direct",
+                "join",
+                "leave",
+                "dialog"
+              ]
+            },
+            "type": "object",
+            "title": "Before 24H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "incidents",
+          "accounts",
+          "before_24h"
+        ],
+        "title": "TypicalBefore",
+        "description": "Incidents of one kind in all the accounts and the typical amounts in the 24 hours before them."
       },
       "UploadFailure": {
         "properties": {

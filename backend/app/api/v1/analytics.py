@@ -9,6 +9,7 @@ from app.api.errors import NotFound
 from app.models import Campaign, TgAccount
 from app.models.enums import AccountStatus, CampaignStatus, ChatType, PublicationStatus
 from app.schemas.analytics import (
+    AccountActivityOut,
     AccountStatsDetailOut,
     AccountStatsOut,
     CampaignStatsDetailOut,
@@ -16,10 +17,11 @@ from app.schemas.analytics import (
     ChatStatsDetailOut,
     ChatStatsOut,
     ErrorSummaryOut,
+    LimitsOut,
     OverviewOut,
 )
 from app.schemas.common import Page
-from app.services.analytics import export, stats
+from app.services.analytics import export, limits, stats
 from app.services.analytics.period import Period, resolve_period
 from app.services.analytics.stats import Scope
 from app.services.billing.limits import ANALYTICS_BASIC_DAYS, require_analytics
@@ -105,6 +107,25 @@ async def get_account_stats(account_id: int, scope: PeriodDep, db: Db, user: Cur
     await require_analytics(db, user.id, "full", "details")
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
     return await stats.account_detail(db, scope, account)
+
+
+@router.get("/accounts/{account_id}/activity")
+async def get_account_activity(account_id: int, scope: PeriodDep, db: Db, user: CurrentUser) -> AccountActivityOut:
+    """What the account did per hour / day (posts, comments, private messages, joins, leaves, dialogs) and the
+    incidents (FloodWait, PeerFlood, SpamBot, a dead session) with what was done before each (ADR-050)."""
+    await require_analytics(db, user.id, "full", "details")
+    account = await get_owned_or_404(db, TgAccount, account_id, user.id)
+    timelines, incidents = await limits.load_timelines(db, [account], scope.period)
+    return limits.account_activity(account, timelines[account.id], incidents[account.id], scope.period)
+
+
+@router.get("/limits")
+async def get_activity_limits(scope: ScopeDep, db: Db, user: CurrentUser) -> LimitsOut:
+    """Across the accounts: the typical amounts before an incident of each kind and a day with trouble vs without."""
+    await require_analytics(db, user.id, "full", "details")
+    accounts = await stats.own_accounts(db, scope)
+    timelines, incidents = await limits.load_timelines(db, accounts, scope.period)
+    return limits.build_limits(accounts, timelines, incidents, scope.period)
 
 
 @router.get("/chats")

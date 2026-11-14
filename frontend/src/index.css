@@ -50,6 +50,14 @@
   --viz-grid: #e1e0d9;
   --viz-axis: #c3c2b7;
   --viz-ink: #898781;
+  /* Account actions (limits analytics): six categorical slots in a fixed order, validated against the card surface;
+     light mode has a contrast WARN for aqua / yellow / magenta, so the legend, labels and the table view always show. */
+  --viz-message: #2a78d6;
+  --viz-comment: #eb6834;
+  --viz-direct: #1baf7a;
+  --viz-join: #eda100;
+  --viz-leave: #e87ba4;
+  --viz-dialog: #008300;
 }
 .dark {
   --viz-sent: #3987e5;
@@ -58,6 +66,12 @@
   --viz-grid: #2c2c2a;
   --viz-axis: #383835;
   --viz-ink: #898781;
+  --viz-message: #3987e5;
+  --viz-comment: #d95926;
+  --viz-direct: #199e70;
+  --viz-join: #c98500;
+  --viz-leave: #d55181;
+  --viz-dialog: #0ca30c;
 }
 
 @theme inline {

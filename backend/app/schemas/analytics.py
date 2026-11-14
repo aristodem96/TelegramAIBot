@@ -242,3 +242,95 @@ class ErrorSummaryOut(BaseModel):
     period: PeriodOut
     total: int
     groups: list[ErrorGroup]
+
+
+# ---- activity and limits (ADR-050) ----
+
+ActionKind = Literal["message", "comment", "direct", "join", "leave", "dialog"]
+IncidentKind = Literal["flood_wait", "peer_flood", "spam_limited", "spam_blocked", "dead"]
+
+
+class ActionAmounts(BaseModel):
+    """How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,
+    `direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to
+    another account of the user."""
+
+    message: int = 0
+    comment: int = 0
+    direct: int = 0
+    join: int = 0
+    leave: int = 0
+    dialog: int = 0
+
+
+class ActivityPoint(ActionAmounts):
+    t: str  # as in `SeriesPoint`
+
+
+class ActivityMarker(BaseModel):
+    t: str
+    kind: IncidentKind
+
+
+class IncidentOut(BaseModel):
+    """One moment Telegram limited the account and what the account had done before it."""
+
+    at: datetime
+    kind: IncidentKind
+    during: str | None  # what the account was doing: `join`, `direct`, `interaction` ...; null for a group send
+    code: str | None
+    seconds: int | None  # the wait Telegram asked for
+    repeats: int  # the same incident again within half an hour (not counted separately)
+    before_1h: ActionAmounts
+    before_6h: ActionAmounts
+    before_24h: ActionAmounts
+    run_actions: int  # actions in a row (pauses shorter than 30 minutes) up to the incident
+    run_minutes: int
+    hours_since_previous: float | None  # since the previous incident of this account (a month back at most)
+    account_age_days: int  # of the account in the service
+
+
+class AccountActivityOut(BaseModel):
+    period: PeriodOut
+    series: list[ActivityPoint]
+    markers: list[ActivityMarker]
+    incidents: list[IncidentOut]  # newest first
+    totals: ActionAmounts
+
+
+class Spread(BaseModel):
+    min: int
+    p25: int
+    median: int
+    p75: int
+    max: int
+
+
+class TypicalBefore(BaseModel):
+    """Incidents of one kind in all the accounts and the typical amounts in the 24 hours before them."""
+
+    kind: IncidentKind
+    incidents: int
+    accounts: int
+    before_24h: dict[ActionKind, Spread]  # only the actions that happened before at least one of them
+
+
+class DayStats(BaseModel):
+    days: int  # account-days with this action
+    spread: Spread | None
+
+
+class DayCompare(BaseModel):
+    """How much of an action an account did in a day without an incident and in a day with one."""
+
+    action: ActionKind
+    ok: DayStats
+    trouble: DayStats
+
+
+class LimitsOut(BaseModel):
+    period: PeriodOut
+    accounts: int
+    incidents: int
+    kinds: list[TypicalBefore]
+    days: list[DayCompare]

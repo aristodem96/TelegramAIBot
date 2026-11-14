@@ -37,7 +37,7 @@ describe('backup session card', () => {
   })
 
   it('shows a confirmed backup with check / replace / remove, and removing asks first', async () => {
-    const calls = mockApi({ 'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [] }) })
+    const calls = mockApi({ 'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [], jobs: [] }) })
     const a = detail({ has_backup_session: true, backup_confirmed: true, backup_created_at: '2026-11-14T10:00:00Z' })
     renderApp(<BackupSessionCard account={a} />)
     expect(screen.getByText('Ready')).toBeTruthy()
