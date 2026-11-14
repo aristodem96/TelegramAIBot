@@ -33,3 +33,15 @@ export function formatNumber(value: number): string {
 export function formatDay(value: string): string {
   return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(`${value}T00:00:00Z`))
 }
+
+/** 1536 -> "1.5 KB"; 3_221_225_472 -> "3 GB": sizes of disks and memory for people. */
+export function formatBytes(value: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let n = Math.max(value, 0)
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024
+    i++
+  }
+  return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: n >= 100 || i === 0 ? 0 : 1 }).format(n)} ${units[i]}`
+}

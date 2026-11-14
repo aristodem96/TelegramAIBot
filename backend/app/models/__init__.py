@@ -22,6 +22,7 @@ from app.models.posting import Post, Publication
 from app.models.premium import PremiumOrder
 from app.models.problems import Problem
 from app.models.profiles import ProfileBatch, ProfileItem
+from app.models.server import ServerSample
 from app.models.settings import ServiceSetting, StopWord
 from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, TgAccount
 from app.models.user import RefreshToken, User
@@ -35,6 +36,7 @@ __all__ = [
     "Campaign",
     "CatalogEntry",
     "DiscoveryCandidate",
+    "ServerSample",
     "LinkVisit",
     "TrackedLink",
     "PremiumOrder",

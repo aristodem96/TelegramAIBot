@@ -1490,6 +1490,26 @@ export interface paths {
         patch: operations["update_link"];
         trace?: never;
     };
+    "/api/v1/admin/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server Status
+         * @description The state now, the trend over `days` days and the verdict. 403 for an admin who is not the owner.
+         */
+        get: operations["server_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -7130,6 +7150,13 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ForecastOut */
+        ForecastOut: {
+            /** Bytes Per Day */
+            bytes_per_day: number;
+            /** Days Left */
+            days_left: number | null;
+        };
         /**
          * GenerateIn
          * @description A task to write from, or a saved template (the template brings its own task, brand and settings).
@@ -7697,6 +7724,19 @@ export interface components {
             target?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** LoadOut */
+        LoadOut: {
+            /** Load1 */
+            load1: number;
+            /** Load5 */
+            load5: number;
+            /** Load15 */
+            load15: number;
+            /** Cpus */
+            cpus: number;
+            /** Per Cpu */
+            per_cpu: number;
         };
         /**
          * LocalizedText
@@ -9260,6 +9300,17 @@ export interface components {
              */
             reason: string;
         };
+        /** ReasonOut */
+        ReasonOut: {
+            /** Metric */
+            metric: string;
+            /** Level */
+            level: string;
+            /** Value */
+            value: number;
+            /** Limit */
+            limit: number;
+        };
         /** RecipientCountsOut */
         RecipientCountsOut: {
             /** Pending */
@@ -9401,6 +9452,24 @@ export interface components {
         /** RoleIn */
         RoleIn: {
             role: components["schemas"]["UserRole"];
+        };
+        /** SamplePoint */
+        SamplePoint: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Disk Percent */
+            disk_percent: number;
+            /** Mem Percent */
+            mem_percent: number | null;
+            /** Load Per Cpu */
+            load_per_cpu: number | null;
+            /** Db Bytes */
+            db_bytes: number | null;
+            /** Accounts Active */
+            accounts_active: number | null;
         };
         /** SavedImportIn */
         SavedImportIn: {
@@ -9628,6 +9697,42 @@ export interface components {
             failed: number;
             /** Skipped */
             skipped: number;
+        };
+        /** ServerOut */
+        ServerOut: {
+            /**
+             * Taken At
+             * Format: date-time
+             */
+            taken_at: string;
+            /** Verdict */
+            verdict: string;
+            /** Reasons */
+            reasons: components["schemas"]["ReasonOut"][];
+            disk: components["schemas"]["Usage"];
+            memory: components["schemas"]["Usage"] | null;
+            swap: components["schemas"]["Usage"] | null;
+            load: components["schemas"]["LoadOut"] | null;
+            /** Uptime Seconds */
+            uptime_seconds: number | null;
+            /** Database Bytes */
+            database_bytes: number | null;
+            /** Database Tables */
+            database_tables: components["schemas"]["TableSize"][];
+            /** Redis Bytes */
+            redis_bytes: number | null;
+            /** Accounts Total */
+            accounts_total: number;
+            /** Accounts Active */
+            accounts_active: number;
+            forecast: components["schemas"]["ForecastOut"] | null;
+            /** Samples Since */
+            samples_since: string | null;
+            /** Series */
+            series: components["schemas"]["SamplePoint"][];
+            thresholds: components["schemas"]["Thresholds"];
+            /** Alerts Enabled */
+            alerts_enabled: boolean;
         };
         /**
          * ServiceStatusOut
@@ -9906,6 +10011,13 @@ export interface components {
             /** Maintenance */
             maintenance: boolean;
         };
+        /** TableSize */
+        TableSize: {
+            /** Name */
+            name: string;
+            /** Bytes */
+            bytes: number;
+        };
         /** TargetIn */
         TargetIn: {
             /** Chat Id */
@@ -10148,6 +10260,25 @@ export interface components {
             /** Premium Emoji */
             premium_emoji?: boolean | null;
         };
+        /** Thresholds */
+        Thresholds: {
+            /** Disk Warn */
+            disk_warn: number;
+            /** Disk Critical */
+            disk_critical: number;
+            /** Memory Warn */
+            memory_warn: number;
+            /** Memory Critical */
+            memory_critical: number;
+            /** Load Warn */
+            load_warn: number;
+            /** Load Critical */
+            load_critical: number;
+            /** Forecast Warn Days */
+            forecast_warn_days: number;
+            /** Forecast Critical Days */
+            forecast_critical_days: number;
+        };
         /**
          * TokenResponse
          * @description The access token goes into `Authorization: Bearer`; the refresh token travels only in an httpOnly cookie.
@@ -10214,6 +10345,15 @@ export interface components {
             items: components["schemas"]["MediaOut"][];
             /** Failed */
             failed: components["schemas"]["UploadFailure"][];
+        };
+        /** Usage */
+        Usage: {
+            /** Total */
+            total: number;
+            /** Used */
+            used: number;
+            /** Percent */
+            percent: number;
         };
         /** UsageByDay */
         UsageByDay: {
@@ -15447,6 +15587,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    server_status: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

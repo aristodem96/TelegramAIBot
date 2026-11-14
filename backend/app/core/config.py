@@ -81,6 +81,16 @@ class Settings(BaseSettings):
     monitor_backup_marker: str = "/backups/last_success"
     monitor_disk_max_percent: int = Field(default=90, ge=50, le=99)
     monitor_repeat_hours: int = Field(default=6, ge=1)  # a problem that stays is mentioned again this often
+    # Capacity (owner's "when to expand the server"): above the first number the owner is told it is time to plan an
+    # upgrade, above the second the situation is urgent (the disk's urgent line is `monitor_disk_max_percent`).
+    monitor_disk_warn_percent: int = Field(default=80, ge=30, le=99)
+    monitor_memory_warn_percent: int = Field(default=80, ge=30, le=99)  # memory in use
+    monitor_memory_max_percent: int = Field(default=92, ge=50, le=100)
+    monitor_load_warn: float = Field(default=1.0, gt=0)  # load over 15 minutes per CPU core
+    monitor_load_max: float = Field(default=2.0, gt=0)
+    monitor_forecast_warn_days: int = Field(default=30, ge=1)  # the disk fills up in fewer days than this
+    monitor_forecast_max_days: int = Field(default=10, ge=1)
+    monitor_sample_minutes: int = Field(default=5, ge=1)  # how often the load is recorded for the trend
 
     # Suggest excluding a chat from an account's sending pool after this many errors in a row.
     exclusion_suggest_threshold: int = Field(default=3, ge=1)

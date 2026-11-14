@@ -7651,6 +7651,88 @@
         }
       }
     },
+    "/api/v1/admin/server": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Server Status",
+        "description": "The state now, the trend over `days` days and the verdict. 403 for an admin who is not the owner.",
+        "operationId": "server_status",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 35,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -32533,6 +32615,31 @@
         ],
         "title": "FolderRef"
       },
+      "ForecastOut": {
+        "properties": {
+          "bytes_per_day": {
+            "type": "number",
+            "title": "Bytes Per Day"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bytes_per_day",
+          "days_left"
+        ],
+        "title": "ForecastOut"
+      },
       "GenerateIn": {
         "properties": {
           "task": {
@@ -34297,6 +34404,39 @@
         },
         "type": "object",
         "title": "LinkUpdate"
+      },
+      "LoadOut": {
+        "properties": {
+          "load1": {
+            "type": "number",
+            "title": "Load1"
+          },
+          "load5": {
+            "type": "number",
+            "title": "Load5"
+          },
+          "load15": {
+            "type": "number",
+            "title": "Load15"
+          },
+          "cpus": {
+            "type": "integer",
+            "title": "Cpus"
+          },
+          "per_cpu": {
+            "type": "number",
+            "title": "Per Cpu"
+          }
+        },
+        "type": "object",
+        "required": [
+          "load1",
+          "load5",
+          "load15",
+          "cpus",
+          "per_cpu"
+        ],
+        "title": "LoadOut"
       },
       "LocalizedText": {
         "properties": {
@@ -39188,6 +39328,34 @@
         ],
         "title": "ReasonIn"
       },
+      "ReasonOut": {
+        "properties": {
+          "metric": {
+            "type": "string",
+            "title": "Metric"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "limit": {
+            "type": "number",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metric",
+          "level",
+          "value",
+          "limit"
+        ],
+        "title": "ReasonOut"
+      },
       "RecipientCountsOut": {
         "properties": {
           "pending": {
@@ -39596,6 +39764,73 @@
           "role"
         ],
         "title": "RoleIn"
+      },
+      "SamplePoint": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "disk_percent": {
+            "type": "number",
+            "title": "Disk Percent"
+          },
+          "mem_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mem Percent"
+          },
+          "load_per_cpu": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Per Cpu"
+          },
+          "db_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Db Bytes"
+          },
+          "accounts_active": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accounts Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "disk_percent",
+          "mem_percent",
+          "load_per_cpu",
+          "db_bytes",
+          "accounts_active"
+        ],
+        "title": "SamplePoint"
       },
       "SavedImportIn": {
         "properties": {
@@ -40232,6 +40467,165 @@
           "skipped"
         ],
         "title": "SeriesPoint"
+      },
+      "ServerOut": {
+        "properties": {
+          "taken_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Taken At"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonOut"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime Seconds"
+          },
+          "database_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Bytes"
+          },
+          "database_tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableSize"
+            },
+            "type": "array",
+            "title": "Database Tables"
+          },
+          "redis_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redis Bytes"
+          },
+          "accounts_total": {
+            "type": "integer",
+            "title": "Accounts Total"
+          },
+          "accounts_active": {
+            "type": "integer",
+            "title": "Accounts Active"
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "samples_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samples Since"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SamplePoint"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/Thresholds"
+          },
+          "alerts_enabled": {
+            "type": "boolean",
+            "title": "Alerts Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "taken_at",
+          "verdict",
+          "reasons",
+          "disk",
+          "memory",
+          "swap",
+          "load",
+          "uptime_seconds",
+          "database_bytes",
+          "database_tables",
+          "redis_bytes",
+          "accounts_total",
+          "accounts_active",
+          "forecast",
+          "samples_since",
+          "series",
+          "thresholds",
+          "alerts_enabled"
+        ],
+        "title": "ServerOut"
       },
       "ServiceStatusOut": {
         "properties": {
@@ -41052,6 +41446,24 @@
         ],
         "title": "SystemStats"
       },
+      "TableSize": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "title": "TableSize"
+      },
       "TargetIn": {
         "properties": {
           "chat_id": {
@@ -41701,6 +42113,54 @@
         "title": "TemplateUpdate",
         "description": "Only the fields that are sent change; `brand: null` clears the brand description."
       },
+      "Thresholds": {
+        "properties": {
+          "disk_warn": {
+            "type": "integer",
+            "title": "Disk Warn"
+          },
+          "disk_critical": {
+            "type": "integer",
+            "title": "Disk Critical"
+          },
+          "memory_warn": {
+            "type": "integer",
+            "title": "Memory Warn"
+          },
+          "memory_critical": {
+            "type": "integer",
+            "title": "Memory Critical"
+          },
+          "load_warn": {
+            "type": "number",
+            "title": "Load Warn"
+          },
+          "load_critical": {
+            "type": "number",
+            "title": "Load Critical"
+          },
+          "forecast_warn_days": {
+            "type": "integer",
+            "title": "Forecast Warn Days"
+          },
+          "forecast_critical_days": {
+            "type": "integer",
+            "title": "Forecast Critical Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disk_warn",
+          "disk_critical",
+          "memory_warn",
+          "memory_critical",
+          "load_warn",
+          "load_critical",
+          "forecast_warn_days",
+          "forecast_critical_days"
+        ],
+        "title": "Thresholds"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -41846,6 +42306,29 @@
         ],
         "title": "UploadResult",
         "description": "Files that were stored (a file the user already has comes back as the existing one) and files that were not."
+      },
+      "Usage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "used",
+          "percent"
+        ],
+        "title": "Usage"
       },
       "UsageByDay": {
         "properties": {

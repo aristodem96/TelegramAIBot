@@ -629,3 +629,16 @@ export function useDeleteLink() {
     onSuccess: () => client.invalidateQueries({ queryKey: LINKS }),
   })
 }
+
+// ---- the server: how loaded it is and when to expand it (owner, ADR-047) ----
+
+export type ServerStatus = components['schemas']['ServerOut']
+
+export function useServer(days: number) {
+  return useQuery({
+    queryKey: ['admin', 'server', days],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/server', { params: { query: { days } } })),
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}

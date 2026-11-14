@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import Publication
 from app.models.enums import PublicationStatus
+from app.services import server_stats
 
 log = logging.getLogger("monitor")
 
@@ -105,6 +106,46 @@ def check_disk(path: str = "/") -> Result:
     )
 
 
+def describe(reason: server_stats.Reason) -> str:
+    """One reason in words, for the alert (and the same wording is what the owner sees in the panel)."""
+    v = reason.value
+    return {
+        "disk": f"the disk is {v:.0f}% full",
+        "memory": f"memory is {v:.0f}% in use",
+        "swap": f"swap is {v:.0f}% in use (the memory is already short)",
+        "load": f"the CPU load is {v:.1f} per core over 15 minutes",
+        "forecast": f"at the current growth the disk fills up in about {v:.0f} days",
+    }[reason.metric]
+
+
+async def check_capacity(redis: Any) -> list[Result]:
+    """Memory and CPU load (urgent lines) and the verdict "it is time to expand the server" (the earlier, calmer line).
+    The disk's urgent line is `check_disk`. A server that cannot be read is not reported as full."""
+    try:
+        async with SessionFactory() as db:
+            snap = await server_stats.full_snapshot(db, redis)
+            forecast = await server_stats.forecast_for(db)
+    except Exception as exc:  # noqa: BLE001
+        log.info("capacity not read: %s", type(exc).__name__)
+        return []
+    reasons = server_stats.assess(snap, forecast)
+
+    def urgent(*metrics: str) -> list[server_stats.Reason]:
+        return [r for r in reasons if r.metric in metrics and r.level == "critical"]
+
+    memory, load = urgent("memory", "swap"), urgent("load")
+    results = [
+        Result("memory", not memory, "; ".join(describe(r) for r in memory)),
+        Result("load", not load, "; ".join(describe(r) for r in load)),
+    ]
+    if reasons:
+        what = "; ".join(describe(r) for r in reasons)
+        results.append(Result("capacity", False, f"time to plan a bigger server: {what}"))
+    else:
+        results.append(Result("capacity", True))
+    return results
+
+
 async def run_checks(redis: Any, http: httpx.AsyncClient) -> list[Result]:
     return [
         await check_api(http),
@@ -113,6 +154,7 @@ async def run_checks(redis: Any, http: httpx.AsyncClient) -> list[Result]:
         *await check_overdue(),
         check_backup(),
         check_disk(),
+        *await check_capacity(redis),
     ]
 
 
@@ -127,6 +169,9 @@ TITLES = {
     "database": "Database",
     "backup": "Backup",
     "disk": "Disk",
+    "memory": "Memory",
+    "load": "CPU load",
+    "capacity": "Server capacity",
 }
 
 
@@ -181,6 +226,10 @@ def telegram_sender(http: httpx.AsyncClient) -> Sender | None:
 
 
 async def tick(redis: Any, http: httpx.AsyncClient, send: Sender | None) -> list[str]:
+    try:
+        await server_stats.sample_if_due(redis, SessionFactory)  # the trend behind the owner's "Server" tab
+    except Exception as exc:  # noqa: BLE001 - a missed sample is not an incident
+        log.info("server sample not recorded: %s", type(exc).__name__)
     results = await run_checks(redis, http)
     texts = await alerts_for(redis, results)
     for text in texts:

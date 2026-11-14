@@ -217,6 +217,12 @@ async def test_tick_sends_only_news(monkeypatch):
     monkeypatch.setattr(monitor, "check_overdue", fine)
     monkeypatch.setattr(monitor, "check_backup", lambda: Result("backup", True))
     monkeypatch.setattr(monitor, "check_disk", lambda: Result("disk", True))
+
+    async def calm(*a, **k):
+        return [Result("capacity", True)]
+
+    monkeypatch.setattr(monitor, "check_capacity", calm)
+    monkeypatch.setattr(monitor.server_stats, "sample_if_due", calm)
     http = client(lambda r: httpx.Response(200))
     first = await monitor.tick(redis, http, send)
     assert first == ["🔴 Worker: the worker has not reported for a while"] and sent == first

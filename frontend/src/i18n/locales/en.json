@@ -2121,7 +2121,8 @@
       "overview": "Overview",
       "tasks": "Global tasks",
       "catalog": "Catalog",
-      "links": "Links"
+      "links": "Links",
+      "server": "Server"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -2808,6 +2809,63 @@
       "noVisits": "No visits yet.",
       "when": "When",
       "botBadge": "bot / preview"
+    },
+    "server": {
+      "intro": "How loaded the server is and when to expand it. The figures refresh every minute; the service records a snapshot every few minutes so the trend and the disk forecast are visible. When it is time to expand, the owner is told in Telegram.",
+      "verdict": {
+        "ok": "The server has headroom",
+        "warn": "Time to plan a bigger server",
+        "critical": "Urgent: the server is at its limit"
+      },
+      "okText": "Disk, memory and CPU are below the thresholds and the disk will not fill up soon.",
+      "level": {
+        "warn": "plan",
+        "critical": "urgent"
+      },
+      "reason": {
+        "disk": "The disk is {{value}}% full (threshold {{limit}}%)",
+        "memory": "Memory is {{value}}% in use (threshold {{limit}}%)",
+        "swap": "Swap is {{value}}% in use: memory is already short",
+        "load": "CPU load is {{value}} per core (threshold {{limit}})",
+        "forecast": "The disk fills up in about {{value}} days (threshold {{limit}})"
+      },
+      "advice": {
+        "disk": "Add disk space or clear what is not needed (old backups, logs, media).",
+        "memory": "Add memory.",
+        "load": "Add CPU cores or move the worker to a separate server."
+      },
+      "disk": "Disk",
+      "memory": "Memory",
+      "cpu": "CPU",
+      "database": "Database",
+      "load": "Load",
+      "diskLine": "{{free}} free of {{total}} ({{percent}}% used)",
+      "memoryLine": "{{used}} used of {{total}} ({{percent}}%)",
+      "swapLine": "Swap: {{used}} of {{total}}",
+      "loadLine": "{{perCpu}} per core ({{cpus}} cores)",
+      "loadAverages": "Over 1 / 5 / 15 min: {{a}} / {{b}} / {{c}}. About 1.0 per core means the cores are busy all the time.",
+      "accounts": "Serves accounts: {{active}} of {{total}}",
+      "uptime": "Up without a reboot: {{days}} days",
+      "updated": "Updated {{when}}",
+      "noHost": "Not available: the server is not Linux.",
+      "noData": "no data yet",
+      "forecastNone": "A forecast appears once a few hours of history have gathered.",
+      "forecastFlat": "The disk is not growing: filling up is no threat.",
+      "forecastDays": "At the current growth (≈{{perDay}} a day) the disk fills up in about {{days}} days.",
+      "trendTitle": "Trend",
+      "trendHint": "History since {{since}}. Dashed: orange is the “plan” threshold, red is “urgent”.",
+      "trendEmpty": "No snapshots yet: the first ones appear a few minutes after the monitor starts.",
+      "period": "Period",
+      "days": "{{count}} d",
+      "alertsTitle": "Alerts to the owner",
+      "alertsOn": "Telegram alerts are on",
+      "alertsOff": "Telegram alerts are not set up",
+      "alertsOnText": "When a figure crosses a threshold, the bot writes to you in Telegram; it reminds you every few hours while the problem stays and tells you when it is fixed.",
+      "alertsOffText": "To get alerts set ALERT_BOT_TOKEN and ALERT_CHAT_ID on the server (a bot and your chat). Without them they only go to the monitor’s log.",
+      "thresholdDisk": "Disk: plan from {{warn}}%, urgent from {{critical}}%",
+      "thresholdMemory": "Memory: plan from {{warn}}%, urgent from {{critical}}%",
+      "thresholdLoad": "CPU (15 min per core): plan from {{warn}}, urgent from {{critical}}",
+      "thresholdForecast": "Disk forecast: plan when fewer than {{warn}} days are left, urgent below {{critical}} days"
     }
   },
   "service": {

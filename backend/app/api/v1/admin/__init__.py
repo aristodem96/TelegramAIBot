@@ -11,6 +11,7 @@ from app.api.v1.admin import (
     content,
     links,
     owner_tasks,
+    server,
     settings,
     stats,
     stopwords,
@@ -33,3 +34,4 @@ router.include_router(stats.router)
 router.include_router(owner_tasks.router)
 router.include_router(catalog.router)
 router.include_router(links.router)
+router.include_router(server.router)
