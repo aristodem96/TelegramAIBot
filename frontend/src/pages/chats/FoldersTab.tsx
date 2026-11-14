@@ -1,0 +1,222 @@
+import { ChevronDown, ChevronRight, FolderOpen, Loader2, LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+
+import { errorMessage } from '@/api/errors'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Select } from '@/components/ui/select'
+import { useAccounts } from '@/pages/accounts/queries'
+import { accountTitle } from '@/pages/accounts/state'
+
+import { LeaveDialog } from './LeaveDialog'
+import { LeaveFolderDialog } from './LeaveFolderDialog'
+import { useFolders, type Folder } from './queries'
+
+const REFRESH_MS = 15_000
+const FAST_REFRESH_MS = 3_000 // leaving runs in the background: the list refreshes quickly for a while
+const FAST_FOR_MS = 60_000
+
+type Pair = { account_id: number; chat_id: number }
+type Result = { done: unknown[]; skipped: { code: string }[] }
+
+function FolderCard({
+  folder,
+  selected,
+  onToggle,
+  onLeaveFolder,
+  onLeaveGroup,
+}: {
+  folder: Folder
+  selected: boolean
+  onToggle: () => void
+  onLeaveFolder: () => void
+  onLeaveGroup: (pair: Pair) => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  return (
+    <Card className={`flex flex-col gap-3 p-4 ${selected ? 'bg-accent/50' : ''}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Checkbox aria-label={folder.title} checked={selected} onChange={onToggle} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-1.5 font-medium">
+            <span className="truncate">
+              {folder.emoticon ? `${folder.emoticon} ` : ''}
+              {folder.title}
+            </span>
+            <Badge variant={folder.is_chatlist ? 'default' : 'muted'}>
+              {t(folder.is_chatlist ? 'chats.folderTab.shared' : 'chats.folderTab.regular')}
+            </Badge>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <Link to={`/accounts/${folder.account_id}`} className="hover:underline">
+              {folder.account_name}
+            </Link>
+            {' · '}
+            {t('chats.folderTab.counts', { count: folder.chats_count, members: folder.members_count })}
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown /> : <ChevronRight />}
+          {t(open ? 'chats.folderTab.hideChats' : 'chats.folderTab.showChats')}
+        </Button>
+        <Button variant="outline" size="sm" onClick={onLeaveFolder}>
+          <LogOut />
+          {t('chats.folderTab.leave')}
+        </Button>
+      </div>
+      {open &&
+        (folder.chats.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('chats.folderTab.noChats')}</p>
+        ) : (
+          <ul className="divide-y rounded-md border text-sm">
+            {folder.chats.map((c) => (
+              <li key={c.chat_id} className="flex items-center gap-2 p-2">
+                <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                <Badge variant="muted">{t(`chatType.${c.type}`)}</Badge>
+                {c.is_member ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${t('chats.folderTab.leaveGroup')}: ${c.title}`}
+                    onClick={() => onLeaveGroup({ account_id: folder.account_id, chat_id: c.chat_id })}
+                  >
+                    <LogOut />
+                    {t('chats.folderTab.leaveGroup')}
+                  </Button>
+                ) : (
+                  <Badge variant="warning">{t('chats.folderTab.left')}</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </Card>
+  )
+}
+
+/** The "Folders" tab (ADR-041): folders of the user's accounts with their groups; leave a folder (with or without its
+ * groups) or a single group of it. */
+export function FoldersTab() {
+  const { t } = useTranslation()
+  const [account, setAccount] = useState('')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [leavingFolders, setLeavingFolders] = useState<Folder[] | null>(null)
+  const [leavingGroups, setLeavingGroups] = useState<Pair[] | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [fastUntil, setFastUntil] = useState(0)
+
+  const accounts = useAccounts({ limit: 200, offset: 0 }, false)
+  const list = useFolders(account ? [Number(account)] : [], fastUntil > Date.now() ? FAST_REFRESH_MS : REFRESH_MS)
+  const folders = list.data ?? []
+  const chosen = folders.filter((f) => selected.has(f.id))
+
+  function toggle(id: number) {
+    const next = new Set(selected)
+    if (!next.delete(id)) next.add(id)
+    setSelected(next)
+  }
+
+  function started(text: string) {
+    setNotice(text)
+    setSelected(new Set())
+    setFastUntil(Date.now() + FAST_FOR_MS)
+  }
+
+  const skipped = (r: Result) =>
+    r.skipped.length ? ` — ${[...new Set(r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })))].join('; ')}` : ''
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          className="sm:w-64"
+          aria-label={t('chats.folderTab.account')}
+          value={account}
+          onChange={(e) => {
+            setAccount(e.target.value)
+            setSelected(new Set())
+          }}
+        >
+          <option value="">{t('chats.folderTab.anyAccount')}</option>
+          {accounts.data?.items.map((a) => (
+            <option key={a.id} value={a.id}>
+              {accountTitle(a)}
+            </option>
+          ))}
+        </Select>
+        {folders.length > 0 && (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              aria-label={t('chats.folderTab.selectAll')}
+              checked={chosen.length === folders.length}
+              onChange={(e) => setSelected(e.target.checked ? new Set(folders.map((f) => f.id)) : new Set())}
+            />
+            {t('chats.folderTab.selectAll')}
+          </label>
+        )}
+        {chosen.length > 0 && (
+          <Button variant="destructive" size="sm" onClick={() => setLeavingFolders(chosen)}>
+            <LogOut />
+            {t('chats.folderTab.leave')} ({chosen.length})
+          </Button>
+        )}
+      </div>
+
+      {notice && (
+        <p role="status" className="text-sm text-primary">
+          {notice}
+        </p>
+      )}
+      {list.error && <Alert>{errorMessage(t, list.error)}</Alert>}
+
+      {list.isPending ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Loader2 className="size-4 animate-spin" />
+          {t('common.loading')}
+        </div>
+      ) : folders.length === 0 ? (
+        <Card className="flex flex-col items-center gap-3 p-10 text-center">
+          <FolderOpen className="size-8 text-muted-foreground" aria-hidden />
+          <p className="font-medium">{t('chats.folderTab.empty')}</p>
+          <p className="text-sm text-muted-foreground">{t('chats.folderTab.emptyHint')}</p>
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {folders.map((f) => (
+            <FolderCard
+              key={f.id}
+              folder={f}
+              selected={selected.has(f.id)}
+              onToggle={() => toggle(f.id)}
+              onLeaveFolder={() => setLeavingFolders([f])}
+              onLeaveGroup={(pair) => setLeavingGroups([pair])}
+            />
+          ))}
+        </div>
+      )}
+
+      {leavingFolders && (
+        <LeaveFolderDialog
+          open
+          folders={leavingFolders}
+          onOpenChange={(o) => !o && setLeavingFolders(null)}
+          onDone={(r) => started(t('chats.folderTab.started', { count: r.done.length }) + skipped(r))}
+        />
+      )}
+      {leavingGroups && (
+        <LeaveDialog
+          open
+          items={leavingGroups}
+          onOpenChange={(o) => !o && setLeavingGroups(null)}
+          onDone={(r) => started(t('chats.done.leave', { count: r.done.length }) + skipped(r))}
+        />
+      )}
+    </div>
+  )
+}

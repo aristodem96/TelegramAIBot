@@ -93,14 +93,27 @@ async def leave_chat(
         if not auto_leave_due(link, chat):
             return LeaveResult("skipped", "NOT_DUE")
     left = await leave(client, chat, link)
-    now = datetime.now(UTC)
+    mark_left(db, account, chat, link, reason=reason, actor_user_id=actor_user_id, auto=auto)
+    await db.commit()
+    return LeaveResult("left" if left else "already_out", reason)
+
+
+def mark_left(
+    db: AsyncSession,
+    account: TgAccount,
+    chat: Chat,
+    link: AccountChat,
+    *,
+    reason: str,
+    actor_user_id: int | None,
+    auto: bool = False,
+) -> None:
+    """Record that the account left the chat (not a member, excluded from sending; event + audit). Caller commits."""
     link.is_member = False
     link.is_excluded = True
     link.excluded_reason = f"left: {reason}"
-    link.excluded_at = now
+    link.excluded_at = datetime.now(UTC)
     account_event(db, account.id, AccountEventType.CHAT_LEFT, chat_id=chat.id, title=chat.title, reason=reason,
                   auto=auto)  # fmt: skip
     audit(db, actor_user_id, "chat.leave", "account_chat", link.id, account_id=account.id, chat_id=chat.id,
           reason=reason, auto=auto)  # fmt: skip
-    await db.commit()
-    return LeaveResult("left" if left else "already_out", reason)

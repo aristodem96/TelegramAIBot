@@ -526,6 +526,35 @@
         "NOT_FOUND": "chat not found",
         "CHANNELPRIVATE": "the account lost access"
       }
+    },
+    "tabs": {
+      "groups": "Groups",
+      "folders": "Folders"
+    },
+    "sections": "Chats and groups sections",
+    "folderTab": {
+      "empty": "No folders yet",
+      "emptyHint": "Folders appear after the account syncs, and after joining by a folder link.",
+      "shared": "Shared",
+      "regular": "Regular",
+      "counts": "Groups in the folder: {{count}}, the account is in {{members}}",
+      "showChats": "Show groups",
+      "hideChats": "Hide groups",
+      "noChats": "The folder has no groups known to the service",
+      "leave": "Leave the folder",
+      "leaveGroup": "Leave the group",
+      "left": "Left",
+      "title": "Leave {{count}} folder(s)?",
+      "optAll": "Leave the folder and all its groups",
+      "optAllHint": "The account leaves {{count}} group(s). They are excluded from sending.",
+      "optFolder": "Only remove the folder",
+      "optFolderHint": "The account stays in all the groups, only the folder goes away.",
+      "description": "The folder is removed from the account in Telegram. The account can come back only by joining with a link again. Groups are left one after another, with pauses.",
+      "confirm": "Leave",
+      "account": "Account",
+      "anyAccount": "All accounts",
+      "started": "Leaving folders started: {{count}}",
+      "selectAll": "Select all folders"
     }
   },
   "joining": {

@@ -11,6 +11,7 @@ export type ChatGroup = Schemas['ChatGroupOut']
 export type ChatAccount = Schemas['ChatAccountOut']
 export type ActivityCheck = Schemas['ActivityCheckOut']
 export type ActivityFilter = 'alive' | 'quiet' | 'dead' | 'unchecked'
+export type Folder = Schemas['FolderOut']
 export type ChatActionKind = Schemas['ChatActionRequest']['action']
 export type ChatState = 'active' | 'excluded' | 'problem' | 'left'
 
@@ -37,11 +38,22 @@ export function useChats(filters: ChatFilters, fast: boolean) {
   })
 }
 
-export function useFolders(accountIds: number[]) {
+/** `refetchMs`: the "Folders" tab keeps the list fresh (leaving runs in the background); the filter does not need it. */
+export function useFolders(accountIds: number[], refetchMs: number | false = false) {
   return useQuery({
     queryKey: [...KEY, 'folders', accountIds],
     queryFn: async () =>
       unwrap(await api.GET('/api/v1/chats/folders', { params: { query: { account_id: accountIds } } })),
+    refetchInterval: refetchMs,
+  })
+}
+
+export function useLeaveFolders() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['FolderLeaveRequest']) =>
+      unwrap(await api.POST('/api/v1/chats/folders/leave', { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
   })
 }
 

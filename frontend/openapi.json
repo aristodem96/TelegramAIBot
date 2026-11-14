@@ -14680,7 +14680,7 @@
           "chats"
         ],
         "summary": "List Folders",
-        "description": "Telegram folders of the user's accounts (for the folder filter).",
+        "description": "Telegram folders of the user's accounts, with their chats (the folder filter and the \"Folders\" tab).",
         "operationId": "list_folders",
         "security": [
           {
@@ -14764,6 +14764,83 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/chats/folders/leave": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Leave Folders",
+        "description": "Leave folders of the user's accounts (ADR-041): the folder and, by choice, its groups. Runs in the background.",
+        "operationId": "leave_folders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderLeaveResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/chats/actions": {
@@ -29246,6 +29323,100 @@
         ],
         "title": "FloodStats"
       },
+      "FolderChatOut": {
+        "properties": {
+          "chat_id": {
+            "type": "integer",
+            "title": "Chat Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ChatType"
+          },
+          "is_member": {
+            "type": "boolean",
+            "title": "Is Member"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chat_id",
+          "title",
+          "type",
+          "is_member"
+        ],
+        "title": "FolderChatOut"
+      },
+      "FolderLeaveRequest": {
+        "properties": {
+          "folder_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Folder Ids"
+          },
+          "leave_chats": {
+            "type": "boolean",
+            "title": "Leave Chats",
+            "description": "also leave the groups of the folder; false = only the folder",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_ids"
+        ],
+        "title": "FolderLeaveRequest"
+      },
+      "FolderLeaveResult": {
+        "properties": {
+          "done": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Done"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/FolderLeaveSkipped"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "title": "FolderLeaveResult",
+        "description": "`done` = queued; the work runs in the background (one account does it group after group)."
+      },
+      "FolderLeaveSkipped": {
+        "properties": {
+          "folder_id": {
+            "type": "integer",
+            "title": "Folder Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_id",
+          "code"
+        ],
+        "title": "FolderLeaveSkipped"
+      },
       "FolderOut": {
         "properties": {
           "id": {
@@ -29255,6 +29426,10 @@
           "account_id": {
             "type": "integer",
             "title": "Account Id"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name"
           },
           "title": {
             "type": "string",
@@ -29279,6 +29454,17 @@
             "type": "integer",
             "title": "Chats Count"
           },
+          "members_count": {
+            "type": "integer",
+            "title": "Members Count"
+          },
+          "chats": {
+            "items": {
+              "$ref": "#/components/schemas/FolderChatOut"
+            },
+            "type": "array",
+            "title": "Chats"
+          },
           "synced_at": {
             "anyOf": [
               {
@@ -29296,10 +29482,13 @@
         "required": [
           "id",
           "account_id",
+          "account_name",
           "title",
           "emoticon",
           "is_chatlist",
           "chats_count",
+          "members_count",
+          "chats",
           "synced_at"
         ],
         "title": "FolderOut",

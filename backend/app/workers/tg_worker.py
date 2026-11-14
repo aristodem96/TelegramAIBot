@@ -85,6 +85,8 @@ from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
+from app.services.telegram.errors import wait_seconds
+from app.services.telegram.folders import leave_folder as leave_folder_service
 from app.services.telegram.join_preview import PreviewStore, run_preview
 from app.services.telegram.joiner import (
     classify_join_error,
@@ -546,6 +548,24 @@ async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason:
         return f"{result.status} {result.reason or ''}".strip()
 
 
+async def leave_folder(ctx: dict[str, Any], account_id: int, folder_id: int, leave_chats: bool = True) -> str:
+    """Leave a folder of the account (ADR-041); a shared folder takes the account out of its groups in one request."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                result = await leave_folder_service(db, client, account, folder_id, leave_chats=leave_chats,
+                                                    actor_user_id=account.user_id)  # fmt: skip
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        return f"{result.status} {result.chats_left}".strip()
+
+
 async def profile_apply(ctx: dict[str, Any], item_id: int) -> str:
     """Apply one account's profile change of a bulk profile batch."""
     pool: ClientPool = ctx["pool"]
@@ -869,6 +889,7 @@ class WorkerSettings:
         spam_check,
         interaction_step,
         leave_chat,
+        leave_folder,
         campaign_ai_posts,
         profile_apply,
         account_import,

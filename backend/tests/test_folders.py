@@ -105,3 +105,104 @@ def test_different_accounts_get_different_offsets() -> None:
     synced = SimpleNamespace(chats_synced_at=NOW)
     offsets = {chats_mod.sync_due_at(SimpleNamespace(id=i, chats_synced_at=synced.chats_synced_at)) for i in range(10)}
     assert len(offsets) == 10
+
+
+async def _leave_world(db):
+    from app.models import AccountChat
+
+    user = User(email="leave@x.io")
+    db.add(user)
+    await db.flush()
+    account = TgAccount(user_id=user.id, tg_user_id=1, session_enc="x", status=AccountStatus.ACTIVE)
+    sg = Chat(tg_chat_id=-1000000000011, type=ChatType.SUPERGROUP, title="SG")
+    grp = Chat(tg_chat_id=-22, type=ChatType.GROUP, title="G")
+    nohash = Chat(tg_chat_id=-1000000000033, type=ChatType.SUPERGROUP, title="NoHash")
+    db.add_all([account, sg, grp, nohash])
+    await db.flush()
+    db.add_all(
+        [
+            AccountChat(account_id=account.id, chat_id=sg.id, access_hash=77, is_member=True),
+            AccountChat(account_id=account.id, chat_id=grp.id, is_member=True),
+            AccountChat(account_id=account.id, chat_id=nohash.id, is_member=True),
+        ]
+    )
+    return user, account, [sg, grp, nohash]
+
+
+class FakeClient:
+    def __init__(self, error=None):
+        self.requests, self.error = [], error
+
+    async def __call__(self, request):
+        self.requests.append(request)
+        if self.error:
+            raise self.error
+        return True
+
+
+async def test_leave_shared_folder_leaves_its_groups_and_forgets_it(db) -> None:
+    from sqlalchemy import select as sel
+
+    from app.models import AccountChat, AccountEvent, AuditLog
+    from app.services.telegram.folders import leave_folder
+
+    user, account, chats = await _leave_world(db)
+    folder = AccountFolder(account_id=account.id, tg_filter_id=3, title="Crypto", is_chatlist=True,
+                           chat_ids=[c.id for c in chats])  # fmt: skip
+    db.add(folder)
+    await db.commit()
+    tg = FakeClient()
+    result = await leave_folder(db, tg, account, folder.id, leave_chats=True, actor_user_id=user.id)
+    assert (result.status, result.chats_left, result.chats_without_peer) == ("left", 2, 1)
+    (request,) = tg.requests
+    assert request.chatlist.filter_id == 3
+    assert sorted(type(p).__name__ for p in request.peers) == ["InputPeerChannel", "InputPeerChat"]
+    links = {link.chat_id: link for link in await db.scalars(sel(AccountChat))}
+    assert not links[chats[0].id].is_member and links[chats[0].id].excluded_reason == "left: folder"
+    assert not links[chats[1].id].is_member
+    assert links[chats[2].id].is_member  # no access hash: stays, reported
+    assert await db.scalar(sel(AccountFolder)) is None
+    assert len((await db.scalars(sel(AccountEvent))).all()) == 2
+    assert (await db.scalar(sel(AuditLog).where(AuditLog.action == "folder.leave"))) is not None
+
+
+async def test_leave_shared_folder_only_keeps_groups(db) -> None:
+    from sqlalchemy import select as sel
+
+    from app.models import AccountChat
+    from app.services.telegram.folders import leave_folder
+
+    user, account, chats = await _leave_world(db)
+    folder = AccountFolder(account_id=account.id, tg_filter_id=3, title="Crypto", is_chatlist=True,
+                           chat_ids=[c.id for c in chats])  # fmt: skip
+    db.add(folder)
+    await db.commit()
+    tg = FakeClient()
+    result = await leave_folder(db, tg, account, folder.id, leave_chats=False, actor_user_id=user.id)
+    assert result.chats_left == 0 and tg.requests[0].peers == []
+    assert all(link.is_member for link in await db.scalars(sel(AccountChat)))
+    assert await db.scalar(sel(AccountFolder)) is None
+
+
+async def test_leave_regular_folder_deletes_it_and_tolerates_gone_folder(db) -> None:
+    from sqlalchemy import select as sel
+    from telethon import errors as tg_errors
+    from telethon.tl.functions.messages import UpdateDialogFilterRequest
+
+    from app.services.telegram.folders import leave_folder
+
+    user, account, chats = await _leave_world(db)
+    folder = AccountFolder(account_id=account.id, tg_filter_id=2, title="Work", chat_ids=[chats[0].id])
+    other = AccountFolder(account_id=account.id, tg_filter_id=4, title="Gone", chat_ids=[])
+    db.add_all([folder, other])
+    await db.commit()
+    tg = FakeClient()
+    result = await leave_folder(db, tg, account, folder.id, leave_chats=True, actor_user_id=user.id)
+    request = tg.requests[0]
+    assert isinstance(request, UpdateDialogFilterRequest) and request.id == 2 and request.filter is None
+    assert result.status == "left" and result.chats_left == 0  # its groups are left by separate jobs
+    gone = await leave_folder(
+        db, FakeClient(tg_errors.FilterIdInvalidError(None)), account, other.id, leave_chats=False, actor_user_id=1
+    )
+    assert gone.status == "already_gone"
+    assert (await db.scalars(sel(AccountFolder))).all() == []

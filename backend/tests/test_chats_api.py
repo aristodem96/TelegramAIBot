@@ -227,3 +227,60 @@ async def test_timezone_setting(world):
     assert (await w.c.get("/api/v1/me", headers=auth(w.a))).json()["timezone"] == "Europe/Kyiv"  # unchanged
     r = await w.c.patch("/api/v1/me", json={"timezone": ""}, headers=auth(w.a))
     assert r.status_code == 422  # empty is not a name
+
+
+async def test_folders_list_has_chats_and_membership(world):
+    w = world
+    (work,) = (await w.c.get("/api/v1/chats/folders", headers=auth(w.a))).json()
+    assert work["account_name"] == "Alice" and work["members_count"] == 2
+    assert [(c["title"], c["is_member"]) for c in work["chats"]] == [("Crypto Chat", True), ("News", True)]
+
+
+async def test_leave_regular_folder_with_groups_leaves_groups_then_deletes_folder(world):
+    w = world
+    folder = await w.db.scalar(select(AccountFolder).where(AccountFolder.account_id == w.a1.id))
+    r = await w.c.post("/api/v1/chats/folders/leave", json={"folder_ids": [folder.id]}, headers=auth(w.a))
+    assert r.json() == {"done": [folder.id], "skipped": []}
+    *leaves, last = w.pool.jobs
+    assert [(j[0], j[1]) for j in leaves] == [
+        ("leave_chat", (w.a1.id, w.g1.id, "folder")),
+        ("leave_chat", (w.a1.id, w.ch.id, "folder")),
+    ]
+    assert leaves[0][3] is None and leaves[1][3] > 0  # staggered
+    assert last[0] == "leave_folder" and last[1] == (w.a1.id, folder.id, True)
+    assert last[3] > leaves[1][3]  # the folder goes after its groups
+
+
+async def test_leave_folder_only_and_shared_folder_are_one_job(world):
+    w = world
+    regular = await w.db.scalar(select(AccountFolder).where(AccountFolder.account_id == w.a1.id))
+    shared = AccountFolder(account_id=w.a1.id, tg_filter_id=5, title="Shared", is_chatlist=True, chat_ids=[w.g2.id])
+    w.db.add(shared)
+    await w.db.commit()
+    body = {"folder_ids": [regular.id, shared.id], "leave_chats": False}
+    r = await w.c.post("/api/v1/chats/folders/leave", json=body, headers=auth(w.a))
+    assert r.json()["done"] == [regular.id, shared.id]
+    assert [(j[0], j[1]) for j in w.pool.jobs] == [
+        ("leave_folder", (w.a1.id, regular.id, False)),
+        ("leave_folder", (w.a1.id, shared.id, False)),
+    ]
+    w.pool.jobs.clear()
+    await w.c.post("/api/v1/chats/folders/leave", json={"folder_ids": [shared.id]}, headers=auth(w.a))
+    assert [(j[0], j[1]) for j in w.pool.jobs] == [("leave_folder", (w.a1.id, shared.id, True))]  # no per-group jobs
+
+
+async def test_leave_folder_of_other_user_or_dead_account_is_skipped(world):
+    w = world
+    theirs = await w.db.scalar(select(AccountFolder).where(AccountFolder.account_id == w.b1.id))
+    dead = AccountFolder(account_id=w.a2.id, tg_filter_id=7, title="Dead", chat_ids=[])
+    w.db.add(dead)
+    await w.db.commit()
+    r = await w.c.post("/api/v1/chats/folders/leave", json={"folder_ids": [theirs.id, dead.id]}, headers=auth(w.a))
+    assert r.json() == {
+        "done": [],
+        "skipped": [
+            {"folder_id": theirs.id, "code": "NOT_FOUND"},
+            {"folder_id": dead.id, "code": "ACCOUNT_NOT_ACTIVE"},
+        ],
+    }
+    assert w.pool.jobs == []

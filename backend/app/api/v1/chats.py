@@ -22,6 +22,10 @@ from app.schemas.chats import (
     ChatGroupOut,
     ChatLinkOut,
     ChatRef,
+    FolderChatOut,
+    FolderLeaveRequest,
+    FolderLeaveResult,
+    FolderLeaveSkipped,
     FolderOut,
     FolderRef,
 )
@@ -32,6 +36,7 @@ from app.services.telegram.rights import can_send_text
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
+FOLDER_DELETE_MARGIN_SECONDS = 20  # a regular folder is deleted after its groups were left
 LEAVE_STAGGER_SECONDS = 8  # between two groups left by one account: leaving in a burst invites FloodWait
 
 
@@ -330,27 +335,111 @@ async def get_activity_check(check_id: str, user: CurrentUser, redis: RedisDep) 
 async def list_folders(
     user: CurrentUser, db: Db, account_id: Annotated[list[int] | None, Query()] = None
 ) -> list[FolderOut]:
-    """Telegram folders of the user's accounts (for the folder filter)."""
+    """Telegram folders of the user's accounts, with their chats (the folder filter and the "Folders" tab)."""
     stmt = (
-        select(AccountFolder)
+        select(AccountFolder, TgAccount)
         .join(TgAccount, TgAccount.id == AccountFolder.account_id)
         .where(TgAccount.user_id == user.id)
         .order_by(AccountFolder.account_id, AccountFolder.id)
     )
     if account_id:
         stmt = stmt.where(AccountFolder.account_id.in_(account_id))
-    return [
-        FolderOut(
-            id=f.id,
-            account_id=f.account_id,
-            title=f.title,
-            emoticon=f.emoticon,
-            is_chatlist=f.is_chatlist,
-            chats_count=len(f.chat_ids or []),
-            synced_at=f.synced_at,
+    folders = list(await db.execute(stmt))
+    chat_ids = {cid for folder, _ in folders for cid in folder.chat_ids or []}
+    chats = {c.id: c for c in await db.scalars(select(Chat).where(Chat.id.in_(chat_ids)))} if chat_ids else {}
+    member = {
+        (a, c): m
+        for a, c, m in await db.execute(
+            select(AccountChat.account_id, AccountChat.chat_id, AccountChat.is_member).where(
+                AccountChat.account_id.in_({f.account_id for f, _ in folders}), AccountChat.chat_id.in_(chat_ids)
+            )
         )
-        for f in await db.scalars(stmt)
-    ]
+    }
+    out = []
+    for f, account in folders:
+        items = [
+            FolderChatOut(
+                chat_id=cid,
+                title=chats[cid].title,
+                type=chats[cid].type,
+                is_member=member.get((f.account_id, cid), False),
+            )
+            for cid in f.chat_ids or []
+            if cid in chats
+        ]
+        out.append(
+            FolderOut(
+                id=f.id,
+                account_id=f.account_id,
+                account_name=account_name(account),
+                title=f.title,
+                emoticon=f.emoticon,
+                is_chatlist=f.is_chatlist,
+                chats_count=len(items),
+                members_count=sum(i.is_member for i in items),
+                chats=sorted(items, key=lambda i: i.title.lower()),
+                synced_at=f.synced_at,
+            )
+        )
+    return out
+
+
+@router.post("/folders/leave")
+async def leave_folders(
+    body: FolderLeaveRequest, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> FolderLeaveResult:
+    """Leave folders of the user's accounts (ADR-041): the folder and, by choice, its groups. Runs in the background."""
+    folder_ids = list(dict.fromkeys(body.folder_ids))
+    rows = await db.execute(
+        select(AccountFolder, TgAccount)
+        .join(TgAccount, TgAccount.id == AccountFolder.account_id)
+        .where(TgAccount.user_id == user.id, AccountFolder.id.in_(folder_ids))
+    )
+    known = {f.id: (f, a) for f, a in rows}
+    result = FolderLeaveResult(done=[], skipped=[])
+    minute = int(time.time() // 60)
+    position: dict[int, int] = defaultdict(int)  # per account: groups left one after another
+    for folder_id in folder_ids:
+        entry = known.get(folder_id)
+        if entry is None:
+            result.skipped.append(FolderLeaveSkipped(folder_id=folder_id, code="NOT_FOUND"))
+            continue
+        folder, account = entry
+        if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            result.skipped.append(FolderLeaveSkipped(folder_id=folder_id, code="ACCOUNT_NOT_ACTIVE"))
+            continue
+        if body.leave_chats and not folder.is_chatlist:
+            # A regular folder has no "leave with groups" request: the groups go one by one, then the folder is deleted.
+            members = await db.scalars(
+                select(AccountChat.chat_id).where(
+                    AccountChat.account_id == account.id,
+                    AccountChat.is_member.is_(True),
+                    AccountChat.chat_id.in_(folder.chat_ids or []),
+                )
+            )
+            for chat_id in members:
+                await queue.enqueue(
+                    "leave_chat",
+                    account.id,
+                    chat_id,
+                    "folder",
+                    job_id=f"leave:{account.id}:{chat_id}:folder:{minute}",
+                    defer_by=position[account.id] * LEAVE_STAGGER_SECONDS or None,
+                )
+                position[account.id] += 1
+        delay = (
+            position[account.id] * LEAVE_STAGGER_SECONDS + FOLDER_DELETE_MARGIN_SECONDS if not folder.is_chatlist else 0
+        )
+        await queue.enqueue(
+            "leave_folder",
+            account.id,
+            folder.id,
+            body.leave_chats,
+            job_id=f"leave_folder:{folder.id}:{minute}",
+            defer_by=delay or None,
+        )
+        result.done.append(folder.id)
+    return result
 
 
 @router.post("/actions")

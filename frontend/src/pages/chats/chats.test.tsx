@@ -253,3 +253,92 @@ describe('chats page', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Background jobs')
   })
 })
+
+const folder = (over: Record<string, unknown> = {}) => ({
+  id: 7,
+  account_id: 1,
+  account_name: 'Alice',
+  title: 'Crypto',
+  emoticon: null,
+  is_chatlist: true,
+  chats_count: 2,
+  members_count: 1,
+  chats: [
+    { chat_id: 10, title: 'Crypto Chat', type: 'supergroup', is_member: true },
+    { chat_id: 11, title: 'Old Chat', type: 'group', is_member: false },
+  ],
+  synced_at: null,
+  ...over,
+})
+
+describe('folders tab', () => {
+  it('is a separate tab next to the groups', async () => {
+    mockApi(routes([chat()]))
+    renderApp(<ChatsPage />)
+    expect(screen.getByRole('link', { name: 'Folders' }).getAttribute('href')).toBe('/chats/folders')
+    expect(screen.getByRole('link', { name: 'Groups' }).getAttribute('href')).toBe('/chats')
+    expect((await screen.findAllByText('Crypto Chat')).length).toBeGreaterThan(0) // the groups tab is the default
+  })
+
+  it('shows the folders of the accounts with their groups', async () => {
+    mockApi(routes([], { 'GET /api/v1/chats/folders': () => json(200, [folder()]) }))
+    renderApp(<ChatsPage />, '/chats/folders')
+    expect(await screen.findByText('Crypto')).toBeTruthy()
+    expect(screen.getByText('Shared')).toBeTruthy()
+    expect(screen.getByText(/Groups in the folder: 2, the account is in 1/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Show groups' }))
+    expect(screen.getByText('Old Chat')).toBeTruthy()
+    expect(screen.getByText('Left')).toBeTruthy() // a group the account already left has no button
+    expect(screen.getAllByRole('button', { name: /Leave the group/ })).toHaveLength(1)
+  })
+
+  it('leaves a folder with its groups after the confirmation, or only the folder', async () => {
+    const calls = mockApi(
+      routes([], {
+        'GET /api/v1/chats/folders': () => json(200, [folder()]),
+        'POST /api/v1/chats/folders/leave': () => json(200, { done: [7], skipped: [] }),
+      }),
+    )
+    renderApp(<ChatsPage />, '/chats/folders')
+    await screen.findByText('Crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Leave the folder' }))
+    expect(calls.some((c) => c.method === 'POST')).toBe(false) // nothing happens before the confirmation
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/The account leaves 1 group/)).toBeTruthy()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText(/Leaving folders started: 1/)).toBeTruthy()
+    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({ folder_ids: [7], leave_chats: true })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave the folder' }))
+    const second = await screen.findByRole('dialog')
+    await userEvent.click(within(second).getByLabelText(/Only remove the folder/))
+    await userEvent.click(within(second).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
+    expect(await calls.filter((c) => c.method === 'POST')[1].json()).toEqual({ folder_ids: [7], leave_chats: false })
+  })
+
+  it('leaves one group of a folder', async () => {
+    const calls = mockApi(
+      routes([], {
+        'GET /api/v1/chats/folders': () => json(200, [folder()]),
+        'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [] }),
+      }),
+    )
+    renderApp(<ChatsPage />, '/chats/folders')
+    await screen.findByText('Crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Show groups' }))
+    await userEvent.click(screen.getByRole('button', { name: /Leave the group: Crypto Chat/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText(/Leaving started: 1/)).toBeTruthy()
+    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({
+      action: 'leave',
+      items: [{ account_id: 1, chat_id: 10 }],
+    })
+  })
+
+  it('says so when there are no folders', async () => {
+    mockApi(routes([]))
+    renderApp(<ChatsPage />, '/chats/folders')
+    expect(await screen.findByText('No folders yet')).toBeTruthy()
+  })
+})

@@ -12,16 +12,43 @@ class FolderRef(BaseModel):
     title: str
 
 
+class FolderChatOut(BaseModel):
+    chat_id: int  # internal id
+    title: str
+    type: ChatType
+    is_member: bool  # false = the account has left it already
+
+
 class FolderOut(ApiModel):
     """A Telegram folder of an account; `chats_count` = its chats the service knows (synced)."""
 
     id: int
     account_id: int
+    account_name: str
     title: str
     emoticon: str | None
     is_chatlist: bool  # added by an addlist link
     chats_count: int
+    members_count: int  # of them, the account is still in
+    chats: list[FolderChatOut]
     synced_at: datetime | None
+
+
+class FolderLeaveRequest(BaseModel):
+    folder_ids: list[int] = Field(min_length=1, max_length=100)
+    leave_chats: bool = Field(default=True, description="also leave the groups of the folder; false = only the folder")
+
+
+class FolderLeaveSkipped(BaseModel):
+    folder_id: int
+    code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE
+
+
+class FolderLeaveResult(BaseModel):
+    """`done` = queued; the work runs in the background (one account does it group after group)."""
+
+    done: list[int]
+    skipped: list[FolderLeaveSkipped]
 
 
 class ChatLinkOut(BaseModel):

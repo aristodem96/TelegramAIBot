@@ -114,6 +114,7 @@ export default function App() {
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="accounts/:id" element={<AccountPage />} />
             <Route path="chats" element={<ChatsPage />} />
+            <Route path="chats/folders" element={<ChatsPage />} />
             <Route path="joining" element={<JoiningPage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="posts" element={<PostsPage />} />

@@ -2684,11 +2684,31 @@ export interface paths {
         };
         /**
          * List Folders
-         * @description Telegram folders of the user's accounts (for the folder filter).
+         * @description Telegram folders of the user's accounts, with their chats (the folder filter and the "Folders" tab).
          */
         get: operations["list_folders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/folders/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave Folders
+         * @description Leave folders of the user's accounts (ADR-041): the folder and, by choice, its groups. Runs in the background.
+         */
+        post: operations["leave_folders"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6339,6 +6359,44 @@ export interface components {
             /** Last At */
             last_at: string | null;
         };
+        /** FolderChatOut */
+        FolderChatOut: {
+            /** Chat Id */
+            chat_id: number;
+            /** Title */
+            title: string;
+            type: components["schemas"]["ChatType"];
+            /** Is Member */
+            is_member: boolean;
+        };
+        /** FolderLeaveRequest */
+        FolderLeaveRequest: {
+            /** Folder Ids */
+            folder_ids: number[];
+            /**
+             * Leave Chats
+             * @description also leave the groups of the folder; false = only the folder
+             * @default true
+             */
+            leave_chats: boolean;
+        };
+        /**
+         * FolderLeaveResult
+         * @description `done` = queued; the work runs in the background (one account does it group after group).
+         */
+        FolderLeaveResult: {
+            /** Done */
+            done: number[];
+            /** Skipped */
+            skipped: components["schemas"]["FolderLeaveSkipped"][];
+        };
+        /** FolderLeaveSkipped */
+        FolderLeaveSkipped: {
+            /** Folder Id */
+            folder_id: number;
+            /** Code */
+            code: string;
+        };
         /**
          * FolderOut
          * @description A Telegram folder of an account; `chats_count` = its chats the service knows (synced).
@@ -6348,6 +6406,8 @@ export interface components {
             id: number;
             /** Account Id */
             account_id: number;
+            /** Account Name */
+            account_name: string;
             /** Title */
             title: string;
             /** Emoticon */
@@ -6356,6 +6416,10 @@ export interface components {
             is_chatlist: boolean;
             /** Chats Count */
             chats_count: number;
+            /** Members Count */
+            members_count: number;
+            /** Chats */
+            chats: components["schemas"]["FolderChatOut"][];
             /** Synced At */
             synced_at: string | null;
         };
@@ -18565,6 +18629,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FolderOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    leave_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderLeaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderLeaveResult"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
