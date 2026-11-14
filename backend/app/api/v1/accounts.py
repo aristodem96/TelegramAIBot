@@ -40,6 +40,7 @@ from app.services import events as event_service
 from app.services.auth import Throttle
 from app.services.billing.limits import check_limit
 from app.services.telegram import accounts as acc
+from app.services.telegram import backup_session
 from app.services.telegram import imports as import_service
 from app.services.telegram.accounts import AccountError
 from app.services.telegram.client import ProxyConfig, TelegramConfigError, decrypt_proxy, encrypt_proxy
@@ -53,6 +54,7 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 CountryParam = Annotated[str | None, Query(pattern="^([A-Za-z]{2}|none)$", description="ISO code or `none`")]
 
 LOGIN_STARTS_PER_HOUR = 10
+BACKUP_STAGGER_SECONDS = 20  # between two backup sessions made one after another
 LOG_OUT_MAX = 10  # deleting with a Telegram log-out connects to each account: keep the request short
 _PHONE = re.compile(r"^\+?\d{7,15}$")
 
@@ -74,6 +76,7 @@ def _to_out(account: TgAccount, chats_count: int) -> AccountOut:
             **{name: getattr(account, name) for name in AccountOut.model_fields if hasattr(account, name)},
             "has_own_api": account.api_id is not None and account.api_hash_enc is not None,
             "has_proxy": account.proxy_enc is not None,
+            "has_backup_session": account.backup_session_enc is not None,
             "chats_count": chats_count,
         }
     )
@@ -362,6 +365,40 @@ async def run_action(
                     await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
                 case "resume":
                     await acc.resume_account(db, account, user.id)
+                case "backup_create" | "backup_check" | "backup_remove" if not usable:
+                    result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
+                    continue
+                case "backup_create":
+                    if account.backup_session_enc and not body.replace:
+                        result.skipped.append(ActionSkipped(id=account_id, code="BACKUP_EXISTS"))
+                        continue
+                    # one account after another: every new session sends the owner a "new login" notice
+                    await queue.enqueue(
+                        "backup_session_create",
+                        account_id,
+                        body.replace,
+                        job_id=f"backup_create:{account_id}:manual:{minute}",
+                        defer_by=len(result.done) * BACKUP_STAGGER_SECONDS or None,
+                    )
+                case "backup_check":
+                    if not account.backup_session_enc:
+                        result.skipped.append(ActionSkipped(id=account_id, code="NO_BACKUP"))
+                        continue
+                    await queue.enqueue(
+                        "backup_session_check", account_id, job_id=f"backup_check:{account_id}:manual:{minute}"
+                    )
+                case "backup_remove":
+                    if not account.backup_session_enc:
+                        result.skipped.append(ActionSkipped(id=account_id, code="NO_BACKUP"))
+                        continue
+                    auth_hash = account.backup_auth_hash
+                    backup_session.clear_backup(account)
+                    event_service.account_event(db, account.id, AccountEventType.BACKUP_REMOVED)
+                    await db.commit()
+                    if auth_hash:  # end it in Telegram too, from the main session
+                        await queue.enqueue(
+                            "backup_session_drop", account_id, auth_hash, job_id=f"backup_drop:{account_id}:{minute}"
+                        )
                 case "delete":
                     await acc.disconnect_account(db, account, user.id, log_out=body.log_out)
         except AccountError as exc:  # raised before anything changed, earlier accounts of the loop stay

@@ -50,6 +50,13 @@ class TgAccount(TimestampMixin, Base):
     api_hash_enc: Mapped[str | None] = mapped_column(Text)
     session_enc: Mapped[str] = mapped_column(Text)
     proxy_enc: Mapped[str | None] = mapped_column(Text)  # JSON: {type, host, port, username, password, secret}
+    # ADR-043: a second session of the same account (its own auth key), used when the main one dies.
+    backup_session_enc: Mapped[str | None] = mapped_column(Text)
+    backup_auth_hash: Mapped[int | None] = mapped_column(BigInteger)  # Telegram's hash of that authorization
+    backup_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    backup_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    backup_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    backup_error: Mapped[str | None] = mapped_column(String(64))  # why the last attempt failed / the backup was lost
     # Client identity sent on connect: {device_model, system_version, app_version, lang_code, system_lang_code}.
     # Taken from the session's .json when imported with it; NULL -> Telethon defaults.
     device: Mapped[dict[str, Any] | None] = mapped_column(JSON)

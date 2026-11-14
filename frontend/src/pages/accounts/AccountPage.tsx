@@ -23,6 +23,7 @@ import { PremiumTerm } from './PremiumTerm'
 import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type AccountDetail } from './state'
+import { BackupSessionCard } from './BackupSessionCard'
 import { TelegramAccessCard } from './TelegramAccessCard'
 
 type EventType = components['schemas']['AccountEventType']
@@ -33,6 +34,10 @@ const EVENT_TYPES: EventType[] = [
   'premium_changed',
   'flood_wait',
   'chats_synced',
+  'backup_created',
+  'backup_lost',
+  'backup_removed',
+  'session_failover',
   'profile_changed',
   'chat_left',
   'spam_check',
@@ -215,7 +220,7 @@ export function AccountPage() {
   function run(kind: ActionKind) {
     setNotice(null)
     action.mutate(
-      { action: kind, ids: [id], log_out: false },
+      { action: kind, ids: [id], log_out: false, replace: false },
       {
         onSuccess: (r) =>
           setNotice(
@@ -363,6 +368,7 @@ export function AccountPage() {
           <ChatsList accountId={a.id} />
         </CardContent>
       </Card>
+      <BackupSessionCard account={a} />
       <TelegramAccessCard accountId={a.id} />
       <AccountProfileCard accountId={a.id} />
       <AccountPersonaCard accountId={a.id} />

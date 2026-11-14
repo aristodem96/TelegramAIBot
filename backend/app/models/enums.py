@@ -86,6 +86,10 @@ class AccountEventType(StrEnum):
     INTERACTION = "interaction"  # account interaction session: {group, pairs, messages, reactions, views, tokens}
     SESSION_RESET = "session_reset"  # another session of the account was ended from the panel: {device, app, place}
     PREMIUM_TERM = "premium_term"  # the user gave the end of Premium: {until}
+    BACKUP_CREATED = "backup_created"  # a backup session was made: {confirmed}
+    BACKUP_LOST = "backup_lost"  # the backup session is gone (ended in Telegram, dead): {reason}
+    BACKUP_REMOVED = "backup_removed"  # the user removed the backup session
+    SESSION_FAILOVER = "session_failover"  # the main session died, the backup took over: {reason}
     ERROR = "error"
 
 

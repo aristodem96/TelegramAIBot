@@ -1,4 +1,4 @@
-import { Crown } from 'lucide-react'
+import { Crown, LifeBuoy } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +53,20 @@ export function PremiumMark({ account }: { account: Account }) {
           {t('premium.short', { date: new Intl.DateTimeFormat(i18n.language, { day: '2-digit', month: '2-digit' }).format(new Date(until)) })}
         </span>
       )}
+    </span>
+  )
+}
+
+/** A small mark: the account has a backup session (ADR-043). */
+export function BackupMark({ account }: { account: Account }) {
+  const { t } = useTranslation()
+  if (!account.has_backup_session) return null
+  return (
+    <span
+      title={t(account.backup_confirmed ? 'account.backup.markConfirmed' : 'account.backup.markUnconfirmed')}
+      className={account.backup_confirmed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}
+    >
+      <LifeBuoy className="size-4" aria-label={t('account.backup.title')} />
     </span>
   )
 }

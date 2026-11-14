@@ -117,7 +117,7 @@ describe('accounts list', () => {
     expect(status.textContent).toContain('@SpamBot check started: 1')
     expect(status.textContent).toContain('#2: The account is not active.')
     const post = calls.find((c) => c.method === 'POST')!
-    expect(await post.json()).toEqual({ action: 'spamcheck', ids: [1, 2], log_out: false })
+    expect(await post.json()).toEqual({ action: 'spamcheck', ids: [1, 2], log_out: false, replace: false })
   })
 
   it('ends a pause of the selected accounts and says which were not paused', async () => {
@@ -132,7 +132,7 @@ describe('accounts list', () => {
     const status = await screen.findByRole('status')
     expect(status.textContent).toContain('Pause ended: 1')
     expect(status.textContent).toContain('#2: The account is not paused.')
-    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({ action: 'resume', ids: [1, 2], log_out: false })
+    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({ action: 'resume', ids: [1, 2], log_out: false, replace: false })
   })
 
   it('sends the search text and filters to the API', async () => {

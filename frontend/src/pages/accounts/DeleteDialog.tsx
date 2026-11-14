@@ -30,7 +30,7 @@ export function DeleteDialog({ ids, open, onOpenChange, onDone }: Props) {
 
   function confirm() {
     action.mutate(
-      { action: 'delete', ids, log_out: logOut && canLogOut },
+      { action: 'delete', ids, log_out: logOut && canLogOut, replace: false },
       {
         onSuccess: (result) => {
           if (result.skipped.length === 0) {

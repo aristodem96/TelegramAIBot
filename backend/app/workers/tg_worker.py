@@ -9,6 +9,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - saved_list(result_id) / saved_import(result_id): the panel's import of a post from an account's Saved Messages.
 - account_access(kind, result_id): Telegram codes, sessions, ending a foreign session (panel, ADR-034).
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
+- backup_session_create / _check / _drop, session_failover: the backup session of an account (ADR-043); `tick`
+  finds dead accounts with a backup and the backups that were not looked at for a day.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
@@ -86,6 +88,7 @@ from app.services.posting.planner import due_campaigns, fallback_publication, pl
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
+from app.services.telegram import backup_session as backup
 from app.services.telegram import chat_activity, profiles
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
@@ -715,6 +718,111 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
         return f"done {len(built.folders)}"
 
 
+async def backup_session_create(ctx: dict[str, Any], account_id: int, replace: bool = False) -> str:
+    """Make the backup session of a working account from its main session (ADR-043)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        if backup.has_backup(account) and not replace:
+            return "exists"
+        try:
+            async with pool.client(account) as client:
+                confirmed = await backup.create_backup(db, client, account)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            account.backup_error = "FLOOD_WAIT"
+            await db.commit()
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except backup.BackupError as exc:
+            account.backup_error = exc.code
+            await db.commit()
+            if exc.retry_after:  # MAIN_TOO_YOUNG: Telegram lets only a day-old session confirm the new one
+                job_id = f"backup_create:{account_id}:young"
+                await ctx["redis"].enqueue_job(
+                    "backup_session_create", account_id, replace, _defer_by=exc.retry_after, _job_id=job_id
+                )
+            return f"failed {exc.code}"
+        except DEAD_SESSION_ERRORS as exc:  # the main session is gone: the failover step takes it from here
+            account.backup_error = "ACCOUNT_DEAD"
+            await db.commit()
+            return f"failed {type(exc).__name__}"
+        except Exception as exc:  # noqa: BLE001 - recorded for the panel, the trace is in the log
+            log.exception("Backup session of account %s not made", account_id)
+            await db.rollback()
+            account = await db.get(TgAccount, account_id)
+            if account is not None:
+                account.backup_error = "UNEXPECTED"
+                await db.commit()
+            return f"failed {type(exc).__name__}"
+        return f"created confirmed={confirmed}"
+
+
+async def backup_session_check(ctx: dict[str, Any], account_id: int) -> str:
+    """The daily look at a backup: alive? confirmed yet? A lost one is made again if the last one lived long enough."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or not backup.has_backup(account):
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                alive = await backup.check_backup(db, account, main=client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError:
+            return "flood"
+        except DEAD_SESSION_ERRORS:  # the main one is gone: the failover step decides
+            return "main dead"
+        if alive:
+            return "alive"
+        if backup.may_recreate(account):
+            await ctx["redis"].enqueue_job(
+                "backup_session_create", account_id, _job_id=f"backup_create:{account_id}:auto"
+            )
+            return "lost, making a new one"
+        return "lost"
+
+
+async def session_failover(ctx: dict[str, Any], account_id: int) -> str:
+    """The main session is dead and a backup exists: the backup takes over, then a new backup is made (ADR-043)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status != AccountStatus.DEAD or not backup.has_backup(account):
+            return "noop"
+        try:
+            ok = await backup.failover(db, account)
+        except (ConnectionError, OSError, TimeoutError, tg_errors.FloodWaitError) as exc:
+            raise Retry(defer=120) from exc  # no verdict about the backup: try again soon
+        await pool.forget(account_id)  # the pool may still hold the dead connection
+        if not ok:
+            return "backup lost"
+        job_id = f"backup_create:{account_id}:after"
+        await ctx["redis"].enqueue_job("backup_session_create", account_id, _defer_by=180, _job_id=job_id)
+        log.warning("Account %s: the backup session took over", account_id)
+        return "failed over"
+
+
+async def backup_session_drop(ctx: dict[str, Any], account_id: int, auth_hash: int) -> str:
+    """End a removed backup in Telegram, from the main session (best effort)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                ended = await backup.end_in_telegram(client, auth_hash)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except (tg_errors.FloodWaitError, *DEAD_SESSION_ERRORS):
+            return "not ended"
+        return "ended" if ended else "not ended"
+
+
 async def profile_apply(ctx: dict[str, Any], item_id: int) -> str:
     """Apply one account's profile change of a bulk profile batch."""
     pool: ClientPool = ctx["pool"]
@@ -960,6 +1068,13 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                 _job_id=f"collection:{collection.id}:{collection.status.value}:{window}",
             )
 
+        for account_id in await backup.due_failovers(db):  # a dead main session, a backup ready (ADR-043)
+            job_id = f"failover:{account_id}:{int(now.timestamp() // 600)}"
+            await ctx["redis"].enqueue_job("session_failover", account_id, _job_id=job_id)
+        for account_id in await backup.due_checks(db, now):  # a backup nobody looked at for a day
+            job_id = f"backup_check:{account_id}:{now:%Y%m%d}"
+            await ctx["redis"].enqueue_job("backup_session_check", account_id, _job_id=job_id)
+
         await _owner_tasks_tick(ctx, db, now)
 
         if not paused:  # maintenance stops answering too (ADR-027)
@@ -1047,6 +1162,10 @@ class WorkerSettings:
         interaction_step,
         leave_chat,
         leave_folder,
+        backup_session_create,
+        backup_session_check,
+        session_failover,
+        backup_session_drop,
         func(discovery_search, timeout=1800),
         collection_step,
         campaign_ai_posts,

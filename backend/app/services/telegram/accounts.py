@@ -1,5 +1,6 @@
 """Connecting Telegram accounts: .session upload, phone login (code + 2FA), status/Premium refresh."""
 
+import logging
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -26,6 +27,8 @@ from app.services.telegram.login_store import LoginStore, PendingLogin
 from app.services.telegram.premium import track_premium
 from app.services.telegram.sessions import parse_session_json, session_file_to_string
 from app.services.telegram.spam import release_waiting
+
+log = logging.getLogger(__name__)
 
 
 class AccountError(Exception):
@@ -349,6 +352,21 @@ async def disconnect_account(db: AsyncSession, account: TgAccount, actor_user_id
             pass
         finally:
             await client.disconnect()
+        if account.backup_session_enc:  # the backup would stay a working login of an account the user logged out
+            backup = build_client(
+                crypto.decrypt(account.backup_session_enc),
+                account.api_id,
+                crypto.decrypt(account.api_hash_enc) if account.api_hash_enc else None,
+                decrypt_proxy(account.proxy_enc),
+                DeviceInfo(**account.device) if account.device else None,
+            )
+            try:
+                await backup.connect()
+                await backup.log_out()
+            except Exception:  # noqa: BLE001 - best effort: the main session is already logged out
+                log.info("Backup session of account %s not logged out", account.id)
+            finally:
+                await backup.disconnect()
     audit(db, actor_user_id, "account.disconnect", "tg_account", account.id, log_out=log_out)
     await db.delete(account)
     await db.commit()

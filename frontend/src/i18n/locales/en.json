@@ -277,7 +277,9 @@
     "DISCOVERY_INPUT": "Check the topic and the account.",
     "SEARCH_NOT_DONE": "The search is not finished yet.",
     "CANDIDATE_NOT_FOUND": "Some groups are not in this search.",
-    "JOIN_REJECTED": "Joining the groups could not be created."
+    "JOIN_REJECTED": "Joining the groups could not be created.",
+    "BACKUP_EXISTS": "There is a backup session already. Choose “Replace” to make a new one.",
+    "NO_BACKUP": "This account has no backup session."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -341,10 +343,16 @@
       "deactivate": "Switched off: {{count}}",
       "reactivate": "Switched on, checking the session: {{count}}",
       "delete": "Deleted: {{count}}",
-      "resume": "Pause ended: {{count}}"
+      "resume": "Pause ended: {{count}}",
+      "backup_create": "Creating backup sessions started: {{count}}",
+      "backup_check": "Checking backup sessions started: {{count}}",
+      "backup_remove": "Backup session removed: {{count}}"
     },
     "resume": "End pause",
-    "resumeHint": "Put the account back to work now (for example, when @SpamBot says there are no limits). If Telegram still limits it, the next send pauses it again."
+    "resumeHint": "Put the account back to work now (for example, when @SpamBot says there are no limits). If Telegram still limits it, the next send pauses it again.",
+    "backup_create": "Create backup sessions",
+    "backup_check": "Check backup sessions",
+    "backup_remove": "Remove the backup session"
   },
   "connection": {
     "apiId": "Own api_id",
@@ -432,7 +440,50 @@
     "limits": "Pace & limits",
     "limitsHint": "Empty values come from the service settings.",
     "chats": "Chats and folders",
-    "chatsHint": "Groups and channels of this account, their rights and Telegram folders."
+    "chatsHint": "Groups and channels of this account, their rights and Telegram folders.",
+    "backup": {
+      "title": "Backup session",
+      "hint": "A second login of the same account. If the main session is ended or its key is revoked, the service reconnects the account through the backup and makes a new one.",
+      "state": {
+        "none": "None",
+        "confirmed": "Ready",
+        "unconfirmed": "Ready, not confirmed",
+        "dead": "The main session is gone"
+      },
+      "created": "Created",
+      "checked": "Last check",
+      "deadHint": "The main session is invalid. The service will reconnect the account through the backup within a minute.",
+      "unconfirmedHint": "Telegram asks the owner “is it you?” about every new session and ends one that nobody confirms. So a backup is made only from a main session older than a day and confirmed at once. If the confirmation fails, the service retries it every 15 minutes; you can also tap “It's me” in Telegram yourself.",
+      "lastError": "The last attempt failed: {{reason}}",
+      "errors": {
+        "FLOOD_WAIT": "Telegram asks to wait",
+        "QR_TIMEOUT": "the new session did not manage to log in",
+        "TOKEN_REJECTED": "Telegram rejected the login token",
+        "WRONG_ACCOUNT": "the new session belongs to another account",
+        "PASSWORD_NEEDED": "Telegram asks for the 2FA password",
+        "ACCOUNT_DEAD": "the main session is invalid",
+        "UNEXPECTED": "unexpected error",
+        "AuthKeyUnregisteredError": "Telegram ended the backup session",
+        "SessionRevokedError": "the backup session was ended",
+        "UserDeactivatedBanError": "the account is banned by Telegram",
+        "UserDeactivatedError": "the account was deleted",
+        "MAIN_TOO_YOUNG": "The main session is not a day old yet. Telegram lets only a main session older than 24 hours confirm a new one, and it ends an unconfirmed one, so the service makes the backup by itself as soon as the main session turns a day old."
+      },
+      "create": "Create a backup session",
+      "check": "Check",
+      "replace": "Replace",
+      "remove": "Remove",
+      "removeTitle": "Remove the backup session?",
+      "removeText": "The service ends it in Telegram. The main session is not touched; a new backup can be made at any time.",
+      "started": {
+        "backup_create": "Creating the backup session: it takes a few seconds.",
+        "backup_check": "Checking the backup session.",
+        "backup_remove": "The backup session was removed."
+      },
+      "markConfirmed": "Has a backup session",
+      "markUnconfirmed": "Has a backup session (waiting for Telegram's confirmation)",
+      "tooYoung": "The main session is not a day old yet. Telegram lets only a main session older than 24 hours confirm a new one, and it ends an unconfirmed one, so the service makes the backup by itself as soon as the main session turns a day old."
+    }
   },
   "events": {
     "connected": "Connected",
@@ -446,7 +497,11 @@
     "spam_check": "@SpamBot check",
     "activity": "Activity in pauses",
     "interaction": "Account interaction",
-    "error": "Error"
+    "error": "Error",
+    "backup_created": "Backup session created",
+    "backup_lost": "Backup session lost",
+    "backup_removed": "Backup session removed",
+    "session_failover": "Switched to the backup session"
   },
   "chatType": {
     "supergroup": "Supergroup",

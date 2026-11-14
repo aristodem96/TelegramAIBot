@@ -21210,6 +21210,51 @@
             "type": "boolean",
             "title": "Has Proxy"
           },
+          "has_backup_session": {
+            "type": "boolean",
+            "title": "Has Backup Session",
+            "default": false
+          },
+          "backup_created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Created At"
+          },
+          "backup_confirmed": {
+            "type": "boolean",
+            "title": "Backup Confirmed",
+            "default": false
+          },
+          "backup_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Checked At"
+          },
+          "backup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Error"
+          },
           "send_interval_seconds": {
             "anyOf": [
               {
@@ -21384,6 +21429,10 @@
           "interaction",
           "session_reset",
           "premium_term",
+          "backup_created",
+          "backup_lost",
+          "backup_removed",
+          "session_failover",
           "error"
         ],
         "title": "AccountEventType"
@@ -21754,6 +21803,51 @@
           "has_proxy": {
             "type": "boolean",
             "title": "Has Proxy"
+          },
+          "has_backup_session": {
+            "type": "boolean",
+            "title": "Has Backup Session",
+            "default": false
+          },
+          "backup_created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Created At"
+          },
+          "backup_confirmed": {
+            "type": "boolean",
+            "title": "Backup Confirmed",
+            "default": false
+          },
+          "backup_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Checked At"
+          },
+          "backup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Error"
           },
           "send_interval_seconds": {
             "anyOf": [
@@ -22221,7 +22315,10 @@
               "deactivate",
               "reactivate",
               "resume",
-              "delete"
+              "delete",
+              "backup_create",
+              "backup_check",
+              "backup_remove"
             ],
             "title": "Action"
           },
@@ -22229,6 +22326,12 @@
             "type": "boolean",
             "title": "Log Out",
             "description": "delete only: also end the Telegram session (a few accounts)",
+            "default": false
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "description": "backup_create only: make a new backup although there is one",
             "default": false
           }
         },

@@ -34,6 +34,13 @@ class AccountOut(ApiModel):
     has_own_api: bool  # own api_id / api_hash (otherwise the service defaults are used)
     has_proxy: bool
 
+    # Backup session (ADR-043): a second authorization used when the main one dies.
+    has_backup_session: bool = False
+    backup_created_at: datetime | None = None
+    backup_confirmed: bool = False  # Telegram's confirmation of the new session (needs a main session older than 24 h)
+    backup_checked_at: datetime | None = None
+    backup_error: str | None = None  # why the last attempt failed, or why the backup was lost
+
     # Own sending pace / limits; null = defaults, 0 = no limit.
     send_interval_seconds: int | None
     max_messages_per_hour: int | None
@@ -95,13 +102,25 @@ class LimitsUpdate(BaseModel):
     max_comments_per_day: int | None = Field(default=None, ge=0, le=100000)
 
 
-AccountAction = Literal["sync", "spamcheck", "refresh", "deactivate", "reactivate", "resume", "delete"]
+AccountAction = Literal[
+    "sync",
+    "spamcheck",
+    "refresh",
+    "deactivate",
+    "reactivate",
+    "resume",
+    "delete",
+    "backup_create",
+    "backup_check",
+    "backup_remove",
+]
 
 
 class ActionRequest(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=500)
     action: AccountAction
     log_out: bool = Field(default=False, description="delete only: also end the Telegram session (a few accounts)")
+    replace: bool = Field(default=False, description="backup_create only: make a new backup although there is one")
 
 
 class ActionSkipped(BaseModel):

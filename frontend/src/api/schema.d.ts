@@ -3908,6 +3908,22 @@ export interface components {
             has_own_api: boolean;
             /** Has Proxy */
             has_proxy: boolean;
+            /**
+             * Has Backup Session
+             * @default false
+             */
+            has_backup_session: boolean;
+            /** Backup Created At */
+            backup_created_at?: string | null;
+            /**
+             * Backup Confirmed
+             * @default false
+             */
+            backup_confirmed: boolean;
+            /** Backup Checked At */
+            backup_checked_at?: string | null;
+            /** Backup Error */
+            backup_error?: string | null;
             /** Send Interval Seconds */
             send_interval_seconds: number | null;
             /** Max Messages Per Hour */
@@ -3939,7 +3955,7 @@ export interface components {
          * AccountEventType
          * @enum {string}
          */
-        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "error";
+        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "error";
         /**
          * AccountLimits
          * @description Per-account limits of sending, interaction and auto-replies (owner decisions 2026-11-10, 2026-11-11); null =
@@ -4028,6 +4044,22 @@ export interface components {
             has_own_api: boolean;
             /** Has Proxy */
             has_proxy: boolean;
+            /**
+             * Has Backup Session
+             * @default false
+             */
+            has_backup_session: boolean;
+            /** Backup Created At */
+            backup_created_at?: string | null;
+            /**
+             * Backup Confirmed
+             * @default false
+             */
+            backup_confirmed: boolean;
+            /** Backup Checked At */
+            backup_checked_at?: string | null;
+            /** Backup Error */
+            backup_error?: string | null;
             /** Send Interval Seconds */
             send_interval_seconds: number | null;
             /** Max Messages Per Hour */
@@ -4145,13 +4177,19 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "sync" | "spamcheck" | "refresh" | "deactivate" | "reactivate" | "resume" | "delete";
+            action: "sync" | "spamcheck" | "refresh" | "deactivate" | "reactivate" | "resume" | "delete" | "backup_create" | "backup_check" | "backup_remove";
             /**
              * Log Out
              * @description delete only: also end the Telegram session (a few accounts)
              * @default false
              */
             log_out: boolean;
+            /**
+             * Replace
+             * @description backup_create only: make a new backup although there is one
+             * @default false
+             */
+            replace: boolean;
         };
         /**
          * ActionResult

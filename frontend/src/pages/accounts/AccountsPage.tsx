@@ -1,4 +1,4 @@
-import { Ban, CirclePlay, FileUp, Gauge, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Ban, CirclePlay, FileUp, Gauge, LifeBuoy, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -20,7 +20,7 @@ import { ImportDialog } from './ImportDialog'
 import { LimitsDialog } from './LimitsDialog'
 import { LoginDialog } from './LoginDialog'
 import { useAccountCountries, useAccounts, useAction, type ActionKind } from './queries'
-import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
+import { BackupMark, PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type Account } from './state'
 
 const PAGE_SIZE = 50
@@ -41,6 +41,7 @@ function AccountName({ account }: { account: Account }) {
       <Link to={`/accounts/${account.id}`} className="flex items-center gap-1.5 font-medium hover:underline">
         <span className="truncate">{accountTitle(account)}</span>
         <PremiumMark account={account} />
+        <BackupMark account={account} />
       </Link>
       <p className="truncate text-xs text-muted-foreground">
         {[account.username && `@${account.username}`, account.phone].filter(Boolean).join(' · ') || `#${account.id}`}
@@ -101,7 +102,7 @@ export function AccountsPage() {
   function run(kind: ActionKind) {
     setNotice(null)
     action.mutate(
-      { action: kind, ids, log_out: false },
+      { action: kind, ids, log_out: false, replace: false },
       {
         onSuccess: (result) => {
           const skipped = result.skipped.map((s) => `#${s.id}: ${t(`errors.${s.code}`, { defaultValue: s.code })}`)
@@ -122,6 +123,8 @@ export function AccountsPage() {
     { kind: 'sync', icon: RefreshCw },
     { kind: 'spamcheck', icon: ShieldCheck },
     { kind: 'refresh', icon: Users },
+    { kind: 'backup_create', icon: LifeBuoy },
+    { kind: 'backup_check', icon: LifeBuoy },
     { kind: 'deactivate', icon: Ban },
     { kind: 'reactivate', icon: CirclePlay },
     { kind: 'resume', icon: PlayCircle },
