@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
+import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,50 +12,57 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatRelative } from '@/lib/format'
+import { useJobs } from '@/lib/jobs'
 
 import { useClearPhotos, usePrivacy } from './queries'
 import type { AccountDetail } from './state'
 
-const WATCH_MS = 60_000 // the worker needs seconds: the card looks again for a minute after a request
+type Step = 'hide_phone' | 'block_calls' | 'check' | 'photos'
+type Wanted = { hide_phone?: boolean; block_calls?: boolean }
 
-/** Profile photos and privacy of one account: clear all photos, hide the phone number, forbid calls. */
+/** Profile photos and privacy of one account: clear all photos, hide the phone number, forbid calls.
+ *  A change shows at once as the user asked for it (with a spinner on that very row) and is confirmed, or taken back with
+ *  the reason, when Telegram has answered: no waiting in the dark, no page to reload. */
 export function PrivacyCard({ account }: { account: AccountDetail }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const privacy = usePrivacy()
   const photos = useClearPhotos()
+  const [wanted, setWanted] = useState<Wanted>({})
+  const [step, setStep] = useState<Step | null>(null)
+  const [skipped, setSkipped] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [watchUntil, setWatchUntil] = useState(0)
+  // When it is over the data is read again first, and only then the row stops showing "what was asked for".
+  const jobs = useJobs(() => {
+    void client.invalidateQueries({ queryKey: ['accounts'] }).then(() => setWanted({}))
+  })
   const usable = account.status !== 'dead' && account.status !== 'disconnected'
+  const working = privacy.isPending || photos.isPending || jobs.running
 
-  useEffect(() => {
-    if (watchUntil <= Date.now()) return
-    const id = setInterval(() => {
-      void client.invalidateQueries({ queryKey: ['accounts'] })
-      if (Date.now() > watchUntil) clearInterval(id)
-    }, 3000)
-    return () => clearInterval(id)
-  }, [watchUntil, client])
+  function started(r: { jobs: { id: number; job_id: string }[]; skipped: { code: string }[] }, undo: () => void) {
+    if (r.skipped.length > 0) {
+      undo()
+      setStep(null)
+      setSkipped(r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; '))
+    } else {
+      jobs.start(r.jobs)
+    }
+  }
 
-  function change(body: { hide_phone?: boolean; block_calls?: boolean }, message: string) {
-    setNotice(null)
-    privacy.mutate(
-      { ids: [account.id], ...body },
-      {
-        onSuccess: (r) => {
-          setNotice(r.skipped.length ? r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; ') : message)
-          setWatchUntil(Date.now() + WATCH_MS)
-        },
-      },
-    )
+  function change(body: Wanted, which: Step) {
+    setSkipped(null)
+    jobs.reset()
+    setStep(which)
+    setWanted(body) // shown at once, as asked
+    privacy.mutate({ ids: [account.id], ...body }, { onSuccess: (r) => started(r, () => setWanted({})), onError: () => (setWanted({}), setStep(null)) })
   }
 
   const rows = [
-    { key: 'hide_phone', value: account.phone_hidden, field: 'hide_phone' as const },
-    { key: 'block_calls', value: account.calls_blocked, field: 'block_calls' as const },
+    { key: 'hide_phone' as const, value: account.phone_hidden },
+    { key: 'block_calls' as const, value: account.calls_blocked },
   ]
-  const busy = privacy.isPending || photos.isPending
+  const label = t(`actions.running.${step === 'photos' ? 'photos' : 'privacy'}`)
+  const done = step === 'photos' ? t('actions.finished.photos') : step === 'check' ? t('privacy.checked') : t('actions.finished.privacy')
 
   return (
     <Card>
@@ -67,30 +75,34 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ul className="flex flex-col gap-3">
-          {rows.map((row) => (
-            <li key={row.key}>
-              <label className="flex items-start gap-3 text-sm">
-                <Checkbox
-                  className="mt-0.5"
-                  disabled={!usable || busy}
-                  checked={row.value === true}
-                  aria-label={t(`account.privacy.${row.key}`)}
-                  onChange={(e) =>
-                    change({ [row.field]: e.target.checked }, t(e.target.checked ? `account.privacy.started.${row.key}` : 'account.privacy.started.undo'))
-                  }
-                />
-                <span className="flex-1">
-                  <span className="font-medium">{t(`account.privacy.${row.key}`)}</span>
-                  <span className="block text-xs text-muted-foreground">{t(`account.privacy.${row.key}Hint`)}</span>
-                </span>
-                {row.value === null && <Badge variant="muted">{t('account.privacy.unknown')}</Badge>}
-              </label>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const applying = working && step === row.key
+            const checked = wanted[row.key] ?? row.value === true
+            return (
+              <li key={row.key}>
+                <label className="flex items-start gap-3 text-sm">
+                  <Checkbox
+                    className="mt-0.5"
+                    disabled={!usable || working}
+                    checked={checked}
+                    aria-label={t(`account.privacy.${row.key}`)}
+                    aria-busy={applying}
+                    onChange={(e) => change({ [row.key]: e.target.checked }, row.key)}
+                  />
+                  <span className="flex-1">
+                    <span className="font-medium">{t(`account.privacy.${row.key}`)}</span>
+                    <span className="block text-xs text-muted-foreground">{t(`account.privacy.${row.key}Hint`)}</span>
+                  </span>
+                  {applying && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />}
+                  {!applying && row.value === null && <Badge variant="muted">{t('account.privacy.unknown')}</Badge>}
+                </label>
+              </li>
+            )
+          })}
         </ul>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!usable || busy} onClick={() => change({}, t('account.privacy.started.check'))}>
-            {privacy.isPending && <Loader2 className="animate-spin" />}
+          <Button variant="outline" size="sm" disabled={!usable || working} onClick={() => change({}, 'check')}>
+            {working && step === 'check' && <Loader2 className="animate-spin" />}
             {t('account.privacy.check')}
           </Button>
           {account.privacy_checked_at && (
@@ -102,17 +114,17 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
           <p className="text-sm font-medium">{t('account.privacy.photosTitle')}</p>
           <p className="text-xs text-muted-foreground">{t('account.privacy.photosHint')}</p>
           <div>
-            <Button variant="outline" disabled={!usable || busy} onClick={() => setConfirming(true)}>
+            <Button variant="outline" disabled={!usable || working} onClick={() => setConfirming(true)}>
+              {working && step === 'photos' && <Loader2 className="animate-spin" />}
               {t('account.privacy.clearPhotos')}
             </Button>
           </div>
         </div>
         {!usable && <p className="text-xs text-muted-foreground">{t('account.privacy.notActive')}</p>}
-        {notice && (
-          <p role="status" className="text-sm text-primary">
-            {notice}
-          </p>
+        {step && (working || jobs.outcome) && (
+          <JobProgress running={working} finished={jobs.finished} total={jobs.total} outcome={jobs.outcome} label={label} doneText={done} />
         )}
+        {skipped && <Alert>{skipped}</Alert>}
         {(privacy.error || photos.error) && <Alert>{errorMessage(t, privacy.error ?? photos.error)}</Alert>}
       </CardContent>
       {confirming && (
@@ -129,14 +141,18 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
               <Button
                 variant="destructive"
                 disabled={photos.isPending}
-                onClick={() =>
+                onClick={() => {
+                  setSkipped(null)
+                  jobs.reset()
+                  setStep('photos')
                   photos.mutate([account.id], {
                     onSuccess: (r) => {
                       setConfirming(false)
-                      setNotice(r.skipped.length ? r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; ') : t('account.privacy.started.photos'))
+                      started(r, () => undefined)
                     },
+                    onError: () => setStep(null),
                   })
-                }
+                }}
               >
                 {photos.isPending && <Loader2 className="animate-spin" />}
                 {t('account.privacy.clearConfirm')}

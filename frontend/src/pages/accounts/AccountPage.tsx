@@ -1,15 +1,18 @@
 import { ArrowLeft, Ban, CirclePlay, Gauge, Loader2, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
+import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { useJobs } from '@/lib/jobs'
 import { ChatsList } from '@/pages/chats/ChatsList'
 import { countryFlag, countryName } from '@/lib/country'
 import { AccountPersonaCard } from '@/pages/interaction/AccountPersonaCard'
@@ -39,6 +42,8 @@ const EVENT_TYPES: EventType[] = [
   'backup_lost',
   'backup_removed',
   'session_failover',
+  'photos_cleared',
+  'privacy_changed',
   'profile_changed',
   'chat_left',
   'spam_check',
@@ -67,6 +72,35 @@ function connectionFrom(a: AccountDetail): ConnectionValue {
     port: a.proxy ? String(a.proxy.port) : '',
     // Stored secrets are never returned; an empty password / secret field keeps them.
   }
+}
+
+/** An action button of the account: while its work runs the icon becomes a spinner and the others wait. */
+function Act({
+  kind,
+  icon,
+  busy,
+  working,
+  disabled,
+  primary,
+  title,
+  onClick,
+}: {
+  kind: ActionKind
+  icon: ReactNode
+  busy: ActionKind | null
+  working: boolean
+  disabled?: boolean
+  primary?: boolean
+  title?: string
+  onClick: (kind: ActionKind) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Button variant={primary ? 'default' : 'secondary'} size="sm" disabled={disabled || working} title={title} onClick={() => onClick(kind)}>
+      {working && busy === kind ? <Loader2 className="animate-spin" /> : icon}
+      {t(`actions.${kind}`)}
+    </Button>
+  )
 }
 
 function ConnectionCard({ account }: { account: AccountDetail }) {
@@ -194,9 +228,18 @@ export function AccountPage() {
   const id = Number(useParams().id)
   const account = useAccount(id)
   const action = useAction()
+  const client = useQueryClient()
+  // A queued action is followed until it is over: the button spins, a bar runs, then the result is said (and the page's
+  // data refreshes by itself): the user never has to wait in the dark or reload.
+  const jobs = useJobs(() => void client.invalidateQueries({ queryKey: ['accounts'] }))
+  const [busy, setBusy] = useState<ActionKind | null>(null)
   const [dialog, setDialog] = useState<'limits' | 'delete' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  useEffect(() => setNotice(null), [id])
+  useEffect(() => {
+    setNotice(null)
+    jobs.reset()
+    setBusy(null)
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (account.isPending) {
     return (
@@ -220,18 +263,27 @@ export function AccountPage() {
 
   function run(kind: ActionKind) {
     setNotice(null)
+    jobs.reset()
+    setBusy(kind)
     action.mutate(
       { action: kind, ids: [id], log_out: false, replace: false },
       {
-        onSuccess: (r) =>
-          setNotice(
-            r.skipped.length
-              ? r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; ')
-              : t(`actions.done.${kind}`, { count: r.done.length }),
-          ),
+        onSuccess: (r) => {
+          if (r.skipped.length) {
+            setBusy(null)
+            setNotice(r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; '))
+          } else if (r.jobs.length > 0) {
+            jobs.start(r.jobs) // runs in the background: followed below
+          } else {
+            setBusy(null)
+            setNotice(t(`actions.done.${kind}`, { count: r.done.length }))
+          }
+        },
+        onError: () => setBusy(null),
       },
     )
   }
+  const working = action.isPending || jobs.running
 
   const usable = a.status !== 'dead' && a.status !== 'disconnected'
   const fmt = (v: number | null) => (v === null ? t('limits.defaultValue') : v === 0 ? t('limits.noLimit') : String(v))
@@ -250,45 +302,32 @@ export function AccountPage() {
           <SpamBadge account={a} />
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" disabled={!usable || action.isPending} onClick={() => run('sync')}>
-            <RefreshCw />
-            {t('actions.sync')}
-          </Button>
-          <Button variant="secondary" size="sm" disabled={!usable || action.isPending} onClick={() => run('spamcheck')}>
-            <ShieldCheck />
-            {t('actions.spamcheck')}
-          </Button>
-          <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('refresh')}>
-            <Users />
-            {t('actions.refresh')}
-          </Button>
+          <Act kind="sync" icon={<RefreshCw />} busy={busy} working={working} disabled={!usable} onClick={run} />
+          <Act kind="spamcheck" icon={<ShieldCheck />} busy={busy} working={working} disabled={!usable} onClick={run} />
+          <Act kind="refresh" icon={<Users />} busy={busy} working={working} onClick={run} />
           {a.status === 'paused' && a.last_error !== 'ADMIN_PAUSE' && (
-            <Button size="sm" disabled={action.isPending} onClick={() => run('resume')} title={t('actions.resumeHint')}>
-              <PlayCircle />
-              {t('actions.resume')}
-            </Button>
+            <Act kind="resume" icon={<PlayCircle />} busy={busy} working={working} primary title={t('actions.resumeHint')} onClick={run} />
           )}
           {a.status === 'disconnected' ? (
-            <Button variant="secondary" size="sm" disabled={action.isPending} onClick={() => run('reactivate')}>
-              <CirclePlay />
-              {t('actions.reactivate')}
-            </Button>
+            <Act kind="reactivate" icon={<CirclePlay />} busy={busy} working={working} onClick={run} />
           ) : (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={a.status === 'dead' || action.isPending}
-              onClick={() => run('deactivate')}
-            >
-              <Ban />
-              {t('actions.deactivate')}
-            </Button>
+            <Act kind="deactivate" icon={<Ban />} busy={busy} working={working} disabled={a.status === 'dead'} onClick={run} />
           )}
-          <Button variant="destructive" size="sm" onClick={() => setDialog('delete')}>
+          <Button variant="destructive" size="sm" disabled={working} onClick={() => setDialog('delete')}>
             <Trash2 />
             {t('actions.delete')}
           </Button>
         </div>
+        {busy && (working || jobs.outcome) && (
+          <JobProgress
+            running={working}
+            finished={jobs.finished}
+            total={jobs.total}
+            outcome={jobs.outcome}
+            label={t(`actions.running.${busy}`, { defaultValue: t('jobs.working') })}
+            doneText={t(`actions.finished.${busy}`, { defaultValue: t('jobs.done') })}
+          />
+        )}
         {notice && (
           <p role="status" className="text-sm text-primary">
             {notice}

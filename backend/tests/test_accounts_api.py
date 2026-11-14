@@ -251,7 +251,9 @@ async def test_background_actions_are_queued(world):
     for action, job in (("sync", "sync_chats"), ("refresh", "account_refresh")):
         w.pool.jobs.clear()
         r = await act(w, action, [w.a1.id, w.a2.id])
-        assert r.json() == {"done": [w.a1.id, w.a2.id], "skipped": []}
+        body = r.json()
+        assert (body["done"], body["skipped"]) == ([w.a1.id, w.a2.id], [])
+        assert [ref["id"] for ref in body["jobs"]] == [w.a1.id, w.a2.id]  # each job can be followed
         assert [(j[0], j[1]) for j in w.pool.jobs] == [(job, (w.a1.id,)), (job, (w.a2.id,))]
     w.pool.jobs.clear()
     await act(w, "spamcheck", [w.a1.id])

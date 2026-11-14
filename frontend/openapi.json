@@ -16190,6 +16190,92 @@
         }
       }
     },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Job States",
+        "description": "The state of the user's own jobs (`jobs` of an action's answer). Someone else's job id is simply `gone`.",
+        "operationId": "job_states",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "title": "Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobStateOut"
+                  },
+                  "title": "Response Job States"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chats": {
       "get": {
         "tags": [
@@ -24023,6 +24109,14 @@
             },
             "type": "array",
             "title": "Skipped"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobRef"
+            },
+            "type": "array",
+            "title": "Jobs",
+            "default": []
           }
         },
         "type": "object",
@@ -30322,6 +30416,14 @@
             },
             "type": "array",
             "title": "Skipped"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobRef"
+            },
+            "type": "array",
+            "title": "Jobs",
+            "default": []
           }
         },
         "type": "object",
@@ -32571,6 +32673,14 @@
             },
             "type": "array",
             "title": "Skipped"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobRef"
+            },
+            "type": "array",
+            "title": "Jobs",
+            "default": []
           }
         },
         "type": "object",
@@ -33932,6 +34042,61 @@
         "type": "object",
         "title": "ItemUpdate",
         "description": "Only the fields that are sent change. null = keep the account's current value; \"\" clears last name, bio or\nusername."
+      },
+      "JobRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_id"
+        ],
+        "title": "JobRef",
+        "description": "A background job started by a request: `id` is what it works on (an account), `job_id` is how to follow it."
+      },
+      "JobStateOut": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed",
+              "gone"
+            ],
+            "title": "State"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "state"
+        ],
+        "title": "JobStateOut"
       },
       "JoinItemOut": {
         "properties": {

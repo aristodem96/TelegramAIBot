@@ -397,7 +397,33 @@
     "resumeHint": "Put the account back to work now (for example, when @SpamBot says there are no limits). If Telegram still limits it, the next send pauses it again.",
     "backup_create": "Create backup sessions",
     "backup_check": "Check backup sessions",
-    "backup_remove": "Remove the backup session"
+    "backup_remove": "Remove the backup session",
+    "running": {
+      "sync": "Syncing chats…",
+      "spamcheck": "Checking with @SpamBot…",
+      "refresh": "Refreshing the account…",
+      "reactivate": "Switching on and checking the session…",
+      "backup_create": "Creating the backup session…",
+      "backup_check": "Checking the backup session…",
+      "backup_failover": "Signing in with the backup session…",
+      "privacy": "Applying in Telegram…",
+      "photos": "Deleting the photos…",
+      "leave": "Leaving the groups…",
+      "leaveFolder": "Leaving the folders…"
+    },
+    "finished": {
+      "sync": "Chats synced.",
+      "spamcheck": "@SpamBot check finished.",
+      "refresh": "Account refreshed.",
+      "reactivate": "The account is on, the session checked.",
+      "backup_create": "Backup session created.",
+      "backup_check": "Backup session checked.",
+      "backup_failover": "Switched to the backup session.",
+      "privacy": "Settings applied.",
+      "photos": "Photos deleted.",
+      "leave": "Left the groups.",
+      "leaveFolder": "Left the folders."
+    }
   },
   "connection": {
     "apiId": "Own api_id",
@@ -717,7 +743,8 @@
       "anyAccount": "All accounts",
       "started": "Leaving folders started: {{count}}",
       "selectAll": "Select all folders"
-    }
+    },
+    "leaveSlow": "Leaving slowly, with pauses between groups: it is safer for the account. About {{minutes}} min left. You can leave this page: it carries on by itself."
   },
   "joining": {
     "newTitle": "New join task",
@@ -3354,7 +3381,9 @@
     "active": "active {{time}}",
     "end": "End",
     "endConfirm": "Yes, end it",
-    "ended": "The session has been ended."
+    "ended": "The session has been ended.",
+    "codesWaiting": "Reading Telegram’s messages…",
+    "sessionsWaiting": "Reading the list of sessions from Telegram…"
   },
   "accessErrors": {
     "SESSION_NOT_FOUND": "This session no longer exists.",
@@ -3744,5 +3773,24 @@
       "NETWORK": "Could not reach the payment provider. Nothing was charged.",
       "REFUSED": "The provider did not accept the card. Check the details. Nothing was charged."
     }
+  },
+  "jobs": {
+    "progress": "({{done}} of {{total}})",
+    "timedOut": "This takes longer than usual. The task keeps running, the result will appear by itself.",
+    "failed": "Failed",
+    "failedSome": "Failed for {{failed}} of {{total}}",
+    "reasons": {
+      "AuthKeyUnregisteredError": "the account session is no longer valid",
+      "SessionRevokedError": "the session was ended",
+      "UserDeactivatedBanError": "the account was banned by Telegram",
+      "UserDeactivatedError": "the account was deleted",
+      "FloodWaitError": "Telegram asks to wait",
+      "TimeoutError": "could not reach Telegram"
+    },
+    "working": "Working…",
+    "done": "Done."
+  },
+  "privacy": {
+    "checked": "Settings read from Telegram."
   }
 }

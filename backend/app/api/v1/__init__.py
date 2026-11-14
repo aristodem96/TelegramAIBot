@@ -16,6 +16,7 @@ from app.api.v1 import (
     chats,
     discovery,
     interaction,
+    jobs,
     joining,
     me,
     media,
@@ -55,6 +56,7 @@ router.include_router(catalog.router)
 router.include_router(discovery.router)
 router.include_router(premium.router)
 router.include_router(track.router)
+router.include_router(jobs.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)
 router.include_router(joining.router)

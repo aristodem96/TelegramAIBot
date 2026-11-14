@@ -222,3 +222,13 @@
   html { scroll-behavior: auto; }
 }
 html { scroll-behavior: smooth; }
+
+/* An indeterminate progress bar: a segment runs along the track while something of unknown length is being done. */
+@keyframes bar-run {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+.bar-run { animation: bar-run 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .bar-run { animation: none; width: 100%; opacity: 0.5; }
+}

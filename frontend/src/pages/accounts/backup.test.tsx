@@ -24,11 +24,15 @@ afterEach(async () => {
 
 describe('backup session card', () => {
   it('offers to create one and sends the action', async () => {
-    const calls = mockApi({ 'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [] }) })
+    const calls = mockApi({
+      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [], jobs: [{ id: 1, job_id: 'bc1' }] }),
+      'GET /api/v1/jobs': () => json(200, [{ job_id: 'bc1', state: 'running', result: null }]),
+    })
     renderApp(<BackupSessionCard account={detail()} />)
     expect(screen.getByText('None')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Create a backup session' }))
-    expect(await screen.findByText(/Creating the backup session/)).toBeTruthy()
+    expect(await screen.findByRole('progressbar', { name: 'Creating the backup session…' })).toBeTruthy() // the wait is shown
+    expect((screen.getByRole('button', { name: 'Create a backup session' }) as HTMLButtonElement).disabled).toBe(true)
     expect(await calls[0].json()).toEqual({ action: 'backup_create', ids: [1], log_out: false, replace: false })
   })
 
@@ -69,10 +73,13 @@ describe('backup session card', () => {
 
 describe('a dead account', () => {
   it('can take its backup session by a button, not only at the next automatic look', async () => {
-    const calls = mockApi({ 'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [] }) })
+    const calls = mockApi({
+      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [], jobs: [{ id: 1, job_id: 'fo1' }] }),
+      'GET /api/v1/jobs': () => json(200, [{ job_id: 'fo1', state: 'running', result: null }]),
+    })
     renderApp(<BackupSessionCard account={detail({ has_backup_session: true, status: 'dead' })} />)
     await userEvent.click(screen.getByRole('button', { name: 'Sign in with the backup session' }))
-    expect(await screen.findByText(/Trying to sign in with the backup session/)).toBeTruthy()
+    expect(await screen.findByRole('progressbar', { name: 'Signing in with the backup session…' })).toBeTruthy()
     expect(await calls[0].json()).toEqual({ action: 'backup_failover', ids: [1], log_out: false, replace: false })
   })
 
@@ -90,16 +97,17 @@ describe('accounts list', () => {
     const calls = mockApi({
       'GET /api/v1/accounts': () =>
         page([account({ id: 1, has_backup_session: true, backup_confirmed: true }), account({ id: 2, first_name: 'Bob' })]),
-      'POST /api/v1/accounts/actions': () => json(200, { done: [2], skipped: [{ id: 1, code: 'BACKUP_EXISTS' }] }),
+      'POST /api/v1/accounts/actions': () =>
+        json(200, { done: [2], skipped: [{ id: 1, code: 'BACKUP_EXISTS' }], jobs: [{ id: 2, job_id: 'bc2' }] }),
+      'GET /api/v1/jobs': () => json(200, [{ job_id: 'bc2', state: 'done', result: 'created confirmed=True' }]),
     })
     renderApp(<AccountsPage />)
     await screen.findAllByText('Alice')
     expect(screen.getAllByLabelText('Backup session').length).toBeGreaterThan(0) // the mark of the first account
     await userEvent.click(within(screen.getAllByRole('table')[0]).getByLabelText('Select all on the page'))
     await userEvent.click(screen.getByRole('button', { name: 'Create backup sessions' }))
-    const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('Creating backup sessions started: 1')
-    expect(status.textContent).toContain('#1: There is a backup session already')
+    expect(await screen.findByText('Backup session created.')).toBeTruthy() // the result, said when it is over
+    expect(screen.getByText(/#1: There is a backup session already/)).toBeTruthy()
     const post = calls.find((c) => c.method === 'POST')!
     expect(await post.json()).toEqual({ action: 'backup_create', ids: [1, 2], log_out: false, replace: false })
   })

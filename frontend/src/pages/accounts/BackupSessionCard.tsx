@@ -1,9 +1,10 @@
 import { LifeBuoy, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { errorMessage } from '@/api/errors'
+import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,48 +20,47 @@ import {
 import { Link } from 'react-router-dom'
 
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { useJobs } from '@/lib/jobs'
 
 import { useAction, type ActionKind } from './queries'
 import type { AccountDetail } from './state'
-
-const WATCH_MS = 60_000 // after a request the card refreshes quickly: the worker needs seconds, not minutes
 
 /** The backup session (ADR-043): a second login of the account that takes over when the main session dies. */
 export function BackupSessionCard({ account }: { account: AccountDetail }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const action = useAction()
+  const jobs = useJobs(() => void client.invalidateQueries({ queryKey: ['accounts'] }))
+  const [busy, setBusy] = useState<ActionKind | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [watchUntil, setWatchUntil] = useState(0)
   const usable = account.status !== 'dead' && account.status !== 'disconnected'
   const has = account.has_backup_session
-
-  useEffect(() => {
-    if (watchUntil <= Date.now()) return
-    const id = setInterval(() => {
-      void client.invalidateQueries({ queryKey: ['accounts'] })
-      if (Date.now() > watchUntil) clearInterval(id)
-    }, 3000)
-    return () => clearInterval(id)
-  }, [watchUntil, client])
+  const working = action.isPending || jobs.running
 
   function run(kind: ActionKind, replace = false) {
     setNotice(null)
+    jobs.reset()
+    setBusy(kind)
     action.mutate(
       { action: kind, ids: [account.id], log_out: false, replace },
       {
         onSuccess: (r) => {
-          setNotice(
-            r.skipped.length
-              ? r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; ')
-              : t(`account.backup.started.${kind}`),
-          )
-          if (kind !== 'backup_remove') setWatchUntil(Date.now() + WATCH_MS)
+          if (r.skipped.length) {
+            setBusy(null)
+            setNotice(r.skipped.map((s) => t(`errors.${s.code}`, { defaultValue: s.code })).join('; '))
+          } else if (r.jobs.length) {
+            jobs.start(r.jobs)
+          } else {
+            setBusy(null)
+            setNotice(t(`account.backup.started.${kind}`))
+          }
         },
+        onError: () => setBusy(null),
       },
     )
   }
+  const spin = (kind: ActionKind) => working && busy === kind
 
   const state: 'dead' | 'confirmed' | 'unconfirmed' | 'none' = has
     ? account.status === 'dead'
@@ -119,6 +119,16 @@ export function BackupSessionCard({ account }: { account: AccountDetail }) {
             })}
           </Alert>
         )}
+        {busy && (working || jobs.outcome) && (
+          <JobProgress
+            running={working}
+            finished={jobs.finished}
+            total={jobs.total}
+            outcome={jobs.outcome}
+            label={t(`actions.running.${busy}`, { defaultValue: t('jobs.working') })}
+            doneText={t(`actions.finished.${busy}`, { defaultValue: t('jobs.done') })}
+          />
+        )}
         {notice && (
           <p role="status" className="text-sm text-primary">
             {notice}
@@ -127,8 +137,8 @@ export function BackupSessionCard({ account }: { account: AccountDetail }) {
         {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
         {state === 'dead' && (
           <div className="flex flex-wrap gap-2">
-            <Button disabled={action.isPending} onClick={() => run('backup_failover')}>
-              {action.isPending && <Loader2 className="animate-spin" />}
+            <Button disabled={working} onClick={() => run('backup_failover')}>
+              {spin('backup_failover') && <Loader2 className="animate-spin" />}
               {t('account.backup.failover')}
             </Button>
           </div>
@@ -136,19 +146,21 @@ export function BackupSessionCard({ account }: { account: AccountDetail }) {
         {usable && (
           <div className="flex flex-wrap gap-2">
             {!has ? (
-              <Button disabled={action.isPending} onClick={() => run('backup_create')}>
-                {action.isPending && <Loader2 className="animate-spin" />}
+              <Button disabled={working} onClick={() => run('backup_create')}>
+                {spin('backup_create') && <Loader2 className="animate-spin" />}
                 {t('account.backup.create')}
               </Button>
             ) : (
               <>
-                <Button variant="outline" disabled={action.isPending} onClick={() => run('backup_check')}>
+                <Button variant="outline" disabled={working} onClick={() => run('backup_check')}>
+                  {spin('backup_check') && <Loader2 className="animate-spin" />}
                   {t('account.backup.check')}
                 </Button>
-                <Button variant="outline" disabled={action.isPending} onClick={() => run('backup_create', true)}>
+                <Button variant="outline" disabled={working} onClick={() => run('backup_create', true)}>
+                  {spin('backup_create') && <Loader2 className="animate-spin" />}
                   {t('account.backup.replace')}
                 </Button>
-                <Button variant="ghost" disabled={action.isPending} onClick={() => setRemoving(true)}>
+                <Button variant="ghost" disabled={working} onClick={() => setRemoving(true)}>
                   {t('account.backup.remove')}
                 </Button>
               </>

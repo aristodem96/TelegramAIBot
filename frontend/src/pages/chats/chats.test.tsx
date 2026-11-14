@@ -213,7 +213,8 @@ describe('chats page', () => {
   it('offers to leave a group the account cannot write to, and asks before leaving', async () => {
     const calls = mockApi(
       routes([chat({}, [{ is_problem: true, consecutive_errors: 3, write_forbidden_errors: 2, can_write: false }])], {
-        'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [] }),
+        'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [], jobs: [{ id: 10, job_id: 'lv1' }] }),
+        'GET /api/v1/jobs': () => json(200, [{ job_id: 'lv1', state: 'running', result: null }]),
       }),
     )
     renderApp(<ChatsPage />)
@@ -222,8 +223,10 @@ describe('chats page', () => {
     await userEvent.click(within(screen.getAllByRole('table')[0]).getByRole('button', { name: 'Leave the group' }))
     expect(calls.some((c) => c.method === 'POST')).toBe(false) // nothing happens before the confirmation
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
-    expect(await screen.findByText(/Leaving started: 1/)).toBeTruthy()
-    const post = calls.find((c) => c.method === 'POST')!
+    // The wait is visible: what is going on, why it is slow, and a spinner on the group that is being left.
+    expect(await screen.findByRole('progressbar', { name: 'Leaving the groups…' })).toBeTruthy()
+    expect(screen.getByText(/Leaving slowly, with pauses/)).toBeTruthy()
+    const post = calls.find((c) => c.method === 'POST' && c.url.includes('/chats/actions'))!
     expect(await post.json()).toEqual({ action: 'leave', items: [{ account_id: 1, chat_id: 10 }] })
   })
 
@@ -296,7 +299,8 @@ describe('folders tab', () => {
     const calls = mockApi(
       routes([], {
         'GET /api/v1/chats/folders': () => json(200, [folder()]),
-        'POST /api/v1/chats/folders/leave': () => json(200, { done: [7], skipped: [] }),
+        'POST /api/v1/chats/folders/leave': () => json(200, { done: [7], skipped: [], jobs: [{ id: 10, job_id: 'lf1' }, { id: 7, job_id: 'lf2' }] }),
+        'GET /api/v1/jobs': () => json(200, [{ job_id: 'lf1', state: 'done', result: 'left' }, { job_id: 'lf2', state: 'running', result: null }]),
       }),
     )
     renderApp(<ChatsPage />, '/chats/folders')
@@ -306,7 +310,8 @@ describe('folders tab', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/The account leaves 1 group/)).toBeTruthy()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
-    expect(await screen.findByText(/Leaving folders started: 1/)).toBeTruthy()
+    expect(await screen.findByRole('progressbar', { name: 'Leaving the folders…' })).toBeTruthy() // 1 of 2 is done: shown
+    expect(await screen.findByText('(1 of 2)')).toBeTruthy()
     expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({ folder_ids: [7], leave_chats: true })
 
     await userEvent.click(screen.getByRole('button', { name: 'Leave the folder' }))
@@ -321,7 +326,8 @@ describe('folders tab', () => {
     const calls = mockApi(
       routes([], {
         'GET /api/v1/chats/folders': () => json(200, [folder()]),
-        'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [] }),
+        'POST /api/v1/chats/actions': () => json(200, { done: [{ account_id: 1, chat_id: 10 }], skipped: [], jobs: [{ id: 10, job_id: 'lv2' }] }),
+        'GET /api/v1/jobs': () => json(200, [{ job_id: 'lv2', state: 'running', result: null }]),
       }),
     )
     renderApp(<ChatsPage />, '/chats/folders')
@@ -329,8 +335,8 @@ describe('folders tab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show groups' }))
     await userEvent.click(screen.getByRole('button', { name: /Leave the group: Crypto Chat/ }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }))
-    expect(await screen.findByText(/Leaving started: 1/)).toBeTruthy()
-    expect(await calls.find((c) => c.method === 'POST')!.json()).toEqual({
+    expect(await screen.findByRole('progressbar', { name: 'Leaving the groups…' })).toBeTruthy()
+    expect(await calls.find((c) => c.method === 'POST' && c.url.includes('/chats/actions'))!.json()).toEqual({
       action: 'leave',
       items: [{ account_id: 1, chat_id: 10 }],
     })

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
+import { BusyBar } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -222,6 +223,7 @@ export function ConnectionFields({ value, onChange, hasStoredSecrets, accountId 
                 {check.isPending ? t('connection.check.running') : t('connection.check.button')}
               </Button>
             </div>
+            {check.isPending && <BusyBar label={t('connection.check.running')} />}
             {check.error && <Alert>{errorMessage(t, check.error)}</Alert>}
             {check.data && <CheckResult r={check.data} />}
           </div>

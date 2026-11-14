@@ -9,6 +9,7 @@ from app.api.errors import ApiError
 from app.core.config import get_settings
 
 _pool: ArqRedis | None = None
+JOB_TRACK_TTL = 3 * 3600
 
 
 class Queue:
@@ -19,12 +20,24 @@ class Queue:
 
     async def enqueue(
         self, function: str, *args: Any, job_id: str | None = None, defer_by: float | None = None
-    ) -> None:
+    ) -> str | None:
+        """Queues the job and returns its id (the one given: a job that is already queued under it is not queued twice,
+        and following it is the same either way)."""
         extra = {} if defer_by is None else {"_defer_by": defer_by}
         try:
-            await self._pool.enqueue_job(function, *args, _job_id=job_id, **extra)
+            job = await self._pool.enqueue_job(function, *args, _job_id=job_id, **extra)
         except Exception as exc:  # noqa: BLE001 - Redis down, connection reset, ...
             raise ApiError(503, "QUEUE_UNAVAILABLE", "The job queue is not available, try again later") from exc
+        return job_id or getattr(job, "job_id", None)
+
+    async def track(self, user_id: int, job_id: str | None) -> None:
+        """Remembers whose job it is, so that the panel may ask how it is going (`GET /jobs`) and nobody else may."""
+        if job_id is None or not hasattr(self._pool, "set"):
+            return
+        try:
+            await self._pool.set(f"jobtrack:{job_id}", str(user_id), ex=JOB_TRACK_TTL)
+        except Exception:  # noqa: BLE001 - the job runs anyway; only the progress display is lost
+            pass
 
 
 async def get_queue() -> Queue:

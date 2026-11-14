@@ -105,17 +105,22 @@ describe('accounts list', () => {
   it('runs a bulk action for the selected accounts and reports skipped ones', async () => {
     const calls = mockApi({
       'GET /api/v1/accounts': () => page([account({ id: 1 }), account({ id: 2, first_name: 'Bob' })]),
-      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'ACCOUNT_NOT_ACTIVE' }] }),
+      'POST /api/v1/accounts/actions': () =>
+        json(200, { done: [1], skipped: [{ id: 2, code: 'ACCOUNT_NOT_ACTIVE' }], jobs: [{ id: 1, job_id: 'sc1' }] }),
+      'GET /api/v1/jobs': () => json(200, [{ job_id: 'sc1', state: jobState, result: null }]),
     })
+    let jobState = 'running'
     renderApp(<AccountsPage />)
     await screen.findAllByText('Alice')
     const table = screen.getAllByRole('table')[0]
     await userEvent.click(within(table).getByLabelText('Select all on the page'))
     expect(screen.getByText('Selected: 2')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Check @SpamBot' }))
-    const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('@SpamBot check started: 1')
-    expect(status.textContent).toContain('#2: The account is not active.')
+    // The wait is visible: a bar that says what is going on, and the skipped account is explained at once.
+    expect(await screen.findByRole('progressbar', { name: 'Checking with @SpamBot…' })).toBeTruthy()
+    expect(screen.getByText('#2: The account is not active.')).toBeTruthy()
+    jobState = 'done'
+    expect(await screen.findByText('@SpamBot check finished.', {}, { timeout: 4000 })).toBeTruthy() // no reload needed
     const post = calls.find((c) => c.method === 'POST')!
     expect(await post.json()).toEqual({ action: 'spamcheck', ids: [1, 2], log_out: false, replace: false })
   })
@@ -123,7 +128,7 @@ describe('accounts list', () => {
   it('ends a pause of the selected accounts and says which were not paused', async () => {
     const calls = mockApi({
       'GET /api/v1/accounts': () => page([account({ id: 1, status: 'paused', last_error: 'PEER_FLOOD' }), account({ id: 2, first_name: 'Bob' })]),
-      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'NOT_PAUSED' }] }),
+      'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'NOT_PAUSED' }], jobs: [] }),
     })
     renderApp(<AccountsPage />)
     await screen.findAllByText('Alice')

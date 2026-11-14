@@ -139,7 +139,7 @@ async def test_exclude_and_include(world):
     r = await w.c.post(
         "/api/v1/chats/actions", json={"items": [ref], "action": "exclude", "reason": " spam "}, headers=auth(w.a)
     )
-    assert r.status_code == 200 and r.json() == {"done": [ref], "skipped": []}
+    assert r.status_code == 200 and (r.json()["done"], r.json()["skipped"]) == ([ref], [])
     link = await w.db.scalar(
         select(AccountChat).where(AccountChat.account_id == w.a1.id, AccountChat.chat_id == w.g1.id)
     )
@@ -240,7 +240,8 @@ async def test_leave_regular_folder_with_groups_leaves_groups_then_deletes_folde
     w = world
     folder = await w.db.scalar(select(AccountFolder).where(AccountFolder.account_id == w.a1.id))
     r = await w.c.post("/api/v1/chats/folders/leave", json={"folder_ids": [folder.id]}, headers=auth(w.a))
-    assert r.json() == {"done": [folder.id], "skipped": []}
+    assert (r.json()["done"], r.json()["skipped"]) == ([folder.id], [])
+    assert len(r.json()["jobs"]) == 3  # two groups left one by one, then the folder
     *leaves, last = w.pool.jobs
     assert [(j[0], j[1]) for j in leaves] == [
         ("leave_chat", (w.a1.id, w.g1.id, "folder")),
@@ -282,6 +283,7 @@ async def test_leave_folder_of_other_user_or_dead_account_is_skipped(world):
             {"folder_id": theirs.id, "code": "NOT_FOUND"},
             {"folder_id": dead.id, "code": "ACCOUNT_NOT_ACTIVE"},
         ],
+        "jobs": [],
     }
     assert w.pool.jobs == []
 

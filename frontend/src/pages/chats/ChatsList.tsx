@@ -1,9 +1,11 @@
 import { Activity, Ban, CirclePlay, Loader2, LogOut, MessagesSquare } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
+import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { formatNumber, formatRelative } from '@/lib/format'
+import { SLOW_JOBS_MS, useJobs, type JobRef } from '@/lib/jobs'
 import { useAccounts } from '@/pages/accounts/queries'
 import { accountTitle } from '@/pages/accounts/state'
 
@@ -31,7 +34,6 @@ import {
 import { activityView, DEFAULT_THRESHOLDS, poolView, suggestLeave, writeView, type Thresholds } from './state'
 
 const PAGE_SIZE = 50
-const FAST_POLL_MS = 60_000 // leaving runs in the background, one group after another
 const STATES: ChatState[] = ['active', 'excluded', 'problem', 'left']
 const TYPES = ['supergroup', 'group', 'channel'] as const
 const ACTIVITY: ActivityFilter[] = ['alive', 'quiet', 'dead', 'unchecked']
@@ -89,13 +91,14 @@ function ThresholdInput({ label, value, min, onChange }: { label: string; value:
   )
 }
 
-function ChatName({ chat }: { chat: ChatGroup }) {
+function ChatName({ chat, leaving }: { chat: ChatGroup; leaving?: boolean }) {
   const { t } = useTranslation()
   const meta = [chat.username && `@${chat.username}`, chat.slowmode_seconds > 0 && t('chats.slowmode', { seconds: chat.slowmode_seconds })].filter(Boolean)
   return (
     <div className="min-w-0">
       <p className="flex items-center gap-1.5 font-medium">
         <span className="truncate">{chat.title}</span>
+        {leaving && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('actions.running.leave')} />}
         <Badge variant="muted">{t(`chatType.${chat.type}`)}</Badge>
       </p>
       {meta.length > 0 && <p className="truncate text-xs text-muted-foreground">{meta.join(' · ')}</p>}
@@ -167,7 +170,7 @@ export function ChatsList({ accountId }: Props) {
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<Map<number, ChatGroup>>(new Map())
   const [notice, setNotice] = useState<string | null>(null)
-  const [fastUntil, setFastUntil] = useState(0)
+  const [fastUntil] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [leaving, setLeaving] = useState<{ account_id: number; chat_id: number }[] | null>(null)
   const [checkId, setCheckId] = useState<string | null>(null)
@@ -200,6 +203,9 @@ export function ChatsList({ accountId }: Props) {
     return () => clearInterval(id)
   }, [fastUntil])
   const list = useChatGroups(filters, fastUntil > now)
+  const client = useQueryClient()
+  // Leaving is slow on purpose (a pause between groups protects the account): the bar says how far it is, row by row.
+  const leaves = useJobs(() => void client.invalidateQueries({ queryKey: ['chats'] }), SLOW_JOBS_MS)
   const action = useChatAction()
   const startCheck = useStartActivityCheck()
   const check = useActivityCheck(checkId)
@@ -255,11 +261,11 @@ export function ChatsList({ accountId }: Props) {
     )
   }
 
-  function afterLeave(result: { done: unknown[]; skipped: { account_id: number; chat_id: number; code: string }[] }) {
-    setNotice(describe('leave', result))
+  function afterLeave(result: { done: unknown[]; skipped: { account_id: number; chat_id: number; code: string }[]; jobs: JobRef[] }) {
+    const skipped = result.skipped.map((s) => `${items.find((c) => c.chat_id === s.chat_id)?.title ?? `#${s.chat_id}`}: ${t(`errors.${s.code}`, { defaultValue: s.code })}`)
+    setNotice(skipped.length ? skipped.join('; ') : null)
     setSelected(new Map())
-    setFastUntil(Date.now() + FAST_POLL_MS)
-    setNow(Date.now())
+    leaves.start(result.jobs) // followed below until the last group is left
   }
 
   const progress = check.data ?? startCheck.data
@@ -406,6 +412,17 @@ export function ChatsList({ accountId }: Props) {
         </div>
       )}
 
+      {(leaves.running || leaves.outcome) && (
+        <JobProgress
+          running={leaves.running}
+          finished={leaves.finished}
+          total={leaves.total}
+          outcome={leaves.outcome}
+          label={t('actions.running.leave')}
+          doneText={t('actions.finished.leave')}
+          hint={t('chats.leaveSlow', { minutes: Math.max(1, Math.round(((leaves.total - leaves.finished) * 50) / 60)) })}
+        />
+      )}
       {notice && (
         <p role="status" className="text-sm text-primary">
           {notice}
@@ -453,7 +470,7 @@ export function ChatsList({ accountId }: Props) {
                         <Checkbox aria-label={c.title} checked={selected.has(c.chat_id)} onChange={() => toggle(c)} />
                       </td>
                       <td className="max-w-72 p-3 align-top">
-                        <ChatName chat={c} />
+                        <ChatName chat={c} leaving={leaves.stateOf(c.chat_id) !== null} />
                       </td>
                       <td className="p-3 align-top">
                         <ActivityCell chat={c} thresholds={thresholds} />
@@ -493,7 +510,7 @@ export function ChatsList({ accountId }: Props) {
               <Card key={c.chat_id} className={`flex gap-3 p-3 ${selected.has(c.chat_id) ? 'bg-accent/50' : ''}`}>
                 <Checkbox aria-label={c.title} checked={selected.has(c.chat_id)} onChange={() => toggle(c)} />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <ChatName chat={c} />
+                  <ChatName chat={c} leaving={leaves.stateOf(c.chat_id) !== null} />
                   <ActivityCell chat={c} thresholds={thresholds} />
                   <div className="flex flex-wrap gap-1">
                     {c.accounts.map((a) => (

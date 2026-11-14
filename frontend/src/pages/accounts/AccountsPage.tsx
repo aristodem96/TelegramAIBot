@@ -1,4 +1,5 @@
 import { Ban, CirclePlay, FileUp, Gauge, LifeBuoy, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -19,12 +20,14 @@ import { DeleteDialog } from './DeleteDialog'
 import { ImportDialog } from './ImportDialog'
 import { LimitsDialog } from './LimitsDialog'
 import { LoginDialog } from './LoginDialog'
+import { JobProgress } from '@/components/JobProgress'
+import { useJobs } from '@/lib/jobs'
+
 import { useAccountCountries, useAccounts, useAction, type ActionKind } from './queries'
 import { BackupMark, PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type Account } from './state'
 
 const PAGE_SIZE = 50
-const FAST_POLL_MS = 30_000 // after a background action the list refreshes quickly for a while
 
 function useDebounced<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value)
@@ -35,11 +38,12 @@ function useDebounced<T>(value: T, delay = 300): T {
   return debounced
 }
 
-function AccountName({ account }: { account: Account }) {
+function AccountName({ account, working }: { account: Account; working?: boolean }) {
   return (
     <div className="min-w-0">
       <Link to={`/accounts/${account.id}`} className="flex items-center gap-1.5 font-medium hover:underline">
         <span className="truncate">{accountTitle(account)}</span>
+        {working && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="…" />}
         <PremiumMark account={account} />
         <BackupMark account={account} />
       </Link>
@@ -59,7 +63,9 @@ export function AccountsPage() {
   const countries = useAccountCountries().data ?? []
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [fastUntil, setFastUntil] = useState(0)
+  const client = useQueryClient()
+  const jobs = useJobs(() => void client.invalidateQueries({ queryKey: ['accounts'] }))
+  const [busy, setBusy] = useState<ActionKind | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'import' | 'login' | 'limits' | 'delete' | null>(null)
   const q = useDebounced(search.trim())
@@ -76,13 +82,11 @@ export function AccountsPage() {
     }),
     [status, premium, q, country, page],
   )
-  const [now, setNow] = useState(() => Date.now())
+  const list = useAccounts(filters, false)
+  // Rows get their new data as the accounts finish, not all at the end.
   useEffect(() => {
-    if (fastUntil <= Date.now()) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [fastUntil])
-  const list = useAccounts(filters, fastUntil > now)
+    if (jobs.running) void client.invalidateQueries({ queryKey: ['accounts'] })
+  }, [jobs.finished]) // eslint-disable-line react-hooks/exhaustive-deps
   const action = useAction()
 
   const items = list.data?.items ?? []
@@ -101,20 +105,25 @@ export function AccountsPage() {
 
   function run(kind: ActionKind) {
     setNotice(null)
+    jobs.reset()
+    setBusy(kind)
     action.mutate(
       { action: kind, ids, log_out: false, replace: false },
       {
         onSuccess: (result) => {
           const skipped = result.skipped.map((s) => `#${s.id}: ${t(`errors.${s.code}`, { defaultValue: s.code })}`)
-          setNotice(
-            [t(`actions.done.${kind}`, { count: result.done.length }), ...(skipped.length ? [skipped.join('; ')] : [])].join(' — '),
-          )
-          if (kind === 'sync' || kind === 'spamcheck' || kind === 'refresh' || kind === 'reactivate') {
-            setFastUntil(Date.now() + FAST_POLL_MS)
-            setNow(Date.now())
+          if (result.jobs.length > 0) {
+            jobs.start(result.jobs) // followed below, row by row, until every account is done
+            setNotice(skipped.length ? skipped.join('; ') : null)
+          } else {
+            setBusy(null)
+            setNotice(
+              [t(`actions.done.${kind}`, { count: result.done.length }), ...(skipped.length ? [skipped.join('; ')] : [])].join(' — '),
+            )
           }
           setSelected(new Set())
         },
+        onError: () => setBusy(null),
       },
     )
   }
@@ -209,8 +218,8 @@ export function AccountsPage() {
         <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm">
           <span className="px-2 text-sm font-medium">{t('accounts.selected', { count: selected.size })}</span>
           {bulk.map(({ kind, icon: Icon }) => (
-            <Button key={kind} variant="secondary" size="sm" disabled={action.isPending} onClick={() => run(kind)}>
-              <Icon />
+            <Button key={kind} variant="secondary" size="sm" disabled={action.isPending || jobs.running} onClick={() => run(kind)}>
+              {(action.isPending || jobs.running) && busy === kind ? <Loader2 className="animate-spin" /> : <Icon />}
               {t(`actions.${kind}`)}
             </Button>
           ))}
@@ -228,6 +237,16 @@ export function AccountsPage() {
         </div>
       )}
 
+      {busy && (action.isPending || jobs.running || jobs.outcome) && (
+        <JobProgress
+          running={action.isPending || jobs.running}
+          finished={jobs.finished}
+          total={Math.max(jobs.total, 1)}
+          outcome={jobs.outcome}
+          label={t(`actions.running.${busy}`, { defaultValue: t('jobs.working') })}
+          doneText={t(`actions.finished.${busy}`, { defaultValue: t('jobs.done') })}
+        />
+      )}
       {notice && (
         <p role="status" className="text-sm text-primary">
           {notice}
@@ -278,7 +297,7 @@ export function AccountsPage() {
                       />
                     </td>
                     <td className="max-w-64 p-3">
-                      <AccountName account={a} />
+                      <AccountName account={a} working={jobs.stateOf(a.id) !== null} />
                     </td>
                     <td className="p-3">
                       <CountryMark place={a} />
@@ -302,7 +321,7 @@ export function AccountsPage() {
               <Card key={a.id} className={`flex gap-3 p-3 ${selected.has(a.id) ? 'bg-accent/50' : ''}`}>
                 <Checkbox aria-label={accountTitle(a)} checked={selected.has(a.id)} onChange={() => toggle(a.id)} />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <AccountName account={a} />
+                  <AccountName account={a} working={jobs.stateOf(a.id) !== null} />
                   <div className="flex flex-wrap items-center gap-2">
                     <CountryMark place={a} compact />
                     <StatusBadge account={a} />

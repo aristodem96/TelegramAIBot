@@ -2991,6 +2991,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Job States
+         * @description The state of the user's own jobs (`jobs` of an action's answer). Someone else's job id is simply `gone`.
+         */
+        get: operations["job_states"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chats": {
         parameters: {
             query?: never;
@@ -4502,6 +4522,11 @@ export interface components {
             done: number[];
             /** Skipped */
             skipped: components["schemas"]["ActionSkipped"][];
+            /**
+             * Jobs
+             * @default []
+             */
+            jobs: components["schemas"]["JobRef"][];
         };
         /** ActionSkipped */
         ActionSkipped: {
@@ -6377,6 +6402,11 @@ export interface components {
             done: components["schemas"]["ChatRef"][];
             /** Skipped */
             skipped: components["schemas"]["ChatActionSkipped"][];
+            /**
+             * Jobs
+             * @default []
+             */
+            jobs: components["schemas"]["JobRef"][];
         };
         /** ChatActionSkipped */
         ChatActionSkipped: {
@@ -7131,6 +7161,11 @@ export interface components {
             done: number[];
             /** Skipped */
             skipped: components["schemas"]["FolderLeaveSkipped"][];
+            /**
+             * Jobs
+             * @default []
+             */
+            jobs: components["schemas"]["JobRef"][];
         };
         /** FolderLeaveSkipped */
         FolderLeaveSkipped: {
@@ -7573,6 +7608,28 @@ export interface components {
             username?: string | null;
             /** Avatar Media Id */
             avatar_media_id?: number | null;
+        };
+        /**
+         * JobRef
+         * @description A background job started by a request: `id` is what it works on (an account), `job_id` is how to follow it.
+         */
+        JobRef: {
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: string;
+        };
+        /** JobStateOut */
+        JobStateOut: {
+            /** Job Id */
+            job_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "done" | "failed" | "gone";
+            /** Result */
+            result?: string | null;
         };
         /** JoinItemOut */
         JoinItemOut: {
@@ -21180,6 +21237,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PremiumOrderOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    job_states: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStateOut"][];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

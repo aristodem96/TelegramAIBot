@@ -41,6 +41,7 @@ from app.schemas.accounts import (
     ProxyOut,
 )
 from app.schemas.common import Page
+from app.schemas.jobs import JobRef
 from app.services import events as event_service
 from app.services.auth import Throttle
 from app.services.billing.limits import check_limit
@@ -416,13 +417,15 @@ async def _profile_step(db: Db, user: Any, ids: list[int], queue: Queue, job: st
         elif account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
             result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
         else:
-            await queue.enqueue(
+            job_id = await queue.enqueue(
                 job,
                 account_id,
                 *args,
                 job_id=f"{job}:{account_id}:{minute}",
                 defer_by=len(result.done) * PROFILE_STEP_STAGGER_SECONDS or None,
             )
+            await queue.track(user.id, job_id)
+            result.jobs.append(JobRef(id=account_id, job_id=job_id or ""))
             result.done.append(account_id)
     return result
 
@@ -439,6 +442,12 @@ async def run_action(
     result = ActionResult(done=[], skipped=[])
     minute = int(time.time() // 60)
 
+    async def enq(account_id: int, function: str, *args: Any, **kwargs: Any) -> None:
+        """Queue a job and hand its id to the panel, which follows it instead of making the user reload."""
+        job_id = await queue.enqueue(function, *args, **kwargs)
+        await queue.track(user.id, job_id)
+        result.jobs.append(JobRef(id=account_id, job_id=job_id or ""))
+
     for account_id in ids:
         account = accounts.get(account_id)
         if account is None:
@@ -451,19 +460,27 @@ async def run_action(
                     result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
                     continue
                 case "sync":
-                    await queue.enqueue("sync_chats", account_id, job_id=f"sync_chats:{account_id}:manual:{minute}")
+                    await enq(account_id, "sync_chats", account_id, job_id=f"sync_chats:{account_id}:manual:{minute}")
                 case "spamcheck":
-                    await queue.enqueue(
-                        "spam_check", account_id, "manual", job_id=f"spam_check:{account_id}:manual:{minute}"
+                    await enq(
+                        account_id,
+                        "spam_check",
+                        account_id,
+                        "manual",
+                        job_id=f"spam_check:{account_id}:manual:{minute}",
                     )
                 case "refresh":
-                    await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
+                    await enq(
+                        account_id, "account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}"
+                    )
                 case "deactivate":
                     await acc.deactivate_account(db, account, user.id)
                 case "reactivate":
                     acc.activate_account(db, account, user.id)
                     await db.commit()
-                    await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
+                    await enq(
+                        account_id, "account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}"
+                    )
                 case "resume":
                     await acc.resume_account(db, account, user.id)
                 case "backup_failover":  # a dead account takes its backup session now, not at the next look
@@ -473,7 +490,9 @@ async def run_action(
                     if account.status != AccountStatus.DEAD:
                         result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_DEAD"))
                         continue
-                    await queue.enqueue("session_failover", account_id, job_id=f"failover:{account_id}:manual:{minute}")
+                    await enq(
+                        account_id, "session_failover", account_id, job_id=f"failover:{account_id}:manual:{minute}"
+                    )
                 case "backup_create" | "backup_check" | "backup_remove" if not usable:
                     result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
                     continue
@@ -482,7 +501,8 @@ async def run_action(
                         result.skipped.append(ActionSkipped(id=account_id, code="BACKUP_EXISTS"))
                         continue
                     # one account after another: every new session sends the owner a "new login" notice
-                    await queue.enqueue(
+                    await enq(
+                        account_id,
                         "backup_session_create",
                         account_id,
                         body.replace,
@@ -493,8 +513,11 @@ async def run_action(
                     if not account.backup_session_enc:
                         result.skipped.append(ActionSkipped(id=account_id, code="NO_BACKUP"))
                         continue
-                    await queue.enqueue(
-                        "backup_session_check", account_id, job_id=f"backup_check:{account_id}:manual:{minute}"
+                    await enq(
+                        account_id,
+                        "backup_session_check",
+                        account_id,
+                        job_id=f"backup_check:{account_id}:manual:{minute}",
                     )
                 case "backup_remove":
                     if not account.backup_session_enc:
@@ -505,8 +528,12 @@ async def run_action(
                     event_service.account_event(db, account.id, AccountEventType.BACKUP_REMOVED)
                     await db.commit()
                     if auth_hash:  # end it in Telegram too, from the main session
-                        await queue.enqueue(
-                            "backup_session_drop", account_id, auth_hash, job_id=f"backup_drop:{account_id}:{minute}"
+                        await enq(
+                            account_id,
+                            "backup_session_drop",
+                            account_id,
+                            auth_hash,
+                            job_id=f"backup_drop:{account_id}:{minute}",
                         )
                 case "delete":
                     await acc.disconnect_account(db, account, user.id, log_out=body.log_out)

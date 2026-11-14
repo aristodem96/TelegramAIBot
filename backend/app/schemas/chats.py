@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import ChatType
 from app.schemas.common import ApiModel
+from app.schemas.jobs import JobRef
 
 
 class FolderRef(BaseModel):
@@ -49,6 +50,7 @@ class FolderLeaveResult(BaseModel):
 
     done: list[int]
     skipped: list[FolderLeaveSkipped]
+    jobs: list[JobRef] = []  # the groups left one by one and the folder: follow them with `GET /jobs`
 
 
 class ChatLinkOut(BaseModel):
@@ -108,6 +110,7 @@ class ChatActionResult(BaseModel):
 
     done: list[ChatRef]
     skipped: list[ChatActionSkipped]
+    jobs: list[JobRef] = []  # the groups left one by one: follow them with `GET /jobs`
 
 
 class ChatAccountOut(BaseModel):

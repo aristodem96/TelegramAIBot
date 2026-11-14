@@ -31,6 +31,7 @@ from app.schemas.chats import (
     FolderRef,
 )
 from app.schemas.common import Page
+from app.schemas.jobs import JobRef
 from app.services.posting.exclusions import exclude_chats, include_chats
 from app.services.telegram import chat_activity
 from app.services.telegram.rights import can_send_text
@@ -427,7 +428,7 @@ async def leave_folders(
         one_by_one = bool(members) and (not folder.is_chatlist or len(members) > LARGE_FOLDER)
         if one_by_one:
             for chat_id in members:
-                await queue.enqueue(
+                job_id = await queue.enqueue(
                     "leave_chat",
                     account.id,
                     chat_id,
@@ -436,8 +437,10 @@ async def leave_folders(
                     defer_by=waited[account.id] or None,
                 )
                 waited[account.id] += random.uniform(*LEAVE_PAUSE)
+                await queue.track(user.id, job_id)
+                result.jobs.append(JobRef(id=chat_id, job_id=job_id or ""))
         delay = waited[account.id] + FOLDER_DELETE_MARGIN_SECONDS if one_by_one else 0
-        await queue.enqueue(
+        job_id = await queue.enqueue(
             "leave_folder",
             account.id,
             folder.id,
@@ -445,6 +448,8 @@ async def leave_folders(
             job_id=f"leave_folder:{folder.id}:{minute}",
             defer_by=delay or None,
         )
+        await queue.track(user.id, job_id)
+        result.jobs.append(JobRef(id=folder.id, job_id=job_id or ""))
         result.done.append(folder.id)
     return result
 
@@ -485,7 +490,7 @@ async def run_chat_action(
         minute = int(time.time() // 60)
         waited = defaultdict(float)
         for account_id, chat_id in valid:
-            await queue.enqueue(
+            job_id = await queue.enqueue(
                 "leave_chat",
                 account_id,
                 chat_id,
@@ -494,6 +499,8 @@ async def run_chat_action(
                 defer_by=waited[account_id] or None,
             )
             waited[account_id] += random.uniform(*LEAVE_PAUSE)
+            await queue.track(user.id, job_id)
+            result.jobs.append(JobRef(id=chat_id, job_id=job_id or ""))
     elif body.action == "exclude":
         await exclude_chats(db, user.id, valid, body.reason.strip() if body.reason and body.reason.strip() else None)
         await db.commit()

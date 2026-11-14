@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
+import { BusyBar } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -81,6 +82,7 @@ function Codes({ scope, accountId }: { scope: AccessScope; accountId: number }) 
         )}
       </div>
       <p className="text-xs text-muted-foreground">{t('access.codesHint')}</p>
+      {codes.busy && <BusyBar label={t('access.codesWaiting')} />}
       {codes.error && <Alert>{errorMessage(t, codes.error)}</Alert>}
       {failed && <Alert>{failed}</Alert>}
       {codes.data?.status === 'done' && items.length === 0 && <p className="text-sm text-muted-foreground">{t('access.noMessages')}</p>}
@@ -180,6 +182,7 @@ function SessionsList({ scope, accountId }: { scope: AccessScope; accountId: num
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t('access.sessionsHint')}</p>
+      {sessions.busy && <BusyBar label={t('access.sessionsWaiting')} />}
       {(sessions.error || reset.error) && <Alert>{errorMessage(t, sessions.error ?? reset.error)}</Alert>}
       {failed && <Alert>{failed}</Alert>}
       {ended && (

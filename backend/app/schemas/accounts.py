@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus, SpamStatus
 from app.schemas.common import ApiModel
+from app.schemas.jobs import JobRef
 
 
 class AccountOut(ApiModel):
@@ -179,6 +180,7 @@ class ActionResult(BaseModel):
 
     done: list[int]
     skipped: list[ActionSkipped]
+    jobs: list[JobRef] = []  # background jobs to follow: `GET /jobs?ids=` until they are done
 
 
 class EventOut(ApiModel):

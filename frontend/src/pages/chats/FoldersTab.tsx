@@ -1,15 +1,18 @@
 import { ChevronDown, ChevronRight, FolderOpen, Loader2, LogOut } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
+import { JobProgress } from '@/components/JobProgress'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select } from '@/components/ui/select'
+import { SLOW_JOBS_MS, useJobs, type JobRef } from '@/lib/jobs'
 import { useAccounts } from '@/pages/accounts/queries'
 import { accountTitle } from '@/pages/accounts/state'
 
@@ -110,6 +113,9 @@ export function FoldersTab() {
   const [leavingGroups, setLeavingGroups] = useState<Pair[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [fastUntil, setFastUntil] = useState(0)
+  const client = useQueryClient()
+  const leaves = useJobs(() => void client.invalidateQueries({ queryKey: ['chats'] }), SLOW_JOBS_MS)
+  const [leaveKind, setLeaveKind] = useState<'leave' | 'leaveFolder'>('leave')
 
   const accounts = useAccounts({ limit: 200, offset: 0 }, false)
   const list = useFolders(account ? [Number(account)] : [], fastUntil > Date.now() ? FAST_REFRESH_MS : REFRESH_MS)
@@ -122,10 +128,12 @@ export function FoldersTab() {
     setSelected(next)
   }
 
-  function started(text: string) {
+  function started(text: string, jobs: JobRef[], kind: 'leave' | 'leaveFolder') {
     setNotice(text)
     setSelected(new Set())
     setFastUntil(Date.now() + FAST_FOR_MS)
+    setLeaveKind(kind)
+    leaves.start(jobs) // followed below until the last group and folder are left
   }
 
   const skipped = (r: Result) =>
@@ -168,6 +176,17 @@ export function FoldersTab() {
         )}
       </div>
 
+      {(leaves.running || leaves.outcome) && (
+        <JobProgress
+          running={leaves.running}
+          finished={leaves.finished}
+          total={leaves.total}
+          outcome={leaves.outcome}
+          label={t(`actions.running.${leaveKind}`)}
+          doneText={t(`actions.finished.${leaveKind}`)}
+          hint={t('chats.leaveSlow', { minutes: Math.max(1, Math.round(((leaves.total - leaves.finished) * 50) / 60)) })}
+        />
+      )}
       {notice && (
         <p role="status" className="text-sm text-primary">
           {notice}
@@ -206,7 +225,7 @@ export function FoldersTab() {
           open
           folders={leavingFolders}
           onOpenChange={(o) => !o && setLeavingFolders(null)}
-          onDone={(r) => started(t('chats.folderTab.started', { count: r.done.length }) + skipped(r))}
+          onDone={(r) => started(skipped(r).replace(/^ — /, ''), r.jobs, 'leaveFolder')}
         />
       )}
       {leavingGroups && (
@@ -214,7 +233,7 @@ export function FoldersTab() {
           open
           items={leavingGroups}
           onOpenChange={(o) => !o && setLeavingGroups(null)}
-          onDone={(r) => started(t('chats.done.leave', { count: r.done.length }) + skipped(r))}
+          onDone={(r) => started(skipped(r).replace(/^ — /, ''), r.jobs, 'leave')}
         />
       )}
     </div>
