@@ -30,8 +30,8 @@ export function BasicsStep({ form, set }: StepProps) {
         <Choices
           name={t('campaignForm.targetMode')}
           value={form.targetMode}
-          onChange={(targetMode) => set({ targetMode, targets: form.targets.filter((x) => targetMode === 'mixed' || (targetMode === 'channels') === (x.type === 'channel')) })}
-          options={(['groups', 'channels', 'mixed'] as const).map((v) => ({ value: v, label: t(`campaignForm.modes.${v}`), hint: t(`campaignForm.modes.${v}Hint`) }))}
+          onChange={(targetMode) => set({ targetMode, targets: targetMode === 'direct' ? [] : form.targets.filter((x) => targetMode === 'mixed' || (targetMode === 'channels') === (x.type === 'channel')) })}
+          options={(['groups', 'channels', 'mixed', 'direct'] as const).map((v) => ({ value: v, label: t(`campaignForm.modes.${v}`), hint: t(`campaignForm.modes.${v}Hint`) }))}
         />
       </div>
     </div>

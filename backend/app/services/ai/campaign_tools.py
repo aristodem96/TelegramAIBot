@@ -114,7 +114,9 @@ TOOLS: list[dict[str, Any]] = [
                 "name": {"type": "string"},
                 "target_mode": {
                     "type": "string",
-                    "enum": [m.value for m in TargetMode],
+                    "enum": [
+                        m.value for m in TargetMode if m != TargetMode.DIRECT
+                    ],  # the lists of people are pasted in the panel
                     "description": "groups = messages in groups; channels = comments under channel posts; mixed.",
                 },
                 "sender_mode": {

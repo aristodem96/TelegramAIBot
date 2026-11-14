@@ -169,10 +169,11 @@ export function CampaignPage() {
       </div>
 
       <SkippedCard c={c} />
-      {c.direct_enabled && <RecipientsCard campaign={c} />}
+      {c.target_mode === 'direct' && <RecipientsCard campaign={c} />}
       <AiReview campaign={c} />
 
       <div className="grid gap-4 lg:grid-cols-2">
+        {c.target_mode !== 'direct' && (
         <Card>
           <CardHeader>
             <CardTitle>{t('campaignView.targetsTitle', { count: c.targets.length })}</CardTitle>
@@ -193,6 +194,7 @@ export function CampaignPage() {
             </ul>
           </CardContent>
         </Card>
+        )}
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>

@@ -43,7 +43,7 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
     save.mutate(toPayload(form), {
       onSuccess: async (saved) => {
         // The pasted people go to the list of the saved campaign; what could not be read is shown on its page.
-        if (form.directEnabled && form.recipientsText.trim() !== '') {
+        if (form.targetMode === 'direct' && form.recipientsText.trim() !== '') {
           try {
             await addPeople.mutateAsync({ id: saved.id, text: form.recipientsText })
           } catch (error) {
@@ -89,10 +89,7 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
           {step === 'content' && <ContentStep form={form} set={set} />}
           {step === 'accounts' && <AccountsStep form={form} set={set} />}
           {step === 'targets' && (
-            <>
-              <DirectSection form={form} set={set} />
-              <TargetsStep form={form} set={set} />
-            </>
+            form.targetMode === 'direct' ? <DirectSection form={form} set={set} /> : <TargetsStep form={form} set={set} />
           )}
           {step === 'schedule' && <ScheduleStep form={form} set={set} load={load} />}
           {step === 'options' && <OptionsStep form={form} set={set} load={load} />}

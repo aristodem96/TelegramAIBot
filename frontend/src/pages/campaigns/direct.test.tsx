@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,12 +7,13 @@ import { authStore } from '@/auth/store'
 import i18n from '@/i18n'
 import { json, mockApi, renderApp } from '@/test-utils'
 
+import { CampaignFormPage } from './CampaignForm'
 import { CampaignPage } from './CampaignPage'
 import { emptyForm, hasPeople, stepProblems, toPayload } from './state'
 
 const stats = { sent: 0, failed: 0, pending: 0, skipped: 0 }
 const campaign = {
-  id: 3, name: 'Spring', status: 'draft', target_mode: 'groups', sender_mode: 'any', schedule_type: 'once',
+  id: 3, name: 'Spring', status: 'draft', target_mode: 'direct', sender_mode: 'any', schedule_type: 'once',
   next_run_at: null, last_run_at: null, starts_at: null, ends_at: null, ai_mode: 'off', posts_count: 1,
   accounts_count: 1, targets_count: 0, pending_review: 0, stats, last_run: null, direct_enabled: true,
   recipients_total: 2, created_at: '2026-11-07T10:00:00Z', updated_at: '2026-11-07T10:00:00Z',
@@ -40,18 +41,26 @@ afterEach(async () => {
 
 describe('private messages: the form state', () => {
   const base = { ...emptyForm('UTC'), name: 'x', posts: [{ id: 1, title: null, preview: '' }], accountIds: [1] }
-  it('people replace the groups, but a campaign still needs somebody to write to', () => {
+  const direct = { ...base, targetMode: 'direct' as const }
+  it('a private-messages campaign needs people, not chats; the other modes still need chats', () => {
     expect(stepProblems(base).targets).toEqual(['NO_TARGETS'])
-    expect(stepProblems({ ...base, directEnabled: true }).targets).toEqual(['NO_TARGETS'])
-    expect(stepProblems({ ...base, directEnabled: true, recipientsText: '@someone' }).targets).toEqual([])
-    expect(stepProblems({ ...base, directEnabled: true, recipientsTotal: 3 }).targets).toEqual([])
-    expect(hasPeople({ directEnabled: false, recipientsText: '@a', recipientsTotal: 5 })).toBe(false)
+    expect(stepProblems(direct).targets).toEqual(['NO_RECIPIENTS'])
+    expect(stepProblems({ ...direct, recipientsText: '@someone' }).targets).toEqual([])
+    expect(stepProblems({ ...direct, recipientsTotal: 3 }).targets).toEqual([])
+    expect(stepProblems({ ...base, recipientsText: '@someone' }).targets).toEqual(['NO_TARGETS']) // people only count in the mode
+    expect(hasPeople({ recipientsText: '', recipientsTotal: 0 })).toBe(false)
   })
   it('private messages need the campaign’s own posts, not AI', () => {
-    const ai = { ...base, directEnabled: true, contentMode: 'ai' as const, aiTemplateId: 4 }
+    const ai = { ...direct, contentMode: 'ai' as const, aiTemplateId: 4 }
     expect(stepProblems(ai).content).toEqual(['DIRECT_NEEDS_POSTS'])
-    expect(stepProblems({ ...ai, directEnabled: false }).content).toEqual([])
-    expect(toPayload({ ...base, directEnabled: true }).direct_enabled).toBe(true)
+    expect(stepProblems({ ...ai, targetMode: 'groups' }).content).toEqual([])
+  })
+  it('the mode is sent as it is and carries no chats, pin or delete-previous', () => {
+    const body = toPayload({ ...direct, pin: true, deletePrevious: true, targets: [{ chatId: 5, title: 'G', type: 'supergroup', hasComments: false, enabled: true, accountId: null, offset: '' }] })
+    expect(body.target_mode).toBe('direct')
+    expect(body.targets).toEqual([])
+    expect([body.pin, body.delete_previous]).toEqual([false, false])
+    expect(toPayload(base).target_mode).toBe('groups')
   })
 })
 
@@ -99,8 +108,8 @@ describe('private messages: the campaign page', () => {
     await waitFor(() => expect(calls.some((r) => r.method === 'DELETE')).toBe(true))
   })
 
-  it('is not there for a campaign without private messages', async () => {
-    mockApi({ 'GET /api/v1/campaigns/3': () => json(200, { ...campaign, direct_enabled: false, recipients_total: 0 }) })
+  it('is not there for a campaign of groups', async () => {
+    mockApi({ 'GET /api/v1/campaigns/3': () => json(200, { ...campaign, target_mode: 'groups', direct_enabled: false, recipients_total: 0 }) })
     renderApp(
       <Routes>
         <Route path="/campaigns/:id" element={<CampaignPage />} />
@@ -109,5 +118,28 @@ describe('private messages: the campaign page', () => {
     )
     expect(await screen.findByText('Spring')).toBeTruthy()
     expect(screen.queryByText(/Private messages/)).toBeNull()
+  })
+})
+
+describe('private messages: the choice at the start of the wizard', () => {
+  it('is one of the target options, next to groups and channels, and the targets step then takes people', async () => {
+    mockApi({
+      'GET /api/v1/accounts': () => json(200, { items: [], total: 0, limit: 200, offset: 0 }),
+      'POST /api/v1/campaigns/schedule-check': () => json(200, {}),
+    })
+    renderApp(
+      <Routes>
+        <Route path="/campaigns/new" element={<CampaignFormPage />} />
+      </Routes>,
+      '/campaigns/new',
+    )
+    const choices = await screen.findByRole('radiogroup', { name: 'Where to write' })
+    expect(within(choices).getAllByRole('radio')).toHaveLength(4) // groups, channels, mixed, private messages
+    await userEvent.click(within(choices).getByRole('radio', { name: /Private messages/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Next$/ })) // content
+    await userEvent.click(screen.getByRole('button', { name: /^Next$/ })) // accounts
+    await userEvent.click(screen.getByRole('button', { name: /^Next$/ })) // targets
+    expect(await screen.findByLabelText('List of people')).toBeTruthy() // no chat picker, a list of people
+    expect(screen.queryByText('Available chats')).toBeNull()
   })
 })

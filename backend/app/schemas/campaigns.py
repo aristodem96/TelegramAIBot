@@ -39,9 +39,6 @@ class CampaignFields(BaseModel):
     target_mode: TargetMode | None = None
     sender_mode: SenderMode | None = None
     allow_fallback: bool | None = None
-    direct_enabled: bool | None = Field(
-        default=None, description="also write to a list of people in private messages (ADR-044)"
-    )
     post_rotation: PostRotation | None = None
 
     schedule_type: ScheduleType | None = None

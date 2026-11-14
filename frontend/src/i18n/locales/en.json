@@ -1019,7 +1019,9 @@
       "channels": "Comments under channel posts",
       "channelsHint": "A comment under a channel post (in its discussion group).",
       "mixed": "Groups and comments",
-      "mixedHint": "The target list has both groups and channels."
+      "mixedHint": "The target list has both groups and channels.",
+      "direct": "Private messages",
+      "directHint": "The people on a list, each once, at a safe pace and within the limits."
     },
     "content": "What to post",
     "contentPosts": "My posts",
@@ -1158,7 +1160,8 @@
       "END_BEFORE_START": "The end must be after the start.",
       "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
       "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often.",
-      "DIRECT_NEEDS_POSTS": "Private messages use the campaign’s posts: choose your own posts instead of AI."
+      "DIRECT_NEEDS_POSTS": "Private messages use the campaign’s posts: choose your own posts instead of AI.",
+      "NO_RECIPIENTS": "Add at least one person to the list."
     },
     "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set above.",
     "scheduleRuns": "About {{count}} runs fit in this period.",
@@ -1185,7 +1188,8 @@
     "loadContinuous": "One round over all groups: account {{account}} — {{sends}} sends, one every {{pause}}, ≈ {{required}} in all. Each group gets a post about once every {{period}}.",
     "loadLimitedHour": "Once every {{pause}}, not {{wanted}}: that is the account's limit — {{perHour}} messages an hour. Change it: Accounts → “Pace & limits” (or for everyone in the admin area).",
     "loadOverDay": "That is more than the limit of {{perDay}} a day: a round takes more than a day. Raise the daily limit or add accounts.",
-    "paceLimited": "With its limit of {{perHour}} an hour, account {{account}} writes at most once every {{pause}}."
+    "paceLimited": "With its limit of {{perHour}} an hour, account {{account}} writes at most once every {{pause}}.",
+    "reviewPeople": "People in the list: {{count}}"
   },
   "campaignView": {
     "new": "New campaign",
@@ -1247,7 +1251,8 @@
       "NO_ACCOUNTS": "accounts",
       "NO_TARGETS": "targets",
       "AI_TEMPLATE_REQUIRED": "an AI template",
-      "DIRECT_NEEDS_POSTS": "own posts (for private messages)"
+      "DIRECT_NEEDS_POSTS": "own posts (for private messages)",
+      "NO_RECIPIENTS": "people in the list"
     },
     "scheduleTitle": "Schedule",
     "nextRunLabel": "Next run",
@@ -2809,7 +2814,7 @@
       },
       "q12": {
         "q": "Can I write to people in private messages?",
-        "a": "Yes. In the campaign's Targets step turn on “Also write to people in private messages” and paste a list (@username, t.me/… or +phone). Each person gets the post once, from your accounts, within the limits: by default up to 5 an hour and 20 a day per account, plus the plan's daily limit. If Telegram restricts an account it stops at once and another account takes over the people. Write only to people who can expect a message from you: mass messages to strangers risk a ban."
+        "a": "Yes. In the first step of a campaign, under “Where to write”, choose “Private messages” (next to groups and channels), and in the Targets step paste a list (@username, t.me/… or +phone). Each person gets the post once, from your accounts, within the limits: by default up to 5 an hour and 20 a day per account, plus the plan's daily limit. If Telegram restricts an account it stops at once and another account takes over the people. Write only to people who can expect a message from you: mass messages to strangers risk a ban."
       },
       "q13": {
         "q": "How do I buy Telegram Premium for my accounts?",
@@ -3440,8 +3445,6 @@
     "widen": "Broad search"
   },
   "direct": {
-    "enable": "Also write to people in private messages",
-    "enableHint": "The campaign sends the post to each person in the list once. Groups and channels are optional.",
     "listLabel": "List of people",
     "placeholder": "@username\nt.me/username\n+380501112233",
     "listHint": "@username, t.me/… links or +phone numbers, one per line. Numeric ids are not supported. Duplicates are removed.",
@@ -3479,7 +3482,8 @@
       "POST_BLOCKED": "post blocked",
       "PEER_FLOOD": "account limited by Telegram",
       "MEDIA_MISSING": "media missing"
-    }
+    },
+    "modeHint": "The post is sent in private messages to the people on a list. No groups or channels needed."
   },
   "premiumBuy": {
     "subtitle": "Buy 1 month of Telegram Premium for chosen accounts by card without leaving the panel.",

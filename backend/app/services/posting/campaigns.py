@@ -68,7 +68,6 @@ _ENUMS: dict[str, type] = {
 }
 _PLAIN = {
     "allow_fallback",
-    "direct_enabled",
     "run_at",
     "interval_seconds",
     "cron",
@@ -363,11 +362,14 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
             continue  # lists are applied below; None for a required field means "not given"
         setattr(campaign, key, value)
     _check_schedule(campaign)
+    campaign.direct_enabled = campaign.target_mode == TargetMode.DIRECT  # the mode is the one switch (ADR-044)
     if values.get("post_ids") is not None:
         await _set_posts(db, campaign, values["post_ids"])
     if values.get("account_ids") is not None:
         await _set_accounts(db, campaign, values["account_ids"])
-    if values.get("targets") is not None:
+    if campaign.direct_enabled:
+        await _set_targets(db, campaign, [])  # people, not chats: groups and channels of an earlier mode are dropped
+    elif values.get("targets") is not None:
         await _set_targets(db, campaign, values["targets"])
 
 
@@ -438,10 +440,12 @@ def readiness_problems(campaign: Campaign) -> list[str]:
         problems.append("AI_TEMPLATE_REQUIRED")
     if not campaign.accounts:
         problems.append("NO_ACCOUNTS")
-    has_people = campaign.direct_enabled and campaign.recipients_total > 0  # private messages (ADR-044)
-    if not any(t.enabled for t in campaign.targets) and not has_people:
+    if campaign.target_mode == TargetMode.DIRECT:  # private messages (ADR-044): people instead of chats
+        if campaign.recipients_total == 0:
+            problems.append("NO_RECIPIENTS")
+    elif not any(t.enabled for t in campaign.targets):
         problems.append("NO_TARGETS")
-    if campaign.direct_enabled and campaign.ai_mode != CampaignAiMode.OFF and not campaign.posts:
+    if campaign.target_mode == TargetMode.DIRECT and campaign.ai_mode != CampaignAiMode.OFF and not campaign.posts:
         problems.append("DIRECT_NEEDS_POSTS")  # private messages use the campaign's own posts, not AI ones
     return problems
 

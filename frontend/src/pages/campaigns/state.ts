@@ -59,8 +59,7 @@ export type FormState = {
   activityReactionChance: string
   autoReplyId: number | null // auto-reply template (ADR-038); null = the accounts do not answer
 
-  directEnabled: boolean // private messages to a list of people (ADR-044)
-  recipientsText: string // pasted, added to the campaign's list when it is saved
+  recipientsText: string // the list of people of a private-messages campaign (ADR-044), added when it is saved // pasted, added to the campaign's list when it is saved
   recipientsTotal: number // already in the list
 }
 
@@ -96,7 +95,6 @@ export const emptyForm = (timezone: string): FormState => ({
   activityScope: 'both',
   activityReactionChance: '15',
   autoReplyId: null,
-  directEnabled: false,
   recipientsText: '',
   recipientsTotal: 0,
 })
@@ -198,7 +196,7 @@ export function toScheduleCheck(f: FormState): ScheduleCheckBody | null {
   const interval = usesInterval(f) ? intervalSeconds(f.intervalValue, f.intervalUnit) : null
   if (usesInterval(f) && (interval === null || interval < MIN_INTERVAL_SECONDS)) return null
   if (f.scheduleType === 'cron' && f.cron.trim() === '') return null
-  if (f.accountIds.length === 0 || !f.targets.some((t) => t.enabled)) return null
+  if (f.targetMode === 'direct' || f.accountIds.length === 0 || !f.targets.some((t) => t.enabled)) return null
   return {
     account_ids: f.accountIds,
     targets: f.targets.map((t) => ({ chat_id: t.chatId, enabled: t.enabled, account_id: f.senderMode === 'fixed' ? t.accountId : null })),
@@ -273,7 +271,6 @@ export function fromCampaign(c: CampaignDetail): FormState {
     activityScope: c.activity_scope,
     activityReactionChance: String(c.activity_reaction_chance),
     autoReplyId: c.auto_reply_template_id,
-    directEnabled: c.direct_enabled,
     recipientsText: '',
     recipientsTotal: c.recipients_total,
   }
@@ -298,7 +295,7 @@ export function toPayload(f: FormState): CampaignPayload {
     ai_buffer: num(f.aiBuffer) ?? 2,
 
     account_ids: f.accountIds,
-    targets: f.targets.map((t) => ({
+    targets: (f.targetMode === 'direct' ? [] : f.targets).map((t) => ({
       chat_id: t.chatId,
       enabled: t.enabled,
       account_id: f.senderMode === 'fixed' ? t.accountId : null,
@@ -315,9 +312,9 @@ export function toPayload(f: FormState): CampaignPayload {
 
     comment_post_offset: num(f.commentPostOffset) ?? 1,
     skip_already_commented: f.skipAlreadyCommented,
-    pin: f.pin,
+    pin: f.targetMode === 'direct' ? false : f.pin,
     silent: f.silent,
-    delete_previous: f.deletePrevious,
+    delete_previous: f.targetMode === 'direct' ? false : f.deletePrevious,
 
     pause_min_seconds: num(f.pauseMin),
     pause_max_seconds: num(f.pauseMax),
@@ -326,7 +323,6 @@ export function toPayload(f: FormState): CampaignPayload {
     activity_reaction_chance: num(f.activityReactionChance) ?? 15,
     activity_chat_ids: f.idleActivity && f.activityScope === 'selected' ? enabled.map((t) => t.chatId) : null,
     auto_reply_template_id: f.autoReplyId,
-    direct_enabled: f.directEnabled,
   }
 }
 
@@ -335,9 +331,9 @@ export function toPayload(f: FormState): CampaignPayload {
 export const STEPS = ['basics', 'content', 'accounts', 'targets', 'schedule', 'options', 'review'] as const
 export type StepKey = (typeof STEPS)[number]
 
-/** Private messages are on and there is somebody to write to (already kept or pasted just now). */
-export const hasPeople = (f: Pick<FormState, 'directEnabled' | 'recipientsText' | 'recipientsTotal'>): boolean =>
-  f.directEnabled && (f.recipientsTotal > 0 || f.recipientsText.trim() !== '')
+/** There is somebody to write to (already kept or pasted just now). */
+export const hasPeople = (f: Pick<FormState, 'recipientsText' | 'recipientsTotal'>): boolean =>
+  f.recipientsTotal > 0 || f.recipientsText.trim() !== ''
 
 /** Codes of what is missing in each step (translated as `campaignForm.problems.<code>`); empty = the step is fine. */
 export function stepProblems(f: FormState): Record<StepKey, string[]> {
@@ -356,7 +352,7 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
   return {
     basics: f.name.trim() === '' ? ['NAME'] : [],
     content:
-      f.directEnabled && f.contentMode === 'ai'
+      f.targetMode === 'direct' && f.contentMode === 'ai'
         ? ['DIRECT_NEEDS_POSTS'] // private messages use the campaign's own posts (ADR-044)
         : f.contentMode === 'posts'
         ? f.posts.length === 0
@@ -367,8 +363,8 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
           : [],
     accounts: f.accountIds.length === 0 ? ['NO_ACCOUNTS'] : [],
     targets: [
-      ...(enabled.length === 0 && !hasPeople(f) ? ['NO_TARGETS'] : []),
-      ...(f.senderMode === 'fixed' && enabled.some((t) => t.accountId === null) ? ['FIXED_WITHOUT_ACCOUNT'] : []),
+      ...(f.targetMode === 'direct' ? (hasPeople(f) ? [] : ['NO_RECIPIENTS']) : enabled.length === 0 ? ['NO_TARGETS'] : []),
+      ...(f.targetMode !== 'direct' && f.senderMode === 'fixed' && enabled.some((t) => t.accountId === null) ? ['FIXED_WITHOUT_ACCOUNT'] : []),
     ],
     schedule,
     options: [],

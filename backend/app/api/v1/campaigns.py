@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, false, func, or_, select
 from sqlalchemy.orm import raiseload
 
 from app.api.deps import CurrentUser, Db, Paging, get_owned_or_404, get_throttle
@@ -344,7 +344,9 @@ def _chat_option_query(
         .where(TgAccount.user_id == user_id, AccountChat.account_id.in_(account_ids), AccountChat.is_member.is_(True))
         .group_by(Chat.id)
     )
-    if mode == TargetMode.CHANNELS:
+    if mode == TargetMode.DIRECT:
+        stmt = stmt.where(false())  # a private-messages campaign has no chats to choose
+    elif mode == TargetMode.CHANNELS:
         stmt = stmt.where(Chat.type == ChatType.CHANNEL, Chat.linked_chat_id.is_not(None))
     elif mode == TargetMode.GROUPS:
         stmt = stmt.where(Chat.type != ChatType.CHANNEL)

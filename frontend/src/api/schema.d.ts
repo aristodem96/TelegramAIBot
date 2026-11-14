@@ -5582,11 +5582,6 @@ export interface components {
             sender_mode?: components["schemas"]["SenderMode"] | null;
             /** Allow Fallback */
             allow_fallback?: boolean | null;
-            /**
-             * Direct Enabled
-             * @description also write to a list of people in private messages (ADR-044)
-             */
-            direct_enabled?: boolean | null;
             post_rotation?: components["schemas"]["PostRotation"] | null;
             schedule_type?: components["schemas"]["ScheduleType"] | null;
             /**
@@ -5906,11 +5901,6 @@ export interface components {
             sender_mode?: components["schemas"]["SenderMode"] | null;
             /** Allow Fallback */
             allow_fallback?: boolean | null;
-            /**
-             * Direct Enabled
-             * @description also write to a list of people in private messages (ADR-044)
-             */
-            direct_enabled?: boolean | null;
             post_rotation?: components["schemas"]["PostRotation"] | null;
             schedule_type?: components["schemas"]["ScheduleType"] | null;
             /**
@@ -9719,7 +9709,7 @@ export interface components {
          * TargetMode
          * @enum {string}
          */
-        TargetMode: "groups" | "channels" | "mixed";
+        TargetMode: "groups" | "channels" | "mixed" | "direct";
         /** TaskCreate */
         TaskCreate: {
             /** Account Ids */

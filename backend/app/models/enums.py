@@ -147,6 +147,7 @@ class TargetMode(StrEnum):
     GROUPS = "groups"  # only messages to groups
     CHANNELS = "channels"  # only comments under channel posts
     MIXED = "mixed"
+    DIRECT = "direct"  # private messages to a list of people (ADR-044); no groups or channels
 
 
 class SenderMode(StrEnum):

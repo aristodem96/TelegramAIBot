@@ -27179,18 +27179,6 @@
             ],
             "title": "Allow Fallback"
           },
-          "direct_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Direct Enabled",
-            "description": "also write to a list of people in private messages (ADR-044)"
-          },
           "post_rotation": {
             "anyOf": [
               {
@@ -28384,18 +28372,6 @@
               }
             ],
             "title": "Allow Fallback"
-          },
-          "direct_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Direct Enabled",
-            "description": "also write to a list of people in private messages (ADR-044)"
           },
           "post_rotation": {
             "anyOf": [
@@ -40156,7 +40132,8 @@
         "enum": [
           "groups",
           "channels",
-          "mixed"
+          "mixed",
+          "direct"
         ],
         "title": "TargetMode"
       },

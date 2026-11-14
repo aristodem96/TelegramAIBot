@@ -102,8 +102,8 @@
 tg_message_id, error_code, error_text, attempts, sent_at`
 
 ## Особисті повідомлення списку людей (ADR-044, 9.36)
-Кампанія з `direct_enabled` надсилає пост у **особисті** кожній людині зі списку (`CampaignRecipient`: `kind` username/phone, `status` pending → queued → sent/failed/skipped, `account_id`,
+Кампанія з режимом цілей `direct` (`direct_enabled`) надсилає пост у **особисті** кожній людині зі списку (`CampaignRecipient`: `kind` username/phone, `status` pending → queued → sent/failed/skipped, `account_id`,
 `post_id`, `scheduled_at`, `sent_at`, `error_code`). Список вставляється текстом (`POST /campaigns/{id}/recipients`), читається й чиститься (`GET`, `GET …/counts`, `DELETE` — лише ненадіслані).
-- Готовність: людей досить замість цілей; без постів (AI-режим) — `DIRECT_NEEDS_POSTS`. Кампанія завершується, коли немає ні запусків, ні людей у черзі. Пауза повертає чергу в пул, зупинка пропускає неотриманих (`CAMPAIGN_STOPPED`).
+- Готовність: у цьому режимі потрібні люди (`NO_RECIPIENTS`), а не цілі; без постів (AI-режим) — `DIRECT_NEEDS_POSTS`. Кампанія завершується, коли немає ні запусків, ні людей у черзі. Пауза повертає чергу в пул, зупинка пропускає неотриманих (`CAMPAIGN_STOPPED`).
 - Ліміти: акаунт 5/год і 20/добу (власні значення акаунта → налаштування адмінки → `.env`), тариф `max_direct_per_day`. Планувальник — `plan_direct` у `tick`, відправка — задача `direct_send`.
 - Помилки людини остаточні для людини; `PeerFlood`/FloodWait ставлять акаунт на паузу, людину віддають іншому. Контакт, доданий для номера, після відправки видаляється.

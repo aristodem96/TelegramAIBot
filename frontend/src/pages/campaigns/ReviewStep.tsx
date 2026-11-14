@@ -58,7 +58,9 @@ export function ReviewStep({ form, problems, goTo }: { form: FormState; problems
         </Row>
         <Row label={t('campaignForm.steps.accounts')}>{names.join(', ') || '—'}</Row>
         <Row label={t('campaignForm.steps.targets')}>
-          {t('campaignForm.reviewTargets', { count: enabled.length, off: form.targets.length - enabled.length })}
+          {form.targetMode === 'direct'
+            ? t('campaignForm.reviewPeople', { count: form.recipientsTotal + (form.recipientsText.trim() ? form.recipientsText.split(/[\s,;]+/).filter(Boolean).length : 0) })
+            : t('campaignForm.reviewTargets', { count: enabled.length, off: form.targets.length - enabled.length })}
         </Row>
         <Row label={t('campaignForm.senderTitle')}>{t(`campaignForm.senders.${form.senderMode}`)}</Row>
         <Row label={t('campaignForm.steps.schedule')}>

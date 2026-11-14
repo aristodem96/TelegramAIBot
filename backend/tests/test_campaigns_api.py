@@ -450,8 +450,8 @@ async def test_ai_campaign_planner_reports_a_missing_approved_post(world):
 
 async def test_direct_list_is_added_read_and_cleared(world):
     w = world
-    c = (await create(w, direct_enabled=True)).json()
-    assert c["direct_enabled"] is True and c["recipients_total"] == 0
+    c = (await create(w, target_mode="direct")).json()
+    assert c["target_mode"] == "direct" and c["direct_enabled"] is True and c["recipients_total"] == 0
     url = f"/api/v1/campaigns/{c['id']}/recipients"
     r = await w.c.post(
         url, json={"text": "@alpha_one t.me/beta_two\n+380501112233\n@ALPHA_ONE\n777\nx"}, headers=auth(w.a)
@@ -472,7 +472,7 @@ async def test_direct_list_is_added_read_and_cleared(world):
 
 async def test_direct_list_belongs_to_its_owner(world):
     w = world
-    c = (await create(w, direct_enabled=True)).json()
+    c = (await create(w, target_mode="direct")).json()
     url = f"/api/v1/campaigns/{c['id']}/recipients"
     assert (await w.c.post(url, json={"text": "@alpha_one"}, headers=auth(w.b))).status_code == 404
     assert (await w.c.get(url, headers=auth(w.b))).status_code == 404
@@ -482,10 +482,10 @@ async def test_direct_list_belongs_to_its_owner(world):
 
 async def test_a_campaign_of_private_messages_needs_no_groups(world):
     w = world
-    body = ready_body(w, direct_enabled=True, targets=[])
+    body = ready_body(w, target_mode="direct", targets=[])
     c = (await w.c.post("/api/v1/campaigns", json=body, headers=auth(w.a))).json()
     r = await w.c.post(f"/api/v1/campaigns/{c['id']}/start", headers=auth(w.a))
-    assert r.status_code == 422 and "NO_TARGETS" in r.text  # no groups and no people yet
+    assert r.status_code == 422 and "NO_RECIPIENTS" in r.text  # a private-messages campaign without people
     await w.c.post(f"/api/v1/campaigns/{c['id']}/recipients", json={"text": "@alpha_one"}, headers=auth(w.a))
     r = await w.c.post(f"/api/v1/campaigns/{c['id']}/start", headers=auth(w.a))
     assert r.status_code == 200, r.text

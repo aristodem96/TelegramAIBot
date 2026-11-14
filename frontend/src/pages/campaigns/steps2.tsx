@@ -150,7 +150,8 @@ function AutoReplySection({ form, set }: StepProps) {
 
 export function OptionsStep({ form, set }: StepProps & { load?: ScheduleCheck }) {
   const { t } = useTranslation()
-  const comments = form.targetMode !== 'groups'
+  const comments = form.targetMode === 'channels' || form.targetMode === 'mixed'
+  const direct = form.targetMode === 'direct'
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
@@ -176,9 +177,9 @@ export function OptionsStep({ form, set }: StepProps & { load?: ScheduleCheck })
 
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">{t('campaignForm.messageTitle')}</h3>
-        <Check checked={form.pin} onChange={(pin) => set({ pin })} label={t('campaignForm.pin')} hint={t('campaignForm.pinHint')} />
+        {!direct && <Check checked={form.pin} onChange={(pin) => set({ pin })} label={t('campaignForm.pin')} hint={t('campaignForm.pinHint')} />}
         <Check checked={form.silent} onChange={(silent) => set({ silent })} label={t('campaignForm.silent')} />
-        <Check checked={form.deletePrevious} onChange={(deletePrevious) => set({ deletePrevious })} label={t('campaignForm.deletePrevious')} hint={t('campaignForm.deletePreviousHint')} />
+        {!direct && <Check checked={form.deletePrevious} onChange={(deletePrevious) => set({ deletePrevious })} label={t('campaignForm.deletePrevious')} hint={t('campaignForm.deletePreviousHint')} />}
       </section>
 
       <section className="flex flex-col gap-3">

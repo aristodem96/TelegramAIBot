@@ -68,6 +68,8 @@ def _now() -> datetime:
 
 
 def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
+    if mode == TargetMode.DIRECT:
+        return False  # a private-messages campaign writes to people, never to chats
     is_channel = chat_type == ChatType.CHANNEL
     return mode == TargetMode.MIXED or (mode == TargetMode.CHANNELS) == is_channel
 

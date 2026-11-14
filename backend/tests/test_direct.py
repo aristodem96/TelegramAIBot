@@ -27,6 +27,7 @@ from app.models.enums import (
     CampaignStatus,
     RecipientStatus,
     ScheduleType,
+    TargetMode,
 )
 from app.services.billing.plans import ensure_default_plans
 from app.services.billing.subscription import grant_plan
@@ -86,8 +87,10 @@ async def world(db, *, accounts=2, posts=1, started=True, email="d@x.io", **limi
     texts = [Post(user_id=user.id, text=f"post {i}", entities=[], media=[]) for i in range(posts)]
     db.add_all(texts)
     await db.flush()
-    camp = Campaign(user_id=user.id, name="dm", status=CampaignStatus.ACTIVE, direct_enabled=True,
-                    schedule_type=ScheduleType.ONCE, last_run_at=NOW if started else None)  # fmt: skip
+    camp = Campaign(
+        user_id=user.id, name="dm", status=CampaignStatus.ACTIVE, direct_enabled=True, target_mode=TargetMode.DIRECT,
+        schedule_type=ScheduleType.ONCE, last_run_at=NOW if started else None,
+    )  # fmt: skip
     db.add(camp)
     await db.flush()
     db.add_all([CampaignAccount(campaign_id=camp.id, account_id=a.id) for a in accs])
@@ -259,9 +262,28 @@ async def test_a_campaign_with_people_left_is_not_finished_and_can_start_without
     # readiness: people replace the groups, but private messages need the campaign's own posts
     fresh, _, _ = await world(db, email="e@x.io")
     fresh.recipients_total = 0
-    assert campaign_service.readiness_problems(fresh) == ["NO_TARGETS"]
+    assert campaign_service.readiness_problems(fresh) == ["NO_RECIPIENTS"]
     fresh.recipients_total = 5
     assert campaign_service.readiness_problems(fresh) == []
+    fresh.target_mode = TargetMode.GROUPS  # the people only count in the private-messages mode
+    assert campaign_service.readiness_problems(fresh) == ["NO_TARGETS"]
+
+
+async def test_the_mode_is_the_only_switch_and_a_direct_campaign_drops_its_chats(db) -> None:
+    from app.models import Chat
+    from app.models.enums import ChatType
+
+    camp, accs, _ = await world(db)
+    chat = Chat(tg_chat_id=-100777, type=ChatType.SUPERGROUP, title="G")
+    db.add(chat)
+    await db.flush()
+    from app.services.posting.planner import target_allowed
+
+    assert target_allowed(TargetMode.DIRECT, ChatType.SUPERGROUP) is False  # never a chat in this mode
+    updated = await campaign_service.update_campaign(db, camp, target_mode=TargetMode.GROUPS)
+    assert updated.direct_enabled is False  # leaving the mode switches the flag off
+    again = await campaign_service.update_campaign(db, camp, target_mode=TargetMode.DIRECT)
+    assert again.direct_enabled is True and list(again.targets) == []
 
 
 # ---- the send ----
