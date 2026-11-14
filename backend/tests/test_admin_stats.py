@@ -287,3 +287,36 @@ async def test_system_lists_survive_a_dead_redis(world, monkeypatch):
     monkeypatch.setattr(deps, "_redis", lambda: FakeRedis(broken=True))
     assert (await get(world, "/stats/system/queue")).json() == {"total": None, "jobs": []}
     assert (await get(world, "/stats/system/clients")).json() == {"total": None, "accounts": []}
+
+
+async def test_group_search_and_folder_jobs_show_their_account_and_owner(world, arq_redis, monkeypatch):
+    """The jobs of the topic search, of building folders and of backup sessions are listed with whose they are."""
+    import app.api.deps as deps
+    from app.models import DiscoverySearch, GroupCollection
+
+    w = world
+    monkeypatch.setattr(deps, "_redis", lambda: arq_redis)
+    acc = await w.db.scalar(select(TgAccount).where(TgAccount.user_id == w.anna.id).order_by(TgAccount.id))
+    search = DiscoverySearch(user_id=w.anna.id, account_id=acc.id, topic="crypto")
+    collection = GroupCollection(
+        user_id=w.anna.id, topic="crypto", lead_account_id=acc.id, account_ids=[acc.id], chats=[]
+    )
+    w.db.add_all([search, collection])
+    await w.db.commit()
+    await arq_redis.enqueue_job("discovery_search", search.id, _job_id="discovery:1")
+    await arq_redis.enqueue_job("collection_step", collection.id, _job_id="collection:1")
+    await arq_redis.enqueue_job("leave_folder", acc.id, 5, True, _job_id="leave_folder:1")
+    await arq_redis.enqueue_job("backup_session_create", acc.id, False, _job_id="backup_create:1")
+    await arq_redis.enqueue_job("session_failover", acc.id, _job_id="failover:1")
+
+    jobs = (await get(w, "/stats/system/queue")).json()["jobs"]
+    by_function = {j["function"]: j for j in jobs}
+    assert set(by_function) == {
+        "discovery_search",
+        "collection_step",
+        "leave_folder",
+        "backup_session_create",
+        "session_failover",
+    }
+    for job in jobs:
+        assert job["account_id"] == acc.id and job["owner"] == "anna@x.io", job["function"]

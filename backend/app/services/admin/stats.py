@@ -16,12 +16,15 @@ from app.models import (
     AccountChat,
     AiUsage,
     Campaign,
+    DiscoverySearch,
+    GroupCollection,
     InteractionMember,
     JoinItem,
     OwnerTaskItem,
     Payment,
     Plan,
     Problem,
+    ProfileItem,
     Publication,
     Subscription,
     TgAccount,
@@ -500,12 +503,26 @@ async def system_stats(db: AsyncSession, redis: Any, now: datetime | None = None
 # ---- system: what is behind the queue and the connected accounts ----
 
 QUEUE_LIST_LIMIT = 200
-_ACCOUNT_ARG = {"sync_chats", "account_refresh", "spam_check", "leave_chat"}  # the first argument is the account id
-_ACCOUNT_OF = {  # the first argument is a row that belongs to an account
-    "publish": Publication,
-    "join": JoinItem,
-    "owner_task_item": OwnerTaskItem,
-    "interaction_step": InteractionMember,
+_ACCOUNT_ARG = {  # the first argument is the account id
+    "sync_chats",
+    "account_refresh",
+    "spam_check",
+    "leave_chat",
+    "leave_folder",
+    "auto_reply_scan",
+    "backup_session_create",
+    "backup_session_check",
+    "backup_session_drop",
+    "session_failover",
+}
+_ACCOUNT_OF: dict[str, tuple[type, str]] = {  # the first argument is a row; the column holds its account
+    "publish": (Publication, "account_id"),
+    "join": (JoinItem, "account_id"),
+    "owner_task_item": (OwnerTaskItem, "account_id"),
+    "interaction_step": (InteractionMember, "account_id"),
+    "profile_apply": (ProfileItem, "account_id"),
+    "discovery_search": (DiscoverySearch, "account_id"),  # a topic search runs with one account of the user
+    "collection_step": (GroupCollection, "lead_account_id"),  # folders are built by the lead account
 }
 
 
@@ -535,15 +552,15 @@ async def _accounts_with_owners(db: AsyncSession, ids: set[int]) -> dict[int, tu
 
 async def _job_account_ids(db: AsyncSession, jobs: list[tuple[str, list[Any]]]) -> list[int | None]:
     """The account behind each (function, args) pair, where it can be told."""
-    wanted: dict[type, set[int]] = {}
+    wanted: dict[tuple[type, str], set[int]] = {}
     for function, args in jobs:
-        model = _ACCOUNT_OF.get(function)
-        if model is not None and args and isinstance(args[0], int):
-            wanted.setdefault(model, set()).add(args[0])
-    owners: dict[type, dict[int, int]] = {}
-    for model, ids in wanted.items():
-        rows = await db.execute(select(model.id, model.account_id).where(model.id.in_(ids)))
-        owners[model] = dict(rows.all())
+        source = _ACCOUNT_OF.get(function)
+        if source is not None and args and isinstance(args[0], int):
+            wanted.setdefault(source, set()).add(args[0])
+    owners: dict[tuple[type, str], dict[int, int]] = {}
+    for (model, column), ids in wanted.items():
+        rows = await db.execute(select(model.id, getattr(model, column)).where(model.id.in_(ids)))
+        owners[(model, column)] = dict(rows.all())
     result: list[int | None] = []
     for function, args in jobs:
         first = args[0] if args and isinstance(args[0], int) else None

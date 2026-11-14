@@ -2650,7 +2650,16 @@
         "billing_expiry": "Subscription expiry check",
         "billing_sync": "Payment check",
         "ai_chats_cleanup": "Old AI chats cleanup",
-        "tick": "Scheduler (every 30 s)"
+        "tick": "Scheduler (every 30 s)",
+        "discovery_search": "Group search by topic",
+        "collection_step": "Collection: folders and the other accounts joining",
+        "leave_folder": "Leaving a folder",
+        "backup_session_create": "Making a backup session",
+        "backup_session_check": "Checking a backup session",
+        "backup_session_drop": "Ending a backup session",
+        "session_failover": "Switching to the backup session",
+        "auto_reply_scan": "Auto-replies: reading incoming messages",
+        "chat_activity_check": "Chat activity check"
       }
     }
   },
