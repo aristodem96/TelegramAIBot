@@ -322,7 +322,9 @@
     "FOLDER_FULL": "The folder is full: there is no room left.",
     "FOLDER_NOT_ENOUGH_SPACE": "The folder has room for {{free}} more, but {{chosen}} new groups are chosen. Choose fewer groups or another folder.",
     "FOLDER_NOT_FOUND": "The folder was not found among the first account's folders.",
-    "ACCOUNT_NOT_DEAD": "The account works: no need to switch to the backup."
+    "ACCOUNT_NOT_DEAD": "The account works: no need to switch to the backup.",
+    "PROXY_HOST_INVALID": "The proxy address must be on the public internet.",
+    "PROXY_SECRET_INVALID": "The MTProto secret looks wrong: it must be hex (16 bytes, with a dd or ee prefix) or base64."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -408,7 +410,29 @@
     "port": "Port",
     "secret": "Secret (MTProto)",
     "username": "Username",
-    "password": "Password"
+    "password": "Password",
+    "paste": "Paste a proxy link or line",
+    "pasteHint": "A tg://proxy…, t.me/proxy…, tg://socks… link or a host:port:login:password line fills the fields for you.",
+    "mtprotoHint": "MTProto: secrets in hex (16 bytes), with a dd or ee (fake TLS, with a domain) prefix and base64 are supported. Try the proxy with the button below before connecting accounts.",
+    "check": {
+      "button": "Check the proxy",
+      "running": "Checking… (up to a minute)",
+      "good": "The proxy is fit",
+      "bad": "Problems found",
+      "network": "Network: {{org}}",
+      "telegram": "Telegram answers through it in {{ms}} ms.",
+      "notes": {
+        "DATACENTER": "This is a datacenter IP. That alone is not a verdict (an ordinary server’s IP is one too), but the range may have a bad reputation: try it on a few accounts before moving them all.",
+        "ROTATING": "The IP changes between requests (rotation): account sessions on such a proxy die. A fixed IP is needed.",
+        "KNOWN_PROXY": "The address is known as a proxy or VPN: Telegram may end sessions.",
+        "SLOW": "Slow: connecting to Telegram takes over 1.5 s.",
+        "NO_TELEGRAM": "Telegram does not answer through this proxy.",
+        "TIMEOUT": "The proxy did not answer in time.",
+        "AUTH_FAILED": "The proxy refused the login or password.",
+        "PROXY_ERROR": "The proxy returned an error.",
+        "UNREACHABLE": "The proxy is unreachable."
+      }
+    }
   },
   "import": {
     "title": "Upload sessions",

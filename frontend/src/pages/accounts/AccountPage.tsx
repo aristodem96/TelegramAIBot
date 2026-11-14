@@ -99,7 +99,7 @@ function ConnectionCard({ account }: { account: AccountDetail }) {
       <CardContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           {update.error && <Alert>{errorMessage(t, update.error)}</Alert>}
-          <ConnectionFields value={value} onChange={setValue} hasStoredSecrets />
+          <ConnectionFields value={value} onChange={setValue} hasStoredSecrets accountId={account.id} />
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={update.isPending}>
               {update.isPending && <Loader2 className="animate-spin" />}

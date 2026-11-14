@@ -1710,6 +1710,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/proxy-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Proxy Check
+         * @description Try a proxy before an account sits behind it: its exit address, whether that is a datacenter or a known proxy,
+         *     whether the address changes between requests (a rotating one gets sessions killed) and whether Telegram answers
+         *     through it. Takes about 20 seconds. 422 `PROXY_HOST_INVALID` for an address that is not on the public internet.
+         */
+        post: operations["proxy_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/actions": {
         parameters: {
             query?: never;
@@ -9109,6 +9131,45 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /** ProxyCheckOut */
+        ProxyCheckOut: {
+            /** Ok */
+            ok: boolean;
+            /** Type */
+            type: string;
+            /** Exit Ip */
+            exit_ip: string | null;
+            /** Country */
+            country: string | null;
+            /** City */
+            city: string | null;
+            /** Org */
+            org: string | null;
+            /** Hosting */
+            hosting: boolean | null;
+            /** Mobile */
+            mobile: boolean | null;
+            /** Known Proxy */
+            known_proxy: boolean | null;
+            /** Rotates */
+            rotates: boolean | null;
+            /** Telegram Ok */
+            telegram_ok: boolean;
+            /** Telegram Ms */
+            telegram_ms: number | null;
+            /** Notes */
+            notes: string[];
+        };
+        /**
+         * ProxyCheckRequest
+         * @description A proxy to try before an account is put behind it. For an account that already has one, `account_id` lets a
+         *     secret that is not typed again (password / MTProto secret) be taken from the stored proxy.
+         */
+        ProxyCheckRequest: {
+            proxy: components["schemas"]["ProxyIn"];
+            /** Account Id */
+            account_id?: number | null;
+        };
         /** ProxyIn */
         ProxyIn: {
             /**
@@ -16360,6 +16421,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    proxy_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyCheckOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

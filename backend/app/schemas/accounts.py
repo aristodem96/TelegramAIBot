@@ -73,6 +73,30 @@ class ProxyIn(BaseModel):
     secret: str | None = Field(default=None, max_length=256)  # mtproto only
 
 
+class ProxyCheckRequest(BaseModel):
+    """A proxy to try before an account is put behind it. For an account that already has one, `account_id` lets a
+    secret that is not typed again (password / MTProto secret) be taken from the stored proxy."""
+
+    proxy: ProxyIn
+    account_id: int | None = None
+
+
+class ProxyCheckOut(BaseModel):
+    ok: bool  # reachable, Telegram answers, nothing suspicious
+    type: str
+    exit_ip: str | None
+    country: str | None
+    city: str | None
+    org: str | None  # the network the address belongs to
+    hosting: bool | None  # a datacenter, not a home or mobile network
+    mobile: bool | None
+    known_proxy: bool | None
+    rotates: bool | None  # the exit address changed between requests
+    telegram_ok: bool
+    telegram_ms: int | None
+    notes: list[str]  # DATACENTER / ROTATING / KNOWN_PROXY / SLOW / NO_TELEGRAM / TIMEOUT / AUTH_FAILED / ...
+
+
 class ProxyOut(BaseModel):
     """The proxy without its secrets."""
 

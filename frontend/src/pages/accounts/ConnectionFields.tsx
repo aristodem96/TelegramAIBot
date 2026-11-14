@@ -1,11 +1,18 @@
+import { Loader2 } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { errorMessage } from '@/api/errors'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 
-import type { ProxyInput } from './queries'
+import { parseProxy } from './proxyLink'
+import { useProxyCheck, type ProxyCheckResult, type ProxyInput } from './queries'
 
 export type ConnectionValue = {
   apiId: string
@@ -54,11 +61,44 @@ type Props = {
   onChange: (value: ConnectionValue) => void
   /** Editing an account: a stored password / secret is kept when the field stays empty. */
   hasStoredSecrets?: boolean
+  /** Editing an account: the check may reuse the stored password / secret of ITS proxy. */
+  accountId?: number
 }
 
-export function ConnectionFields({ value, onChange, hasStoredSecrets }: Props) {
+const BAD = ['DATACENTER', 'ROTATING', 'KNOWN_PROXY', 'NO_TELEGRAM', 'TIMEOUT', 'AUTH_FAILED', 'PROXY_ERROR', 'UNREACHABLE']
+
+/** What the check found, in words: the exit address, where it is, and each thing that is wrong with it. */
+function CheckResult({ r }: { r: ProxyCheckResult }) {
   const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm sm:col-span-2" role="status">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={r.ok ? 'success' : 'danger'}>{r.ok ? t('connection.check.good') : t('connection.check.bad')}</Badge>
+        {r.exit_ip && (
+          <span>
+            {r.exit_ip} · {[r.city, r.country].filter(Boolean).join(', ')}
+          </span>
+        )}
+      </div>
+      {r.org && <p className="text-xs text-muted-foreground">{t('connection.check.network', { org: r.org })}</p>}
+      {r.telegram_ok && <p className="text-xs text-muted-foreground">{t('connection.check.telegram', { ms: r.telegram_ms })}</p>}
+      <ul className="list-disc pl-5">
+        {r.notes.map((n) => (
+          <li key={n} className={BAD.includes(n) ? 'text-destructive' : 'text-muted-foreground'}>
+            {t(`connection.check.notes.${n}`, { defaultValue: n })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function ConnectionFields({ value, onChange, hasStoredSecrets, accountId }: Props) {
+  const { t } = useTranslation()
+  const check = useProxyCheck()
+  const [pasted, setPasted] = useState('')
   const set = (patch: Partial<ConnectionValue>) => onChange({ ...value, ...patch })
+  const proxy = proxyFrom(value)
   const keep = hasStoredSecrets ? t('connection.keepStored') : undefined
   return (
     <div className="flex flex-col gap-4">
@@ -91,6 +131,24 @@ export function ConnectionFields({ value, onChange, hasStoredSecrets }: Props) {
       </label>
       {value.proxyOn && (
         <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <Label htmlFor="proxy-paste">{t('connection.paste')}</Label>
+            <Input
+              id="proxy-paste"
+              autoComplete="off"
+              value={pasted}
+              placeholder="tg://proxy?server=…  ·  host:port:login:password"
+              onChange={(e) => {
+                setPasted(e.target.value)
+                const parsed = parseProxy(e.target.value)
+                if (parsed) {
+                  onChange({ ...value, ...parsed })
+                  setPasted('')
+                }
+              }}
+            />
+            <p className="text-xs text-muted-foreground">{t('connection.pasteHint')}</p>
+          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="proxy-type">{t('connection.proxyType')}</Label>
             <Select
@@ -151,8 +209,25 @@ export function ConnectionFields({ value, onChange, hasStoredSecrets }: Props) {
               </div>
             </>
           )}
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!proxy || !proxy.host || !proxy.port || check.isPending}
+                onClick={() => proxy && check.mutate({ proxy, account_id: accountId ?? null })}
+              >
+                {check.isPending && <Loader2 className="animate-spin" />}
+                {check.isPending ? t('connection.check.running') : t('connection.check.button')}
+              </Button>
+            </div>
+            {check.error && <Alert>{errorMessage(t, check.error)}</Alert>}
+            {check.data && <CheckResult r={check.data} />}
+          </div>
         </div>
       )}
+      {value.proxyOn && value.proxyType === 'mtproto' && <p className="text-xs text-muted-foreground">{t('connection.mtprotoHint')}</p>}
     </div>
   )
 }

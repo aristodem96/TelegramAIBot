@@ -165,3 +165,13 @@ export function useClearPhotos() {
     onSuccess: invalidate,
   })
 }
+
+// ---- trying a proxy before an account is put behind it ----
+
+export type ProxyCheckResult = Schemas['ProxyCheckOut']
+
+export function useProxyCheck() {
+  return useMutation({
+    mutationFn: async (body: Schemas['ProxyCheckRequest']) => unwrap(await api.POST('/api/v1/accounts/proxy-check', { body })),
+  })
+}

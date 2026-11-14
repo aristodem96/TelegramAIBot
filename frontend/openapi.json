@@ -8743,6 +8743,83 @@
         ]
       }
     },
+    "/api/v1/accounts/proxy-check": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Proxy Check",
+        "description": "Try a proxy before an account sits behind it: its exit address, whether that is a datacenter or a known proxy,\nwhether the address changes between requests (a rotating one gets sessions killed) and whether Telegram answers\nthrough it. Takes about 20 seconds. 422 `PROXY_HOST_INVALID` for an address that is not on the public internet.",
+        "operationId": "proxy_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyCheckOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/accounts/actions": {
       "post": {
         "tags": [
@@ -38698,6 +38775,169 @@
         "type": "object",
         "title": "ProfileTemplates",
         "description": "Templates per field; a field left empty is not changed. Variables: {n} (number in the batch), {first_name},\n{username} (current) and your own ({brand}, {city} …)."
+      },
+      "ProxyCheckOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "exit_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Ip"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "org": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org"
+          },
+          "hosting": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hosting"
+          },
+          "mobile": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobile"
+          },
+          "known_proxy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Proxy"
+          },
+          "rotates": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotates"
+          },
+          "telegram_ok": {
+            "type": "boolean",
+            "title": "Telegram Ok"
+          },
+          "telegram_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Ms"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "type",
+          "exit_ip",
+          "country",
+          "city",
+          "org",
+          "hosting",
+          "mobile",
+          "known_proxy",
+          "rotates",
+          "telegram_ok",
+          "telegram_ms",
+          "notes"
+        ],
+        "title": "ProxyCheckOut"
+      },
+      "ProxyCheckRequest": {
+        "properties": {
+          "proxy": {
+            "$ref": "#/components/schemas/ProxyIn"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proxy"
+        ],
+        "title": "ProxyCheckRequest",
+        "description": "A proxy to try before an account is put behind it. For an account that already has one, `account_id` lets a\nsecret that is not typed again (password / MTProto secret) be taken from the stored proxy."
       },
       "ProxyIn": {
         "properties": {

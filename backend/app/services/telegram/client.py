@@ -1,5 +1,6 @@
 """Factory for Telethon clients built from stored (encrypted) account data."""
 
+import base64
 import json
 from typing import Any, Literal
 
@@ -11,6 +12,7 @@ from telethon.sessions import StringSession
 from app.core import crypto
 from app.core.config import get_settings
 from app.models import TgAccount
+from app.services.telegram.faketls import ConnectionTcpMTProxyFakeTLS, is_fake_tls
 
 
 class TelegramConfigError(Exception):
@@ -29,14 +31,43 @@ class ProxyConfig(BaseModel):
         if self.type == "mtproto":
             if not self.secret:
                 raise TelegramConfigError("MTProto proxy requires secret")
-            return {
-                "connection": ConnectionTcpMTProxyRandomizedIntermediate,
-                "proxy": (self.host, self.port, self.secret),
-            }
+            # An `ee` secret is fake TLS, which Telethon's own classes do not speak.
+            connection = (
+                ConnectionTcpMTProxyFakeTLS if is_fake_tls(self.secret) else ConnectionTcpMTProxyRandomizedIntermediate
+            )
+            return {"connection": connection, "proxy": (self.host, self.port, self.secret)}
         proxy: dict[str, Any] = {"proxy_type": self.type, "addr": self.host, "port": self.port, "rdns": True}
         if self.username:
             proxy |= {"username": self.username, "password": self.password}
         return {"proxy": proxy}
+
+
+def normalize_mtproto_secret(raw: str) -> str:
+    """The secret of an MTProto proxy as hex, from what the seller gives: hex (16 bytes, or `dd` / `ee` + 16 bytes
+    [+ a domain for `ee`]) or base64 / base64url. Raises ValueError for anything else, so a wrong secret is refused
+    when it is saved and not found out at the first connection."""
+    text = raw.strip()
+    if not text:
+        raise ValueError("empty")
+    data = b""
+    if len(text) % 2 == 0:
+        try:
+            data = bytes.fromhex(text)
+        except ValueError:
+            data = b""
+    if not data:
+        padded = text.replace("-", "+").replace("_", "/") + "=" * (-len(text) % 4)
+        try:
+            data = base64.b64decode(padded, validate=True)
+        except ValueError as exc:
+            raise ValueError("not hex and not base64") from exc
+    body = data[1:] if data[:1] in (b"\xdd", b"\xee") else data
+    if data[:1] in (b"\xdd", b"\xee"):
+        if len(body) < 16:
+            raise ValueError("too short")
+    elif len(body) != 16:
+        raise ValueError("a plain secret is 16 bytes")
+    return data.hex()
 
 
 class DeviceInfo(BaseModel):

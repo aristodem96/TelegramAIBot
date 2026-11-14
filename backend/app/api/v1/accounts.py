@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -34,6 +35,8 @@ from app.schemas.accounts import (
     LoginStarted,
     PhotosClearRequest,
     PrivacyRequest,
+    ProxyCheckOut,
+    ProxyCheckRequest,
     ProxyIn,
     ProxyOut,
 )
@@ -44,8 +47,15 @@ from app.services.billing.limits import check_limit
 from app.services.telegram import accounts as acc
 from app.services.telegram import backup_session
 from app.services.telegram import imports as import_service
+from app.services.telegram import proxy_check as proxy_check_service
 from app.services.telegram.accounts import AccountError
-from app.services.telegram.client import ProxyConfig, TelegramConfigError, decrypt_proxy, encrypt_proxy
+from app.services.telegram.client import (
+    ProxyConfig,
+    TelegramConfigError,
+    decrypt_proxy,
+    encrypt_proxy,
+    normalize_mtproto_secret,
+)
 from app.services.telegram.country import country_counts, country_filter
 from app.services.telegram.imports import Upload
 from app.services.telegram.login_store import LoginStore
@@ -138,6 +148,11 @@ def _proxy_config(new: ProxyIn, existing: ProxyConfig | None = None) -> ProxyCon
             secret = existing.secret
     if new.type == "mtproto" and not secret:
         raise ApiError(422, "PROXY_SECRET_REQUIRED", "An MTProto proxy needs a secret")
+    if new.type == "mtproto" and secret:
+        try:
+            secret = normalize_mtproto_secret(secret)  # hex, `dd` / `ee` hex or base64: stored as hex
+        except ValueError as exc:
+            raise ApiError(422, "PROXY_SECRET_INVALID", "The MTProto secret is not valid") from exc
     return ProxyConfig(
         type=new.type,
         host=new.host.strip(),
@@ -343,6 +358,47 @@ async def set_privacy(
     """Hide the phone number and/or forbid calls (`false` puts Telegram's defaults back). With neither given, the
     current state is read from Telegram. Watch `phone_hidden` / `calls_blocked` of the account."""
     return await _profile_step(db, user, body.ids, queue, "account_privacy", body.hide_phone, body.block_calls)
+
+
+PROXY_CHECKS_PER_HOUR = 20
+
+
+@router.post("/proxy-check")
+async def proxy_check(
+    body: ProxyCheckRequest,
+    user: CurrentUser,
+    db: Db,
+    throttle: Annotated[Throttle, Depends(get_throttle)],
+) -> ProxyCheckOut:
+    """Try a proxy before an account sits behind it: its exit address, whether that is a datacenter or a known proxy,
+    whether the address changes between requests (a rotating one gets sessions killed) and whether Telegram answers
+    through it. Takes about 20 seconds. 422 `PROXY_HOST_INVALID` for an address that is not on the public internet."""
+    key = f"throttle:proxy-check:{user.id}"
+    await throttle.check(key, PROXY_CHECKS_PER_HOUR)
+    await throttle.hit(key, 3600)
+    existing = None
+    if body.account_id is not None:
+        account = await get_owned_or_404(db, TgAccount, body.account_id, user.id)
+        existing = decrypt_proxy(account.proxy_enc)
+    config = _proxy_config(body.proxy, existing)
+    if not await asyncio.to_thread(proxy_check_service.public_host, config.host):
+        raise ApiError(422, "PROXY_HOST_INVALID", "The proxy address is not on the public internet")
+    result = await proxy_check_service.check(config)
+    return ProxyCheckOut(
+        ok=result.ok,
+        type=result.type,
+        exit_ip=result.exit_ip,
+        country=result.country,
+        city=result.city,
+        org=result.org,
+        hosting=result.hosting,
+        mobile=result.mobile,
+        known_proxy=result.known_proxy,
+        rotates=result.rotates,
+        telegram_ok=result.telegram_ok,
+        telegram_ms=result.telegram_ms,
+        notes=result.notes,
+    )
 
 
 PROFILE_STEP_STAGGER_SECONDS = 15  # between two accounts: the same change on many accounts at once looks automated
