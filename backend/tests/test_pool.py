@@ -20,16 +20,22 @@ def age(pool: ClientPool, account_id: int, seconds: float) -> None:
 
 
 class FakeClient:
-    def __init__(self) -> None:
+    def __init__(self, connect_error: Exception | None = None) -> None:
         self.connected = False
         self.connects = 0
+        self.connect_error = connect_error
 
     async def connect(self) -> None:
+        if self.connect_error is not None:
+            raise self.connect_error
         self.connected = True
         self.connects += 1
 
     async def disconnect(self) -> None:
         self.connected = False
+
+    def is_connected(self) -> bool:
+        return self.connected
 
 
 @pytest.fixture
@@ -331,3 +337,61 @@ async def test_a_refused_session_is_reported_and_released(redis: Redis) -> None:
         async with pool.client(TgAccount(id=31)):
             pass
     assert len(dead) == 1  # a network error says nothing about the session
+
+
+# ---- a dropped connection is healed on next use (prod incident 2026-11-14) ----
+
+
+async def test_dropped_connection_is_reconnected_on_next_use(redis: Redis) -> None:
+    pool, created = make_pool(redis, "w1")
+    acc = TgAccount(id=40)
+    async with pool.client(acc):
+        pass
+    client = created[0]
+    assert client.connects == 1
+    client.connected = False  # the connection dropped and Telethon stopped retrying
+    async with pool.client(acc) as c:
+        assert c.is_connected()  # the pool reconnected instead of handing out a disconnected client
+    assert len(created) == 1 and client.connects == 2  # same client, reconnected
+    await pool.close()
+
+
+async def test_reaper_drops_a_disconnected_idle_client(redis: Redis) -> None:
+    pool, created = make_pool(redis, "w1")
+    acc = TgAccount(id=41)
+    async with pool.client(acc):
+        pass
+    created[0].connected = False  # dropped while idle
+    await pool.renew_and_reap()
+    assert acc.id not in pool.connected_accounts  # reopened cleanly on next use, ownership freed
+    assert not await redis.exists("tg:account_owner:41")
+    await pool.close()
+
+
+async def test_a_session_that_dies_while_disconnected_is_reported_on_reconnect(redis: Redis) -> None:
+    from telethon import errors as tg_errors
+
+    dead: list[tuple[int, str]] = []
+
+    async def hook(account_id: int, exc: BaseException) -> None:
+        dead.append((account_id, type(exc).__name__))
+
+    created: list[FakeClient] = []
+
+    def factory(account: TgAccount) -> FakeClient:
+        created.append(FakeClient())
+        return created[-1]
+
+    pool = ClientPool(redis, "w1", factory, min_send_interval=0, dead_hook=hook)  # type: ignore[arg-type]
+    acc = TgAccount(id=42)
+    async with pool.client(acc):
+        pass
+    created[0].connected = False
+    created[0].connect_error = tg_errors.SessionRevokedError(None)  # revoked while we were disconnected
+    with pytest.raises(tg_errors.SessionRevokedError):
+        async with pool.client(acc):
+            pass
+    assert dead == [(42, "SessionRevokedError")]
+    assert acc.id not in pool.connected_accounts
+    assert not await redis.exists("tg:account_owner:42")
+    await pool.close()

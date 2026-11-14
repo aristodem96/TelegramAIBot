@@ -142,6 +142,12 @@ class ClientPool:
             if not entry.lock.locked() and now - entry.last_used > entry.idle_timeout:
                 await self._drop(account_id)
                 continue
+            if not entry.lock.locked() and not entry.client.is_connected():
+                # The connection dropped and Telethon stopped retrying: drop it so the next use re-opens cleanly
+                # instead of the pool handing out a disconnected client forever.
+                log.warning("Account %s connection dropped, reopening on next use", account_id)
+                await self._drop(account_id)
+                continue
             try:
                 await entry.owner_lock.reacquire()
             except LockError:
@@ -178,6 +184,24 @@ class ClientPool:
             entry = _Entry(client=client, owner_lock=owner, idle_timeout=get_settings().tg_idle_timeout_minutes * 60)
             self._entries[account.id] = entry
             return entry
+
+    async def _ensure_connected(self, entry: _Entry, account: TgAccount) -> None:
+        """Reconnect a cached client whose connection dropped (Telethon gave up retrying), so the pool never hands
+        out a disconnected client (ConnectionError: Cannot send requests while disconnected). Called while holding
+        the account's gate. A session Telegram refuses on reconnect is reported to `dead_hook`, as on first connect."""
+        if entry.client.is_connected():
+            return
+        log.warning("Account %s was disconnected; reconnecting before use", account.id)
+        try:
+            await entry.client.connect()
+        except Exception as exc:
+            await self._drop(account.id)
+            if isinstance(exc, DEAD_SESSION_ERRORS) and self._dead_hook is not None:
+                try:
+                    await self._dead_hook(account.id, exc)
+                except Exception:
+                    log.exception("Could not mark account %s as dead", account.id)
+            raise
 
     async def _drop(self, account_id: int, release: bool = True) -> None:
         entry = self._entries.pop(account_id, None)
@@ -258,6 +282,7 @@ class ClientPool:
         gate = entry.lock
         await gate.acquire(urgent)
         try:
+            await self._ensure_connected(entry, account)
             interval = self._min_interval if interval is None or urgent else interval
             if send and interval:
                 deadline = entry.last_send + interval  # the pause is kept even if urgent sends step in
