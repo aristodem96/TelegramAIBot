@@ -55,6 +55,7 @@ class Entitlement:
             LimitKind.AI_GENERATIONS: self.plan.max_ai_generations,
             LimitKind.ACTIVE_CAMPAIGNS: self.plan.max_active_campaigns,
             LimitKind.SEARCHES_PER_DAY: self.plan.max_searches_per_day,
+            LimitKind.DIRECT_PER_DAY: self.plan.max_direct_per_day,
         }[kind]
 
     @property

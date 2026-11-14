@@ -10,7 +10,17 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import AccountChat, Campaign, CampaignDue, CampaignTarget, Chat, Post, Publication, TgAccount
+from app.models import (
+    AccountChat,
+    Campaign,
+    CampaignDue,
+    CampaignRecipient,
+    CampaignTarget,
+    Chat,
+    Post,
+    Publication,
+    TgAccount,
+)
 from app.models.enums import (
     AccountStatus,
     CampaignAiMode,
@@ -18,6 +28,7 @@ from app.models.enums import (
     ChatType,
     PostRotation,
     PublicationStatus,
+    RecipientStatus,
     ScheduleType,
     SenderMode,
     TargetMode,
@@ -286,7 +297,17 @@ async def finish_if_done(db: AsyncSession, campaign: Campaign) -> bool:
         )
         .limit(1)
     )
-    if due is None and queued is None:
+    people = None
+    if campaign.direct_enabled:  # private messages still to write (ADR-044)
+        people = await db.scalar(
+            select(CampaignRecipient.id)
+            .where(
+                CampaignRecipient.campaign_id == campaign.id,
+                CampaignRecipient.status.in_([RecipientStatus.PENDING, RecipientStatus.QUEUED]),
+            )
+            .limit(1)
+        )
+    if due is None and queued is None and people is None:
         campaign.status = CampaignStatus.FINISHED
         return True
     return False

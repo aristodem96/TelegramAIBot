@@ -19,7 +19,7 @@ from app.models import Chat, Publication, TgAccount
 from app.models.enums import ChatType, PublicationStatus
 
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
-MESSAGE, COMMENT = "message", "comment"
+MESSAGE, COMMENT, DIRECT = "message", "comment", "direct"
 
 
 def kind_of(chat: Chat) -> str:
@@ -45,7 +45,7 @@ def limits_for(account: TgAccount, kind: str, defaults: Mapping[str, int] | None
         key = f"tg_max_{field}"
         return int(defaults[key]) if defaults is not None and key in defaults else int(getattr(settings, key))
 
-    noun = "comments" if kind == COMMENT else "messages"
+    noun = {COMMENT: "comments", DIRECT: "direct"}.get(kind, "messages")
     return Limits(pick(f"{noun}_per_hour"), pick(f"{noun}_per_day"))
 
 

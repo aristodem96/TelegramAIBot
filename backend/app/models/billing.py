@@ -24,6 +24,7 @@ class Plan(TimestampMixin, Base):
     max_publications_per_day: Mapped[int | None] = mapped_column(Integer)
     max_ai_generations: Mapped[int | None] = mapped_column(Integer)  # per 30 days
     max_active_campaigns: Mapped[int | None] = mapped_column(Integer)
+    max_direct_per_day: Mapped[int | None] = mapped_column(Integer)  # private messages a day, all accounts (ADR-044)
     max_searches_per_day: Mapped[int | None] = mapped_column(Integer)  # topic group searches, ADR-042
     max_search_results: Mapped[int | None] = mapped_column(Integer)  # groups shown in one search, ADR-042
     analytics: Mapped[str] = mapped_column(String(16), default="basic")  # basic / full / full_export

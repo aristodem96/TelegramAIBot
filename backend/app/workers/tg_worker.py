@@ -11,6 +11,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - sync_chats(account_id): re-sync the account's chats after it joined new ones.
 - backup_session_create / _check / _drop, session_failover: the backup session of an account (ADR-043); `tick`
   finds dead accounts with a backup and the backups that were not looked at for a day.
+- direct_send(recipient_id): one private message of a campaign to one person (ADR-044); `tick` plans the people and
+  queues the ones whose time has come.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
@@ -43,6 +45,7 @@ from app.db.session import SessionFactory
 from app.models import (
     AutoReplyTemplate,
     Campaign,
+    CampaignRecipient,
     CatalogEntry,
     Chat,
     DiscoverySearch,
@@ -62,6 +65,7 @@ from app.models.enums import (
     OwnerItemStatus,
     OwnerTaskStatus,
     PublicationStatus,
+    RecipientStatus,
     ScheduleType,
     SpamStatus,
 )
@@ -82,6 +86,7 @@ from app.services.owner_tasks import sender as owner_sender
 from app.services.owner_tasks import service as owner_tasks
 from app.services.owner_tasks import texts as owner_texts
 from app.services.posting import ai_campaign, limits
+from app.services.posting import direct as direct_planner
 from app.services.posting.campaigns import hand_over_account_sends
 from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
@@ -96,6 +101,7 @@ from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
+from app.services.telegram.direct_sender import DirectSender
 from app.services.telegram.discovery_cache import DiscoveryCache
 from app.services.telegram.errors import wait_seconds
 from app.services.telegram.folder_build import BuildFailed, build_folders
@@ -195,6 +201,39 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
                 await db.commit()
                 if replacement is not None:
                     await ctx["redis"].enqueue_job("publish", replacement.id, _job_id=publication_job_id(replacement))
+        return f"{outcome.status.value} {outcome.code or ''}".strip()
+
+
+async def direct_send(ctx: dict[str, Any], recipient_id: int) -> str:
+    """One private message of a campaign to one person (ADR-044), through the pool like a group send."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        rec = await db.get(CampaignRecipient, recipient_id)
+        if rec is None or rec.status != RecipientStatus.QUEUED or rec.account_id is None:
+            return "noop"
+        account = await db.get(TgAccount, rec.account_id)
+        campaign = await db.get(Campaign, rec.campaign_id)
+        if account is None or campaign is None:
+            return "no account"
+        interval = send_interval(campaign, account=account)
+        await db.commit()  # release the DB connection while the account waits its pause
+        try:
+            if account.status == AccountStatus.DEAD:
+                outcome = await DirectSender(db).send(recipient_id)
+            else:
+                async with pool.client(account, send=True, interval=interval, keep_alive=True) as client:
+                    db.expunge_all()
+                    outcome = await DirectSender(db).send(recipient_id, client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS:  # refused on connecting: the pool marked the account dead
+            db.expunge_all()
+            outcome = await DirectSender(db).send(recipient_id)
+        if outcome.account_dead:
+            await pool.forget(account.id)
+        if outcome.spam_check:  # PeerFlood / restricted: the account stops and is checked (owner's choice)
+            trigger = "direct" + (FLOOD_SUFFIX if outcome.spam_flood else "")
+            await enqueue_spam_check(ctx["redis"], account.id, trigger)
         return f"{outcome.status.value} {outcome.code or ''}".strip()
 
 
@@ -1033,6 +1072,12 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             enqueued += job is not None
         await db.commit()
 
+        await direct_planner.plan_direct(db, now)  # private messages: the next people to the free accounts (ADR-044)
+        await db.commit()
+        for rec in await direct_planner.due_recipients(db, now, ENQUEUE_AHEAD):
+            job_id = f"direct:{rec.id}:{rec.attempts}"
+            await ctx["redis"].enqueue_job("direct_send", rec.id, _job_id=job_id)
+
         for item in await due_join_items(db, now, ENQUEUE_BATCH):
             job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
             if job is None and item.updated_at < now - REENQUEUE_AFTER:
@@ -1152,6 +1197,7 @@ class WorkerSettings:
     # A big account (hundreds of chats) needs more than the default job timeout to sync.
     functions = [
         publish,
+        direct_send,
         join,
         join_preview,
         saved_list,

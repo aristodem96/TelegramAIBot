@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     tg_max_messages_per_day: int = Field(default=200, ge=0)
     tg_max_comments_per_hour: int = Field(default=20, ge=0)
     tg_max_comments_per_day: int = Field(default=120, ge=0)
+    # Private messages to the recipients of a campaign (ADR-044): strangers are limited by Telegram much harder than
+    # groups, so the defaults are careful (owner decision 2026-11-14). VERIFY on live accounts.
+    tg_max_direct_per_hour: int = Field(default=5, ge=0)
+    tg_max_direct_per_day: int = Field(default=20, ge=0)
 
     # Minimal pause between two messages sent by the same account, seconds.
     tg_min_send_interval: float = Field(default=5.0, ge=0)

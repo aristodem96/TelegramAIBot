@@ -2,7 +2,14 @@ from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.auto_reply import AutoReply, AutoReplyTemplate
 from app.models.billing import Payment, Plan, Subscription
-from app.models.campaign import Campaign, CampaignAccount, CampaignDue, CampaignPost, CampaignTarget
+from app.models.campaign import (
+    Campaign,
+    CampaignAccount,
+    CampaignDue,
+    CampaignPost,
+    CampaignRecipient,
+    CampaignTarget,
+)
 from app.models.catalog import CatalogEntry
 from app.models.discovery import DiscoveryCandidate, DiscoverySearch, GroupCollection
 from app.models.imports import AccountImportBatch, AccountImportItem
@@ -29,6 +36,7 @@ __all__ = [
     "DiscoverySearch",
     "GroupCollection",
     "CampaignAccount",
+    "CampaignRecipient",
     "CampaignDue",
     "CampaignPost",
     "CampaignTarget",

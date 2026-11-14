@@ -65,6 +65,8 @@ export const account = (over: Record<string, unknown> = {}) => ({
   send_interval_seconds: null,
   max_messages_per_hour: null,
   max_messages_per_day: null,
+  max_direct_per_hour: null,
+  max_direct_per_day: null,
   max_comments_per_hour: null,
   max_comments_per_day: null,
   chats_count: 3,

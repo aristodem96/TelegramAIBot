@@ -13,6 +13,7 @@ import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { AiReview } from './AiReview'
 import { ControlButtons } from './ControlButtons'
+import { RecipientsCard } from './RecipientsCard'
 import { describeSchedule, statusVariant } from './labels'
 import { useCampaign, useDeleteCampaign, type CampaignDetail } from './queries'
 
@@ -168,6 +169,7 @@ export function CampaignPage() {
       </div>
 
       <SkippedCard c={c} />
+      {c.direct_enabled && <RecipientsCard campaign={c} />}
       <AiReview campaign={c} />
 
       <div className="grid gap-4 lg:grid-cols-2">

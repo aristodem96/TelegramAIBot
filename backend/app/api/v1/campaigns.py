@@ -14,13 +14,22 @@ from app.models import (
     Campaign,
     CampaignAccount,
     CampaignPost,
+    CampaignRecipient,
     CampaignTarget,
     Chat,
     Post,
     Publication,
     TgAccount,
 )
-from app.models.enums import CampaignAiMode, CampaignStatus, ChatType, PostReview, PublicationStatus, TargetMode
+from app.models.enums import (
+    CampaignAiMode,
+    CampaignStatus,
+    ChatType,
+    PostReview,
+    PublicationStatus,
+    RecipientStatus,
+    TargetMode,
+)
 from app.schemas.campaigns import (
     AiPostOut,
     AiStateOut,
@@ -36,6 +45,12 @@ from app.schemas.campaigns import (
     GenerateOut,
     LastRunOut,
     PublicationStats,
+    RecipientCountsOut,
+    RecipientOut,
+    RecipientRejected,
+    RecipientsAddOut,
+    RecipientsClearedOut,
+    RecipientsIn,
     ReviewIn,
     ReviewOut,
     ScheduleCheckIn,
@@ -47,6 +62,7 @@ from app.schemas.posts import entities_out
 from app.services.auth import Throttle
 from app.services.posting import ai_campaign
 from app.services.posting import campaigns as service
+from app.services.posting import direct as direct_service
 from app.services.posting.formatting import to_html, utf16_len
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
@@ -137,6 +153,8 @@ def _summary(
         starts_at=c.starts_at,
         ends_at=c.ends_at,
         ai_mode=c.ai_mode,
+        direct_enabled=c.direct_enabled,
+        recipients_total=c.recipients_total,
         posts_count=posts,
         accounts_count=accounts,
         targets_count=targets,
@@ -554,3 +572,74 @@ async def generate_ai_posts(
     created = await ai_campaign.generate_campaign_posts(db, campaign)
     state = await ai_campaign.posts_state(db, campaign.id)
     return GenerateOut(created=created, ready=state.ready, pending=state.pending)
+
+
+# ---- private messages: the list of people (ADR-044) ----
+
+
+@router.post("/{campaign_id}/recipients", status_code=201)
+async def add_recipients(campaign_id: int, body: RecipientsIn, user: CurrentUser, db: Db) -> RecipientsAddOut:
+    """Add the people of the pasted text (@username, t.me/username, +phone) to the campaign's list. Duplicates and
+    lines that cannot be used are reported, the rest is added; a bare number is refused (a Telegram id alone is not
+    enough to write to someone). At most 5000 people per campaign."""
+    campaign = await _owned(db, campaign_id, user.id)
+    report = await direct_service.add_recipients(db, campaign, body.text)
+    await db.commit()
+    return RecipientsAddOut(
+        added=report.added,
+        duplicates=report.duplicates,
+        rejected=[RecipientRejected(raw=raw, code=code) for raw, code in report.rejected[:200]],
+        total=report.total,
+    )
+
+
+@router.get("/{campaign_id}/recipients")
+async def list_recipients(
+    campaign_id: int,
+    user: CurrentUser,
+    db: Db,
+    paging: Paging,
+    status: Annotated[RecipientStatus | None, Query()] = None,
+) -> Page[RecipientOut]:
+    await _owned(db, campaign_id, user.id)
+    where = [CampaignRecipient.campaign_id == campaign_id]
+    if status is not None:
+        where.append(CampaignRecipient.status == status)
+    total = await db.scalar(select(func.count()).select_from(CampaignRecipient).where(*where)) or 0
+    rows = list(
+        await db.scalars(
+            select(CampaignRecipient)
+            .where(*where)
+            .order_by(CampaignRecipient.id)
+            .limit(paging.limit)
+            .offset(paging.offset)
+        )
+    )
+    accounts = {
+        a.id: a
+        for a in await db.scalars(
+            select(TgAccount).where(TgAccount.id.in_({r.account_id for r in rows if r.account_id}))
+        )
+    }
+    items = [
+        RecipientOut.model_validate(r).model_copy(
+            update={"account_name": account_name(accounts[r.account_id]) if r.account_id in accounts else None}
+        )
+        for r in rows
+    ]
+    return Page[RecipientOut](items=items, total=total, limit=paging.limit, offset=paging.offset)
+
+
+@router.get("/{campaign_id}/recipients/counts")
+async def recipient_counts(campaign_id: int, user: CurrentUser, db: Db) -> RecipientCountsOut:
+    await _owned(db, campaign_id, user.id)
+    return RecipientCountsOut(**await direct_service.counts(db, campaign_id))
+
+
+@router.delete("/{campaign_id}/recipients")
+async def clear_recipients(campaign_id: int, user: CurrentUser, db: Db) -> RecipientsClearedOut:
+    """Remove the people nothing was sent to yet (what was sent stays as the record)."""
+    campaign = await _owned(db, campaign_id, user.id)
+    removed = await direct_service.clear_pending(db, campaign)
+    await db.commit()
+    return RecipientsClearedOut(removed=removed, total=campaign.recipients_total)

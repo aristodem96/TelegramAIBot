@@ -249,6 +249,7 @@ class LimitKind(StrEnum):
     AI_GENERATIONS = "ai_generations"
     ACTIVE_CAMPAIGNS = "active_campaigns"
     SEARCHES_PER_DAY = "searches_per_day"  # topic group searches in the last 24 h (ADR-042)
+    DIRECT_PER_DAY = "direct_per_day"  # private messages to the campaigns' recipients in the last 24 h (ADR-044)
 
 
 class PaymentStatus(StrEnum):
@@ -351,3 +352,13 @@ class DiscoveryMode(StrEnum):
 
     PRECISE = "precise"
     BROAD = "broad"
+
+
+class RecipientStatus(StrEnum):
+    """One person of a campaign's list of recipients for private messages (ADR-044)."""
+
+    PENDING = "pending"  # waits for an account
+    QUEUED = "queued"  # an account and a time are chosen
+    SENT = "sent"
+    FAILED = "failed"  # cannot be written to (not found, privacy, blocked ...): final
+    SKIPPED = "skipped"  # the campaign was stopped / the post is blocked ...

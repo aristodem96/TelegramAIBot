@@ -24,6 +24,8 @@ const FIELDS = [
   'max_messages_per_day',
   'max_comments_per_hour',
   'max_comments_per_day',
+  'max_direct_per_hour',
+  'max_direct_per_day',
 ] as const
 type Field = (typeof FIELDS)[number]
 type Values = Record<Field, string>

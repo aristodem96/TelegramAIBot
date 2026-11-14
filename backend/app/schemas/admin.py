@@ -151,6 +151,8 @@ class AccountLimits(BaseModel):
     tg_max_messages_per_day: int | None = Field(default=None, ge=0, le=100_000)
     tg_max_comments_per_hour: int | None = Field(default=None, ge=0, le=100_000)
     tg_max_comments_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    tg_max_direct_per_hour: int | None = Field(default=None, ge=0, le=100_000)
+    tg_max_direct_per_day: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_messages_per_hour: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_messages_per_day: int | None = Field(default=None, ge=0, le=100_000)
     interaction_max_new_dialogs_per_day: int | None = Field(default=None, ge=0, le=100_000)
@@ -193,6 +195,7 @@ class AdminPlanOut(ApiModel):
     max_active_campaigns: int | None
     max_searches_per_day: int | None
     max_search_results: int | None
+    max_direct_per_day: int | None
     analytics: Literal["basic", "full", "full_export"]
     sort_order: int
     catalog: bool
@@ -213,6 +216,7 @@ class PlanUpdate(BaseModel):
     max_active_campaigns: int | None = Field(default=None, ge=0, le=1_000_000)
     max_searches_per_day: int | None = Field(default=None, ge=0, le=1_000_000)
     max_search_results: int | None = Field(default=None, ge=0, le=100_000)
+    max_direct_per_day: int | None = Field(default=None, ge=0, le=1_000_000)
     analytics: Literal["basic", "full", "full_export"] | None = None
     catalog: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)

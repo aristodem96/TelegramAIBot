@@ -88,7 +88,7 @@ function MaintenanceCard({ canEdit }: { canEdit: boolean }) {
 }
 
 const LIMIT_GROUPS = [
-  { key: 'sending', fields: ['tg_max_messages_per_hour', 'tg_max_messages_per_day', 'tg_max_comments_per_hour', 'tg_max_comments_per_day'] },
+  { key: 'sending', fields: ['tg_max_messages_per_hour', 'tg_max_messages_per_day', 'tg_max_comments_per_hour', 'tg_max_comments_per_day', 'tg_max_direct_per_hour', 'tg_max_direct_per_day'] },
   {
     key: 'interaction',
     fields: [
@@ -223,6 +223,7 @@ const LIMITS = [
   'max_ai_generations',
   'max_active_campaigns',
   'max_searches_per_day',
+  'max_direct_per_day',
   'max_search_results',
 ] as const
 const LIMIT_LABEL = {
@@ -232,6 +233,7 @@ const LIMIT_LABEL = {
   max_ai_generations: 'ai_generations',
   max_active_campaigns: 'active_campaigns',
   max_searches_per_day: 'searches_per_day',
+  max_direct_per_day: 'direct_per_day',
   max_search_results: 'search_results',
 } as const
 
@@ -250,6 +252,7 @@ const draftOf = (p: AdminPlan): Draft => ({
   max_ai_generations: p.max_ai_generations == null ? '' : String(p.max_ai_generations),
   max_active_campaigns: p.max_active_campaigns == null ? '' : String(p.max_active_campaigns),
   max_searches_per_day: p.max_searches_per_day == null ? '' : String(p.max_searches_per_day),
+  max_direct_per_day: p.max_direct_per_day == null ? '' : String(p.max_direct_per_day),
   max_search_results: p.max_search_results == null ? '' : String(p.max_search_results),
 })
 

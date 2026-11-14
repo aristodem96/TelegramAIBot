@@ -14041,6 +14041,361 @@
         }
       }
     },
+    "/api/v1/campaigns/{campaign_id}/recipients": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Add Recipients",
+        "description": "Add the people of the pasted text (@username, t.me/username, +phone) to the campaign's list. Duplicates and\nlines that cannot be used are reported, the rest is added; a bare number is refused (a Telegram id alone is not\nenough to write to someone). At most 5000 people per campaign.",
+        "operationId": "add_recipients",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientsAddOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "List Recipients",
+        "operationId": "list_recipients",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecipientStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RecipientOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Clear Recipients",
+        "description": "Remove the people nothing was sent to yet (what was sent stays as the record).",
+        "operationId": "clear_recipients",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientsClearedOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/campaigns/{campaign_id}/recipients/counts": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Recipient Counts",
+        "operationId": "recipient_counts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientCountsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog": {
       "get": {
         "tags": [
@@ -21381,6 +21736,28 @@
             ],
             "title": "Max Comments Per Day"
           },
+          "max_direct_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Hour"
+          },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
+          },
           "chats_count": {
             "type": "integer",
             "title": "Chats Count"
@@ -21474,6 +21851,8 @@
           "max_messages_per_day",
           "max_comments_per_hour",
           "max_comments_per_day",
+          "max_direct_per_hour",
+          "max_direct_per_day",
           "chats_count",
           "last_connected_at",
           "chats_synced_at",
@@ -21561,6 +21940,32 @@
               }
             ],
             "title": "Tg Max Comments Per Day"
+          },
+          "tg_max_direct_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tg Max Direct Per Hour"
+          },
+          "tg_max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tg Max Direct Per Day"
           },
           "interaction_max_messages_per_hour": {
             "anyOf": [
@@ -21975,6 +22380,28 @@
             ],
             "title": "Max Comments Per Day"
           },
+          "max_direct_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Hour"
+          },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
+          },
           "chats_count": {
             "type": "integer",
             "title": "Chats Count"
@@ -22036,6 +22463,8 @@
           "max_messages_per_day",
           "max_comments_per_hour",
           "max_comments_per_day",
+          "max_direct_per_hour",
+          "max_direct_per_day",
           "chats_count",
           "last_connected_at",
           "chats_synced_at",
@@ -23908,6 +24337,17 @@
             ],
             "title": "Max Search Results"
           },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
+          },
           "analytics": {
             "type": "string",
             "enum": [
@@ -23947,6 +24387,7 @@
           "max_active_campaigns",
           "max_searches_per_day",
           "max_search_results",
+          "max_direct_per_day",
           "analytics",
           "sort_order",
           "catalog",
@@ -26348,6 +26789,18 @@
             ],
             "title": "Allow Fallback"
           },
+          "direct_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Enabled",
+            "description": "also write to a list of people in private messages (ADR-044)"
+          },
           "post_rotation": {
             "anyOf": [
               {
@@ -26747,6 +27200,16 @@
           "ai_mode": {
             "$ref": "#/components/schemas/CampaignAiMode"
           },
+          "direct_enabled": {
+            "type": "boolean",
+            "title": "Direct Enabled",
+            "default": false
+          },
+          "recipients_total": {
+            "type": "integer",
+            "title": "Recipients Total",
+            "default": 0
+          },
           "posts_count": {
             "type": "integer",
             "title": "Posts Count"
@@ -27084,6 +27547,16 @@
           },
           "ai_mode": {
             "$ref": "#/components/schemas/CampaignAiMode"
+          },
+          "direct_enabled": {
+            "type": "boolean",
+            "title": "Direct Enabled",
+            "default": false
+          },
+          "recipients_total": {
+            "type": "integer",
+            "title": "Recipients Total",
+            "default": 0
           },
           "posts_count": {
             "type": "integer",
@@ -27521,6 +27994,18 @@
               }
             ],
             "title": "Allow Fallback"
+          },
+          "direct_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Enabled",
+            "description": "also write to a list of people in private messages (ADR-044)"
           },
           "post_rotation": {
             "anyOf": [
@@ -32389,7 +32874,8 @@
           "publications_per_day",
           "ai_generations",
           "active_campaigns",
-          "searches_per_day"
+          "searches_per_day",
+          "direct_per_day"
         ],
         "title": "LimitKind",
         "description": "What a plan limits (ADR-026); the same names are used in the API and the panel texts."
@@ -32503,6 +32989,32 @@
               }
             ],
             "title": "Max Comments Per Day"
+          },
+          "max_direct_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Hour"
+          },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
           }
         },
         "type": "object",
@@ -34774,6 +35286,37 @@
         ],
         "title": "Page[PublicationRowOut]"
       },
+      "Page_RecipientOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecipientOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[RecipientOut]"
+      },
       "Page_TaskOut_": {
         "properties": {
           "items": {
@@ -35298,6 +35841,17 @@
             ],
             "title": "Max Searches Per Day"
           },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
+          },
           "max_search_results": {
             "anyOf": [
               {
@@ -35494,6 +36048,19 @@
               }
             ],
             "title": "Max Search Results"
+          },
+          "max_direct_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Direct Per Day"
           },
           "analytics": {
             "anyOf": [
@@ -37032,6 +37599,234 @@
           "reason"
         ],
         "title": "ReasonIn"
+      },
+      "RecipientCountsOut": {
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending",
+          "queued",
+          "sent",
+          "failed",
+          "skipped"
+        ],
+        "title": "RecipientCountsOut"
+      },
+      "RecipientOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "raw": {
+            "type": "string",
+            "title": "Raw"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecipientStatus"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "raw",
+          "status",
+          "account_id",
+          "scheduled_at",
+          "sent_at",
+          "error_code",
+          "error_text"
+        ],
+        "title": "RecipientOut"
+      },
+      "RecipientRejected": {
+        "properties": {
+          "raw": {
+            "type": "string",
+            "title": "Raw"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw",
+          "code"
+        ],
+        "title": "RecipientRejected"
+      },
+      "RecipientStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "queued",
+          "sent",
+          "failed",
+          "skipped"
+        ],
+        "title": "RecipientStatus",
+        "description": "One person of a campaign's list of recipients for private messages (ADR-044)."
+      },
+      "RecipientsAddOut": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RecipientRejected"
+            },
+            "type": "array",
+            "title": "Rejected"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added",
+          "duplicates",
+          "rejected",
+          "total"
+        ],
+        "title": "RecipientsAddOut"
+      },
+      "RecipientsClearedOut": {
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "removed",
+          "total"
+        ],
+        "title": "RecipientsClearedOut"
+      },
+      "RecipientsIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 400000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "RecipientsIn",
+        "description": "People to write to in private messages: @username, t.me/username or +phone, one or several per line."
       },
       "RegisterRequest": {
         "properties": {

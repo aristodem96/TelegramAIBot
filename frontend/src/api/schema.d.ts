@@ -2595,6 +2595,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recipients */
+        get: operations["list_recipients"];
+        put?: never;
+        /**
+         * Add Recipients
+         * @description Add the people of the pasted text (@username, t.me/username, +phone) to the campaign's list. Duplicates and
+         *     lines that cannot be used are reported, the rest is added; a bare number is refused (a Telegram id alone is not
+         *     enough to write to someone). At most 5000 people per campaign.
+         */
+        post: operations["add_recipients"];
+        /**
+         * Clear Recipients
+         * @description Remove the people nothing was sent to yet (what was sent stays as the record).
+         */
+        delete: operations["clear_recipients"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{campaign_id}/recipients/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recipient Counts */
+        get: operations["recipient_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog": {
         parameters: {
             query?: never;
@@ -3955,6 +3999,10 @@ export interface components {
             max_comments_per_hour: number | null;
             /** Max Comments Per Day */
             max_comments_per_day: number | null;
+            /** Max Direct Per Hour */
+            max_direct_per_hour: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day: number | null;
             /** Chats Count */
             chats_count: number;
             /** Last Connected At */
@@ -3991,6 +4039,10 @@ export interface components {
             tg_max_comments_per_hour?: number | null;
             /** Tg Max Comments Per Day */
             tg_max_comments_per_day?: number | null;
+            /** Tg Max Direct Per Hour */
+            tg_max_direct_per_hour?: number | null;
+            /** Tg Max Direct Per Day */
+            tg_max_direct_per_day?: number | null;
             /** Interaction Max Messages Per Hour */
             interaction_max_messages_per_hour?: number | null;
             /** Interaction Max Messages Per Day */
@@ -4091,6 +4143,10 @@ export interface components {
             max_comments_per_hour: number | null;
             /** Max Comments Per Day */
             max_comments_per_day: number | null;
+            /** Max Direct Per Hour */
+            max_direct_per_hour: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day: number | null;
             /** Chats Count */
             chats_count: number;
             /** Last Connected At */
@@ -4642,6 +4698,8 @@ export interface components {
             max_searches_per_day: number | null;
             /** Max Search Results */
             max_search_results: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day: number | null;
             /**
              * Analytics
              * @enum {string}
@@ -5440,6 +5498,11 @@ export interface components {
             sender_mode?: components["schemas"]["SenderMode"] | null;
             /** Allow Fallback */
             allow_fallback?: boolean | null;
+            /**
+             * Direct Enabled
+             * @description also write to a list of people in private messages (ADR-044)
+             */
+            direct_enabled?: boolean | null;
             post_rotation?: components["schemas"]["PostRotation"] | null;
             schedule_type?: components["schemas"]["ScheduleType"] | null;
             /**
@@ -5520,6 +5583,16 @@ export interface components {
             /** Ends At */
             ends_at: string | null;
             ai_mode: components["schemas"]["CampaignAiMode"];
+            /**
+             * Direct Enabled
+             * @default false
+             */
+            direct_enabled: boolean;
+            /**
+             * Recipients Total
+             * @default 0
+             */
+            recipients_total: number;
             /** Posts Count */
             posts_count: number;
             /** Accounts Count */
@@ -5607,6 +5680,16 @@ export interface components {
             /** Ends At */
             ends_at: string | null;
             ai_mode: components["schemas"]["CampaignAiMode"];
+            /**
+             * Direct Enabled
+             * @default false
+             */
+            direct_enabled: boolean;
+            /**
+             * Recipients Total
+             * @default 0
+             */
+            recipients_total: number;
             /** Posts Count */
             posts_count: number;
             /** Accounts Count */
@@ -5739,6 +5822,11 @@ export interface components {
             sender_mode?: components["schemas"]["SenderMode"] | null;
             /** Allow Fallback */
             allow_fallback?: boolean | null;
+            /**
+             * Direct Enabled
+             * @description also write to a list of people in private messages (ADR-044)
+             */
+            direct_enabled?: boolean | null;
             post_rotation?: components["schemas"]["PostRotation"] | null;
             schedule_type?: components["schemas"]["ScheduleType"] | null;
             /**
@@ -7304,7 +7392,7 @@ export interface components {
          * @description What a plan limits (ADR-026); the same names are used in the API and the panel texts.
          * @enum {string}
          */
-        LimitKind: "accounts" | "chats_per_account" | "publications_per_day" | "ai_generations" | "active_campaigns" | "searches_per_day";
+        LimitKind: "accounts" | "chats_per_account" | "publications_per_day" | "ai_generations" | "active_campaigns" | "searches_per_day" | "direct_per_day";
         /** LimitUsageOut */
         LimitUsageOut: {
             kind: components["schemas"]["LimitKind"];
@@ -7333,6 +7421,10 @@ export interface components {
             max_comments_per_hour?: number | null;
             /** Max Comments Per Day */
             max_comments_per_day?: number | null;
+            /** Max Direct Per Hour */
+            max_direct_per_hour?: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day?: number | null;
         };
         /**
          * LocalizedText
@@ -8049,6 +8141,17 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** Page[RecipientOut] */
+        Page_RecipientOut_: {
+            /** Items */
+            items: components["schemas"]["RecipientOut"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** Page[TaskOut] */
         Page_TaskOut_: {
             /** Items */
@@ -8229,6 +8332,8 @@ export interface components {
             max_active_campaigns: number | null;
             /** Max Searches Per Day */
             max_searches_per_day?: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day?: number | null;
             /** Max Search Results */
             max_search_results?: number | null;
             /** Analytics */
@@ -8275,6 +8380,8 @@ export interface components {
             max_searches_per_day?: number | null;
             /** Max Search Results */
             max_search_results?: number | null;
+            /** Max Direct Per Day */
+            max_direct_per_day?: number | null;
             /** Analytics */
             analytics?: ("basic" | "full" | "full_export") | null;
             /** Catalog */
@@ -8776,6 +8883,80 @@ export interface components {
              * @description Why; kept in the audit log
              */
             reason: string;
+        };
+        /** RecipientCountsOut */
+        RecipientCountsOut: {
+            /** Pending */
+            pending: number;
+            /** Queued */
+            queued: number;
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+        };
+        /** RecipientOut */
+        RecipientOut: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Raw */
+            raw: string;
+            status: components["schemas"]["RecipientStatus"];
+            /** Account Id */
+            account_id: number | null;
+            /** Account Name */
+            account_name?: string | null;
+            /** Scheduled At */
+            scheduled_at: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Text */
+            error_text: string | null;
+        };
+        /** RecipientRejected */
+        RecipientRejected: {
+            /** Raw */
+            raw: string;
+            /** Code */
+            code: string;
+        };
+        /**
+         * RecipientStatus
+         * @description One person of a campaign's list of recipients for private messages (ADR-044).
+         * @enum {string}
+         */
+        RecipientStatus: "pending" | "queued" | "sent" | "failed" | "skipped";
+        /** RecipientsAddOut */
+        RecipientsAddOut: {
+            /** Added */
+            added: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Rejected */
+            rejected: components["schemas"]["RecipientRejected"][];
+            /** Total */
+            total: number;
+        };
+        /** RecipientsClearedOut */
+        RecipientsClearedOut: {
+            /** Removed */
+            removed: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * RecipientsIn
+         * @description People to write to in private messages: @username, t.me/username or +phone, one or several per line.
+         */
+        RecipientsIn: {
+            /** Text */
+            text: string;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -18801,6 +18982,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenerateOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_recipients: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["RecipientStatus"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RecipientOut_"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_recipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientsAddOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_recipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientsClearedOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recipient_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientCountsOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

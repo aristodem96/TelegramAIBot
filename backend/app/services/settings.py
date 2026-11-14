@@ -41,6 +41,9 @@ LIMIT_DEFAULTS = {
     "tg_max_messages_per_day": "tg_max_messages_per_day",
     "tg_max_comments_per_hour": "tg_max_comments_per_hour",
     "tg_max_comments_per_day": "tg_max_comments_per_day",
+    # private messages to a campaign's list of people (ADR-044)
+    "tg_max_direct_per_hour": "tg_max_direct_per_hour",
+    "tg_max_direct_per_day": "tg_max_direct_per_day",
     "interaction_max_messages_per_hour": "interaction_max_messages_per_hour",
     "interaction_max_messages_per_day": "interaction_max_messages_per_day",
     "interaction_max_new_dialogs_per_day": "interaction_max_new_dialogs_per_day",

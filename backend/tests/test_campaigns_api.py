@@ -443,3 +443,49 @@ async def test_ai_campaign_planner_reports_a_missing_approved_post(world):
     assert got["last_run"]["skipped"] == [{"chat_id": 0, "chat_title": None, "reason": "AI_POST_NOT_READY"}]
     assert campaign.ai_mode == CampaignAiMode.APPROVAL
     _ = ai_campaign
+
+
+# --- private messages to a list of people (ADR-044) ---
+
+
+async def test_direct_list_is_added_read_and_cleared(world):
+    w = world
+    c = (await create(w, direct_enabled=True)).json()
+    assert c["direct_enabled"] is True and c["recipients_total"] == 0
+    url = f"/api/v1/campaigns/{c['id']}/recipients"
+    r = await w.c.post(
+        url, json={"text": "@alpha_one t.me/beta_two\n+380501112233\n@ALPHA_ONE\n777\nx"}, headers=auth(w.a)
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["added"], body["duplicates"], body["total"]) == (3, 1, 3)
+    assert {(x["raw"], x["code"]) for x in body["rejected"]} == {("777", "ID_NOT_SUPPORTED"), ("x", "INVALID")}
+    assert (await w.c.get(f"/api/v1/campaigns/{c['id']}", headers=auth(w.a))).json()["recipients_total"] == 3
+    page = (await w.c.get(url, headers=auth(w.a))).json()
+    assert page["total"] == 3 and {i["status"] for i in page["items"]} == {"pending"}
+    assert (await w.c.get(url, params={"status": "sent"}, headers=auth(w.a))).json()["total"] == 0
+    counts = (await w.c.get(f"{url}/counts", headers=auth(w.a))).json()
+    assert counts == {"pending": 3, "queued": 0, "sent": 0, "failed": 0, "skipped": 0}
+    cleared = (await w.c.delete(url, headers=auth(w.a))).json()
+    assert cleared == {"removed": 3, "total": 0}
+
+
+async def test_direct_list_belongs_to_its_owner(world):
+    w = world
+    c = (await create(w, direct_enabled=True)).json()
+    url = f"/api/v1/campaigns/{c['id']}/recipients"
+    assert (await w.c.post(url, json={"text": "@alpha_one"}, headers=auth(w.b))).status_code == 404
+    assert (await w.c.get(url, headers=auth(w.b))).status_code == 404
+    assert (await w.c.delete(url, headers=auth(w.b))).status_code == 404
+    assert (await w.c.post(url, json={"text": ""}, headers=auth(w.a))).status_code == 422
+
+
+async def test_a_campaign_of_private_messages_needs_no_groups(world):
+    w = world
+    body = ready_body(w, direct_enabled=True, targets=[])
+    c = (await w.c.post("/api/v1/campaigns", json=body, headers=auth(w.a))).json()
+    r = await w.c.post(f"/api/v1/campaigns/{c['id']}/start", headers=auth(w.a))
+    assert r.status_code == 422 and "NO_TARGETS" in r.text  # no groups and no people yet
+    await w.c.post(f"/api/v1/campaigns/{c['id']}/recipients", json={"text": "@alpha_one"}, headers=auth(w.a))
+    r = await w.c.post(f"/api/v1/campaigns/{c['id']}/start", headers=auth(w.a))
+    assert r.status_code == 200, r.text

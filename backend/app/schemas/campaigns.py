@@ -12,6 +12,7 @@ from app.models.enums import (
     PostReview,
     PostRotation,
     PostSource,
+    RecipientStatus,
     ScheduleType,
     SenderMode,
     TargetMode,
@@ -38,6 +39,9 @@ class CampaignFields(BaseModel):
     target_mode: TargetMode | None = None
     sender_mode: SenderMode | None = None
     allow_fallback: bool | None = None
+    direct_enabled: bool | None = Field(
+        default=None, description="also write to a list of people in private messages (ADR-044)"
+    )
     post_rotation: PostRotation | None = None
 
     schedule_type: ScheduleType | None = None
@@ -119,6 +123,8 @@ class CampaignOut(ApiModel):
     starts_at: datetime | None
     ends_at: datetime | None
     ai_mode: CampaignAiMode
+    direct_enabled: bool = False
+    recipients_total: int = 0  # people in the list for private messages
     posts_count: int
     accounts_count: int
     targets_count: int
@@ -270,3 +276,47 @@ class ScheduleCheckOut(BaseModel):
     limit_per_day: int
     account_id: int | None
     account_name: str | None
+
+
+class RecipientsIn(BaseModel):
+    """People to write to in private messages: @username, t.me/username or +phone, one or several per line."""
+
+    text: str = Field(min_length=1, max_length=400_000)
+
+
+class RecipientRejected(BaseModel):
+    raw: str
+    code: str  # INVALID / ID_NOT_SUPPORTED / LIMIT
+
+
+class RecipientsAddOut(BaseModel):
+    added: int
+    duplicates: int
+    rejected: list[RecipientRejected]
+    total: int  # in the campaign's list now
+
+
+class RecipientsClearedOut(BaseModel):
+    removed: int  # people nothing was sent to yet
+    total: int  # left in the list
+
+
+class RecipientOut(ApiModel):
+    id: int
+    kind: str  # username / phone
+    raw: str
+    status: RecipientStatus
+    account_id: int | None
+    account_name: str | None = None
+    scheduled_at: datetime | None
+    sent_at: datetime | None
+    error_code: str | None
+    error_text: str | None
+
+
+class RecipientCountsOut(BaseModel):
+    pending: int
+    queued: int
+    sent: int
+    failed: int
+    skipped: int

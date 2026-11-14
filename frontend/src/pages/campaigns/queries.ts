@@ -160,3 +160,58 @@ export function useScheduleCheck(body: ScheduleCheckBody | null) {
     staleTime: 10_000,
   })
 }
+
+// ---- private messages: the list of people (ADR-044) ----
+
+export type RecipientStatus = Schemas['RecipientStatus']
+export type RecipientCounts = Schemas['RecipientCountsOut']
+export type RecipientsAdded = Schemas['RecipientsAddOut']
+
+const RECIPIENTS = (id: number) => [...KEY, 'recipients', id] as const
+
+export function useRecipientCounts(id: number, active: boolean) {
+  return useQuery({
+    queryKey: [...RECIPIENTS(id), 'counts'],
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/campaigns/{campaign_id}/recipients/counts', { params: { path: { campaign_id: id } } })),
+    refetchInterval: active ? 15000 : false,
+  })
+}
+
+export function useRecipients(id: number, status: RecipientStatus | undefined, limit: number, offset: number, active: boolean) {
+  return useQuery({
+    queryKey: [...RECIPIENTS(id), 'list', status ?? 'all', limit, offset],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/campaigns/{campaign_id}/recipients', {
+          params: { path: { campaign_id: id }, query: { status, limit, offset } },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+    refetchInterval: active ? 15000 : false,
+  })
+}
+
+/** Adds the pasted people; a list that was kept changes the campaign's own counter too. */
+export function useAddRecipients() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, text }: { id: number; text: string }) =>
+      unwrap(
+        await api.POST('/api/v1/campaigns/{campaign_id}/recipients', {
+          params: { path: { campaign_id: id } },
+          body: { text },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+}
+
+export function useClearRecipients(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(await api.DELETE('/api/v1/campaigns/{campaign_id}/recipients', { params: { path: { campaign_id: id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+}

@@ -9,8 +9,9 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
+import { DirectSection } from './DirectSection'
 import { Problems } from './fields'
-import { useCampaign, useControl, useSaveCampaign, useScheduleCheck, type CampaignDetail } from './queries'
+import { useAddRecipients, useCampaign, useControl, useSaveCampaign, useScheduleCheck, type CampaignDetail } from './queries'
 import { ReviewStep } from './ReviewStep'
 import { emptyForm, firstBadStep, fromCampaign, STEPS, stepProblems, toPayload, toScheduleCheck, type FormState, type StepKey } from './state'
 import { AccountsStep, BasicsStep, ContentStep } from './steps1'
@@ -26,6 +27,7 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
   const [startError, setStartError] = useState<{ id: number; error: unknown } | null>(null)
   const save = useSaveCampaign(campaign?.id ?? null)
   const control = useControl()
+  const addPeople = useAddRecipients()
 
   const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }))
   // The server knows which accounts sit in which chats: it says how long one round over all chats takes.
@@ -34,12 +36,20 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
   const index = STEPS.indexOf(step)
   const last = step === 'review'
   const firstBad = firstBadStep(problems)
-  const busy = save.isPending || control.isPending
+  const busy = save.isPending || control.isPending || addPeople.isPending
 
   function submit(start: boolean) {
     setStartError(null)
     save.mutate(toPayload(form), {
-      onSuccess: (saved) => {
+      onSuccess: async (saved) => {
+        // The pasted people go to the list of the saved campaign; what could not be read is shown on its page.
+        if (form.directEnabled && form.recipientsText.trim() !== '') {
+          try {
+            await addPeople.mutateAsync({ id: saved.id, text: form.recipientsText })
+          } catch (error) {
+            return setStartError({ id: saved.id, error })
+          }
+        }
         if (!start) return navigate(`/campaigns/${saved.id}`)
         control.mutate(
           { id: saved.id, action: 'start' },
@@ -78,7 +88,12 @@ function Wizard({ campaign }: { campaign: CampaignDetail | undefined }) {
           {step === 'basics' && <BasicsStep form={form} set={set} />}
           {step === 'content' && <ContentStep form={form} set={set} />}
           {step === 'accounts' && <AccountsStep form={form} set={set} />}
-          {step === 'targets' && <TargetsStep form={form} set={set} />}
+          {step === 'targets' && (
+            <>
+              <DirectSection form={form} set={set} />
+              <TargetsStep form={form} set={set} />
+            </>
+          )}
           {step === 'schedule' && <ScheduleStep form={form} set={set} load={load} />}
           {step === 'options' && <OptionsStep form={form} set={set} load={load} />}
           {step === 'review' && <ReviewStep form={form} problems={problems} goTo={setStep} />}

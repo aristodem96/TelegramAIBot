@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { NAV } from '@/nav'
 
 const FLOW_STEPS = ['s1', 's2', 's3', 's4', 's5', 's6'] as const
-const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11'] as const
+const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11', 'q12'] as const
 
 /** What the menu is for, how a campaign gets started, and the questions people ask first. The texts are in the
  * translation files (`faq.*`); the admin area and this page itself are not described to ordinary users. */

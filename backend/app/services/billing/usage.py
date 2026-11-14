@@ -5,8 +5,24 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AccountChat, AiUsage, Campaign, DiscoverySearch, JoinItem, Publication, TgAccount
-from app.models.enums import AccountStatus, CampaignStatus, JoinItemStatus, LimitKind, PublicationStatus
+from app.models import (
+    AccountChat,
+    AiUsage,
+    Campaign,
+    CampaignRecipient,
+    DiscoverySearch,
+    JoinItem,
+    Publication,
+    TgAccount,
+)
+from app.models.enums import (
+    AccountStatus,
+    CampaignStatus,
+    JoinItemStatus,
+    LimitKind,
+    PublicationStatus,
+    RecipientStatus,
+)
 
 # AI requests the user starts themselves; the accounts' conversation (`interaction`) is part of every plan.
 AI_LIMITED_KINDS = ("generate", "edit", "profile", "persona", "campaign_chat", "auto_reply")
@@ -102,6 +118,26 @@ async def count_searches(db: AsyncSession, user_id: int, now: datetime | None = 
     )
 
 
+async def count_direct(db: AsyncSession, user_id: int, now: datetime | None = None, *, planned: bool = False) -> int:
+    """Private messages to campaign recipients sent in the last 24 hours (ADR-044); with `planned`, the ones already
+    given an account and a time count too."""
+    since = (now or datetime.now(UTC)) - PUBLICATIONS_WINDOW
+    statuses = [RecipientStatus.SENT, RecipientStatus.QUEUED] if planned else [RecipientStatus.SENT]
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(CampaignRecipient)
+            .join(Campaign, Campaign.id == CampaignRecipient.campaign_id)
+            .where(
+                Campaign.user_id == user_id,
+                CampaignRecipient.status.in_(statuses),
+                func.coalesce(CampaignRecipient.sent_at, CampaignRecipient.scheduled_at) >= since,
+            )
+        )
+        or 0
+    )
+
+
 async def get_usage(db: AsyncSession, user_id: int, now: datetime | None = None) -> dict[LimitKind, int]:
     return {
         LimitKind.ACCOUNTS: await count_accounts(db, user_id),
@@ -110,4 +146,5 @@ async def get_usage(db: AsyncSession, user_id: int, now: datetime | None = None)
         LimitKind.AI_GENERATIONS: await count_ai_generations(db, user_id, now),
         LimitKind.ACTIVE_CAMPAIGNS: await count_active_campaigns(db, user_id),
         LimitKind.SEARCHES_PER_DAY: await count_searches(db, user_id, now),
+        LimitKind.DIRECT_PER_DAY: await count_direct(db, user_id, now),
     }

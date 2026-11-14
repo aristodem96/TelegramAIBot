@@ -34,6 +34,7 @@ from app.models.enums import (
     LimitKind,
     PostRotation,
     PublicationStatus,
+    RecipientStatus,
     Restriction,
     ScheduleType,
     SenderMode,
@@ -42,6 +43,7 @@ from app.models.enums import (
 from app.services.billing.limits import check_feature, check_limit, require_running
 from app.services.errors import ServiceError
 from app.services.events import audit
+from app.services.posting import direct as direct_service
 from app.services.posting.load import TargetPlan, estimate_load
 from app.services.posting.schedule import (
     MAX_INTERVAL_SECONDS,
@@ -66,6 +68,7 @@ _ENUMS: dict[str, type] = {
 }
 _PLAIN = {
     "allow_fallback",
+    "direct_enabled",
     "run_at",
     "interval_seconds",
     "cron",
@@ -435,8 +438,11 @@ def readiness_problems(campaign: Campaign) -> list[str]:
         problems.append("AI_TEMPLATE_REQUIRED")
     if not campaign.accounts:
         problems.append("NO_ACCOUNTS")
-    if not any(t.enabled for t in campaign.targets):
+    has_people = campaign.direct_enabled and campaign.recipients_total > 0  # private messages (ADR-044)
+    if not any(t.enabled for t in campaign.targets) and not has_people:
         problems.append("NO_TARGETS")
+    if campaign.direct_enabled and campaign.ai_mode != CampaignAiMode.OFF and not campaign.posts:
+        problems.append("DIRECT_NEEDS_POSTS")  # private messages use the campaign's own posts, not AI ones
     return problems
 
 
@@ -501,6 +507,7 @@ async def pause_campaign(db: AsyncSession, campaign: Campaign) -> int:
     if campaign.status != CampaignStatus.ACTIVE:
         raise CampaignError("Only a running campaign can be paused", code="CAMPAIGN_NOT_ACTIVE", kind="conflict")
     campaign.status = CampaignStatus.PAUSED
+    await direct_service.release_queued(db, campaign.id)  # people planned for private messages go back to the pool
     await _return_queued_to_round(db, campaign)
     return await _skip_queued(db, campaign, "CAMPAIGN_PAUSED")
 
@@ -571,6 +578,7 @@ async def stop_campaign(db: AsyncSession, campaign: Campaign) -> int:
         raise CampaignError("The campaign is not running", code="CAMPAIGN_NOT_ACTIVE", kind="conflict")
     campaign.status, campaign.next_run_at = CampaignStatus.FINISHED, None
     await _clear_dues(db, campaign)
+    await direct_service.release_queued(db, campaign.id, RecipientStatus.SKIPPED)
     return await _skip_queued(db, campaign, "CAMPAIGN_STOPPED")
 
 

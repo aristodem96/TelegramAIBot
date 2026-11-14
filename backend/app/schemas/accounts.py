@@ -47,6 +47,8 @@ class AccountOut(ApiModel):
     max_messages_per_day: int | None
     max_comments_per_hour: int | None
     max_comments_per_day: int | None
+    max_direct_per_hour: int | None  # private messages to recipients (ADR-044)
+    max_direct_per_day: int | None
 
     chats_count: int  # chats the account is a member of
     last_connected_at: datetime | None
@@ -100,6 +102,8 @@ class LimitsUpdate(BaseModel):
     max_messages_per_day: int | None = Field(default=None, ge=0, le=100000)
     max_comments_per_hour: int | None = Field(default=None, ge=0, le=100000)
     max_comments_per_day: int | None = Field(default=None, ge=0, le=100000)
+    max_direct_per_hour: int | None = Field(default=None, ge=0, le=100000)
+    max_direct_per_day: int | None = Field(default=None, ge=0, le=100000)
 
 
 AccountAction = Literal[

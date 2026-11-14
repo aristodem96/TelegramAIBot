@@ -1,7 +1,19 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -10,6 +22,7 @@ from app.models.enums import (
     CampaignAiMode,
     CampaignStatus,
     PostRotation,
+    RecipientStatus,
     ScheduleType,
     SenderMode,
     TargetMode,
@@ -30,6 +43,9 @@ class Campaign(TimestampMixin, Base):
     target_mode: Mapped[TargetMode] = mapped_column(str_enum(TargetMode), default=TargetMode.GROUPS)
     sender_mode: Mapped[SenderMode] = mapped_column(str_enum(SenderMode), default=SenderMode.ANY)
     allow_fallback: Mapped[bool] = mapped_column(Boolean, default=True)  # try another account if the chosen fails
+    # Private messages to a list of people besides (or instead of) groups and channels (ADR-044).
+    direct_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    recipients_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # people in the list
     post_rotation: Mapped[PostRotation] = mapped_column(str_enum(PostRotation), default=PostRotation.SEQUENTIAL)
 
     # Schedule (times in UTC; `timezone` is used to interpret cron and for display)
@@ -135,3 +151,34 @@ class CampaignDue(Base):
     account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"))
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
     due_since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CampaignRecipient(Base):
+    """A person a campaign writes to in private messages (ADR-044): what was pasted, and what became of it. Each person
+    gets the campaign's post once; the row is the whole state (account, time, result)."""
+
+    __tablename__ = "campaign_recipients"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "kind", "value"),
+        Index("ix_campaign_recipients_status_scheduled", "status", "scheduled_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # username / phone
+    value: Mapped[str] = mapped_column(String(64))  # username without @ (lower case), or the phone as +digits
+    raw: Mapped[str] = mapped_column(String(128))  # as the user wrote it
+
+    status: Mapped[RecipientStatus] = mapped_column(
+        str_enum(RecipientStatus), default=RecipientStatus.PENDING, index=True
+    )
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="SET NULL"), index=True)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"))
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    tg_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_text: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -88,6 +88,7 @@ export const LIMIT_KINDS: LimitKind[] = [
   'ai_generations',
   'active_campaigns',
   'searches_per_day',
+  'direct_per_day',
 ]
 export const RESTRICTIONS: Restriction[] = ['ai', 'new_accounts', 'new_campaigns']
 export const USERS_PAGE = 50

@@ -29,6 +29,7 @@ const PLAN_LIMITS: [keyof Plan, LimitKind | 'search_results'][] = [
   ['max_ai_generations', 'ai_generations'],
   ['max_active_campaigns', 'active_campaigns'],
   ['max_searches_per_day', 'searches_per_day'],
+  ['max_direct_per_day', 'direct_per_day'],
   ['max_search_results', 'search_results'],
 ]
 

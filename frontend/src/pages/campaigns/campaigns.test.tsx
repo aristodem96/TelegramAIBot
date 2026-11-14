@@ -48,6 +48,8 @@ const campaign = (over: Record<string, unknown> = {}) => ({
   pending_review: 0,
   stats,
   last_run: null,
+  direct_enabled: false,
+  recipients_total: 0,
   created_at: '2026-11-07T10:00:00Z',
   updated_at: '2026-11-07T10:00:00Z',
   ...over,

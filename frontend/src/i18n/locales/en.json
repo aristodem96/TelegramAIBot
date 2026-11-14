@@ -431,6 +431,8 @@
     "max_messages_per_day": "Messages to groups per day",
     "max_comments_per_hour": "Comments per hour",
     "max_comments_per_day": "Comments per day",
+    "max_direct_per_hour": "Private messages per hour",
+    "max_direct_per_day": "Private messages per day",
     "defaultValue": "default",
     "unchanged": "leave unchanged",
     "useDefault": "Default",
@@ -1149,7 +1151,8 @@
       "CRON": "Give a cron expression.",
       "END_BEFORE_START": "The end must be after the start.",
       "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
-      "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often."
+      "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often.",
+      "DIRECT_NEEDS_POSTS": "Private messages use the campaign’s posts: choose your own posts instead of AI."
     },
     "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set above.",
     "scheduleRuns": "About {{count}} runs fit in this period.",
@@ -1237,7 +1240,8 @@
       "NO_POSTS": "posts",
       "NO_ACCOUNTS": "accounts",
       "NO_TARGETS": "targets",
-      "AI_TEMPLATE_REQUIRED": "an AI template"
+      "AI_TEMPLATE_REQUIRED": "an AI template",
+      "DIRECT_NEEDS_POSTS": "own posts (for private messages)"
     },
     "scheduleTitle": "Schedule",
     "nextRunLabel": "Next run",
@@ -2011,7 +2015,8 @@
       "ai_generations": "AI requests in 30 days",
       "active_campaigns": "Active campaigns",
       "searches_per_day": "Group searches a day",
-      "search_results": "Groups in a search result"
+      "search_results": "Groups in a search result",
+      "direct_per_day": "Private messages a day"
     },
     "unlimited": "unlimited",
     "plansTitle": "Plans",
@@ -2212,6 +2217,8 @@
         "tg_max_messages_per_day": "Group messages per account per day",
         "tg_max_comments_per_hour": "Comments per account per hour",
         "tg_max_comments_per_day": "Comments per account per day",
+        "tg_max_direct_per_hour": "Private messages per account per hour",
+        "tg_max_direct_per_day": "Private messages per account per day",
         "interaction_max_messages_per_hour": "Lines per account per hour",
         "interaction_max_messages_per_day": "Lines per account per day",
         "interaction_max_new_dialogs_per_day": "New dialogs per account per day",
@@ -2685,7 +2692,8 @@
         "backup_session_drop": "Ending a backup session",
         "session_failover": "Switching to the backup session",
         "auto_reply_scan": "Auto-replies: reading incoming messages",
-        "chat_activity_check": "Chat activity check"
+        "chat_activity_check": "Chat activity check",
+        "direct_send": "Campaign private message"
       }
     }
   },
@@ -2788,6 +2796,10 @@
       "q11": {
         "q": "How do I leave a folder or a group?",
         "a": "“Chats and groups” → the “Folders” tab: each folder has “Leave the folder” (with all its groups, or only remove the folder), and its list of groups has “Leave the group”. Single groups are in the “Groups” tab. Leaving goes one after another with pauses, so Telegram does not limit the account."
+      },
+      "q12": {
+        "q": "Can I write to people in private messages?",
+        "a": "Yes. In the campaign's Targets step turn on “Also write to people in private messages” and paste a list (@username, t.me/… or +phone). Each person gets the post once, from your accounts, within the limits: by default up to 5 an hour and 20 a day per account, plus the plan's daily limit. If Telegram restricts an account it stops at once and another account takes over the people. Write only to people who can expect a message from you: mass messages to strangers risk a ban."
       }
     }
   },
@@ -3305,5 +3317,47 @@
     },
     "fewFoundPrecise": "Groups found (precise search): {{count}}. Only the ones that fit the topic well.",
     "widen": "Broad search"
+  },
+  "direct": {
+    "enable": "Also write to people in private messages",
+    "enableHint": "The campaign sends the post to each person in the list once. Groups and channels are optional.",
+    "listLabel": "List of people",
+    "placeholder": "@username\nt.me/username\n+380501112233",
+    "listHint": "@username, t.me/… links or +phone numbers, one per line. Numeric ids are not supported. Duplicates are removed.",
+    "risk": "Telegram limits private messages to strangers hard: an account writes up to 5 an hour and 20 a day (changeable in the account limits). If an account is restricted it stops at once and another account takes the people. Use the campaign’s own posts, not AI.",
+    "already": "Already in the list: {{count}}.",
+    "title": "Private messages ({{count}})",
+    "cardHint": "Each person gets the post once. A problem with one person (closed messages, not found) does not stop the rest.",
+    "addMore": "Add people",
+    "add": "Add to the list",
+    "clear": "Remove unsent",
+    "report": "Added: {{added}}, duplicates: {{duplicates}}, not recognised: {{rejected}}.",
+    "status": {
+      "pending": "Waiting",
+      "queued": "Queued",
+      "sent": "Sent",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "reject": {
+      "INVALID": "not a username or a phone",
+      "ID_NOT_SUPPORTED": "numeric id is not supported",
+      "LIMIT": "list limit (5000)"
+    },
+    "error": {
+      "PRIVACY": "closed private messages",
+      "BLOCKED": "blocked the account",
+      "BLOCKED_BY_US": "the account blocked the person",
+      "USER_DELETED": "account deleted",
+      "USER_NOT_FOUND": "not found",
+      "NOT_A_USER": "a group or a channel",
+      "PLAN_LIMIT": "plan limit",
+      "ACCOUNT_LIMIT": "account limit",
+      "CAMPAIGN_NOT_ACTIVE": "campaign stopped",
+      "CAMPAIGN_STOPPED": "campaign stopped",
+      "POST_BLOCKED": "post blocked",
+      "PEER_FLOOD": "account limited by Telegram",
+      "MEDIA_MISSING": "media missing"
+    }
   }
 }
