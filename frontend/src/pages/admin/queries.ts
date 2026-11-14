@@ -80,7 +80,15 @@ export type LimitKind = components['schemas']['LimitKind']
 export type Restriction = components['schemas']['Restriction']
 export type UserRole = components['schemas']['UserRole']
 
-export const LIMIT_KINDS: LimitKind[] = ['accounts', 'chats_per_account', 'publications_per_day', 'ai_generations', 'active_campaigns']
+// Every kind the API knows (a test compares it with openapi.json): the user card builds one field per kind.
+export const LIMIT_KINDS: LimitKind[] = [
+  'accounts',
+  'chats_per_account',
+  'publications_per_day',
+  'ai_generations',
+  'active_campaigns',
+  'searches_per_day',
+]
 export const RESTRICTIONS: Restriction[] = ['ai', 'new_accounts', 'new_campaigns']
 export const USERS_PAGE = 50
 
