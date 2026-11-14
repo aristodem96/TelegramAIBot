@@ -586,3 +586,46 @@ export const useConnectedAccounts = (enabled: boolean) =>
     refetchInterval: 10000,
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/stats/system/clients')),
   })
+
+// ---- tracked links of the owner's advertising (ADR-046) ----
+
+export type TrackedLink = components['schemas']['LinkOut']
+export type LinkDetail = components['schemas']['LinkDetailOut']
+const LINKS = ['admin', 'links'] as const
+
+export function useLinks() {
+  return useQuery({ queryKey: LINKS, queryFn: async () => unwrap(await api.GET('/api/v1/admin/links')) })
+}
+
+export function useLink(id: number) {
+  return useQuery({
+    queryKey: [...LINKS, id],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/links/{link_id}', { params: { path: { link_id: id } } })),
+    refetchInterval: 30_000,
+  })
+}
+
+export function useCreateLink() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['LinkCreate']) => unwrap(await api.POST('/api/v1/admin/links', { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: LINKS }),
+  })
+}
+
+export function useUpdateLink(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['LinkUpdate']) =>
+      unwrap(await api.PATCH('/api/v1/admin/links/{link_id}', { params: { path: { link_id: id } }, body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: LINKS }),
+  })
+}
+
+export function useDeleteLink() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => unwrap(await api.DELETE('/api/v1/admin/links/{link_id}', { params: { path: { link_id: id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: LINKS }),
+  })
+}

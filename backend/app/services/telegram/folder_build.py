@@ -8,14 +8,18 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from telethon import TelegramClient
+from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
-from telethon.tl.functions.chatlists import ExportChatlistInviteRequest
+from telethon.tl.functions.chatlists import (
+    EditExportedInviteRequest,
+    ExportChatlistInviteRequest,
+    GetExportedInvitesRequest,
+)
 from telethon.tl.functions.messages import GetDialogFiltersRequest, UpdateDialogFilterRequest
 from telethon.tl.types import DialogFilter, InputChatlistDialogFilter, TextWithEntities
 
 from app.core.tg_limits import FOLDER_TITLE_MAX, folder_capacity
-from app.models import AccountChat, Chat, GroupCollection, TgAccount
+from app.models import AccountChat, AccountFolder, Chat, GroupCollection, TgAccount
 from app.services.ai import discovery as ai
 from app.services.ai.generator import AiError, Usage, record_usage
 from app.services.telegram.chats import sync_account_chats
@@ -38,6 +42,8 @@ class BuildResult:
     folders: list[dict] = field(default_factory=list)
     missing: int = 0  # chosen groups the account is not in (a request waits for approval, a join failed)
     note: str | None = None  # why not everything was built
+    skipped: int = 0  # groups that did not fit into an existing folder
+    added: int = 0  # groups put into an existing folder
 
 
 def _code(exc: BaseException) -> str:
@@ -78,6 +84,8 @@ async def build_folders(
     if not members:
         raise BuildFailed("NO_CHATS_JOINED", "The account is in none of the chosen groups")
     collection.chat_ids = [chat.id for chat, _ in members]
+    if collection.target_folder_id is not None:
+        return await _add_to_folder(db, client, account, collection, members, result)
 
     base = ai.clip_folder_name(collection.title, FOLDER_TITLE_MAX) if collection.title else ""
     if not base:
@@ -137,3 +145,69 @@ async def build_folders(
     collection.folders = result.folders
     await db.commit()
     return result
+
+
+async def _add_to_folder(
+    db: AsyncSession,
+    client: TelegramClient,
+    account: TgAccount,
+    collection: GroupCollection,
+    members: list[tuple[Chat, AccountChat]],
+    result: BuildResult,
+) -> BuildResult:
+    """Put the joined groups into an EXISTING folder of the account, up to what the folder holds (a regular account
+    100 chats, Premium 200): the rest stays joined but outside the folder and is reported (`FOLDER_FULL`). Shared
+    links of the folder are updated best-effort so the people who joined by them are offered the new chats."""
+    folder = await db.get(AccountFolder, collection.target_folder_id)
+    if folder is None or folder.account_id != account.id:
+        raise BuildFailed("FOLDER_NOT_FOUND", "The folder is not a folder of this account")
+    response = await client(GetDialogFiltersRequest())
+    live = next(
+        (f for f in getattr(response, "filters", response) if getattr(f, "id", None) == folder.tg_filter_id), None
+    )
+    if live is None or not hasattr(live, "include_peers"):
+        raise BuildFailed("FOLDER_NOT_FOUND", "The folder no longer exists in Telegram")
+    inside = {utils.get_peer_id(p) for p in live.include_peers}
+    new = [(chat, link) for chat, link in members if chat.tg_chat_id not in inside]
+    room = max(folder_capacity(bool(account.is_premium)) - len(live.include_peers), 0)
+    take, rest = new[:room], new[room:]
+    if take:
+        live.include_peers = [*live.include_peers, *(input_peer(chat, link) for chat, link in take)]
+        try:
+            await client(UpdateDialogFilterRequest(id=live.id, filter=live))
+        except tg_errors.FloodWaitError:
+            raise
+        except tg_errors.RPCError as exc:
+            raise BuildFailed(_code(exc), str(exc)) from exc
+        await _refresh_invites(client, live)
+        folder.chat_ids = [*dict.fromkeys([*(folder.chat_ids or []), *(chat.id for chat, _ in take)])]
+    result.added, result.skipped = len(take), len(rest)
+    if rest:
+        result.note = "FOLDER_FULL"
+    result.folders = [
+        {
+            "account_id": account.id,
+            "tg_filter_id": folder.tg_filter_id,
+            "title": folder.title,
+            "link": None,  # the other accounts join the new groups one by one, not the whole folder
+            "chats_count": len(live.include_peers),
+            "added": len(take),
+        }
+    ]
+    collection.folders = result.folders
+    await db.commit()
+    return result
+
+
+async def _refresh_invites(client: TelegramClient, live) -> None:  # noqa: ANN001 - a Telethon DialogFilter
+    """The folder's share links list the chats they give: bring them up to date. Best effort, never fails the add."""
+    try:
+        chatlist = InputChatlistDialogFilter(live.id)
+        invites = await client(GetExportedInvitesRequest(chatlist=chatlist))
+        for invite in getattr(invites, "invites", []):
+            slug = invite.url.rstrip("/").rsplit("/", 1)[-1]
+            await client(EditExportedInviteRequest(chatlist=chatlist, slug=slug, peers=list(live.include_peers)))
+    except tg_errors.FloodWaitError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the folder itself is updated
+        log.info("Share links of folder %s not refreshed: %s", getattr(live, "id", "?"), exc)

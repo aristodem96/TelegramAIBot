@@ -7,8 +7,10 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tg_limits import folder_capacity
 from app.models import (
     AccountChat,
+    AccountFolder,
     Chat,
     DiscoveryCandidate,
     DiscoverySearch,
@@ -142,6 +144,35 @@ async def accounts_in(db: AsyncSession, user_id: int, tg_chat_ids: list[int]) ->
 # ---- collections ----
 
 
+async def _target_folder(
+    db: AsyncSession, lead: TgAccount, chosen: list[DiscoveryCandidate], folder_id: int
+) -> AccountFolder:
+    """The existing folder the groups go to: a folder of the lead account with room for them. The room is judged by
+    what the service knows of the folder; the worker looks again at the live folder and adds as many as fit."""
+    folder = await db.get(AccountFolder, folder_id)
+    if folder is None or folder.account_id != lead.id:
+        raise DiscoveryInputError(
+            "The folder is not a folder of the first account", code="FOLDER_NOT_FOUND", kind="not_found"
+        )
+    inside = set(
+        await db.scalars(
+            select(Chat.tg_chat_id).where(
+                Chat.id.in_(folder.chat_ids or [0]), Chat.tg_chat_id.in_([c.tg_chat_id for c in chosen])
+            )
+        )
+    )
+    new = len([c for c in chosen if c.tg_chat_id not in inside])
+    free = folder_capacity(bool(lead.is_premium)) - len(folder.chat_ids or [])
+    if new and free <= 0:
+        raise DiscoveryInputError("The folder is full", code="FOLDER_FULL", kind="conflict")
+    if new > free:
+        raise DiscoveryInputError(
+            f"The folder has room for {free} more groups", code="FOLDER_NOT_ENOUGH_SPACE", kind="conflict",
+            params={"free": free, "chosen": new},
+        )  # fmt: skip
+    return folder
+
+
 async def create_collection(
     db: AsyncSession,
     user_id: int,
@@ -149,6 +180,7 @@ async def create_collection(
     candidate_ids: list[int],
     account_ids: list[int],
     title: str | None,
+    folder_id: int | None = None,
 ) -> GroupCollection:
     """Chosen groups -> a collection; the first account joins them (the others later join by the folders' links).
     Commits nothing: the caller does."""
@@ -177,6 +209,7 @@ async def create_collection(
         if a.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
             raise DiscoveryInputError("An account is not connected", code="ACCOUNT_NOT_ACTIVE", kind="conflict")
     lead = account_ids[0]
+    folder = await _target_folder(db, accounts[lead], chosen, folder_id) if folder_id is not None else None
 
     collection = GroupCollection(
         user_id=user_id,
@@ -185,6 +218,7 @@ async def create_collection(
         topic=search.topic,
         language=search.language,
         lead_account_id=lead,
+        target_folder_id=folder.id if folder else None,
         account_ids=account_ids,
         chats=[{"tg_chat_id": c.tg_chat_id, "username": c.username, "title": c.title} for c in chosen],
     )

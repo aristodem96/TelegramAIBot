@@ -1,6 +1,7 @@
 """Login, registration and session endpoints. Public (no bearer) except change-password."""
 
 import hashlib
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
@@ -19,7 +20,7 @@ from app.schemas.auth import (
     TokenResponse,
 )
 from app.schemas.users import UserOut
-from app.services import auth, telegram_login
+from app.services import auth, links, telegram_login
 from app.services.auth import AuthError, Throttle
 from app.services.events import audit
 
@@ -46,6 +47,15 @@ def _cookie_deletion_header() -> dict[str, str]:
     probe = Response()
     probe.delete_cookie(COOKIE_NAME, path=COOKIE_PATH, httponly=True, samesite="lax")
     return {"Set-Cookie": probe.headers["set-cookie"]}
+
+
+async def _attribute(db: Db, request: Request, user: User) -> None:
+    """Remembers the tracked link the new user came through (the owner's ad statistics); no cookie, no mark."""
+    code = request.cookies.get(links.COOKIE)
+    if code and user.signup_link_id is None:
+        link = await links.by_code(db, code[:16])
+        if link is not None:
+            user.signup_link_id = link.id
 
 
 def _client(request: Request) -> tuple[str | None, str | None]:
@@ -86,6 +96,7 @@ async def register(
     await throttle.check(ip_key, auth.REGISTER_ATTEMPTS)
     user = await auth.register(db, body.email, body.password, accept_terms=body.accept_terms)
     await throttle.hit(ip_key, auth.REGISTER_WINDOW)
+    await _attribute(db, request, user)
     return await _start_session(db, request, response, user, "register")
 
 
@@ -179,6 +190,9 @@ async def telegram_login_endpoint(
         if exc.code in ("TELEGRAM_LOGIN_INVALID", "TELEGRAM_LOGIN_EXPIRED"):
             await throttle.hit(key, auth.LOGIN_WINDOW)
         raise
+    await db.refresh(user, ["created_at"])  # filled by the database: not loaded after the flush
+    if (datetime.now(UTC) - user.created_at).total_seconds() < 120:
+        await _attribute(db, request, user)  # a Telegram account that has just registered
     return await _start_session(db, request, response, user, "telegram_login")
 
 

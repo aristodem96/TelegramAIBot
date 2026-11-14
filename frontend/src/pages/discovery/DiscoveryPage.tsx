@@ -183,6 +183,13 @@ export function DiscoveryPage() {
   const hidden = ofKind.length - shown.length
   const allPicked = shown.length > 0 && shown.every((c) => picked.has(c.id))
 
+  /** Drops the found groups from the screen (and the remembered search), the selection and the notices. */
+  function clearResults() {
+    setSearchId(null)
+    setPicked(new Set())
+    setNotice(null)
+  }
+
   function toggle(id: number) {
     const next = new Set(picked)
     if (!next.delete(id)) next.add(id)
@@ -306,6 +313,9 @@ export function DiscoveryPage() {
                 {t('discovery.showDead')}
               </label>
               {hidden > 0 && <span className="text-xs text-muted-foreground">{t('discovery.hiddenDead', { count: hidden })}</span>}
+              <Button size="sm" variant="outline" className={picked.size === 0 ? 'ml-auto' : undefined} onClick={clearResults}>
+                {t('discovery.clearResults')}
+              </Button>
               {all.length < (data.results_limit ?? 300) && (
                 <span className="basis-full text-xs text-muted-foreground">
                   {t(data.mode === 'precise' ? 'discovery.fewFoundPrecise' : 'discovery.fewFound', { count: all.length })}
@@ -331,7 +341,7 @@ export function DiscoveryPage() {
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
-                    {t('common.cancel')}
+                    {t('discovery.unselect')}
                   </Button>
                 </div>
               )}

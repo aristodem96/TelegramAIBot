@@ -30,6 +30,8 @@ class User(TimestampMixin, Base):
     auto_leave_forbidden_chats: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The tracked link the user came from when registering (the owner's ad statistics, admin area).
+    signup_link_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_links.id", ondelete="SET NULL"), index=True)
 
     @property
     def telegram_linked(self) -> bool:

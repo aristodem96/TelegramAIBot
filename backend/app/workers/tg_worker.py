@@ -878,8 +878,10 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
         others = collection.account_ids[1:]
         if built.note:
             collection.error_code = built.note  # a note, not a failure: some folders / links are missing
+            if built.note == "FOLDER_FULL":
+                collection.error_text = str(built.skipped)  # how many groups did not fit into the existing folder
         if others:
-            all_linked = all(f["link"] for f in built.folders)
+            all_linked = all(f["link"] for f in built.folders)  # no link in an existing folder: groups one by one
             links = (
                 [f["link"] for f in built.folders]
                 if all_linked

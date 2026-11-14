@@ -37,6 +37,9 @@
 Токен зберігається в Redis на кілька хвилин і видаляється при використанні; у базі, логах, відповідях API й аудиті його немає. Форма скидає картку після платежів, поля не логуються.
 CSP веб-сервера дозволяє `connect-src` лише до `tgpb.smart-glocal.com` (крім власного домену й Telegram OAuth). Повернення коштів і скасування підписки — через банк і Telegram.
 
+## Відстежувані посилання (ADR-046)
+Візити рекламних посилань не зберігають IP: «відвідувач» — HMAC-хеш від IP і рядка браузера з ключем із `JWT_SECRET`. Редірект іде лише на шляхи цього сайту (захист від відкритого редіректу). Cookie `tb_ref` — лише код посилання, `HttpOnly`, `Secure`.
+
 ## Секрети
 `.env` (не в git): `DATABASE_URL`, `REDIS_URL`, `SESSION_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, `CRYPTOBOT_TOKEN`,
 `TG_DEFAULT_API_ID`, `TG_DEFAULT_API_HASH`, `JWT_SECRET`. Шаблон — `deploy/.env.example`.

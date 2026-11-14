@@ -306,3 +306,59 @@ async def test_collections_due_follows_the_join_tasks(world):
     assert due == {ready.id, sharing_done.id}  # a step that just started is not run twice
     later = datetime.now(UTC) + timedelta(minutes=30)
     assert building.id in {c.id for c in await service.collections_due(w.db, later)}  # a step that died is run again
+
+
+# ---- adding to an existing folder ----
+
+
+async def folder_of(w, account, count=0, start=0, **kw):
+    from app.models import AccountFolder
+
+    chats = []
+    for i in range(count):
+        chat = Chat(tg_chat_id=-1007000000000 - start - i, type=ChatType.SUPERGROUP, title=f"In {i}")
+        w.db.add(chat)
+        chats.append(chat)
+    await w.db.flush()
+    folder = AccountFolder(account_id=account.id, tg_filter_id=7, title="Crypto", chat_ids=[c.id for c in chats], **kw)
+    w.db.add(folder)
+    await w.db.commit()
+    return folder
+
+
+async def test_groups_can_go_into_an_existing_folder_of_the_lead(world):
+    w = world
+    search = await make_done_search(w)
+    cands = {c.username: c for c in await w.db.scalars(select(DiscoveryCandidate))}
+    folder = await folder_of(w, w.a1, count=3)
+    body = {"search_id": search.id, "candidate_ids": [cands["topgroup"].id, cands["midgroup"].id],
+            "account_ids": [w.a1.id, w.a2.id], "folder_id": folder.id}  # fmt: skip
+    r = await w.c.post("/api/v1/discovery/collections", json=body, headers=auth(w.a))
+    assert r.status_code == 201, r.text
+    assert r.json()["target_folder_id"] == folder.id and r.json()["status"] == "joining"
+    limits = (await w.c.get("/api/v1/discovery/limits", headers=auth(w.a))).json()
+    assert limits["folder_chats"] == 100 and limits["folder_chats_premium"] == 200
+
+
+async def test_the_folder_must_be_the_leads_and_have_room(world):
+    w = world
+    search = await make_done_search(w)
+    cands = {c.username: c for c in await w.db.scalars(select(DiscoveryCandidate))}
+    ids = [cands["topgroup"].id, cands["midgroup"].id]
+    theirs = await folder_of(w, w.a2)  # a folder of the second account, while the first one leads
+    body = {"search_id": search.id, "candidate_ids": ids, "account_ids": [w.a1.id, w.a2.id], "folder_id": theirs.id}
+    r = await w.c.post("/api/v1/discovery/collections", json=body, headers=auth(w.a))
+    assert r.status_code == 404 and r.json()["code"] == "FOLDER_NOT_FOUND"
+    w.a1.is_premium = False
+    full = await folder_of(w, w.a1, count=100)
+    body = {**body, "folder_id": full.id}
+    r = await w.c.post("/api/v1/discovery/collections", json=body, headers=auth(w.a))
+    assert r.status_code == 409 and r.json()["code"] == "FOLDER_FULL"
+    from app.models import AccountFolder
+
+    await w.db.delete(full)
+    await w.db.commit()
+    nearly = await folder_of(w, w.a1, count=99, start=1000)  # one place left, two groups chosen
+    r = await w.c.post("/api/v1/discovery/collections", json={**body, "folder_id": nearly.id}, headers=auth(w.a))
+    assert r.status_code == 409 and r.json()["code"] == "FOLDER_NOT_ENOUGH_SPACE" and r.json()["params"]["free"] == 1
+    assert await w.db.scalar(select(AccountFolder.id).where(AccountFolder.id == nearly.id)) is not None

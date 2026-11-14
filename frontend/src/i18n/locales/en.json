@@ -311,7 +311,10 @@
     "ORDER_NOT_AWAITING_CONFIRMATION": "The purchase is not waiting for the bank.",
     "ORDER_NOT_CANCELLABLE": "The payment has started and cannot be cancelled here.",
     "NO_ACCOUNTS": "Choose at least one account.",
-    "TOO_MANY_ACCOUNTS": "Up to {{max}} accounts at a time."
+    "TOO_MANY_ACCOUNTS": "Up to {{max}} accounts at a time.",
+    "FOLDER_FULL": "The folder is full: there is no room left.",
+    "FOLDER_NOT_ENOUGH_SPACE": "The folder has room for {{free}} more, but {{chosen}} new groups are chosen. Choose fewer groups or another folder.",
+    "FOLDER_NOT_FOUND": "The folder was not found among the first account's folders."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2085,7 +2088,8 @@
       "settings": "Settings",
       "overview": "Overview",
       "tasks": "Global tasks",
-      "catalog": "Catalog"
+      "catalog": "Catalog",
+      "links": "Links"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -2709,6 +2713,67 @@
         "premium_pay": "Premium: card payment",
         "premium_check": "Premium: check after payment"
       }
+    },
+    "links": {
+      "intro": "Links for advertising the project itself: every placement gets its own address, and here you see the visits, where and on what people came from, how many registered and how many paid.",
+      "createTitle": "New link",
+      "createHint": "Name the placement (channel, post, chat), choose the page the visitor lands on and copy the address.",
+      "name": "Name",
+      "namePlaceholder": "Channel X, post of 12 Nov",
+      "target": "Leads to",
+      "path": "Path on the site",
+      "create": "Create",
+      "targets": {
+        "/": "Home page",
+        "/register": "Sign-up",
+        "/#pricing": "Pricing",
+        "/#features": "Features",
+        "/#premium": "Premium from the panel",
+        "other": "Another path…"
+      },
+      "ready": "Ready:",
+      "copy": "Copy",
+      "listTitle": "Links",
+      "empty": "No links yet.",
+      "clicks": "Visits",
+      "unique": "Unique",
+      "registrations": "Sign-ups",
+      "paid": "Paid",
+      "last": "Last visit",
+      "off": "off",
+      "on": "active",
+      "back": "Back to links",
+      "switchOff": "Switch off",
+      "switchOn": "Switch on",
+      "delete": "Delete",
+      "confirmDelete": "Delete “{{name}}” with its visit statistics?",
+      "returning": "Returned: {{count}}",
+      "conversion": "of unique: {{rate}}",
+      "bots": "Bots and previews",
+      "botsHint": "Not counted as visits",
+      "daysTitle": "Visits in 30 days",
+      "daysHint": "The light part of a bar is all visits, the dark part unique visitors.",
+      "daysChart": "Visits by day",
+      "daysLegend": "Hover a bar to see the day: visits / unique.",
+      "referrers": "Where from",
+      "devices": "Devices",
+      "browsers": "Browsers",
+      "systems": "Systems",
+      "languages": "Languages",
+      "countries": "Countries",
+      "noData": "No data yet",
+      "unknown": "unknown",
+      "direct": "no source (messenger or opened directly)",
+      "device": {
+        "mobile": "Phone",
+        "tablet": "Tablet",
+        "desktop": "Computer",
+        "other": "Other"
+      },
+      "recent": "Latest visits",
+      "noVisits": "No visits yet.",
+      "when": "When",
+      "botBadge": "bot / preview"
     }
   },
   "service": {
@@ -3383,7 +3448,19 @@
       "folderName": "Folder name",
       "folderNamePlaceholder": "The AI will name it",
       "folderNameHint": "Up to {{max}} characters. Empty: the AI names it from the groups.",
-      "confirm": "Join"
+      "confirm": "Join",
+      "target": "Where to put the groups",
+      "targets": {
+        "new": "New folder",
+        "newHint": "The groups are gathered in a new folder (named by AI or by you).",
+        "existing": "Add to an existing one",
+        "existingHint": "The groups are added to a folder the first account already has: this way you can fill it up."
+      },
+      "existingFolder": "A folder of {{account}}",
+      "pickFolder": "Choose a folder",
+      "noFolders": "This account has no folders yet. Refresh the account in “Chats and groups” or make a new folder.",
+      "room": "Room in the folder: {{free}}, groups chosen: {{chosen}}. Those already in the folder do not count.",
+      "existingHint": "The other chosen accounts join the new groups one by one and do not get them in this folder; the folder's share links are updated so their members are offered the new chats."
     },
     "collections": {
       "title": "Collections",
@@ -3405,8 +3482,10 @@
         "ACCOUNT_DEAD": "The account session is invalid.",
         "ACCOUNT_NOT_ACTIVE": "The account is not connected.",
         "NO_FOLDER": "The folder could not be made.",
-        "UNEXPECTED": "Unexpected error."
-      }
+        "UNEXPECTED": "Unexpected error.",
+        "FOLDER_FULL": "Did not fit into the folder: {{count}} (they stay joined but outside the folder)."
+      },
+      "addedTo": "added to the folder"
     },
     "kind": {
       "label": "Type",
@@ -3442,7 +3521,9 @@
       }
     },
     "fewFoundPrecise": "Groups found (precise search): {{count}}. Only the ones that fit the topic well.",
-    "widen": "Broad search"
+    "widen": "Broad search",
+    "clearResults": "Clear results",
+    "unselect": "Unselect"
   },
   "direct": {
     "listLabel": "List of people",

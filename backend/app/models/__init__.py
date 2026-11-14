@@ -15,6 +15,7 @@ from app.models.discovery import DiscoveryCandidate, DiscoverySearch, GroupColle
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
+from app.models.links import LinkVisit, TrackedLink
 from app.models.media import MediaFile, MediaUploadCache
 from app.models.owner_tasks import OwnerTask, OwnerTaskItem, OwnerTaskRun
 from app.models.posting import Post, Publication
@@ -34,6 +35,8 @@ __all__ = [
     "Campaign",
     "CatalogEntry",
     "DiscoveryCandidate",
+    "LinkVisit",
+    "TrackedLink",
     "PremiumOrder",
     "DiscoverySearch",
     "GroupCollection",

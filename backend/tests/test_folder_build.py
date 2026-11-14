@@ -147,3 +147,109 @@ def test_numbered_names_stay_within_the_telegram_limit() -> None:
     assert ai.numbered_name("Криптовалюти", 2) == "Криптовалю 2"
     assert all(len(ai.numbered_name("Дуже довга назва папки", n)) <= 12 for n in range(1, 120))
     assert ai.clip_folder_name('  "Fit  ness" . ') == "Fit ness"
+
+
+# ---- adding to an existing folder ----
+
+
+class FolderTg:
+    """A folder that exists in Telegram with some peers already in it, and a share link of it."""
+
+    def __init__(self, filter_id=7, inside=(), invites=1, invite_error=None):
+        from telethon.tl.types import DialogFilter, InputPeerChannel, TextWithEntities
+
+        self.filter = DialogFilter(
+            id=filter_id, title=TextWithEntities("Old", []), pinned_peers=[], exclude_peers=[],
+            include_peers=[InputPeerChannel(channel_id=int(str(c)[4:]), access_hash=1) for c in inside],
+        )  # fmt: skip
+        self.requests, self.invites, self.invite_error = [], invites, invite_error
+
+    async def __call__(self, request):
+        from telethon.tl.functions.chatlists import EditExportedInviteRequest, GetExportedInvitesRequest
+
+        self.requests.append(request)
+        if isinstance(request, GetDialogFiltersRequest):
+            return SimpleNamespace(filters=[SimpleNamespace(id=1), self.filter])
+        if isinstance(request, UpdateDialogFilterRequest):
+            self.filter = request.filter
+            return True
+        if isinstance(request, GetExportedInvitesRequest):
+            if self.invite_error:
+                raise self.invite_error
+            return SimpleNamespace(
+                invites=[SimpleNamespace(url=f"https://t.me/addlist/s{i}") for i in range(self.invites)]
+            )
+        if isinstance(request, EditExportedInviteRequest):
+            return True
+        raise AssertionError(request)
+
+
+async def existing(db, *, joined=5, inside_ids=(), premium=False):
+    from app.models import AccountFolder
+
+    account, collection = await world(db, joined=joined)
+    account.is_premium = premium
+    chats = list(await db.scalars(select(Chat).order_by(Chat.id)))
+    folder = AccountFolder(
+        account_id=account.id, tg_filter_id=7, title="Old", chat_ids=[chats[i].id for i in inside_ids]
+    )
+    db.add(folder)
+    await db.flush()
+    collection.target_folder_id = folder.id
+    await db.commit()
+    return account, collection, folder, chats
+
+
+async def test_the_groups_are_added_to_the_existing_folder_without_making_a_new_one(db) -> None:
+    account, collection, folder, chats = await existing(db, inside_ids=[0])
+    tg = FolderTg(inside=[chats[0].tg_chat_id])
+    result = await fb.build_folders(db, tg, account, collection, namer=namer())
+    update = next(r for r in tg.requests if isinstance(r, UpdateDialogFilterRequest))
+    assert update.id == 7 and len(update.filter.include_peers) == 5  # the old one + 4 new (the first was already in)
+    assert update.filter.title.text == "Old"  # the folder keeps its name and its other settings
+    assert (result.added, result.skipped, result.note) == (4, 0, None)
+    assert [(f["title"], f["link"], f["chats_count"]) for f in result.folders] == [("Old", None, 5)]
+    assert not any(isinstance(r, ExportChatlistInviteRequest) for r in tg.requests)  # no new folder, no new link
+    await db.refresh(folder)
+    assert len(folder.chat_ids) == 5  # what the service knows of the folder is current
+
+
+async def test_the_share_links_of_the_folder_are_brought_up_to_date(db) -> None:
+    from telethon.tl.functions.chatlists import EditExportedInviteRequest
+
+    account, collection, _, chats = await existing(db)
+    tg = FolderTg(invites=2)
+    await fb.build_folders(db, tg, account, collection, namer=namer())
+    edits = [r for r in tg.requests if isinstance(r, EditExportedInviteRequest)]
+    assert [e.slug for e in edits] == ["s0", "s1"] and all(len(e.peers) == 5 for e in edits)
+
+
+async def test_share_links_failing_never_fails_the_add(db) -> None:
+    account, collection, _, _ = await existing(db)
+    broken = FolderTg(invite_error=tg_errors.RPCError(None, "CHATLIST_INVALID", 400))
+    result = await fb.build_folders(db, broken, account, collection, namer=namer())
+    assert result.added == 5
+
+
+async def test_a_full_folder_takes_what_fits_and_the_rest_is_reported(db) -> None:
+    account, collection, _, chats = await existing(db)
+    inside = [-1009000000000 - i for i in range(98)]  # 98 of 100 places are taken
+    tg = FolderTg(inside=inside)
+    result = await fb.build_folders(db, tg, account, collection, namer=namer())
+    assert (result.added, result.skipped, result.note) == (2, 3, "FOLDER_FULL")
+    assert len(tg.filter.include_peers) == 100  # never past what Telegram allows
+    account.is_premium = True
+    again = FolderTg(inside=inside)
+    wider = await fb.build_folders(db, again, account, collection, namer=namer())
+    assert (wider.added, wider.skipped) == (5, 0)  # with Premium the folder holds 200
+
+
+async def test_a_folder_that_is_gone_fails_without_touching_it(db) -> None:
+    account, collection, folder, _ = await existing(db)
+    folder.tg_filter_id = 99
+    await db.commit()
+    tg = FolderTg()
+    with pytest.raises(fb.BuildFailed) as error:
+        await fb.build_folders(db, tg, account, collection, namer=namer())
+    assert error.value.code == "FOLDER_NOT_FOUND"
+    assert not any(isinstance(r, UpdateDialogFilterRequest) for r in tg.requests)

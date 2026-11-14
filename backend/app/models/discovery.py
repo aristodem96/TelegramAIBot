@@ -79,6 +79,11 @@ class GroupCollection(TimestampMixin, Base):
     chats: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)  # [{tg_chat_id, username, title}]
     chat_ids: Mapped[list[int]] = mapped_column(JSON, default=list)  # Chat.id of the chats the lead is in
     folders: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)  # [{title, tg_filter_id, link, chats}]
+    target_folder_id: Mapped[int | None] = (
+        mapped_column(  # add to this existing folder of the lead instead of a new one
+            ForeignKey("account_folders.id", ondelete="SET NULL")
+        )
+    )
     join_task_id: Mapped[int | None] = mapped_column(ForeignKey("join_tasks.id", ondelete="SET NULL"))
     share_task_id: Mapped[int | None] = mapped_column(ForeignKey("join_tasks.id", ondelete="SET NULL"))
     error_code: Mapped[str | None] = mapped_column(String(64))

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, Db, RedisDep, get_owned_or_404
 from app.api.queue import Queue, get_queue
+from app.core.tg_limits import FOLDER_CHATS, FOLDER_CHATS_PREMIUM
 from app.models import DiscoveryCandidate, DiscoverySearch, GroupCollection, JoinItem, TgAccount
 from app.models.enums import DiscoveryStatus, JoinItemStatus
 from app.schemas.discovery import (
@@ -54,7 +55,14 @@ async def get_limits(user: CurrentUser, db: Db, redis: RedisDep) -> DiscoveryLim
         wait = await service.cooldown_seconds(redis, account_id)
         if wait:
             cooldowns[account_id] = wait
-    return DiscoveryLimitsOut(searches_per_day=allowed, used=used, results_limit=results, cooldowns=cooldowns)
+    return DiscoveryLimitsOut(
+        searches_per_day=allowed,
+        used=used,
+        results_limit=results,
+        cooldowns=cooldowns,
+        folder_chats=FOLDER_CHATS,
+        folder_chats_premium=FOLDER_CHATS_PREMIUM,
+    )
 
 
 @router.post("/searches", status_code=201)
@@ -130,7 +138,9 @@ async def create_collection(body: CollectionCreate, user: CurrentUser, db: Db) -
     """The chosen groups: the first account joins them, then the folders are made (AI names them unless a title is
     given) and the other accounts join by the folders' links. Follow it with `GET /discovery/collections/{id}`."""
     search = await get_owned_or_404(db, DiscoverySearch, body.search_id, user.id)
-    collection = await service.create_collection(db, user.id, search, body.candidate_ids, body.account_ids, body.title)
+    collection = await service.create_collection(
+        db, user.id, search, body.candidate_ids, body.account_ids, body.title, body.folder_id
+    )
     await db.commit()
     return (await _collection_outs(db, [collection]))[0]
 

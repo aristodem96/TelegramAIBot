@@ -22,6 +22,8 @@ const OverviewPage = page(() => import('@/pages/admin/OverviewPage'), 'OverviewP
 const OwnerTaskForm = page(() => import('@/pages/admin/OwnerTaskForm'), 'OwnerTaskForm')
 const OwnerTaskPage = page(() => import('@/pages/admin/OwnerTaskPage'), 'OwnerTaskPage')
 const OwnerTasksPage = page(() => import('@/pages/admin/OwnerTasksPage'), 'OwnerTasksPage')
+const LinksPage = page(() => import('@/pages/admin/LinksPage'), 'LinksPage')
+const LinkPage = page(() => import('@/pages/admin/LinkPage'), 'LinkPage')
 const CatalogAdminPage = page(() => import('@/pages/admin/CatalogAdminPage'), 'CatalogAdminPage')
 const CatalogPage = page(() => import('@/pages/catalog/CatalogPage'), 'CatalogPage')
 const ModerationLayout = page(() => import('@/pages/admin/ModerationLayout'), 'ModerationLayout')
@@ -162,6 +164,8 @@ export default function App() {
               </Route>
               <Route path="users/:id" element={<UserPage />} />
               <Route path="catalog" element={<CatalogAdminPage />} />
+              <Route path="links" element={<LinksPage />} />
+              <Route path="links/:id" element={<LinkPage />} />
               <Route path="tasks" element={<OwnerOnly><OwnerTasksPage /></OwnerOnly>} />
               <Route path="tasks/new" element={<OwnerOnly><OwnerTaskForm /></OwnerOnly>} />
               <Route path="tasks/:id" element={<OwnerOnly><OwnerTaskPage /></OwnerOnly>} />

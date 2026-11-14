@@ -219,7 +219,7 @@ describe('discovery page', () => {
     expect(screen.queryByText('Crypto Hub')).toBeNull()
   })
 
-  it('cancels the selection: the bar with Join / Add to catalog closes and the ticks go', async () => {
+  it('keeps two different things apart: Unselect drops the ticks only, Clear results removes the found groups', async () => {
     mockApi(
       routes({
         'POST /api/v1/discovery/searches': () => json(201, search()),
@@ -230,11 +230,17 @@ describe('discovery page', () => {
     await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     await screen.findByText('Crypto Hub')
+    expect(localStorage.getItem('discovery.search.anon')).toBe('7')
     await userEvent.click(screen.getByLabelText('Crypto Hub'))
     expect(screen.getByText('Selected: 1')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Unselect' })) // acts on the ticked groups, like Join
     expect(screen.queryByText('Selected: 1')).toBeNull()
-    expect((screen.getByLabelText('Crypto Hub') as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText('Crypto Hub')).toBeTruthy() // the found groups stay
+    await userEvent.click(screen.getByLabelText('Crypto Hub'))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear results' })) // always in the header, also with a selection
+    expect(screen.queryByText('Crypto Hub')).toBeNull()
+    expect(screen.queryByText('Selected: 1')).toBeNull()
+    expect(localStorage.getItem('discovery.search.anon')).toBeNull() // coming back does not bring them back
   })
 
   it('joins the chosen groups: accounts in the order of choice, an optional folder name', async () => {
@@ -260,7 +266,7 @@ describe('discovery page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }))
     expect(await screen.findByText(/the account is joining the groups/)).toBeTruthy()
     const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/collections'))!
-    expect(await post.json()).toEqual({ search_id: 7, candidate_ids: [1, 2], account_ids: [1, 2], title: 'Crypto' })
+    expect(await post.json()).toEqual({ search_id: 7, candidate_ids: [1, 2], account_ids: [1, 2], title: 'Crypto', folder_id: null })
   })
 
   it('says why a search is refused', async () => {
@@ -288,6 +294,40 @@ describe('discovery page', () => {
     expect((screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement).disabled).toBe(true)
     await userEvent.selectOptions(screen.getByLabelText('Account for the search'), '2')
     await waitFor(() => expect((screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('adds the chosen groups to an existing folder of the first account and shows the room left', async () => {
+    const calls = mockApi(
+      routes({
+        'GET /api/v1/discovery/limits': () => json(200, limits({ folder_chats: 100, folder_chats_premium: 200 })),
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate(), candidate({ id: 2, username: 'second', title: 'Second' })])),
+        'GET /api/v1/chats/folders': () =>
+          json(200, [
+            { id: 11, account_id: 1, account_name: 'Alice', title: 'Crypto', emoticon: null, is_chatlist: false, chats_count: 50, members_count: 50, chats: [], synced_at: null },
+            { id: 12, account_id: 1, account_name: 'Alice', title: 'Full', emoticon: null, is_chatlist: false, chats_count: 100, members_count: 100, chats: [], synced_at: null },
+          ]),
+        'POST /api/v1/discovery/collections': () => json(201, { id: 1 }),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Crypto Hub')
+    await userEvent.click(screen.getByLabelText('Crypto Hub'))
+    await userEvent.click(screen.getByLabelText('Second'))
+    await userEvent.click(screen.getByRole('button', { name: 'Join and make a folder' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Add to an existing one/ }))
+    expect(within(dialog).queryByLabelText('Folder name')).toBeNull() // the name is the folder's own
+    const select = await within(dialog).findByLabelText(/A folder of/)
+    expect((within(dialog).getByRole('option', { name: 'Full (100/100)' }) as HTMLOptionElement).disabled).toBe(true) // no room
+    expect((within(dialog).getByRole('button', { name: 'Join' }) as HTMLButtonElement).disabled).toBe(true) // none picked
+    await userEvent.selectOptions(select, '11')
+    expect(within(dialog).getByText(/Room in the folder: 50, groups chosen: 2/)).toBeTruthy()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }))
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/collections'))!
+    expect(await post.json()).toMatchObject({ search_id: 7, account_ids: [1], folder_id: 11, title: null })
   })
 
   it('shows the collections being built with their folders', async () => {

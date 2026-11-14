@@ -16,9 +16,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { useFolders } from '@/pages/chats/queries'
 import { accountTitle, type Account } from '@/pages/accounts/state'
 
-import { useCreateCollection } from './queries'
+import { useCreateCollection, useDiscoveryLimits } from './queries'
 
 const FOLDER_TITLE_MAX = 12 // Telegram: a folder name is up to 12 characters
 
@@ -39,14 +41,30 @@ export function FindDialog({ searchId, candidateIds, accounts, defaultAccountId,
   const create = useCreateCollection()
   const [order, setOrder] = useState<number[]>([defaultAccountId])
   const [title, setTitle] = useState('')
+  const [target, setTarget] = useState<'new' | 'existing'>('new')
+  const [folderId, setFolderId] = useState('')
+  const lead = accounts.find((a) => a.id === order[0])
+  const limits = useDiscoveryLimits().data
+  const folders = useFolders(target === 'existing' && order[0] ? [order[0]] : [])
+  const capacity = lead?.is_premium ? (limits?.folder_chats_premium ?? 200) : (limits?.folder_chats ?? 100)
+  const list = target === 'existing' ? (folders.data ?? []).filter((x) => x.account_id === order[0]) : []
+  const chosen = list.find((x) => String(x.id) === folderId)
+  const free = chosen ? capacity - chosen.chats_count : null
 
   function toggle(id: number) {
+    setFolderId('') // the folders belong to the first account: another lead has other folders
     setOrder((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]))
   }
 
   function confirm() {
     create.mutate(
-      { search_id: searchId, candidate_ids: candidateIds, account_ids: order, title: title.trim() || null },
+      {
+        search_id: searchId,
+        candidate_ids: candidateIds,
+        account_ids: order,
+        title: target === 'new' ? title.trim() || null : null,
+        folder_id: target === 'existing' ? Number(folderId) : null,
+      },
       {
         onSuccess: () => {
           onOpenChange(false)
@@ -77,23 +95,60 @@ export function FindDialog({ searchId, candidateIds, accounts, defaultAccountId,
             ))}
           </ul>
         </div>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t('discovery.dialog.folderName')}</span>
-          <Input
-            value={title}
-            aria-label={t('discovery.dialog.folderName')}
-            maxLength={FOLDER_TITLE_MAX}
-            placeholder={t('discovery.dialog.folderNamePlaceholder')}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <span className="text-xs text-muted-foreground">{t('discovery.dialog.folderNameHint', { max: FOLDER_TITLE_MAX })}</span>
-        </label>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">{t('discovery.dialog.target')}</p>
+          <div role="radiogroup" aria-label={t('discovery.dialog.target')} className="grid gap-2 sm:grid-cols-2">
+            {(['new', 'existing'] as const).map((v) => (
+              <label key={v} className={`flex cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-sm ${target === v ? 'border-primary bg-primary/5' : 'hover:bg-accent/40'}`}>
+                <span className="flex items-center gap-2 font-medium">
+                  <input type="radio" name="folder-target" className="accent-primary" checked={target === v} onChange={() => setTarget(v)} />
+                  {t(`discovery.dialog.targets.${v}`)}
+                </span>
+                <span className="text-xs text-muted-foreground">{t(`discovery.dialog.targets.${v}Hint`)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        {target === 'new' ? (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{t('discovery.dialog.folderName')}</span>
+            <Input
+              value={title}
+              aria-label={t('discovery.dialog.folderName')}
+              maxLength={FOLDER_TITLE_MAX}
+              placeholder={t('discovery.dialog.folderNamePlaceholder')}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <span className="text-xs text-muted-foreground">{t('discovery.dialog.folderNameHint', { max: FOLDER_TITLE_MAX })}</span>
+          </label>
+        ) : (
+          <div className="flex flex-col gap-1 text-sm">
+            <label htmlFor="existing-folder" className="font-medium">
+              {t('discovery.dialog.existingFolder', { account: lead ? accountTitle(lead) : '' })}
+            </label>
+            <Select id="existing-folder" value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+              <option value="">{folders.isPending ? t('common.loading') : t('discovery.dialog.pickFolder')}</option>
+              {list.map((x) => (
+                <option key={x.id} value={x.id} disabled={capacity - x.chats_count <= 0}>
+                  {x.title} ({x.chats_count}/{capacity})
+                </option>
+              ))}
+            </Select>
+            {!folders.isPending && list.length === 0 && <span className="text-xs text-muted-foreground">{t('discovery.dialog.noFolders')}</span>}
+            {free !== null && (
+              <span className={`text-xs ${candidateIds.length > free ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {t('discovery.dialog.room', { free, chosen: candidateIds.length })}
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground">{t('discovery.dialog.existingHint')}</span>
+          </div>
+        )}
         {create.error && <Alert>{errorMessage(t, create.error)}</Alert>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button disabled={create.isPending || order.length === 0} onClick={confirm}>
+          <Button disabled={create.isPending || order.length === 0 || (target === 'existing' && !folderId)} onClick={confirm}>
             {create.isPending && <Loader2 className="animate-spin" />}
             {t('discovery.dialog.confirm')}
           </Button>

@@ -1444,6 +1444,52 @@ export interface paths {
         patch: operations["admin_update_catalog"];
         trace?: never;
     };
+    "/api/v1/admin/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Links
+         * @description The links with their numbers. The address to share is `https://<site>/r/<code>`.
+         */
+        get: operations["list_links"];
+        put?: never;
+        /**
+         * Create Link
+         * @description 422 `LINK_TARGET_INVALID` for anything but a path of this site (no open redirects).
+         */
+        post: operations["create_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Link */
+        get: operations["get_link"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Link
+         * @description Removes the link and its visits; users who signed up through it stay, only the mark is dropped.
+         */
+        delete: operations["delete_link"];
+        options?: never;
+        head?: never;
+        /** Update Link */
+        patch: operations["update_link"];
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -6469,6 +6515,11 @@ export interface components {
              * @description the folder name; empty = the AI names it
              */
             title?: string | null;
+            /**
+             * Folder Id
+             * @description add the groups to this existing folder of the first account instead of making a new one
+             */
+            folder_id?: number | null;
         };
         /** CollectionFolderOut */
         CollectionFolderOut: {
@@ -6508,6 +6559,8 @@ export interface components {
             lead_account_id: number;
             /** Account Ids */
             account_ids: number[];
+            /** Target Folder Id */
+            target_folder_id?: number | null;
             /** Chats */
             chats: components["schemas"]["CollectionChatOut"][];
             /** Folders */
@@ -6612,6 +6665,15 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** DayPoint */
+        DayPoint: {
+            /** Date */
+            date: string;
+            /** Clicks */
+            clicks: number;
+            /** Unique */
+            unique: number;
+        };
         /** DialogMessages */
         DialogMessages: {
             dialog: components["schemas"]["DialogOut"];
@@ -6659,6 +6721,10 @@ export interface components {
             cooldowns: {
                 [key: string]: number;
             };
+            /** Folder Chats */
+            folder_chats: number;
+            /** Folder Chats Premium */
+            folder_chats_premium: number;
         };
         /**
          * DiscoveryMode
@@ -7499,6 +7565,85 @@ export interface components {
             max_direct_per_hour?: number | null;
             /** Max Direct Per Day */
             max_direct_per_day?: number | null;
+        };
+        /** LinkCreate */
+        LinkCreate: {
+            /**
+             * Name
+             * @description what the owner sees, e.g. 'Channel X, post of 12 Nov'
+             */
+            name: string;
+            /**
+             * Target
+             * @description a path of this site: /, /register, /#pricing ...
+             * @default /
+             */
+            target: string;
+        };
+        /** LinkDetailOut */
+        LinkDetailOut: {
+            link: components["schemas"]["LinkOut"];
+            /** Returning */
+            returning: number;
+            /** Series */
+            series: components["schemas"]["DayPoint"][];
+            /** Referrers */
+            referrers: components["schemas"]["TopItem"][];
+            /** Devices */
+            devices: components["schemas"]["TopItem"][];
+            /** Browsers */
+            browsers: components["schemas"]["TopItem"][];
+            /** Systems */
+            systems: components["schemas"]["TopItem"][];
+            /** Languages */
+            languages: components["schemas"]["TopItem"][];
+            /** Countries */
+            countries: components["schemas"]["TopItem"][];
+            /** Recent */
+            recent: components["schemas"]["VisitOut"][];
+        };
+        /** LinkOut */
+        LinkOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Target */
+            target: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            totals: components["schemas"]["LinkTotals"];
+        };
+        /** LinkTotals */
+        LinkTotals: {
+            /** Clicks */
+            clicks: number;
+            /** Unique */
+            unique: number;
+            /** Bots */
+            bots: number;
+            /** Last Visit */
+            last_visit: string | null;
+            /** Registrations */
+            registrations: number;
+            /** Paid */
+            paid: number;
+        };
+        /** LinkUpdate */
+        LinkUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
         };
         /**
          * LocalizedText
@@ -9946,6 +10091,13 @@ export interface components {
             expires_in: number;
             user: components["schemas"]["UserOut"];
         };
+        /** TopItem */
+        TopItem: {
+            /** Value */
+            value: string | null;
+            /** Count */
+            count: number;
+        };
         /**
          * Totals
          * @description Sends by outcome. `queued` = waiting for the worker or for a retry. `success_rate` = sent / (sent + failed),
@@ -10155,6 +10307,30 @@ export interface components {
             format_errors: string[];
             /** Issues */
             issues: components["schemas"]["IssueOut"][];
+        };
+        /** VisitOut */
+        VisitOut: {
+            /**
+             * Visited At
+             * Format: date-time
+             */
+            visited_at: string;
+            /** Is Bot */
+            is_bot: boolean;
+            /** Device */
+            device: string;
+            /** Browser */
+            browser: string;
+            /** Os */
+            os: string;
+            /** Language */
+            language: string | null;
+            /** Country */
+            country: string | null;
+            /** Referrer */
+            referrer: string | null;
+            /** New Visitor */
+            new_visitor: boolean;
         };
     };
     responses: never;
@@ -14901,6 +15077,300 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminCatalogEntryOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_link: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

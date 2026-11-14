@@ -39,6 +39,7 @@ function CollectionCard({ c, isStaff, onNotice }: { c: Collection; isStaff: bool
           {c.folders.map((f) => (
             <li key={`${f.account_id}:${f.title}`} className="flex flex-wrap items-center gap-2">
               <FolderOpen className="size-4 text-muted-foreground" aria-hidden />
+              {c.target_folder_id && <span className="text-xs text-muted-foreground">{t('discovery.collections.addedTo')}</span>}
               <span className="font-medium">{f.title}</span>
               <span className="text-xs text-muted-foreground">{t('discovery.collections.chats', { count: f.chats_count })}</span>
               {f.link && (
@@ -72,7 +73,7 @@ function CollectionCard({ c, isStaff, onNotice }: { c: Collection; isStaff: bool
       )}
       {c.error_code && (
         <p className={`text-sm ${c.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
-          {t(`discovery.collections.notes.${c.error_code}`, { defaultValue: c.error_text ?? c.error_code })}
+          {t(`discovery.collections.notes.${c.error_code}`, { defaultValue: c.error_text ?? c.error_code, count: Number(c.error_text) || 0 })}
         </p>
       )}
     </Card>

@@ -69,6 +69,13 @@ server {
     proxy_pass http://api;
   }
 
+  # Tracked links of the owner's advertising (ADR-046): /r/<code> is recorded by the API and sent on.
+  location /r/ {
+    limit_req zone=auth burst=20 nodelay;
+    include /etc/nginx/proxy_api.conf;
+    proxy_pass http://api/api/v1/r/;
+  }
+
   # For the uptime check from outside (the API answers after checking the database).
   location = /health {
     proxy_pass http://api/health;
@@ -79,7 +86,7 @@ server {
   location = /robots.txt {
     default_type text/plain;
     add_header Cache-Control "public, max-age=3600";
-    return 200 "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /accounts\nDisallow: /chats\nDisallow: /joining\nDisallow: /catalog\nDisallow: /posts\nDisallow: /ai\nDisallow: /campaigns\nDisallow: /history\nDisallow: /profiles\nDisallow: /interaction\nDisallow: /analytics\nDisallow: /billing\nDisallow: /admin\nDisallow: /settings\nDisallow: /faq\n\nSitemap: https://${DOMAIN}/sitemap.xml\n";
+    return 200 "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /r/\nDisallow: /accounts\nDisallow: /chats\nDisallow: /joining\nDisallow: /catalog\nDisallow: /posts\nDisallow: /ai\nDisallow: /campaigns\nDisallow: /history\nDisallow: /profiles\nDisallow: /interaction\nDisallow: /analytics\nDisallow: /billing\nDisallow: /admin\nDisallow: /settings\nDisallow: /faq\n\nSitemap: https://${DOMAIN}/sitemap.xml\n";
   }
 
   location = /sitemap.xml {

@@ -21,6 +21,8 @@ class DiscoveryLimitsOut(ApiModel):
     used: int  # searches started in the last 24 hours
     results_limit: int | None  # groups shown in one search; null = unlimited
     cooldowns: dict[int, int]  # account id -> seconds Telegram asked it to wait (only accounts that wait)
+    folder_chats: int  # chats a folder holds at most (an account without Premium)
+    folder_chats_premium: int  # ... with Premium
 
 
 class CandidateOut(ApiModel):
@@ -72,6 +74,10 @@ class CollectionCreate(BaseModel):
         min_length=1, max_length=100, description="the first one joins and builds the folders"
     )
     title: str | None = Field(default=None, max_length=12, description="the folder name; empty = the AI names it")
+    folder_id: int | None = Field(
+        default=None,
+        description="add the groups to this existing folder of the first account instead of making a new one",
+    )
 
 
 class CollectionChatOut(BaseModel):
@@ -102,6 +108,7 @@ class CollectionOut(ApiModel):
     status: CollectionStatus
     lead_account_id: int
     account_ids: list[int]
+    target_folder_id: int | None = None  # set: the groups were added to this existing folder
     chats: list[CollectionChatOut]
     folders: list[CollectionFolderOut]
     join_task_id: int | None
