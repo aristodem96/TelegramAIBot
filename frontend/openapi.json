@@ -29826,6 +29826,15 @@
         ],
         "title": "DiscoveryLimitsOut"
       },
+      "DiscoveryMode": {
+        "type": "string",
+        "enum": [
+          "precise",
+          "broad"
+        ],
+        "title": "DiscoveryMode",
+        "description": "How a topic search works (ADR-042): `precise` is quick and keeps close to the topic's own words; `broad` asks\nmany different queries, builds a second wave from the best groups and looks at similar channels."
+      },
       "DiscoveryStatus": {
         "type": "string",
         "enum": [
@@ -37337,6 +37346,17 @@
             "minimum": 0.0,
             "title": "Min Members",
             "default": 0
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DiscoveryMode",
+            "description": "precise: quick, close to the topic; broad: many queries, wider",
+            "default": "precise"
+          },
+          "fresh": {
+            "type": "boolean",
+            "title": "Fresh",
+            "description": "do not use the cache of earlier answers (slower, more requests)",
+            "default": false
           }
         },
         "type": "object",
@@ -37363,6 +37383,9 @@
           "min_members": {
             "type": "integer",
             "title": "Min Members"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DiscoveryMode"
           },
           "status": {
             "$ref": "#/components/schemas/DiscoveryStatus"
@@ -37465,6 +37488,7 @@
           "account_id",
           "topic",
           "min_members",
+          "mode",
           "status",
           "stage",
           "progress_done",

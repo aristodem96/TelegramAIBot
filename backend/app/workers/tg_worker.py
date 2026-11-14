@@ -93,6 +93,7 @@ from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
+from app.services.telegram.discovery_cache import DiscoveryCache
 from app.services.telegram.errors import wait_seconds
 from app.services.telegram.folder_build import BuildFailed, build_folders
 from app.services.telegram.folders import leave_folder as leave_folder_service
@@ -613,7 +614,13 @@ async def discovery_search(ctx: dict[str, Any], search_id: int) -> str:
             return "failed ACCOUNT_NOT_ACTIVE"
         key = discovery_service.FLOOD_KEY.format(account_id=account.id)
         try:
-            collected = await tg_discovery.run_search(db, _PooledClient(pool, account), search)  # type: ignore[arg-type]
+            cache = DiscoveryCache(ctx["redis"], account.id, refresh=not search.use_cache)
+            collected = await tg_discovery.run_search(
+                db,
+                _PooledClient(pool, account),
+                search,
+                cache=cache,  # type: ignore[arg-type]
+            )
         except tg_discovery.SearchFailed as exc:
             if exc.seconds:
                 await ctx["redis"].set(key, "1", ex=exc.seconds + 5)

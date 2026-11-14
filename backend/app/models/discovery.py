@@ -7,7 +7,7 @@ from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, I
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
-from app.models.enums import CollectionStatus, DiscoveryStatus, str_enum
+from app.models.enums import CollectionStatus, DiscoveryMode, DiscoveryStatus, str_enum
 
 
 class DiscoverySearch(TimestampMixin, Base):
@@ -20,6 +20,8 @@ class DiscoverySearch(TimestampMixin, Base):
     account_id: Mapped[int] = mapped_column(ForeignKey("tg_accounts.id", ondelete="CASCADE"))
     topic: Mapped[str] = mapped_column(String(200))
     min_members: Mapped[int] = mapped_column(Integer, default=0)
+    mode: Mapped[DiscoveryMode] = mapped_column(str_enum(DiscoveryMode), default=DiscoveryMode.BROAD)
+    use_cache: Mapped[bool] = mapped_column(Boolean, default=True)  # false = a fresh search: the cache is not read
     results_limit: Mapped[int | None] = mapped_column(Integer)  # groups shown at most (the plan's; None = unlimited)
     status: Mapped[DiscoveryStatus] = mapped_column(str_enum(DiscoveryStatus), default=DiscoveryStatus.QUEUED)
     stage: Mapped[str] = mapped_column(String(24), default="queued")  # queued / keywords / search / measure / done

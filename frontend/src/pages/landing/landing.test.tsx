@@ -36,8 +36,8 @@ describe('landing page', () => {
     expect(screen.getAllByText('Active campaigns: unlimited')).toHaveLength(3)
     expect(within(document.getElementById('pricing')!).getAllByText('Catalog of groups and folders')).toHaveLength(1) // only Business
     expect(screen.getByText('Popular')).toBeTruthy() // the Pro plan is highlighted
-    expect(screen.getAllByRole('link', { name: /Create an account/ }).length).toBeGreaterThanOrEqual(1)
-    expect(document.querySelectorAll('details')).toHaveLength(6)
+    expect(screen.getAllByRole('link', { name: /Try it free/ }).length).toBeGreaterThanOrEqual(1)
+    expect(document.querySelectorAll('details')).toHaveLength(7)
   })
 
   it('hides the tariffs when they cannot be loaded', async () => {

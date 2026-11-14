@@ -21,6 +21,14 @@ async def no_sleep(_):
     return None
 
 
+def fake_tools(expand, score, more=None):
+    return d.AiTools(expand_queries=expand, score_relevance=score, more_queries=more or no_more)
+
+
+async def no_more(topic, titles, used, **_):
+    return [], Usage(1, 1), "m"  # the second wave is tested on its own; never the real AI
+
+
 def chan(cid, username, *, megagroup=True, members=500, **kw):
     values = dict(id=cid, title=f"T{cid}", photo=tl.ChatPhotoEmpty(), date=NOW, megagroup=megagroup,
                   broadcast=not megagroup, access_hash=cid * 7, username=username,
@@ -169,7 +177,7 @@ def tools(*, relevance=None, fail_queries=False):
     async def score(topic, groups, **_):
         return {g["id"]: relevance.get(g["username"], 60) for g in groups}, Usage(20, 5), "m"
 
-    return d.AiTools(expand_queries=expand, score_relevance=score)
+    return fake_tools(expand, score)
 
 
 _n = iter(range(1000))

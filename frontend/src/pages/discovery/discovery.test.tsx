@@ -23,6 +23,7 @@ const search = (over: Record<string, unknown> = {}) => ({
   account_id: 1,
   topic: 'crypto',
   min_members: 0,
+  mode: 'precise',
   status: 'running',
   stage: 'search',
   progress_done: 3,
@@ -96,9 +97,39 @@ describe('discovery page', () => {
     await userEvent.type(screen.getByLabelText('Min. members'), '500')
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     const post = calls.find((c) => c.method === 'POST')!
-    expect(await post.json()).toEqual({ topic: 'crypto', account_id: 2, min_members: 500 })
+    expect(await post.json()).toEqual({ topic: 'crypto', account_id: 2, min_members: 500, fresh: false, mode: 'precise' })
     expect(await screen.findByText('Searching Telegram')).toBeTruthy() // the progress of the running search
     expect(screen.getByText('3 of 25')).toBeTruthy()
+  })
+
+  it('starts a precise search by default, a broad one when chosen, and offers it after a thin precise result', async () => {
+    const calls = mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate()])),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    expect((screen.getByLabelText(/Precise/) as HTMLInputElement).checked).toBe(true) // the quick one is the default
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Crypto Hub')
+    const posts = () => calls.filter((c) => c.method === 'POST')
+    expect(await posts()[0].json()).toMatchObject({ mode: 'precise' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Broad search' })) // one group: the precise result is thin
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(await posts()[1].json()).toMatchObject({ mode: 'broad', topic: 'crypto' })
+    expect((screen.getByLabelText(/^Broad/) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('can ask for a fresh search without the cache', async () => {
+    const calls = mockApi(routes({ 'POST /api/v1/discovery/searches': () => json(201, search({ stage: 'similar' })), 'GET /api/v1/discovery/searches/7': () => json(200, search({ stage: 'similar' })) }))
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByLabelText('Fresh search, no cache'))
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await calls.find((c) => c.method === 'POST')!.json()).toMatchObject({ fresh: true })
+    expect(await screen.findByText('Looking at similar channels')).toBeTruthy()
   })
 
   it('lists the groups by how alive they are and hides the dead ones until asked', async () => {
@@ -123,6 +154,7 @@ describe('discovery page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByText('Crypto Hub')).toBeTruthy()
     expect(screen.getByText('Groups found: 5, shown: 5')).toBeTruthy()
+    expect(screen.getByText(/Groups found \(precise search\): 5/)).toBeTruthy() // fewer than the plan's 30
     expect(screen.getAllByText('Alive')).toHaveLength(2) // the hub and the ads board: busy is not the same as useful
     expect(screen.getByText('Quiet')).toBeTruthy()
     expect(screen.getByText('ads / bots')).toBeTruthy() // links in most messages

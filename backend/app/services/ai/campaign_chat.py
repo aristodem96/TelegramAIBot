@@ -17,7 +17,7 @@ from app.models import AiChat
 from app.services.ai.campaign_tools import TOOLS, ToolContext, run_tool
 from app.services.ai.generator import AiError, Usage, _usage
 
-SYSTEM = """You help a user of a Telegram auto-posting service set up a campaign by talking with them.
+SYSTEM = """You help a user of a Telegram account-management service set up a campaign by talking with them.
 
 A campaign posts from the user's own Telegram accounts into groups (messages) or under channel posts (comments), on \
 a schedule. It needs: accounts, target chats, what to post (saved posts, or an AI template that writes a new post for \

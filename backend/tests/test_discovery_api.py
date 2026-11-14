@@ -105,6 +105,25 @@ async def test_start_queues_the_search(world):
     assert w.pool.jobs == [("discovery_search", (body["id"],), f"discovery:{body['id']}")]
 
 
+async def test_search_mode_defaults_to_precise_and_can_be_broad(world):
+    w = world
+    default = (await start(w, w.a1)).json()
+    await finish_all(w)
+    broad = (await start(w, w.a1, "another", mode="broad")).json()
+    assert (default["mode"], broad["mode"]) == ("precise", "broad")
+    await finish_all(w)
+    assert (await start(w, w.a1, "third", mode="wide")).status_code == 422
+
+
+async def test_a_fresh_search_is_marked_not_to_use_the_cache(world):
+    w = world
+    normal = (await start(w, w.a1)).json()
+    await finish_all(w)
+    fresh = (await start(w, w.a1, "another", fresh=True)).json()
+    flags = {s.id: s.use_cache for s in await w.db.scalars(select(DiscoverySearch))}
+    assert flags == {normal["id"]: True, fresh["id"]: False}
+
+
 async def test_start_refuses_foreign_dead_busy_and_cooling_accounts(world):
     w = world
     assert (await start(w, w.b1)).status_code == 404  # someone else's account

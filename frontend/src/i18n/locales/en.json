@@ -2610,7 +2610,7 @@
     "menu": {
       "dashboard": "An overview: what needs attention (errors, accounts with problems) and the state of your subscription. Start your day here.",
       "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium and its term, spam block, country and each account’s limits. The account page shows Telegram login codes and active sessions (a foreign one can be ended). Everything in the service is done on behalf of these accounts.",
-      "chats": "Groups and channels your accounts are in (after a sync). These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
+      "chats": "Groups and channels your accounts are in (after a sync), and a separate “Folders” tab: accounts can leave a folder or a group. These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
       "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
       "catalog": "Ready groups and folders from the administration (Business plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
       "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
@@ -2623,7 +2623,7 @@
       "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
       "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login.",
       "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got.",
-      "discovery": "Group search by topic: enter a topic and pick an account — the service finds public groups and shows how alive they are (messages a day, how many people write, any ads) and how well they fit the topic. Tick the ones you want: the account joins them and a folder is built (the AI names it), and the other accounts join by its link. How many searches a day depends on your plan."
+      "discovery": "Find groups by topic: the AI chooses the queries, the service shows public groups with a “liveness” rating (how much is written, any ads) and how well they fit the topic. Two modes: “Precise” (quick, on topic) and “Broad” (more groups). The account joins the chosen groups and builds a folder (the AI names it), and the other accounts join by the folder link."
     },
     "flowTitle": "The path from an account to a running campaign",
     "flowIntro": "This is how a typical launch goes. Every step has its own menu section.",
@@ -2634,7 +2634,7 @@
       },
       "s2": {
         "t": "Pull in the chats",
-        "d": "Sync the accounts: their groups and channels appear under Chats and groups. Need a new group? Join it through Joining groups."
+        "d": "Sync the accounts: their groups and channels appear under Chats and groups. Need new groups? Find them by topic in Find groups (the AI shows how alive they are) or join through Joining groups."
       },
       "s3": {
         "t": "Prepare the content",
@@ -2686,13 +2686,25 @@
       "q8": {
         "q": "How do I get a Telegram login code for an account?",
         "a": "Open the account page → “Telegram codes and sessions” → “Get code”: the service reads the latest messages from Telegram and shows the code. The same block lists active sessions: after a login on another device or in a third-party service (for example, when buying Premium), you can end the foreign session."
+      },
+      "q9": {
+        "q": "How do I find groups by topic and make a folder from them?",
+        "a": "Open “Find groups”: enter a topic (for example “crypto” or “dating Kyiv”), pick the account to search with and a mode. The AI chooses the search queries, the service finds public groups and reads each one's latest messages: it shows how many messages a day, how many different people write, whether it is full of ads, and how well the group fits the topic (dead groups are hidden by default). Tick the groups you want and press “Join and make a folder”: the first account joins, builds the folder in Telegram (the AI names it, or you give a name up to 12 characters) and gives a link that the other chosen accounts use to join in one request. Finished folders are listed under “Collections”."
+      },
+      "q10": {
+        "q": "What is the difference between Precise and Broad search?",
+        "a": "Precise (default, 1–2 min): queries with your own words and only groups that fit the topic well — for a clear-cut topic. Broad (4–8 min): many different queries (synonyms, abbreviations, neighbouring words), new queries made from the best groups found, and similar channels — it finds more groups, some of them less exact. If a precise search finds little, the panel offers the broad one. How many searches a day depends on your plan; repeated queries are faster thanks to a cache (“Fresh search” skips it)."
+      },
+      "q11": {
+        "q": "How do I leave a folder or a group?",
+        "a": "“Chats and groups” → the “Folders” tab: each folder has “Leave the folder” (with all its groups, or only remove the folder), and its list of groups has “Leave the group”. Single groups are in the “Groups” tab. Leaving goes one after another with pauses, so Telegram does not limit the account."
       }
     }
   },
   "landing": {
     "meta": {
-      "title": "Telebot — AI auto-posting for Telegram",
-      "description": "Auto-post to groups and channel comments from your own Telegram accounts: AI-written posts and campaigns from an AI chat, schedules, joining groups, a catalog of groups, analytics."
+      "title": "Telebot — an AI ecosystem for managing Telegram accounts",
+      "description": "Telegram accounts in one ecosystem: account control, groups and folders, AI group search, posts and campaigns, auto-replies, accounts that look alive, analytics. Free trial."
     },
     "nav": {
       "features": "Features",
@@ -2703,10 +2715,10 @@
       "register": "Get started"
     },
     "hero": {
-      "badge": "AI-powered Telegram auto-posting",
-      "title": "Your posts in hundreds of chats —",
-      "accent": "without the manual routine",
-      "subtitle": "Publish to groups and channel comments from your own accounts. Paste a ready post or let AI write one from your brief — the service checks every send and respects Telegram's limits.",
+      "badge": "AI-powered Telegram account management",
+      "title": "All your Telegram accounts —",
+      "accent": "one ecosystem",
+      "subtitle": "Connect accounts, fill them with groups and folders, publish and reply on their behalf and keep them active — with AI helping at every step: from finding groups and writing posts to replies. One panel, every action checked, Telegram's limits under control.",
       "cta": "Try it free",
       "secondary": "How it works",
       "note": "A trial period with no payment. Pay with crypto through CryptoBot."
@@ -2729,8 +2741,8 @@
       "p3": "Chat “Business Community” — sent"
     },
     "features": {
-      "title": "Everything for posting in one dashboard",
-      "subtitle": "From connecting accounts to analysing the results.",
+      "title": "Everything for working with accounts — in one place",
+      "subtitle": "From connecting accounts and finding an audience to publishing, replies and analytics.",
       "f1": {
         "t": "Groups and channel comments",
         "d": "Publish to groups and under channel posts from your own accounts, keeping formatting and Premium emoji."
@@ -2744,8 +2756,8 @@
         "d": "One-off and recurring sends, time windows, delays between sends and automatic recovery after pauses."
       },
       "f4": {
-        "t": "Joining groups and folders",
-        "d": "Bulk joining by links and folders with safe intervals. New chats are available to campaigns right away."
+        "t": "Joining groups, folders and AI search",
+        "d": "Bulk joining by links and folders at safe intervals — or AI group search by topic with a “liveness” rating. New chats are available to campaigns at once."
       },
       "f5": {
         "t": "Many accounts together",
@@ -2769,23 +2781,23 @@
       }
     },
     "how": {
-      "title": "Launch in four steps",
+      "title": "From accounts to results in four steps",
       "subtitle": "Your first campaign takes a few minutes.",
       "s1": {
         "t": "Connect accounts",
         "d": "Add your Telegram accounts — sessions are stored encrypted."
       },
       "s2": {
-        "t": "Pick the chats",
-        "d": "Groups and channels to write to, or join new ones."
+        "t": "Fill them with groups",
+        "d": "Pick your own groups, find new ones by topic with AI or join by a link — the accounts collect them into folders."
       },
       "s3": {
         "t": "Add a post",
         "d": "Paste the text or describe the task for AI, and review it before sending."
       },
       "s4": {
-        "t": "Start the campaign",
-        "d": "Choose a schedule in the wizard or just describe the campaign to the AI chat — the service does the rest and shows the result."
+        "t": "Launch and follow the results",
+        "d": "Pick a schedule in the wizard or describe the campaign to the AI chat — the service does the rest and shows what was sent and where errors happened."
       }
     },
     "safety": {
@@ -2821,7 +2833,9 @@
         "full": "Full analytics",
         "full_export": "Full analytics with CSV export"
       },
-      "catalog": "Catalog of groups and folders"
+      "catalog": "Catalog of groups and folders",
+      "searches": "Group search by topic: {{value}} a day",
+      "results": "Groups in a search result: {{value}}"
     },
     "faq": {
       "title": "Frequently asked questions",
@@ -2847,21 +2861,53 @@
         "a": "There is a grace period when everything keeps working. If you do not renew, campaigns are paused and your data stays where it is."
       },
       "q6": {
-        "q": "Where do I get groups to post to?",
-        "a": "Your accounts can join groups and folders by links. The Business plan also has a catalog: groups and folders we picked and checked, searchable by topic — tick the ones you need and your accounts join on their own."
+        "q": "Where do I get groups to work with?",
+        "a": "In “Find groups”: enter a topic and the AI finds public groups and shows how alive they are and how well they fit the topic — on every plan (how many searches a day depends on the plan). You can also join by links, and the Business plan adds a catalog of ready groups and folders."
+      },
+      "q7": {
+        "q": "How is Telebot different from ordinary auto-posting?",
+        "a": "Auto-posting is only one module. Telebot manages the accounts as a whole: it finds the audience (AI group search, folders, a catalog), watches the state of the accounts and keeps them alive, publishes and replies, and reports — all in one workspace."
       }
     },
     "cta": {
-      "title": "Ready to automate your posting?",
-      "subtitle": "Create an account and launch your first campaign today.",
-      "button": "Create an account",
+      "title": "Bring all your accounts into one workspace",
+      "subtitle": "A free trial with no payment: connect the accounts and see how it all works together.",
+      "button": "Try it free",
       "login": "I already have an account"
     },
     "footer": {
-      "tagline": "AI auto-posting for Telegram"
+      "tagline": "An ecosystem for managing Telegram accounts"
     },
     "disclaimer": "Independent service. Not affiliated with Telegram and not an official Telegram product.",
-    "disclaimerFull": "Telebot is an independent auto-posting service. It is not affiliated with, endorsed or supported by Telegram FZ-LLC; “Telegram” is a trademark of its owner. We never ask for login codes or passwords outside your own panel."
+    "disclaimerFull": "Telebot is an independent account-management ecosystem. It is not affiliated with, endorsed or supported by Telegram FZ-LLC; “Telegram” is a trademark of its owner. We never ask for login codes or passwords outside your own panel.",
+    "value": {
+      "title": "One ecosystem — six areas",
+      "subtitle": "Everything you need to work with Telegram accounts — in one workspace, under one control.",
+      "v1": {
+        "t": "Accounts and control",
+        "d": "Connect by .session or phone number, state and Premium, @SpamBot checks, limits and pauses, login codes and active sessions — every account in one list."
+      },
+      "v2": {
+        "t": "Groups, folders and audience",
+        "d": "Chat sync, joining by links, folders and leaving them, AI group search by topic with a “liveness” rating, and a catalog of ready groups."
+      },
+      "v3": {
+        "t": "Content",
+        "d": "Posts with Premium emoji and media, a check for the exact account and chat, AI generation and editing, task templates."
+      },
+      "v4": {
+        "t": "Communication",
+        "d": "Campaigns and auto-posting to groups and channel comments — from a wizard or an AI chat — plus auto-replies to private messages."
+      },
+      "v5": {
+        "t": "Accounts that look alive",
+        "d": "Activity in the pauses, accounts talking to each other with AI personas, bulk profile editing — so the accounts look natural."
+      },
+      "v6": {
+        "t": "Analytics and plans",
+        "d": "What was sent, where and why errors happen, problems in one list; clear plans paid in crypto, and a UA / EN / RU interface."
+      }
+    }
   },
   "country": {
     "title": "Country",
@@ -3061,7 +3107,9 @@
       "keywords": "The AI is choosing search queries",
       "search": "Searching Telegram",
       "rating": "The AI rates how well the groups fit",
-      "measure": "Checking how alive the groups are"
+      "measure": "Checking how alive the groups are",
+      "similar": "Looking at similar channels",
+      "more": "Widening the search with new queries"
     },
     "progress": "{{done}} of {{total}}",
     "failed": "The search failed",
@@ -3072,7 +3120,11 @@
       "ACCOUNT_NOT_ACTIVE": "the account is not connected",
       "AI_NOT_CONFIGURED": "AI is not set up",
       "AI_UNAVAILABLE": "AI is temporarily unavailable",
-      "UNEXPECTED": "unexpected error"
+      "UNEXPECTED": "unexpected error",
+      "AI_TRUNCATED": "the AI answer was cut off, try again",
+      "AI_REFUSED": "the AI declined this topic — word it differently",
+      "AI_BAD_OUTPUT": "the AI answered incorrectly, try again",
+      "AI_RATE_LIMIT": "the AI is busy right now, try again in a minute"
     },
     "none": "Nothing found. Try another topic or fewer minimum members.",
     "found": "Groups found: {{found}}, shown: {{shown}}",
@@ -3146,6 +3198,22 @@
       "done": "Added to the catalog (hidden). Publish the entries in the catalog admin; the ones already there were skipped.",
       "addFolders": "Add the folders to the catalog",
       "foldersDone": "Folders added to the catalog: {{added}}, skipped (already there or no link): {{skipped}}. Their chats are filled in after the check."
-    }
+    },
+    "fresh": "Fresh search, no cache",
+    "freshHint": "Without the cache the search is slower and asks Telegram more. By default repeated queries come from a cache kept for a few hours.",
+    "fewFound": "These are all the groups Telegram gave for these words ({{count}}): its search returns only about 10 chats per query. A broader topic or other words will find more.",
+    "modes": {
+      "label": "Search mode",
+      "precise": {
+        "title": "Precise",
+        "hint": "Quick (1–2 min): queries with your own words, only groups that fit the topic well. For a clear-cut topic."
+      },
+      "broad": {
+        "title": "Broad",
+        "hint": "Longer (4–8 min): many different queries, new ones made from the best groups found, and similar channels. Finds more groups, some of them less exact."
+      }
+    },
+    "fewFoundPrecise": "Groups found (precise search): {{count}}. Only the ones that fit the topic well.",
+    "widen": "Broad search"
   }
 }

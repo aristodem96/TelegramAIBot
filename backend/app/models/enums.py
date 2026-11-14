@@ -339,3 +339,11 @@ class CollectionStatus(StrEnum):
     SHARING = "sharing"  # the other accounts join by the folders' links
     DONE = "done"
     FAILED = "failed"
+
+
+class DiscoveryMode(StrEnum):
+    """How a topic search works (ADR-042): `precise` is quick and keeps close to the topic's own words; `broad` asks
+    many different queries, builds a second wave from the best groups and looks at similar channels."""
+
+    PRECISE = "precise"
+    BROAD = "broad"

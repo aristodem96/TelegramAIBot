@@ -10,17 +10,48 @@ from app.core.tg_limits import FOLDER_TITLE_MAX as FOLDER_NAME_MAX
 from app.services.ai.generator import AiError, Usage, ask_json, make_client
 
 KIND = "discovery"
-MAX_QUERIES = 24
+MAX_QUERIES = 30  # broad
+MAX_PRECISE_QUERIES = 12
+MAX_MORE_QUERIES = 20
 
-QUERIES_SYSTEM = """You help find public Telegram group chats about a topic by searching their titles and usernames.
-Return short search queries (1-3 words each) that real group chats on the topic would have in their title.
-Rules:
-- Write queries in the language of the topic, and also in English and Russian when those languages are used for
-  the topic; keep the total up to the limit asked.
-- Most queries must contain a chat word (chat, чат, group, community, общение, спілкування, форум) next to the topic
-  word: such queries find groups, not channels.
-- Cover synonyms and narrow sub-topics, not only the main word. No hashtags, no quotes, no duplicates.
-- "language": the language of the topic as an ISO 639-1 code (uk, ru, en ...)."""
+QUERIES_SYSTEM = """You help find public Telegram group chats about a topic. The Telegram search matches the words in a
+group's title and username and returns only about ten results per query, so ONE query finds very little: the search
+needs MANY DIFFERENT short queries. Different WORDS find different groups; rearranging the same words finds the
+same ones.
+Return queries of 1-2 words (never a long phrase) that are different from each other:
+- the core word in its forms: singular and plural, with and without a prefix, slang and the short spelling;
+- places and audiences: city, its abbreviations and nicknames (for example мск, спб, питер), districts, nearby words
+  people put in titles ("девушки москвы", "парни москвы");
+- synonyms and neighbouring subjects people discuss together with the topic, and narrower sub-topics;
+- the same words in English and in Latin letters as they appear in usernames (znakomstva, msk, moscow);
+- a few of the queries with a chat word (чат, chat, общение, group) next to the topic word: such queries find
+  chats and not channels; the rest without it.
+No hashtags, no quotes, no duplicates, no queries that only reorder the words of another one.
+"language": the language of the topic as an ISO 639-1 code (uk, ru, en ...)."""
+
+MORE_SYSTEM = """You help find more public Telegram group chats about a topic. Telegram search matches the words in
+group titles and usernames and returns about ten results per query. You get the topic, the titles of groups that fit it
+well and the queries already tried. Return NEW short queries (1-2 words) that would find OTHER groups like these:
+- distinctive words from the titles and usernames (names of places, audiences, slang, abbreviations),
+- synonyms, neighbouring subjects, other cities or districts, English and Latin-letter spellings.
+Do not repeat or merely reorder the queries already tried. No hashtags, no quotes, no duplicates."""
+
+MORE_SCHEMA = {
+    "type": "object",
+    "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+    "required": ["queries"],
+    "additionalProperties": False,
+}
+
+PRECISE_QUERIES_SYSTEM = """You help find public Telegram group chats that are exactly about a topic, by searching their
+titles and usernames. The search returns about ten results per query. Return a SMALL set of short queries (1-3 words)
+that stay close to the topic:
+- always keep what makes the topic specific (a city, an audience, a niche): never drop it to get more results;
+- the topic's own words and their direct synonyms and common spellings (including the short form of a place name);
+- most queries with a chat word (чат, chat, общение, group) next to the topic word, so the results are chats and not
+  channels; a few without it.
+No hashtags, no quotes, no duplicates, no unrelated words.
+"language": the language of the topic as an ISO 639-1 code (uk, ru, en ...)."""
 
 QUERIES_SCHEMA = {
     "type": "object",
@@ -75,15 +106,18 @@ def _clean_query(raw: str) -> str:
 
 
 async def expand_queries(
-    topic: str, *, limit: int = MAX_QUERIES, client: anthropic.AsyncAnthropic | None = None
+    topic: str, *, mode: str = "broad", limit: int | None = None, client: anthropic.AsyncAnthropic | None = None
 ) -> tuple[list[str], str, Usage, str]:
-    """Topic -> (search queries, language of the topic, usage, model). AiError when the AI is unavailable."""
+    """Topic -> (search queries, language of the topic, usage, model). `mode` "precise": a few queries close to the
+    topic's own words; "broad": many different ones. AiError when the AI is unavailable."""
+    precise = mode == "precise"
+    limit = limit or (MAX_PRECISE_QUERIES if precise else MAX_QUERIES)
     data, usage, model = await ask_json(
         client or make_client(),
-        system=QUERIES_SYSTEM,
+        system=PRECISE_QUERIES_SYSTEM if precise else QUERIES_SYSTEM,
         user=f"Topic: {topic.strip()}\nGive up to {limit} queries.",
         schema=QUERIES_SCHEMA,
-        max_tokens=1200,
+        max_tokens=2500,  # 24 short queries are ~300 tokens; the rest is room for a model that spreads the JSON out
     )
     seen: set[str] = set()
     queries: list[str] = []
@@ -96,6 +130,37 @@ async def expand_queries(
         raise AiError("AI_BAD_OUTPUT", "AI returned no search queries")
     language = str(data.get("language") or "").strip().lower()[:8] or "en"
     return queries[:limit], language, usage, model
+
+
+async def more_queries(
+    topic: str,
+    titles: list[str],
+    used: list[str],
+    *,
+    limit: int = MAX_MORE_QUERIES,
+    client: anthropic.AsyncAnthropic | None = None,
+) -> tuple[list[str], Usage, str]:
+    """New search queries from the titles of the groups that fit the topic well (the second wave of a search).
+    Queries already tried are dropped. AiError when the AI is unavailable."""
+    sample = "\n".join(f"- {t[:70]}" for t in titles[:12])
+    data, usage, model = await ask_json(
+        client or make_client(),
+        system=MORE_SYSTEM,
+        user=(
+            f"Topic: {topic.strip()}\n\nGroups that fit well:\n{sample}\n\n"
+            f"Queries already tried: {', '.join(used[:60])}\n\nGive up to {limit} new queries."
+        ),
+        schema=MORE_SCHEMA,
+        max_tokens=2500,
+    )
+    seen = {u.lower() for u in used}
+    queries: list[str] = []
+    for raw in data.get("queries") or []:
+        query = _clean_query(str(raw))
+        if len(query) >= 2 and query.lower() not in seen:
+            seen.add(query.lower())
+            queries.append(query)
+    return queries[:limit], usage, model
 
 
 async def score_relevance(
@@ -114,7 +179,7 @@ async def score_relevance(
         system=RELEVANCE_SYSTEM,
         user=f"Topic: {topic.strip()}\n\nGroups:\n" + "\n".join(lines),
         schema=RELEVANCE_SCHEMA,
-        max_tokens=min(4000, 40 + 14 * len(groups)),
+        max_tokens=min(4000, 300 + 40 * len(groups)),  # a score is ~15 tokens; the model may spread the JSON out
     )
     scores: dict[int, int] = {}
     for item in data.get("scores") or []:

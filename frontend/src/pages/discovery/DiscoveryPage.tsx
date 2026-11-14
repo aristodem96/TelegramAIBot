@@ -22,7 +22,7 @@ import { Collections } from './Collections'
 import { FindDialog } from './FindDialog'
 import { useDiscoveryLimits, useSearch, useStartSearch, type Candidate } from './queries'
 
-const STAGES = ['queued', 'keywords', 'search', 'rating', 'measure'] as const
+const STAGES = ['queued', 'keywords', 'search', 'rating', 'more', 'similar', 'measure'] as const
 
 function Liveness({ c, aliveFrom, minMembers }: { c: Candidate; aliveFrom: number; minMembers: number }) {
   const { t } = useTranslation()
@@ -90,6 +90,8 @@ export function DiscoveryPage() {
   const [minMembers, setMinMembers] = useState('')
   const [searchId, setSearchId] = useState<number | null>(null)
   const [showDead, setShowDead] = useState(false)
+  const [fresh, setFresh] = useState(false)
+  const [mode, setMode] = useState<'precise' | 'broad'>('precise')
   const [kind, setKind] = useState<'all' | 'chats' | 'comments'>('all')
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState(false)
@@ -110,14 +112,19 @@ export function DiscoveryPage() {
   const wait = limits.data?.cooldowns[Number(accountId)] ?? 0
   const members = Number(minMembers) > 0 ? Number(minMembers) : 0
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
+  function begin(chosen: 'precise' | 'broad') {
     setNotice(null)
     setPicked(new Set())
+    setMode(chosen)
     start.mutate(
-      { topic: topic.trim(), account_id: Number(accountId), min_members: members },
+      { topic: topic.trim(), account_id: Number(accountId), min_members: members, fresh, mode: chosen },
       { onSuccess: (s) => setSearchId(s.id) },
     )
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    begin(mode)
   }
 
   const all = data?.candidates ?? []
@@ -185,10 +192,34 @@ export function DiscoveryPage() {
             </Button>
           </div>
         </form>
+        <div role="radiogroup" aria-label={t('discovery.modes.label')} className="mt-3 grid gap-2 sm:grid-cols-2">
+          {(['precise', 'broad'] as const).map((m) => (
+            <label
+              key={m}
+              className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm ${mode === m ? 'border-primary bg-accent/40' : ''}`}
+            >
+              <input
+                type="radio"
+                name="discovery-mode"
+                className="mt-0.5 accent-primary"
+                checked={mode === m}
+                onChange={() => setMode(m)}
+              />
+              <span>
+                <span className="font-medium">{t(`discovery.modes.${m}.title`)}</span>
+                <span className="block text-xs text-muted-foreground">{t(`discovery.modes.${m}.hint`)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
         <div className="mt-2 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
           {limitText && <span>{limitText}</span>}
           {accounts.length === 0 && !accountsQuery.isPending && <span>{t('discovery.noAccounts')}</span>}
           {wait > 0 && <span className="text-destructive">{t('discovery.cooldown', { seconds: wait })}</span>}
+          <label className="flex items-center gap-1.5" title={t('discovery.freshHint')}>
+            <Checkbox checked={fresh} onChange={(e) => setFresh(e.target.checked)} aria-label={t('discovery.fresh')} />
+            {t('discovery.fresh')}
+          </label>
         </div>
         {start.error && <Alert className="mt-3">{errorMessage(t, start.error)}</Alert>}
       </Card>
@@ -230,6 +261,17 @@ export function DiscoveryPage() {
                 {t('discovery.showDead')}
               </label>
               {hidden > 0 && <span className="text-xs text-muted-foreground">{t('discovery.hiddenDead', { count: hidden })}</span>}
+              {all.length < (data.results_limit ?? 300) && (
+                <span className="basis-full text-xs text-muted-foreground">
+                  {t(data.mode === 'precise' ? 'discovery.fewFoundPrecise' : 'discovery.fewFound', { count: all.length })}
+                  {data.mode === 'precise' && (
+                    <Button className="ml-2" size="sm" variant="secondary" disabled={start.isPending || running} onClick={() => begin('broad')}>
+                      <SearchIcon />
+                      {t('discovery.widen')}
+                    </Button>
+                  )}
+                </span>
+              )}
               {picked.size > 0 && (
                 <div className="sticky top-14 z-20 ml-auto flex items-center gap-2 rounded-lg border bg-card p-2 shadow-sm">
                   <span className="px-2 text-sm font-medium">{t('discovery.selected', { count: picked.size })}</span>

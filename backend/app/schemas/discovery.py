@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import CollectionStatus, DiscoveryStatus
+from app.models.enums import CollectionStatus, DiscoveryMode, DiscoveryStatus
 from app.schemas.common import ApiModel
 
 
@@ -10,6 +10,10 @@ class SearchCreate(BaseModel):
     topic: str = Field(min_length=2, max_length=200)
     account_id: int
     min_members: int = Field(default=0, ge=0, le=10_000_000)
+    mode: DiscoveryMode = Field(
+        default=DiscoveryMode.PRECISE, description="precise: quick, close to the topic; broad: many queries, wider"
+    )
+    fresh: bool = Field(default=False, description="do not use the cache of earlier answers (slower, more requests)")
 
 
 class DiscoveryLimitsOut(ApiModel):
@@ -46,6 +50,7 @@ class SearchOut(ApiModel):
     account_id: int
     topic: str
     min_members: int
+    mode: DiscoveryMode
     status: DiscoveryStatus
     stage: str  # queued / keywords / search / rating / measure / done / failed
     progress_done: int

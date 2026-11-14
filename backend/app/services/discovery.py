@@ -20,6 +20,7 @@ from app.models import (
 from app.models.enums import (
     AccountStatus,
     CollectionStatus,
+    DiscoveryMode,
     DiscoveryStatus,
     JoinTaskStatus,
     LimitKind,
@@ -76,7 +77,14 @@ async def cooldown_seconds(redis: Any, account_id: int) -> int:
 
 
 async def start_search(
-    db: AsyncSession, redis: Any, user_id: int, account: TgAccount, topic: str, min_members: int = 0
+    db: AsyncSession,
+    redis: Any,
+    user_id: int,
+    account: TgAccount,
+    topic: str,
+    min_members: int = 0,
+    fresh: bool = False,
+    mode: DiscoveryMode = DiscoveryMode.PRECISE,
 ) -> DiscoverySearch:
     """Check the plan, the account and the cooldown; record the search (the caller queues the job and commits)."""
     topic = " ".join(topic.split())
@@ -106,6 +114,8 @@ async def start_search(
         account_id=account.id,
         topic=topic[:200],
         min_members=max(min_members, 0),
+        use_cache=not fresh,
+        mode=mode,
         results_limit=results,
     )
     db.add(search)

@@ -13,7 +13,8 @@ describe('FAQ page', () => {
     renderApp(<FaqPage />)
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(6 + 12)
-    expect(document.querySelectorAll('details').length).toBe(8)
+    expect(document.querySelectorAll('details').length).toBe(Object.keys(uk.faq.qa).length) // one per question
+    expect(Object.keys(uk.faq.qa).length).toBeGreaterThanOrEqual(11) // incl. the group search, its modes and leaving folders
   })
 
   it('has a text for every menu section in every language', () => {

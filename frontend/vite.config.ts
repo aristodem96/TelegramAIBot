@@ -17,7 +17,7 @@ export default defineConfig({
       manifest: {
         name: 'Telebot',
         short_name: 'Telebot',
-        description: 'Independent auto-posting panel for Telegram (not affiliated with Telegram)',
+        description: 'Independent ecosystem for managing Telegram accounts (not affiliated with Telegram)',
         theme_color: '#6d28d9',
         background_color: '#ffffff',
         display: 'standalone',

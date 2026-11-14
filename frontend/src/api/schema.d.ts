@@ -6408,6 +6408,13 @@ export interface components {
             };
         };
         /**
+         * DiscoveryMode
+         * @description How a topic search works (ADR-042): `precise` is quick and keeps close to the topic's own words; `broad` asks
+         *     many different queries, builds a second wave from the best groups and looks at similar channels.
+         * @enum {string}
+         */
+        DiscoveryMode: "precise" | "broad";
+        /**
          * DiscoveryStatus
          * @description A topic group search (ADR-042).
          * @enum {string}
@@ -8889,6 +8896,17 @@ export interface components {
              * @default 0
              */
             min_members: number;
+            /**
+             * @description precise: quick, close to the topic; broad: many queries, wider
+             * @default precise
+             */
+            mode: components["schemas"]["DiscoveryMode"];
+            /**
+             * Fresh
+             * @description do not use the cache of earlier answers (slower, more requests)
+             * @default false
+             */
+            fresh: boolean;
         };
         /** SearchOut */
         SearchOut: {
@@ -8900,6 +8918,7 @@ export interface components {
             topic: string;
             /** Min Members */
             min_members: number;
+            mode: components["schemas"]["DiscoveryMode"];
             status: components["schemas"]["DiscoveryStatus"];
             /** Stage */
             stage: string;

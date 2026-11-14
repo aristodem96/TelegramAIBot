@@ -4,6 +4,7 @@ import {
   Bot,
   CalendarClock,
   ChevronDown,
+  Compass,
   FolderPlus,
   KeyRound,
   LibraryBig,
@@ -39,9 +40,18 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'f8', icon: LibraryBig },
   { key: 'f9', icon: KeyRound },
 ]
+// The six directions of the ecosystem, equal in weight: the product is more than auto-posting or a group search.
+const PILLARS: { key: string; icon: LucideIcon }[] = [
+  { key: 'v1', icon: KeyRound },
+  { key: 'v2', icon: Compass },
+  { key: 'v3', icon: Sparkles },
+  { key: 'v4', icon: MessagesSquare },
+  { key: 'v5', icon: Users },
+  { key: 'v6', icon: BarChart3 },
+]
 const STEPS = ['s1', 's2', 's3', 's4'] as const
 const SAFETY = ['p1', 'p2', 'p3'] as const
-const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const
+const QUESTIONS = ['q7', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const
 const TRUST = ['tg', 'ai', 'crypto', 'lang'] as const
 
 /** Moves the glow of a card to the pointer. */
@@ -153,6 +163,25 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section id="value" className="scroll-mt-20 px-4 pb-4 sm:pb-8">
+          <div className="mx-auto max-w-6xl">
+            <SectionTitle title={t('landing.value.title')} subtitle={t('landing.value.subtitle')} />
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {PILLARS.map(({ key, icon: Icon }, index) => (
+                <Reveal key={key} delay={(index % 3) * 100} className="h-full">
+                  <div onMouseMove={track} className="lp-spot h-full rounded-2xl border bg-card p-6">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-primary-foreground shadow-md shadow-primary/25">
+                      <Icon className="size-5" />
+                    </span>
+                    <h3 className="mt-4 text-lg font-semibold">{t(`landing.value.${key}.t`)}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t(`landing.value.${key}.d`)}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
         </section>
 
         <section id="features" className="scroll-mt-20 px-4 py-20 sm:py-28">
