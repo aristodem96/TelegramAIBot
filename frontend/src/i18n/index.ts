@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 
 // Ukrainian is the default and the fallback, so it is always in the bundle; the other languages are loaded on demand
 // (each is ~150 KB that a visitor of the landing page would otherwise download for nothing).
+import { browserLanguage, isSeoLang, parsePublicPath } from '@/lib/publicPaths'
 import uk from './locales/uk.json'
 
 export const LANGUAGES = [
@@ -22,20 +23,30 @@ function safeGet(): string | null {
   }
 }
 
-/** Saved choice, else the first of the browser's preferred languages that the site has (uk / en / ru), else Ukrainian
- * (the default of the product). */
-export function detectLanguage(): LanguageCode {
-  const codes = LANGUAGES.map((l) => l.code) as string[]
+/** The language the visitor chose themselves (on the site's language links or in the settings), if any. */
+export function explicitLanguage(): LanguageCode | null {
   const saved = safeGet()
-  if (saved && codes.includes(saved)) return saved as LanguageCode
-  if (typeof navigator !== 'undefined') {
-    const preferred = navigator.languages?.length ? navigator.languages : [navigator.language]
-    for (const tag of preferred) {
-      const code = (tag ?? '').slice(0, 2).toLowerCase()
-      if (codes.includes(code)) return code as LanguageCode
-    }
+  return saved && isSeoLang(saved) ? saved : null
+}
+
+/** Remembers an explicit choice without changing the page (the language links do this on click). */
+export function rememberLanguage(code: LanguageCode) {
+  try {
+    localStorage.setItem(STORAGE_KEY, code)
+  } catch {
+    /* private mode: the choice just is not remembered */
   }
-  return 'uk'
+}
+
+/** The language of a page. A PUBLIC page (landing, terms, privacy, sign-in, sign-up) speaks the language of its address
+ * and nothing else: not the browser's, not the saved choice (a search engine must see every version). The panel behind
+ * the login uses the saved choice, else the first of the browser's languages that the site has, else Ukrainian (the
+ * default of the product). */
+export function detectLanguage(pathname?: string): LanguageCode {
+  const here = pathname ?? (typeof location !== 'undefined' ? location.pathname : '/')
+  const page = parsePublicPath(here)
+  if (page) return page.lang
+  return explicitLanguage() ?? browserLanguage() ?? 'uk'
 }
 
 const LOADERS: Record<Exclude<LanguageCode, 'uk'>, () => Promise<{ default: object }>> = {
@@ -50,15 +61,18 @@ export async function loadLanguage(code: LanguageCode) {
   i18n.addResourceBundle(code, 'translation', bundle)
 }
 
-export async function setLanguage(code: LanguageCode) {
-  try {
-    localStorage.setItem(STORAGE_KEY, code)
-  } catch {
-    /* private mode: the choice just is not remembered */
-  }
+/** Shows the texts in a language (loading them first) without remembering the choice: for a language that follows the
+ * address. */
+export async function applyLanguage(code: LanguageCode) {
   await loadLanguage(code)
-  document.documentElement.lang = code
+  if (typeof document !== 'undefined') document.documentElement.lang = code
   return i18n.changeLanguage(code)
+}
+
+/** The user's own choice (the settings): remembered, and shown. */
+export async function setLanguage(code: LanguageCode) {
+  rememberLanguage(code)
+  return applyLanguage(code)
 }
 
 const initial = detectLanguage()

@@ -1,12 +1,5 @@
 # ${DOMAIN} comes from the environment. Certificates are issued by certbot (deploy/README.md) into /etc/letsencrypt.
 
-# The page's own address for <link rel="canonical"> and og:url in index.html: the path without the query, and only
-# when it is made of plain characters (a raw quote or bracket would end up inside an HTML attribute).
-map $request_uri $page_path {
-  "~^(?<path>/[A-Za-z0-9/._-]*)(\?.*)?$" $path;
-  default /;
-}
-
 upstream api {
   server api:8000;
   keepalive 16;
@@ -45,17 +38,18 @@ server {
   ssl_session_cache shared:SSL:10m;
   ssl_session_timeout 1d;
 
+  root /usr/share/nginx/html;
+
+  # The address of the site, for the tags of the prerendered pages and for sitemap.xml (public_page.conf).
+  set $site_url https://${DOMAIN};
+  sub_filter_types text/xml application/xml;
+
   # Media uploads (the API limits the size itself: MEDIA_UPLOAD_MAX_MB, 200 by default).
   client_max_body_size 210m;
 
-  add_header Strict-Transport-Security "max-age=31536000" always;
-  add_header X-Content-Type-Options nosniff always;
-  add_header X-Frame-Options DENY always;
-  add_header Referrer-Policy strict-origin-when-cross-origin always;
-  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-  # The panel loads only its own files, plus the Telegram Login widget (script from telegram.org, iframe from
-  # oauth.telegram.org, user photos from t.me).
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://telegram.org https://t.me; media-src 'self' blob:; connect-src 'self' https://oauth.telegram.org https://tgpb.smart-glocal.com; frame-src https://oauth.telegram.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+  include /etc/nginx/security_headers.conf;
+
+  # ---- API (unchanged) ----
 
   # Login and registration are throttled twice: here by address, in the API by address and e-mail.
   location ~ ^/api/v1/auth/(login|register|telegram)$ {
@@ -82,39 +76,98 @@ server {
     access_log off;
   }
 
-  # Search engines: only the public pages (landing, sign-in, sign-up) are indexed; the panel and the API are not.
+  # ---- search engines (docs/modules/seo.md) ----
+
+  # Only the public pages are for search engines; the panel behind the login and the API are not. /login and /register
+  # are NOT closed here: they carry `noindex`, which a crawler can only read if it is allowed to open them. /faq is a
+  # page of the panel (it needs a login), so it stays closed.
   location = /robots.txt {
     default_type text/plain;
     add_header Cache-Control "public, max-age=3600";
-    return 200 "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /r/\nDisallow: /accounts\nDisallow: /chats\nDisallow: /joining\nDisallow: /catalog\nDisallow: /posts\nDisallow: /ai\nDisallow: /campaigns\nDisallow: /history\nDisallow: /profiles\nDisallow: /interaction\nDisallow: /analytics\nDisallow: /billing\nDisallow: /admin\nDisallow: /settings\nDisallow: /faq\n\nSitemap: https://${DOMAIN}/sitemap.xml\n";
+    include /etc/nginx/security_headers.conf;
+    return 200 "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /r/\nDisallow: /accounts\nDisallow: /chats\nDisallow: /discovery\nDisallow: /premium\nDisallow: /joining\nDisallow: /catalog\nDisallow: /posts\nDisallow: /ai\nDisallow: /campaigns\nDisallow: /auto-replies\nDisallow: /history\nDisallow: /profiles\nDisallow: /interaction\nDisallow: /analytics\nDisallow: /billing\nDisallow: /admin\nDisallow: /settings\nDisallow: /faq\n\nSitemap: https://${DOMAIN}/sitemap.xml\n";
   }
 
+  # Written by the build (only the pages that may be indexed, with hreflang and the real date of each change).
   location = /sitemap.xml {
+    include /etc/nginx/public_page.conf;
+    types { }
     default_type application/xml;
-    add_header Cache-Control "public, max-age=3600";
-    return 200 '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://${DOMAIN}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://${DOMAIN}/register</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n  <url><loc>https://${DOMAIN}/login</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>\n  <url><loc>https://${DOMAIN}/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n  <url><loc>https://${DOMAIN}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n';
+    try_files /sitemap.xml =404;
   }
 
-  # Hashed build files never change: cache them for a year. index.html and the service worker must stay fresh.
+  # ---- public pages: a file of their own for every page and language ----
+  # Ukrainian has no prefix, Russian and English have /ru/ and /en/. The language is ALWAYS the one of the address:
+  # nothing here looks at Accept-Language, the country or a cookie, so a crawler sees all three versions.
+
+  location = / {
+    include /etc/nginx/public_page.conf;
+    try_files /_pages/uk/home.html =404;
+  }
+  location ~ ^/(terms|privacy|login|register)$ {
+    include /etc/nginx/public_page.conf;
+    try_files /_pages/uk/$1.html =404;
+  }
+  location ~ ^/(ru|en)/$ {
+    include /etc/nginx/public_page.conf;
+    try_files /_pages/$1/home.html =404;
+  }
+  location ~ ^/(ru|en)/(terms|privacy|login|register)$ {
+    include /etc/nginx/public_page.conf;
+    try_files /_pages/$1/$2.html =404;
+  }
+
+  # One address for every page: /ru and /en end with a slash, the rest without one. And index.html is not a page.
+  location ~ ^/(ru|en)$ { return 301 /$1/; }
+  location ~ ^/((?:(?:ru|en)/)?(?:terms|privacy|login|register))/$ { return 301 /$1; }
+  location = /index.html { return 301 /; }
+  location = /ru/index.html { return 301 /ru/; }
+  location = /en/index.html { return 301 /en/; }
+
+  # The page for an address that does not exist: a real 404 (not the shell with 200), not for search engines.
+  error_page 404 /404.html;
+  location = /404.html {
+    internal;
+    include /etc/nginx/security_headers.conf;
+    add_header Cache-Control "no-cache" always;
+    add_header X-Robots-Tag "noindex" always;
+  }
+  location /_pages/ { internal; }
+
+  # ---- the panel (behind the login) ----
+
+  # The shell of the panel for its own addresses only. It is not for search engines (the pages need a login).
+  location ~ ^/(accounts|chats|discovery|premium|joining|catalog|posts|ai|campaigns|auto-replies|history|interaction|profiles|analytics|billing|admin|faq|settings)(/|$) {
+    include /etc/nginx/security_headers.conf;
+    add_header Cache-Control "no-cache" always;
+    add_header X-Robots-Tag "noindex" always;
+    try_files /app.html =404;
+  }
+  # The service worker keeps this file as the panel's start page.
+  location = /app.html {
+    include /etc/nginx/security_headers.conf;
+    add_header Cache-Control "no-cache" always;
+    add_header X-Robots-Tag "noindex" always;
+  }
+
+  # Hashed build files never change: cache them for a year.
   location /assets/ {
-    root /usr/share/nginx/html;
     expires 1y;
-    add_header Cache-Control "public, immutable";
-    add_header X-Content-Type-Options nosniff always;
+    include /etc/nginx/security_headers.conf;
+    add_header Cache-Control "public, immutable" always;
+    try_files $uri =404;
   }
 
+  # The other files of the site root (favicon, og-image, manifest, the service worker, theme-init.js ...). The service
+  # worker and its helpers must stay fresh.
+  location ~ ^/[^/]+\.[A-Za-z0-9]+$ {
+    include /etc/nginx/security_headers.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri =404;
+  }
+
+  # Anything else does not exist.
   location / {
-    root /usr/share/nginx/html;
-    try_files $uri /index.html;
-    # The addresses in index.html's meta tags (canonical, og:url, og:image): the build does not know the domain.
-    sub_filter_once off;
-    sub_filter '__SITE_URL__' 'https://${DOMAIN}';
-    sub_filter '__PAGE_URL__' 'https://${DOMAIN}$page_path';
-    add_header Cache-Control "no-cache";
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options DENY always;
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header Referrer-Policy strict-origin-when-cross-origin always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://telegram.org https://t.me; media-src 'self' blob:; connect-src 'self' https://oauth.telegram.org https://tgpb.smart-glocal.com; frame-src https://oauth.telegram.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+    return 404;
   }
 }

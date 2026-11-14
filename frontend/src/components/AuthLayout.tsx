@@ -4,15 +4,17 @@ import { Link } from 'react-router-dom'
 
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { usePublicPath } from '@/lib/usePublicPath'
 import { LegalLinks } from '@/pages/legal/LegalPage'
 
 /** Frame of the login / registration pages. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
+  const to = usePublicPath()
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-2 p-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold">
+        <Link to={to('home')} className="flex items-center gap-2 font-semibold">
           <img src="/favicon.svg" alt="" className="size-7" />
           {t('common.appName')}
         </Link>

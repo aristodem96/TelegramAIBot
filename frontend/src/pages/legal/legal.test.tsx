@@ -27,27 +27,27 @@ function at(route: string) {
 
 describe('legal pages', () => {
   it('opens the terms for a visitor, with the contact address', async () => {
-    at('/terms')
+    at('/en/terms')
     expect(await screen.findByRole('heading', { level: 1, name: 'Terms of Service' })).toBeTruthy()
     expect(screen.getAllByRole('link', { name: CONTACT_EMAIL })[0].getAttribute('href')).toBe(`mailto:${CONTACT_EMAIL}`)
     expect(screen.queryByText('Sign in to your workspace')).toBeNull()
   })
 
   it('opens the privacy policy for a visitor', async () => {
-    at('/privacy')
+    at('/en/privacy')
     expect(await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeTruthy()
   })
 
   it('links the documents from the landing page', async () => {
-    at('/')
-    expect((await screen.findAllByRole('link', { name: 'Terms of Service' }))[0].getAttribute('href')).toBe('/terms')
-    expect(screen.getAllByRole('link', { name: 'Privacy Policy' })[0].getAttribute('href')).toBe('/privacy')
+    at('/en/')
+    expect((await screen.findAllByRole('link', { name: 'Terms of Service' }))[0].getAttribute('href')).toBe('/en/terms')
+    expect(screen.getAllByRole('link', { name: 'Privacy Policy' })[0].getAttribute('href')).toBe('/en/privacy')
   })
 
   it('links the documents from the terms checkbox of the registration form', async () => {
-    at('/register')
-    expect((await screen.findByRole('link', { name: 'terms of service' })).getAttribute('href')).toBe('/terms')
-    expect(screen.getByRole('link', { name: 'privacy policy' }).getAttribute('href')).toBe('/privacy')
+    at('/en/register')
+    expect((await screen.findByRole('link', { name: 'terms of service' })).getAttribute('href')).toBe('/en/terms')
+    expect(screen.getByRole('link', { name: 'privacy policy' }).getAttribute('href')).toBe('/en/privacy')
   })
 
   it('has the same sections in every language', () => {

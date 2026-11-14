@@ -6,48 +6,13 @@
     <link rel="apple-touch-icon" href="/pwa-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#6d28d9" />
-    <title>Telebot — екосистема керування Telegram-акаунтами з AI</title>
-    <meta
-      name="description"
-      content="Telegram-акаунти в одній екосистемі: контроль акаунтів, групи й папки, AI-пошук груп, пости й кампанії, автовідповіді, «живі» акаунти, аналітика. Безкоштовний пробний період."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Telebot" />
-    <meta property="og:locale" content="uk_UA" />
-    <meta property="og:title" content="Telebot — екосистема керування Telegram-акаунтами з AI" />
-    <meta
-      property="og:description"
-      content="Telegram-акаунти в одній екосистемі: контроль акаунтів, групи й папки, AI-пошук груп, пости й кампанії, автовідповіді, «живі» акаунти, аналітика. Безкоштовний пробний період."
-    />
-    <!-- __SITE_URL__ and __PAGE_URL__ are filled in by nginx (deploy/nginx/default.conf.template): the build does not know the domain. -->
-    <link rel="canonical" href="__PAGE_URL__" />
-    <meta property="og:url" content="__PAGE_URL__" />
-    <meta property="og:image" content="__SITE_URL__/og-image.jpg" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Telebot — екосистема керування Telegram-акаунтами з AI" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Telebot — екосистема керування Telegram-акаунтами з AI" />
-    <meta
-      name="twitter:description"
-      content="Telegram-акаунти в одній екосистемі: контроль акаунтів, групи й папки, AI-пошук груп, пости й кампанії, автовідповіді, «живі» акаунти, аналітика. Безкоштовний пробний період."
-    />
-    <meta name="twitter:image" content="__SITE_URL__/og-image.jpg" />
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Telebot",
-        "url": "__SITE_URL__/",
-        "image": "__SITE_URL__/og-image.jpg",
-        "description": "Незалежна екосистема керування Telegram-акаунтами: AI-пошук груп за темою й папки, пости та кампанії від імені власних акаунтів користувача, автовідповіді, «живі» акаунти, каталог груп, аналітика.",
-        "applicationCategory": "BusinessApplication",
-        "operatingSystem": "Web",
-        "inLanguage": ["uk", "en", "ru"],
-        "publisher": { "@type": "Organization", "name": "Telebot", "url": "__SITE_URL__/", "email": "telebot.my@gmail.com", "logo": "__SITE_URL__/pwa-512.png" }
-      }
-    </script>
+    <!-- The panel (this file is served as app.html, only for the pages behind the login) is not for search engines.
+         The public pages are prerendered from this file with their own <head> (scripts/prerender.mjs, lib/seo.ts):
+         everything between the two markers below is replaced there. -->
+    <!--app-head-->
+    <title data-seo>Telebot</title>
+    <meta name="robots" content="noindex" data-seo />
+    <!--/app-head-->
     <script src="/theme-init.js"></script>
   </head>
   <body>

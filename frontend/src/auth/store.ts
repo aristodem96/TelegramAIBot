@@ -24,13 +24,37 @@ function setState(next: AuthState) {
   listeners.forEach((l) => l())
 }
 
+/** A flag (never a token) about what this browser last was: "1" had a session, "0" was not logged in. With "1" the home
+ * page shows the panel's splash instead of the public landing page while the session is being restored (no landing flash
+ * for someone who is about to see their panel); with "0" `public/theme-init.js` may take a visitor who once chose a
+ * language to that language's home page at once. No flag: not known yet, nothing is assumed. */
+export const SESSION_HINT_KEY = 'session-hint'
+
+function setHint(on: boolean) {
+  try {
+    localStorage.setItem(SESSION_HINT_KEY, on ? '1' : '0')
+  } catch {
+    /* private mode */
+  }
+}
+
+export function hasSessionHint(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 function applySession(tokens: TokenResponse) {
   accessToken = tokens.access_token
+  setHint(true)
   setState({ status: 'authenticated', user: tokens.user })
 }
 
 function clearSession() {
   accessToken = null
+  setHint(false)
   setState({ status: 'anonymous', user: null })
 }
 
@@ -107,6 +131,7 @@ export async function logout() {
     await api.POST('/api/v1/auth/logout')
   } finally {
     accessToken = null
+    setHint(false)
     setState({ status: 'anonymous', user: null, loggedOut: true })
   }
 }
@@ -126,6 +151,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
   )
 }
 
+/** What the server (the prerender) and the first client render of a page both see: nobody is logged in. */
+const SERVER_STATE: AuthState = { status: 'anonymous', user: null }
+
 export function useAuth(): AuthState {
-  return useSyncExternalStore(authStore.subscribe, authStore.getSnapshot)
+  return useSyncExternalStore(authStore.subscribe, authStore.getSnapshot, () => SERVER_STATE)
 }

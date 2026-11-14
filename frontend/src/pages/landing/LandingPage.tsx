@@ -20,13 +20,15 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, type MouseEvent } from 'react'
+import { type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { useAuth } from '@/auth/store'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { buttonVariants } from '@/components/ui/button'
+import { usePublicPath } from '@/lib/usePublicPath'
 import { cn } from '@/lib/utils'
 import { LegalLinks } from '@/pages/legal/LegalPage'
 import { HeroPreview } from './HeroPreview'
@@ -82,26 +84,16 @@ function SectionTitle({ title, subtitle }: { title: string; subtitle: string }) 
 
 /** The public home page (`/` for a visitor who is not logged in, ADR-032). */
 export function LandingPage() {
-  const { t, i18n } = useTranslation()
-
-  // The tab title and description follow the language; the static ones in index.html are the Ukrainian default.
-  useEffect(() => {
-    const previous = document.title
-    const meta = document.querySelector('meta[name="description"]')
-    const previousDescription = meta?.getAttribute('content') ?? null
-    document.title = t('landing.meta.title')
-    meta?.setAttribute('content', t('landing.meta.description'))
-    return () => {
-      document.title = previous
-      if (previousDescription !== null) meta?.setAttribute('content', previousDescription)
-    }
-  }, [t, i18n.language])
+  const { t } = useTranslation()
+  const to = usePublicPath()
+  const { status } = useAuth()
+  // The title, description and the rest of the <head> are the page's own (lib/seo.ts), written at the build.
 
   return (
     <div className="relative min-h-dvh overflow-x-clip">
       <header className="sticky top-0 z-30 border-b bg-background/75 backdrop-blur-lg">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
+          <Link to={to('home')} className="flex items-center gap-2 font-semibold">
             <img src="/favicon.svg" alt="" className="size-7" />
             <span className="hidden sm:inline">{t('common.appName')}</span>
           </Link>
@@ -117,12 +109,20 @@ export function LandingPage() {
             <span className="hidden sm:block">
               <ThemeToggle />
             </span>
-            <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              {t('landing.nav.login')}
-            </Link>
-            <Link to="/register" className={buttonVariants({ size: 'sm' })}>
-              {t('landing.nav.register')}
-            </Link>
+            {status === 'authenticated' ? (
+              <Link to="/" className={buttonVariants({ size: 'sm' })}>
+                {t('seo.openPanel')}
+              </Link>
+            ) : (
+              <>
+                <Link to={to('login')} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                  {t('landing.nav.login')}
+                </Link>
+                <Link to={to('register')} className={buttonVariants({ size: 'sm' })}>
+                  {t('landing.nav.register')}
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -149,7 +149,7 @@ export function LandingPage() {
                 {t('landing.hero.subtitle')}
               </p>
               <div className="lp-pop mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start" style={{ animationDelay: '0.3s' }}>
-                <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'group h-12 px-7 text-base shadow-lg shadow-primary/30')}>
+                <Link to={to('register')} className={cn(buttonVariants({ size: 'lg' }), 'group h-12 px-7 text-base shadow-lg shadow-primary/30')}>
                   {t('landing.hero.cta')}
                   <ArrowRight className="transition-transform group-hover:translate-x-1" />
                 </Link>
@@ -234,7 +234,7 @@ export function LandingPage() {
                     </li>
                   ))}
                 </ul>
-                <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>
+                <Link to={to('register')} className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>
                   {t('landing.premium.cta')}
                   <ArrowRight />
                 </Link>
@@ -345,11 +345,11 @@ export function LandingPage() {
             <h2 className="relative mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{t('landing.cta.title')}</h2>
             <p className="relative mx-auto mt-3 max-w-xl text-white/80">{t('landing.cta.subtitle')}</p>
             <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'h-12 bg-white px-7 text-base text-primary hover:bg-white/90')}>
+              <Link to={to('register')} className={cn(buttonVariants({ size: 'lg' }), 'h-12 bg-white px-7 text-base text-primary hover:bg-white/90')}>
                 {t('landing.cta.button')}
                 <ArrowRight />
               </Link>
-              <Link to="/login" className="text-sm font-medium text-white/90 underline-offset-4 hover:underline">
+              <Link to={to('login')} className="text-sm font-medium text-white/90 underline-offset-4 hover:underline">
                 {t('landing.cta.login')}
               </Link>
             </div>

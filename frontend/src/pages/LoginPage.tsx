@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
+import { usePublicPath } from "@/lib/usePublicPath";
+
 import { errorMessage } from "@/api/errors";
 import { loginWithTelegram, login } from "@/auth/store";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
@@ -14,13 +16,13 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function LoginPage() {
   const { t } = useTranslation();
+  const to = usePublicPath();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // On success the auth state changes and the router leaves this page.
@@ -40,7 +42,7 @@ export function LoginPage() {
     <AuthLayout>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>{t("auth.loginTitle")}</CardTitle>
+          <h1 className="text-xl leading-none font-semibold">{t("auth.loginTitle")}</h1>
           <CardDescription>{t("auth.loginSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -89,7 +91,7 @@ export function LoginPage() {
             <p className="text-center text-sm text-muted-foreground">
               {t("auth.noAccount")}{" "}
               <Link
-                to="/register"
+                to={to("register")}
                 className="font-medium text-primary hover:underline"
               >
                 {t("auth.toRegister")}

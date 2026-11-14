@@ -10,3 +10,4 @@
 backend/data
 test_accounts
 *.session
+**/dist-ssr

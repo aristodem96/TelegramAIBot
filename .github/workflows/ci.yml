@@ -102,6 +102,10 @@ jobs:
           context: .
           file: deploy/web.Dockerfile
           push: true
+          # The prerendered landing page carries the real tariffs: the build reads them from the live API (when the
+          # DOMAIN variable is set; otherwise, or if the site does not answer, the snapshot in the repository is used).
+          build-args: |
+            PRERENDER_PLANS_URL=${{ vars.DOMAIN != '' && format('https://{0}/api/v1/billing/plans', vars.DOMAIN) || '' }}
           tags: |
             ${{ steps.names.outputs.registry }}/tgaibot-web:${{ github.sha }}
             ${{ steps.names.outputs.registry }}/tgaibot-web:latest

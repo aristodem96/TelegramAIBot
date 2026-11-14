@@ -26,6 +26,9 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user cr
 `tgaibot-api` і `tgaibot-web`, пуш у GHCR (теги: sha коміту і `latest`) та деплой по SSH: копіюється `docker-compose.prod.yml`, у `.env` на сервері ставиться `TAG=<sha>`,
 `docker compose pull && up -d`, потім перевірка `https://DOMAIN/health`.
 
+Веб-образ має пререндерені публічні сторінки (SEO, `docs/modules/seo.md`) і сам несе конфіг nginx (`default.conf.template`, `security_headers.conf`, `public_page.conf`): окремо викладати конфіг на сервер і робити `nginx -t` / `reload` не треба,
+контейнер `web` піднімається з новим образом. Тарифи в HTML збірка бере з `https://DOMAIN/api/v1/billing/plans` (змінна `DOMAIN`); без неї чи якщо сайт не відповів — зі знімка `frontend/scripts/plans.fallback.json`.
+
 Налаштування репозиторію (Settings → Secrets and variables → Actions):
 | Назва | Тип | Що |
 |---|---|---|

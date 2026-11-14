@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { buttonVariants } from '@/components/ui/button'
+import { usePublicPath } from '@/lib/usePublicPath'
 import { cn } from '@/lib/utils'
 import { type Plan, usePlans } from '@/pages/billing/queries'
 import { Reveal } from './Reveal'
@@ -16,6 +17,7 @@ function limit(t: TFunction, key: string, value: number | null) {
 
 function PlanCard({ plan, index }: { plan: Plan; index: number }) {
   const { t } = useTranslation()
+  const to = usePublicPath()
   const featured = plan.code === FEATURED
   const lines = [
     limit(t, 'accounts', plan.max_accounts),
@@ -55,7 +57,7 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
             </li>
           ))}
         </ul>
-        <Link to="/register" className={cn(buttonVariants({ variant: featured ? 'default' : 'outline', size: 'lg' }), 'w-full')}>
+        <Link to={to('register')} className={cn(buttonVariants({ variant: featured ? 'default' : 'outline', size: 'lg' }), 'w-full')}>
           {t('landing.pricing.choose')}
         </Link>
       </div>

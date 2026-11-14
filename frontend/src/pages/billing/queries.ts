@@ -20,9 +20,12 @@ export function useSubscription() {
   })
 }
 
+/** The tariffs are also written into the prerendered landing pages (read back from there on the first load). */
+export const PLANS_KEY = [...KEY, 'plans'] as const
+
 export function usePlans() {
   return useQuery({
-    queryKey: [...KEY, 'plans'],
+    queryKey: PLANS_KEY,
     queryFn: async () => unwrap(await api.GET('/api/v1/billing/plans')),
   })
 }

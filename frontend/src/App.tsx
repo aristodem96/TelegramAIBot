@@ -1,9 +1,13 @@
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { landingPath } from '@/auth/landing'
-import { useAuth } from '@/auth/store'
+import { hasSessionHint, useAuth } from '@/auth/store'
+import { LanguageBanner } from '@/components/LanguageBanner'
+import { applyLanguage, detectLanguage, explicitLanguage } from '@/i18n'
+import { isSeoLang, pagePath, parsePublicPath, SEO_LANGS } from '@/lib/publicPaths'
+import { appHead, applyHead, publicHead } from '@/lib/seo'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LegalPage } from '@/pages/legal/LegalPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -78,23 +82,59 @@ function Splash() {
   )
 }
 
+/** The language follows the address: a public page speaks the language of its address, the panel the user's choice.
+ * Moving between the two (logging in, logging out) switches the language accordingly. */
+function LanguageSync() {
+  const { pathname } = useLocation()
+  const { i18n } = useTranslation()
+  useEffect(() => {
+    const code = detectLanguage(pathname)
+    if (code !== i18n.language) void applyLanguage(code)
+  }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
+/** Keeps the <head> right when the visitor moves between pages without a reload (a prerendered page already has its
+ * own head and is left alone: `applyHead` does nothing when it is already there). */
+function SeoSync() {
+  const { pathname } = useLocation()
+  const { t, i18n } = useTranslation()
+  useEffect(() => {
+    const page = parsePublicPath(pathname)
+    if (!page) return applyHead(appHead(t('common.appName')))
+    if (i18n.language !== page.lang) return // the texts of the page's language are still coming
+    applyHead(publicHead(page.page, page.lang, t, location.origin))
+  }, [pathname, i18n.language, t])
+  return null
+}
+
 /** Pages of a logged-in user; others go to the login page and come back afterwards. A visitor opening `/` sees the
  * public landing page instead (ADR-032). */
 function RequireAuth() {
   const { status, loggedOut } = useAuth()
   const location = useLocation()
+  const { i18n } = useTranslation()
+  const home = location.pathname === '/'
+  // While the session is being restored the landing page is what the prerendered HTML shows, so it stays; a browser
+  // that had a session shows the splash instead (no landing flash for someone who is about to see their panel).
+  if (status === 'loading' && home && !hasSessionHint()) return <LandingPage />
   if (status === 'loading') return <Splash />
-  // An expired session comes back to the same page after logging in again; an explicit log out starts afresh.
-  if (status === 'anonymous' && location.pathname === '/') return <LandingPage />
-  if (status === 'anonymous') return <Navigate to="/login" replace state={loggedOut ? undefined : { from: location.pathname }} />
+  if (status === 'anonymous' && home) {
+    // Only an explicit choice of the visitor (a language link or the settings), never the browser's language.
+    const chosen = explicitLanguage()
+    if (chosen && chosen !== 'uk') return <Navigate to={pagePath(chosen, 'home')} replace />
+    return <LandingPage />
+  }
+  const lang = isSeoLang(i18n.language) ? i18n.language : 'uk'
+  if (status === 'anonymous') return <Navigate to={pagePath(lang, 'login')} replace state={loggedOut ? undefined : { from: location.pathname }} />
   return <Outlet />
 }
 
-/** Login and registration: a logged-in user is sent on to where they wanted to go. */
+/** Login and registration: a logged-in user is sent on to where they wanted to go. They are public pages: they open
+ * at once, without waiting for the session to be restored. */
 function GuestOnly() {
   const { status, user } = useAuth()
   const location = useLocation()
-  if (status === 'loading') return <Splash />
   if (status === 'authenticated') {
     const from = (location.state as { from?: string } | null)?.from
     return <Navigate to={landingPath(from, user?.role)} replace />
@@ -102,17 +142,30 @@ function GuestOnly() {
   return <Outlet />
 }
 
+/** The public pages of a language. Ukrainian has no prefix; `/ru/…` and `/en/…` are the other two. */
+function publicRoutes(lang: (typeof SEO_LANGS)[number]) {
+  const prefix = lang === 'uk' ? '' : `/${lang}`
+  return [
+    // `/ru/` (the landing page) is not the panel's `/`: it is the landing page for everyone, logged in or not.
+    ...(lang === 'uk' ? [] : [<Route key={`${lang}-home`} path={`${prefix}`} element={<LandingPage />} />]),
+    <Route key={`${lang}-terms`} path={`${prefix}/terms`} element={<LegalPage doc="terms" />} />,
+    <Route key={`${lang}-privacy`} path={`${prefix}/privacy`} element={<LegalPage doc="privacy" />} />,
+    <Route key={`${lang}-guest`} element={<GuestOnly />}>
+      <Route path={`${prefix}/login`} element={<LoginPage />} />
+      <Route path={`${prefix}/register`} element={<RegisterPage />} />
+    </Route>,
+  ]
+}
+
 export default function App() {
   return (
     <Suspense fallback={<Splash />}>
+      <LanguageSync />
+      <SeoSync />
+      <LanguageBanner />
       <Routes>
-        {/* Public documents: open to everyone, logged in or not. */}
-        <Route path="/terms" element={<LegalPage doc="terms" />} />
-        <Route path="/privacy" element={<LegalPage doc="privacy" />} />
-        <Route element={<GuestOnly />}>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-        </Route>
+        {/* The public pages, each language at its own address (docs/modules/seo.md). */}
+        {SEO_LANGS.flatMap((lang) => publicRoutes(lang))}
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<DashboardPage />} />

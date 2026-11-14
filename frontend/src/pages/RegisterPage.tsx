@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
+import { usePublicPath } from "@/lib/usePublicPath";
+
 import { errorMessage } from "@/api/errors";
 import { loginWithTelegram, register } from "@/auth/store";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
@@ -14,7 +16,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +25,7 @@ const PASSWORD_MIN = 8;
 
 export function RegisterPage() {
   const { t } = useTranslation();
+  const to = usePublicPath();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
@@ -45,7 +47,7 @@ export function RegisterPage() {
     <AuthLayout>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>{t("auth.registerTitle")}</CardTitle>
+          <h1 className="text-xl leading-none font-semibold">{t("auth.registerTitle")}</h1>
           <CardDescription>{t("auth.registerSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -93,8 +95,8 @@ export function RegisterPage() {
                 <Trans
                   i18nKey="auth.acceptTerms"
                   components={{
-                    terms: <Link to="/terms" target="_blank" className="underline underline-offset-4" />,
-                    privacy: <Link to="/privacy" target="_blank" className="underline underline-offset-4" />,
+                    terms: <Link to={to("terms")} target="_blank" className="underline underline-offset-4" />,
+                    privacy: <Link to={to("privacy")} target="_blank" className="underline underline-offset-4" />,
                   }}
                 />
               </span>
@@ -122,7 +124,7 @@ export function RegisterPage() {
             <p className="text-center text-sm text-muted-foreground">
               {t("auth.haveAccount")}{" "}
               <Link
-                to="/login"
+                to={to("login")}
                 className="font-medium text-primary hover:underline"
               >
                 {t("auth.toLogin")}

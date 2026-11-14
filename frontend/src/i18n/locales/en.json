@@ -3871,5 +3871,24 @@
   },
   "privacy": {
     "checked": "Settings read from Telegram."
+  },
+  "seo": {
+    "terms": {
+      "title": "Terms of Service — Telebot",
+      "description": "The terms of the Telebot service: what it is, the rules of use, payment, the responsibility of the parties and contacts."
+    },
+    "privacy": {
+      "title": "Privacy Policy — Telebot",
+      "description": "What data Telebot collects, how it is stored and protected (Telegram sessions, keys, payments) and how to delete it."
+    },
+    "login": {
+      "title": "Sign in — Telebot",
+      "description": "Sign in to your Telebot workspace to manage your Telegram accounts."
+    },
+    "register": {
+      "title": "Sign up — Telebot",
+      "description": "Create a Telebot workspace and try it free: Telegram accounts, groups, posts, campaigns and analytics in one place."
+    },
+    "openPanel": "Open the panel"
   }
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -72,9 +72,17 @@ describe('route "/" for a visitor', () => {
     )
   }
 
-  it('shows the landing page', async () => {
-    at('/')
+  it('shows the landing page in the language of the address', async () => {
+    at('/en/')
     expect(await screen.findByText(en.landing.hero.accent)).toBeTruthy()
+  })
+
+  it('shows the Ukrainian landing page at `/` and the Russian one at `/ru/`, whatever the browser says', async () => {
+    at('/')
+    expect(await screen.findByText(uk.landing.hero.accent)).toBeTruthy()
+    cleanup()
+    at('/ru/')
+    expect(await screen.findByText(ru.landing.hero.accent)).toBeTruthy()
   })
 
   it('still sends other pages to the login page', async () => {

@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { useEffect } from 'react'
+import { usePublicPath } from '@/lib/usePublicPath'
 import { CONTACT_EMAIL, LEGAL, UPDATED, type LegalDoc, type LegalLang } from './texts'
 
 function legalLang(language: string | undefined): LegalLang {
@@ -14,13 +15,14 @@ function legalLang(language: string | undefined): LegalLang {
 /** Links to the terms and the privacy policy, for the footers of the public pages. */
 export function LegalLinks({ className }: { className?: string }) {
   const { t } = useTranslation()
+  const to = usePublicPath()
   return (
     <nav className={className}>
-      <Link to="/terms" className="underline-offset-4 hover:text-foreground hover:underline">
+      <Link to={to('terms')} className="underline-offset-4 hover:text-foreground hover:underline">
         {t('legal.terms')}
       </Link>
       <span aria-hidden> · </span>
-      <Link to="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
+      <Link to={to('privacy')} className="underline-offset-4 hover:text-foreground hover:underline">
         {t('legal.privacy')}
       </Link>
       <span aria-hidden> · </span>
@@ -34,22 +36,18 @@ export function LegalLinks({ className }: { className?: string }) {
 /** Public page with the terms of service or the privacy policy: open to everyone, logged in or not. */
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const { t, i18n } = useTranslation()
+  const to = usePublicPath()
   const text = LEGAL[legalLang(i18n.language)][doc]
 
   useEffect(() => {
-    const previous = document.title
-    document.title = `${text.title} — ${t('common.appName')}`
     window.scrollTo?.(0, 0)
-    return () => {
-      document.title = previous
-    }
-  }, [text.title, t])
+  }, [doc, i18n.language])
 
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b">
         <div className="mx-auto flex max-w-3xl items-center gap-2 p-4">
-          <Link to="/" className="flex items-center gap-2 font-semibold">
+          <Link to={to('home')} className="flex items-center gap-2 font-semibold">
             <img src="/favicon.svg" alt="" className="size-7" />
             {t('common.appName')}
           </Link>
@@ -90,7 +88,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
         </section>
 
         <p className="mt-10">
-          <Link to="/" className="text-sm text-primary underline-offset-4 hover:underline">
+          <Link to={to('home')} className="text-sm text-primary underline-offset-4 hover:underline">
             ← {t('legal.home')}
           </Link>
         </p>

@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --config vite.ssr.config.ts && node scripts/prerender.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "api:export": "cd ../backend && .venv/bin/python -m app.api.export_openapi ../frontend/openapi.json",
     "api:types": "openapi-typescript openapi.json -o src/api/schema.d.ts",
-    "api:gen": "npm run api:export && npm run api:types"
+    "api:gen": "npm run api:export && npm run api:types",
+    "build:client": "vite build"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

@@ -35,6 +35,9 @@ describe('translations', () => {
   })
 })
 
+// A page of the panel: its language is the user's (a public page speaks the language of its address, see below).
+const PANEL = '/accounts'
+
 describe('language detection', () => {
   const browser = (languages: string[]) => vi.stubGlobal('navigator', { language: languages[0], languages })
   afterEach(() => {
@@ -44,21 +47,47 @@ describe('language detection', () => {
 
   it('takes the first preferred browser language the site has', () => {
     browser(['de-DE', 'ru-RU', 'en'])
-    expect(detectLanguage()).toBe('ru')
+    expect(detectLanguage(PANEL)).toBe('ru')
     browser(['en-US', 'uk'])
-    expect(detectLanguage()).toBe('en')
+    expect(detectLanguage(PANEL)).toBe('en')
     browser(['uk-UA'])
-    expect(detectLanguage()).toBe('uk')
+    expect(detectLanguage(PANEL)).toBe('uk')
   })
 
   it('falls back to Ukrainian when none of them is supported', () => {
     browser(['de-DE', 'fr'])
-    expect(detectLanguage()).toBe('uk')
+    expect(detectLanguage(PANEL)).toBe('uk')
   })
 
   it('prefers the language the visitor chose on the site', () => {
     browser(['ru-RU'])
     localStorage.setItem('language', 'en')
-    expect(detectLanguage()).toBe('en')
+    expect(detectLanguage(PANEL)).toBe('en')
+  })
+})
+
+describe('language of a public page', () => {
+  const browser = (languages: string[]) => vi.stubGlobal('navigator', { language: languages[0], languages })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('comes from the address only: never from the browser, never from the saved choice', () => {
+    browser(['en-US', 'ru'])
+    localStorage.setItem('language', 'ru')
+    expect(detectLanguage('/')).toBe('uk')
+    expect(detectLanguage('/terms')).toBe('uk')
+    expect(detectLanguage('/login')).toBe('uk')
+    expect(detectLanguage('/ru/')).toBe('ru')
+    expect(detectLanguage('/ru')).toBe('ru')
+    expect(detectLanguage('/en/privacy')).toBe('en')
+    expect(detectLanguage('/en/register')).toBe('en')
+  })
+
+  it('leaves the panel to the user: a prefix that is not a public page does not count', () => {
+    browser(['ru-RU'])
+    expect(detectLanguage('/en/accounts')).toBe('ru')
+    expect(detectLanguage('/accounts/5')).toBe('ru')
   })
 })
