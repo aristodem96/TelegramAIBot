@@ -48,6 +48,9 @@ class PublishOutcome:
     account_dead: bool = False
     spam_check: bool = False  # likely spam block: the worker asks @SpamBot about the account (ADR-019)
     leave_candidate: bool = False  # "write forbidden" N times in a row: the worker may leave the chat (ADR-021)
+    # "auto": Telegram refused. "auto_rights": our own check of the synced rights refused (they may be out of date, so
+    # the leave job reads the rights from Telegram again before leaving).
+    leave_reason: str = "auto"
     spam_flood: bool = False  # the check is caused by a long FloodWait (possible "mute")
 
 
@@ -157,6 +160,26 @@ class Publisher:
         return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=chat_level,
                               leave_candidate=leave_candidate)  # fmt: skip
 
+    def _count_rights_refusal(
+        self, check: ValidationResult, has_media: bool, link: AccountChat, outcome: PublishOutcome
+    ) -> None:
+        """The rights of the last sync say the account cannot write text here: as good as a "write forbidden" answer
+        of Telegram (the pair never gets to Telegram, so it would never be counted, and never left). Only for text
+        posts (a refusal of media alone says nothing about text) and only for a chat the account is in and has not
+        excluded."""
+        codes = {e.code for e in check.errors}
+        if (
+            has_media
+            or "TEXT_FORBIDDEN" not in codes
+            or codes & {"NOT_MEMBER", "EXCLUDED", "ACCOUNT_DEAD", "ACCOUNT_DISCONNECTED"}
+        ):
+            return
+        link.consecutive_errors += 1
+        link.last_error_at = _now()
+        link.write_forbidden_errors = (link.write_forbidden_errors or 0) + 1
+        if link.write_forbidden_errors >= get_settings().auto_leave_threshold:
+            outcome.leave_candidate, outcome.leave_reason = True, "auto_rights"
+
     # ---- campaign options ----
 
     async def _delete_previous(self, client: TelegramClient, peer: TypeInputPeer, pub: Publication) -> None:
@@ -245,6 +268,7 @@ class Publisher:
         if not check.ok:
             outcome = self._from_validation(check)
             outcome.fallback = outcome.status == PublicationStatus.FAILED and outcome.code in PREFLIGHT_FALLBACK_CODES
+            self._count_rights_refusal(check, bool(post.media), link, outcome)
             return await self._finish(pub, outcome)
         gate = await send_gate(self.db, pub.user_id, _now())  # plan: subscription over / sends per day (ADR-026)
         if gate is not None and gate.retry_at is None:

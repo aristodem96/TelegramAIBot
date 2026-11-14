@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
 from telethon.tl.functions.channels import GetFullChannelRequest
-from telethon.tl.types import Channel
+from telethon.tl.types import Channel, InputPeerChannel, InputPeerChat, PeerChannel
 from telethon.tl.types import Chat as TgChat
 
 from app.core.config import get_settings
@@ -122,6 +122,34 @@ async def _channel_info(client: TelegramClient, channel: Channel) -> GroupInfo:
         default_banned_rights=banned_rights_to_dict(discussion.default_banned_rights),
         rights=rights,
     )
+
+
+async def live_rights(client: TelegramClient, chat: Chat, link: AccountChat) -> dict | None:
+    """What the account may do in ONE chat right now, read from Telegram (the same rules as the sync of all chats).
+    None when it cannot be told (no access hash for a supergroup). Errors of Telegram propagate."""
+    real_id, kind = utils.resolve_id(chat.tg_chat_id)
+    if kind is PeerChannel:
+        if link.access_hash is None:
+            return None
+        entity = await client.get_entity(InputPeerChannel(real_id, link.access_hash))
+    else:
+        entity = await client.get_entity(InputPeerChat(real_id))
+    if isinstance(entity, TgChat):
+        return effective_rights(
+            is_creator=bool(entity.creator),
+            admin_rights=entity.admin_rights,
+            default_banned=entity.default_banned_rights,
+        )
+    if isinstance(entity, Channel) and entity.broadcast:
+        return (await _channel_info(client, entity)).rights
+    if isinstance(entity, Channel):
+        return effective_rights(
+            is_creator=bool(entity.creator),
+            admin_rights=entity.admin_rights,
+            default_banned=entity.default_banned_rights,
+            user_banned=entity.banned_rights,
+        )
+    return None
 
 
 async def fetch_groups(client: TelegramClient) -> list[GroupInfo]:

@@ -33,6 +33,7 @@ def _e(code: str, category: ErrorCategory, message: str, hint: str) -> ErrorInfo
 
 
 C = ErrorCategory
+PAID_MESSAGES_KEY = "_PaidMessages"
 CATALOG: dict[str, ErrorInfo] = {
     "FloodWaitError": _e(
         "FLOOD_WAIT",
@@ -69,6 +70,14 @@ CATALOG: dict[str, ErrorInfo] = {
     ),
     "ChatSendGifsForbiddenError": _e(
         "MEDIA_FORBIDDEN", C.CHAT_FORBIDDEN, "GIFs are forbidden in this group", "Remove GIFs from the post"
+    ),
+    # Paid messages (Telegram Stars): Telethon has no class for `ALLOW_PAYMENT_REQUIRED_<stars>`, so `classify` finds
+    # it by the text of the error; this key is only the catalog slot of its code and category.
+    PAID_MESSAGES_KEY: _e(
+        "PAID_MESSAGES",
+        C.CHAT_FORBIDDEN,
+        "Messages in this chat are paid (Telegram Stars)",
+        "Exclude the group or leave it: a free message cannot be sent here",
     ),
     "ChatRestrictedError": _e(
         "CHAT_RESTRICTED", C.CHAT_FORBIDDEN, "The account is restricted in this group", "Exclude the group"
@@ -127,7 +136,16 @@ CATALOG: dict[str, ErrorInfo] = {
 }
 
 
+def is_paid_messages_required(exc: BaseException) -> bool:
+    """The group (or the person) takes Telegram Stars for a message: `403 ALLOW_PAYMENT_REQUIRED_<stars>`."""
+    return isinstance(exc, tg_errors.RPCError) and "ALLOW_PAYMENT_REQUIRED" in (
+        getattr(exc, "message", None) or str(exc)
+    )
+
+
 def classify(exc: BaseException) -> ErrorInfo:
+    if is_paid_messages_required(exc):
+        return CATALOG[PAID_MESSAGES_KEY]
     info = CATALOG.get(type(exc).__name__)
     if info is not None:
         return info

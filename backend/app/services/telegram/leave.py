@@ -1,6 +1,7 @@
 """Leaving groups the account cannot write to (ADR-021): one click / bulk in the panel, or automatically when the
 user turned it on and the account got "write forbidden" errors in the chat N times in a row."""
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -16,6 +17,9 @@ from app.core.config import get_settings
 from app.models import AccountChat, Chat, TgAccount, User
 from app.models.enums import AccountEventType, ChatType
 from app.services.events import account_event, audit
+from app.services.telegram.errors import is_paid_messages_required
+
+log = logging.getLogger(__name__)
 
 # Errors that mean the account will not be able to write to the chat (not temporary, not only media).
 WRITE_FORBIDDEN_ERRORS = {
@@ -35,7 +39,8 @@ _ALREADY_OUT = (
 
 
 def is_write_forbidden(exc: BaseException) -> bool:
-    return type(exc).__name__ in WRITE_FORBIDDEN_ERRORS
+    """The account cannot write to the chat for free: the errors above, or Telegram Stars are asked for a message."""
+    return type(exc).__name__ in WRITE_FORBIDDEN_ERRORS or is_paid_messages_required(exc)
 
 
 def auto_leave_due(link: AccountChat, chat: Chat) -> bool:
@@ -75,9 +80,12 @@ async def leave_chat(
     reason: str,
     actor_user_id: int | None = None,
     auto: bool = False,
+    verify_rights: bool = False,
 ) -> LeaveResult:
     """Leave one chat and record it (link: not a member, excluded from sending; event + audit). With `auto`,
-    only when the owner enabled auto-leave and the chat qualifies. Commits."""
+    only when the owner enabled auto-leave and the chat qualifies. With `verify_rights` (the strikes came from our own
+    check of stored rights, not from Telegram) the rights are read from Telegram first: if the account may write now,
+    it stays and the counters start over. Commits."""
     link = await db.scalar(
         select(AccountChat).where(AccountChat.account_id == account.id, AccountChat.chat_id == chat_id)
     )
@@ -92,6 +100,25 @@ async def leave_chat(
             return LeaveResult("skipped", "AUTO_LEAVE_OFF")
         if not auto_leave_due(link, chat):
             return LeaveResult("skipped", "NOT_DUE")
+    if auto and verify_rights:
+        from app.services.telegram.chats import live_rights  # chats imports a lot: not at the top
+
+        try:
+            rights = await live_rights(client, chat, link)
+        except tg_errors.FloodWaitError:
+            raise
+        except _ALREADY_OUT:
+            rights = {"send_text": False}  # it is out already: leaving is only a record
+        except Exception as exc:  # noqa: BLE001 - not verified = not left; the next strike tries again
+            log.info("Rights of chat %s not verified for account %s: %s", chat_id, account.id, exc)
+            return LeaveResult("skipped", "NOT_VERIFIED")
+        if rights is None:
+            return LeaveResult("skipped", "NOT_VERIFIED")
+        link.rights = rights
+        if rights.get("send_text"):  # the stored rights were out of date
+            link.write_forbidden_errors = link.consecutive_errors = 0
+            await db.commit()
+            return LeaveResult("skipped", "RIGHTS_OK")
     left = await leave(client, chat, link)
     mark_left(db, account, chat, link, reason=reason, actor_user_id=actor_user_id, auto=auto)
     await db.commit()

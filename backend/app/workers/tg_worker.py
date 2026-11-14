@@ -195,7 +195,7 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         if outcome.account_dead:
             await pool.forget(account.id)
         if outcome.leave_candidate:  # the job checks the owner's auto-leave setting
-            await ctx["redis"].enqueue_job("leave_chat", account.id, pub.chat_id, "auto",
+            await ctx["redis"].enqueue_job("leave_chat", account.id, pub.chat_id, outcome.leave_reason,
                                            _job_id=f"leave:{account.id}:{pub.chat_id}")  # fmt: skip
         if outcome.spam_check:
             trigger = "publish" + (FLOOD_SUFFIX if outcome.spam_flood else "")
@@ -736,11 +736,14 @@ async def leave_chat(ctx: dict[str, Any], account_id: int, chat_id: int, reason:
             return "noop"
         try:
             async with pool.client(account) as client:
-                result = await leave_chats_service(db, client, account, chat_id, reason=reason,
-                                                   actor_user_id=None if reason == "auto" else account.user_id,
-                                                   auto=reason == "auto")  # fmt: skip
+                auto = reason in ("auto", "auto_rights")  # "auto_rights": our own check of the stored rights said no
+                result = await leave_chats_service(db, client, account, chat_id, reason="auto" if auto else reason,
+                                                   actor_user_id=None if auto else account.user_id, auto=auto,
+                                                   verify_rights=reason == "auto_rights")  # fmt: skip
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:  # leaving waits as long as Telegram asks instead of being dropped
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
         return f"{result.status} {result.reason or ''}".strip()
 
 

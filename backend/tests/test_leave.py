@@ -6,6 +6,7 @@ from telethon.tl.functions.messages import DeleteChatUserRequest
 from app.models import AccountChat, AccountEvent, AuditLog, Chat, TgAccount, User
 from app.models.enums import AccountEventType, AccountStatus, ChatType
 from app.services.posting.exclusions import exclusion_suggestions
+from app.services.telegram.errors import ErrorCategory
 from app.services.telegram.leave import auto_leave_due, is_write_forbidden, leave_chat
 from tests.test_publisher import classify, make
 
@@ -110,3 +111,143 @@ async def test_suggestions_show_write_forbidden(db) -> None:
     user, *_ = await seed(db)
     (suggestion,) = await exclusion_suggestions(db, user.id)
     assert suggestion.write_forbidden_errors == 2
+
+
+def test_a_chat_that_takes_stars_for_a_message_is_a_chat_we_cannot_write_to() -> None:
+    """The owner's log: `403 ALLOW_PAYMENT_REQUIRED_1` (paid messages) came out as "TG_FORBIDDEN, contact support"."""
+    exc = tg_errors.RPCError(request=None, message="ALLOW_PAYMENT_REQUIRED_1", code=403)
+    info = classify(exc)
+    assert (info.code, info.category) == ("PAID_MESSAGES", ErrorCategory.CHAT_FORBIDDEN)
+    assert is_write_forbidden(exc)
+    assert (
+        classify(tg_errors.RPCError(request=None, message="SOMETHING_NEW", code=403)).code == "TG_RPC"
+    )  # others stay unknown
+
+    publisher, pub, account, link = make()
+    first = publisher._apply_error(exc, info, pub, account, link)
+    assert link.write_forbidden_errors == 1 and not first.leave_candidate
+    second = publisher._apply_error(exc, info, pub, account, link)
+    assert (
+        second.leave_candidate and second.code == "PAID_MESSAGES"
+    )  # two in a row: the account leaves, if the owner allowed it
+
+
+# ---- strikes from our own check of the stored rights, verified before leaving ----
+
+
+_n = iter(range(1, 1000))
+
+
+async def seed_rights(db, rights, *, auto_leave=True, media=False, **link_fields):
+    from datetime import UTC, datetime
+
+    from app.models import Post, Publication
+    from app.models.enums import PublicationStatus
+
+    n = next(_n)
+    user = User(email=f"r{n}@x.io", auto_leave_forbidden_chats=auto_leave)
+    db.add(user)
+    await db.flush()
+    account = TgAccount(user_id=user.id, tg_user_id=100 + n, session_enc="x", status=AccountStatus.ACTIVE)
+    chat = Chat(tg_chat_id=-1001234567890 - n, type=ChatType.SUPERGROUP, title="SG")
+    post = Post(user_id=user.id, text="hi", media=[{"type": "photo", "media_id": 1}] if media else None)
+    db.add_all([account, chat, post])
+    await db.flush()
+    link = AccountChat(
+        account_id=account.id, chat_id=chat.id, access_hash=7, is_member=True, rights=rights, **link_fields
+    )
+    db.add(link)
+    await db.commit()
+
+    async def attempt():
+        pub = Publication(user_id=user.id, account_id=account.id, chat_id=chat.id, post_id=post.id,
+                          scheduled_at=datetime.now(UTC), status=PublicationStatus.PENDING)  # fmt: skip
+        db.add(pub)
+        await db.commit()
+        from app.services.telegram.publisher import Publisher
+
+        return await Publisher(db).publish(pub.id)
+
+    return user, account, chat, link, attempt
+
+
+async def test_a_chat_where_the_stored_rights_forbid_text_counts_and_is_left_after_two(db):
+    """Such a pair never reaches Telegram, so it was never counted and never left (found by looking at the code)."""
+    _, _, _, link, attempt = await seed_rights(db, {"send_text": False})
+    first = await attempt()
+    await db.refresh(link)
+    assert first.code == "TEXT_FORBIDDEN" and not first.leave_candidate
+    assert (link.write_forbidden_errors, link.consecutive_errors) == (1, 1)
+    second = await attempt()
+    assert second.leave_candidate and second.leave_reason == "auto_rights"  # the leave job reads the rights again first
+
+
+async def test_what_is_not_a_refusal_of_text_is_not_counted(db):
+    _, _, _, media_link, media_attempt = await seed_rights(db, {"send_text": False}, media=True)
+    await media_attempt()
+    await db.refresh(media_link)
+    assert media_link.write_forbidden_errors == 0  # a post with media refused for its media says nothing about text
+    _, _, _, excluded, excluded_attempt = await seed_rights(db, {"send_text": False}, is_excluded=True)
+    await excluded_attempt()
+    await db.refresh(excluded)
+    assert excluded.write_forbidden_errors == 0  # already out of rotation
+
+
+class LiveTg(FakeTg):
+    """The account's view of one chat: `get_entity` answers like Telegram, with the rights of this moment."""
+
+    def __init__(self, entity=None, error=None, leave_error=None):
+        super().__init__(leave_error)
+        self.entity, self.get_error = entity, error
+
+    async def get_entity(self, peer):
+        if self.get_error:
+            raise self.get_error
+        return self.entity
+
+
+def supergroup(*, text_banned):
+    from telethon.tl.types import Channel, ChatBannedRights, ChatPhotoEmpty
+
+    return Channel(
+        id=1234567890, title="SG", photo=ChatPhotoEmpty(), date=None, megagroup=True, access_hash=7,
+        default_banned_rights=ChatBannedRights(until_date=None, send_messages=text_banned),
+    )  # fmt: skip
+
+
+async def test_before_it_leaves_for_stored_rights_the_account_asks_telegram_and_stays_if_it_may_write_now(db):
+    _, account, chat, link, _ = await seed_rights(
+        db, {"send_text": False}, write_forbidden_errors=2, consecutive_errors=2
+    )
+    tg = LiveTg(supergroup(text_banned=False))
+    result = await leave_chat(db, tg, account, chat.id, reason="auto", auto=True, verify_rights=True)
+    await db.refresh(link)
+    assert (result.status, result.reason) == ("skipped", "RIGHTS_OK")
+    assert link.is_member and not link.is_excluded and link.rights["send_text"] is True  # the stored rights were old
+    assert (link.write_forbidden_errors, link.consecutive_errors) == (0, 0) and tg.requests == []  # nothing was left
+
+
+async def test_it_leaves_when_telegram_confirms_that_text_is_forbidden(db):
+    _, account, chat, link, _ = await seed_rights(db, {"send_text": False}, write_forbidden_errors=2)
+    tg = LiveTg(supergroup(text_banned=True))
+    result = await leave_chat(db, tg, account, chat.id, reason="auto", auto=True, verify_rights=True)
+    await db.refresh(link)
+    assert result.status == "left" and not link.is_member and link.excluded_reason == "left: auto"
+    assert isinstance(tg.requests[0], LeaveChannelRequest)
+
+
+async def test_it_does_not_leave_what_it_could_not_verify(db):
+    _, account, chat, link, _ = await seed_rights(db, {"send_text": False}, write_forbidden_errors=2)
+    tg = LiveTg(error=ConnectionError("network"))
+    result = await leave_chat(db, tg, account, chat.id, reason="auto", auto=True, verify_rights=True)
+    await db.refresh(link)
+    assert (result.status, result.reason) == ("skipped", "NOT_VERIFIED") and link.is_member and tg.requests == []
+
+
+async def test_a_refusal_of_telegram_itself_needs_no_second_look(db):
+    """`ChatWriteForbidden` and the paid messages come FROM Telegram: no rights are read again (paid messages would
+    show "may write" and the account would never leave)."""
+    _, account, chat, link, _ = await seed_rights(db, {"send_text": True}, write_forbidden_errors=2)
+    tg = LiveTg(supergroup(text_banned=False))
+    result = await leave_chat(db, tg, account, chat.id, reason="auto", auto=True)  # no verify_rights
+    assert result.status == "left"
