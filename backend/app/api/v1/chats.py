@@ -1,3 +1,4 @@
+import random
 import time
 from collections import defaultdict
 from typing import Annotated
@@ -37,7 +38,9 @@ from app.services.telegram.rights import can_send_text
 router = APIRouter(prefix="/chats", tags=["chats"])
 
 FOLDER_DELETE_MARGIN_SECONDS = 20  # a regular folder is deleted after its groups were left
-LEAVE_STAGGER_SECONDS = 8  # between two groups left by one account: leaving in a burst invites FloodWait
+LEAVE_PAUSE = (30, 70)  # seconds between two groups left by one account, random so the pace is not mechanical:
+# leaving many groups in a burst invites FloodWait and looks like abuse to Telegram (owner 2026-11-14)
+LARGE_FOLDER = 5  # a shared folder with more groups than this is not left in one request but group by group
 
 
 def _can_write(chat: Chat, link: AccountChat) -> bool | None:
@@ -398,7 +401,7 @@ async def leave_folders(
     known = {f.id: (f, a) for f, a in rows}
     result = FolderLeaveResult(done=[], skipped=[])
     minute = int(time.time() // 60)
-    position: dict[int, int] = defaultdict(int)  # per account: groups left one after another
+    waited: dict[int, float] = defaultdict(float)  # per account: seconds until its next group may be left
     for folder_id in folder_ids:
         entry = known.get(folder_id)
         if entry is None:
@@ -408,15 +411,21 @@ async def leave_folders(
         if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
             result.skipped.append(FolderLeaveSkipped(folder_id=folder_id, code="ACCOUNT_NOT_ACTIVE"))
             continue
-        if body.leave_chats and not folder.is_chatlist:
-            # A regular folder has no "leave with groups" request: the groups go one by one, then the folder is deleted.
-            members = await db.scalars(
-                select(AccountChat.chat_id).where(
-                    AccountChat.account_id == account.id,
-                    AccountChat.is_member.is_(True),
-                    AccountChat.chat_id.in_(folder.chat_ids or []),
+        members: list[int] = []
+        if body.leave_chats:
+            members = list(
+                await db.scalars(
+                    select(AccountChat.chat_id).where(
+                        AccountChat.account_id == account.id,
+                        AccountChat.is_member.is_(True),
+                        AccountChat.chat_id.in_(folder.chat_ids or []),
+                    )
                 )
             )
+        # A regular folder has no "leave with groups" request, and a big shared one would leave everything in one
+        # burst: the groups go one by one with pauses, then the folder is removed.
+        one_by_one = bool(members) and (not folder.is_chatlist or len(members) > LARGE_FOLDER)
+        if one_by_one:
             for chat_id in members:
                 await queue.enqueue(
                     "leave_chat",
@@ -424,17 +433,15 @@ async def leave_folders(
                     chat_id,
                     "folder",
                     job_id=f"leave:{account.id}:{chat_id}:folder:{minute}",
-                    defer_by=position[account.id] * LEAVE_STAGGER_SECONDS or None,
+                    defer_by=waited[account.id] or None,
                 )
-                position[account.id] += 1
-        delay = (
-            position[account.id] * LEAVE_STAGGER_SECONDS + FOLDER_DELETE_MARGIN_SECONDS if not folder.is_chatlist else 0
-        )
+                waited[account.id] += random.uniform(*LEAVE_PAUSE)
+        delay = waited[account.id] + FOLDER_DELETE_MARGIN_SECONDS if one_by_one else 0
         await queue.enqueue(
             "leave_folder",
             account.id,
             folder.id,
-            body.leave_chats,
+            body.leave_chats and not (one_by_one and folder.is_chatlist),  # the groups are gone already
             job_id=f"leave_folder:{folder.id}:{minute}",
             defer_by=delay or None,
         )
@@ -476,7 +483,7 @@ async def run_chat_action(
 
     if body.action == "leave":
         minute = int(time.time() // 60)
-        position: dict[int, int] = defaultdict(int)
+        waited = defaultdict(float)
         for account_id, chat_id in valid:
             await queue.enqueue(
                 "leave_chat",
@@ -484,9 +491,9 @@ async def run_chat_action(
                 chat_id,
                 "manual",
                 job_id=f"leave:{account_id}:{chat_id}:manual:{minute}",
-                defer_by=position[account_id] * LEAVE_STAGGER_SECONDS or None,
+                defer_by=waited[account_id] or None,
             )
-            position[account_id] += 1
+            waited[account_id] += random.uniform(*LEAVE_PAUSE)
     elif body.action == "exclude":
         await exclude_chats(db, user.id, valid, body.reason.strip() if body.reason and body.reason.strip() else None)
         await db.commit()

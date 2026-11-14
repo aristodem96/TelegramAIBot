@@ -327,3 +327,18 @@ async def test_checking_and_removing_a_backup(api) -> None:
     assert w.backed.backup_session_enc is None and w.backed.backup_auth_hash is None
     assert w.pool.jobs[-1][:2] == ("backup_session_drop", (w.backed.id, 42))  # ended in Telegram too, by its hash
     assert AccountEventType.BACKUP_REMOVED.value in await events(w.db, w.backed.id)
+
+
+async def test_a_dead_account_can_take_its_backup_at_once_by_the_owners_request(api) -> None:
+    w = api
+    w.backed.status = AccountStatus.DEAD  # the main session died; the automatic step may not have run yet
+    await w.db.commit()
+    r = await act(w, "backup_failover", [w.backed.id, w.plain.id, w.dead.id])
+    skipped = {s["id"]: s["code"] for s in r.json()["skipped"]}
+    assert r.json()["done"] == [w.backed.id]
+    assert skipped == {w.plain.id: "NO_BACKUP", w.dead.id: "NO_BACKUP"}  # nothing to switch to
+    assert w.pool.jobs[-1][:2] == ("session_failover", (w.backed.id,))
+    w.backed.status = AccountStatus.ACTIVE  # a working account has no need of its backup
+    await w.db.commit()
+    again = await act(w, "backup_failover", [w.backed.id])
+    assert again.json()["skipped"] == [{"id": w.backed.id, "code": "ACCOUNT_NOT_DEAD"}]

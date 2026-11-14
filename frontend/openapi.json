@@ -8507,6 +8507,160 @@
         ]
       }
     },
+    "/api/v1/accounts/photos/clear": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Clear Photos",
+        "description": "Delete all profile photos of the accounts (one account after another, with pauses).",
+        "operationId": "clear_photos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosClearRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/accounts/privacy": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Set Privacy",
+        "description": "Hide the phone number and/or forbid calls (`false` puts Telegram's defaults back). With neither given, the\ncurrent state is read from Telegram. Watch `phone_hidden` / `calls_blocked` of the account.",
+        "operationId": "set_privacy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/accounts/actions": {
       "post": {
         "tags": [
@@ -22463,6 +22617,40 @@
             ],
             "title": "Backup Error"
           },
+          "phone_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Hidden"
+          },
+          "calls_blocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Blocked"
+          },
+          "privacy_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Checked At"
+          },
           "send_interval_seconds": {
             "anyOf": [
               {
@@ -22665,6 +22853,8 @@
           "backup_lost",
           "backup_removed",
           "session_failover",
+          "photos_cleared",
+          "privacy_changed",
           "error"
         ],
         "title": "AccountEventType"
@@ -23106,6 +23296,40 @@
               }
             ],
             "title": "Backup Error"
+          },
+          "phone_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Hidden"
+          },
+          "calls_blocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Blocked"
+          },
+          "privacy_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Checked At"
           },
           "send_interval_seconds": {
             "anyOf": [
@@ -23600,7 +23824,8 @@
               "delete",
               "backup_create",
               "backup_check",
-              "backup_remove"
+              "backup_remove",
+              "backup_failover"
             ],
             "title": "Action"
           },
@@ -36806,6 +37031,24 @@
         "title": "PersonaUpdate",
         "description": "Only the sent fields change."
       },
+      "PhotosClearRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PhotosClearRequest"
+      },
       "PlanOut": {
         "properties": {
           "code": {
@@ -38025,6 +38268,49 @@
           "links"
         ],
         "title": "PreviewRequest"
+      },
+      "PrivacyRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "hide_phone": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hide Phone",
+            "description": "true = nobody sees the phone number and finds by it"
+          },
+          "block_calls": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Calls",
+            "description": "true = nobody may call the account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PrivacyRequest",
+        "description": "Set what others may see and do: only the given fields are changed; none given = just read the current state."
       },
       "ProblemOut": {
         "properties": {

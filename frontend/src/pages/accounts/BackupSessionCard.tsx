@@ -16,6 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Link } from 'react-router-dom'
+
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { useAction, type ActionKind } from './queries'
@@ -100,6 +102,14 @@ export function BackupSessionCard({ account }: { account: AccountDetail }) {
           </dl>
         )}
         {state === 'dead' && <Alert variant="info">{t('account.backup.deadHint')}</Alert>}
+        {state === 'none' && account.status === 'dead' && (
+          <Alert variant="info">
+            {t('account.backup.lostHint')}{' '}
+            <Link to="/accounts" className="underline">
+              {t('account.backup.reconnect')}
+            </Link>
+          </Alert>
+        )}
         {state === 'unconfirmed' && <p className="text-xs text-muted-foreground">{t('account.backup.unconfirmedHint')}</p>}
         {!has && account.backup_error === 'MAIN_TOO_YOUNG' && <Alert variant="info">{t('account.backup.tooYoung')}</Alert>}
         {!has && account.backup_error && account.backup_error !== 'MAIN_TOO_YOUNG' && (
@@ -115,6 +125,14 @@ export function BackupSessionCard({ account }: { account: AccountDetail }) {
           </p>
         )}
         {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
+        {state === 'dead' && (
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={action.isPending} onClick={() => run('backup_failover')}>
+              {action.isPending && <Loader2 className="animate-spin" />}
+              {t('account.backup.failover')}
+            </Button>
+          </div>
+        )}
         {usable && (
           <div className="flex flex-wrap gap-2">
             {!has ? (

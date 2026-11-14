@@ -244,3 +244,26 @@ async def test_unexplained_bad_requests_defer_items_for_spam_check(db, monkeypat
     assert second.result == "deferred" and second.spam_check
     assert a1.status == AccountStatus.PAUSED and a1.last_error == "SPAM_SUSPECTED"
     assert items[1].status == JoinItemStatus.PENDING and items[1].scheduled_at == a1.paused_until
+
+
+async def test_a_job_that_waited_for_the_account_sees_the_pause_the_jobs_ahead_of_it_set(db) -> None:
+    """The bug of 2026-11-14: several FloodWait events a minute although the account was paused. The job read the
+    account before it waited for it; the job ahead set the pause in the database, but this one kept its old copy."""
+    user, (a1,) = await seed(db, accounts=1)
+    task = await create_join_task(db, user.id, [a1.id], ["@coffee", "@tea_chat"], interval_seconds=60, now=NOW)
+    await db.commit()
+    second = sorted(task.items, key=lambda i: i.scheduled_at)[1]
+    assert a1.status != AccountStatus.PAUSED and a1.last_join_at is None  # what the waiting job loaded earlier
+    from sqlalchemy import update
+
+    # the job ahead of it, in another session: joined at NOW and then met a FloodWait
+    await db.execute(
+        update(TgAccount)
+        .where(TgAccount.id == a1.id)
+        .values(status=AccountStatus.PAUSED, paused_until=NOW + timedelta(seconds=300), last_join_at=NOW)
+    )
+    client = FakeClient({JoinChannelRequest: tl.Updates([], [], [], NOW, 0)}, {"tea_chat": channel(2, "Tea")})
+    run = await run_join_item(db, second.id, client, now=NOW + timedelta(seconds=70))
+    assert run.result == "deferred"  # the pause holds: no request to Telegram, no new FloodWait
+    assert client.requests == []  # nothing was asked of Telegram
+    assert second.scheduled_at == NOW + timedelta(seconds=300)

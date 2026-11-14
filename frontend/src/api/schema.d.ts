@@ -1649,6 +1649,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/photos/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Photos
+         * @description Delete all profile photos of the accounts (one account after another, with pauses).
+         */
+        post: operations["clear_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Privacy
+         * @description Hide the phone number and/or forbid calls (`false` puts Telegram's defaults back). With neither given, the
+         *     current state is read from Telegram. Watch `phone_hidden` / `calls_blocked` of the account.
+         */
+        post: operations["set_privacy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/actions": {
         parameters: {
             query?: never;
@@ -4119,6 +4160,12 @@ export interface components {
             backup_checked_at?: string | null;
             /** Backup Error */
             backup_error?: string | null;
+            /** Phone Hidden */
+            phone_hidden?: boolean | null;
+            /** Calls Blocked */
+            calls_blocked?: boolean | null;
+            /** Privacy Checked At */
+            privacy_checked_at?: string | null;
             /** Send Interval Seconds */
             send_interval_seconds: number | null;
             /** Max Messages Per Hour */
@@ -4154,7 +4201,7 @@ export interface components {
          * AccountEventType
          * @enum {string}
          */
-        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "error";
+        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "photos_cleared" | "privacy_changed" | "error";
         /**
          * AccountLimits
          * @description Per-account limits of sending, interaction and auto-replies (owner decisions 2026-11-10, 2026-11-11); null =
@@ -4263,6 +4310,12 @@ export interface components {
             backup_checked_at?: string | null;
             /** Backup Error */
             backup_error?: string | null;
+            /** Phone Hidden */
+            phone_hidden?: boolean | null;
+            /** Calls Blocked */
+            calls_blocked?: boolean | null;
+            /** Privacy Checked At */
+            privacy_checked_at?: string | null;
             /** Send Interval Seconds */
             send_interval_seconds: number | null;
             /** Max Messages Per Hour */
@@ -4384,7 +4437,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "sync" | "spamcheck" | "refresh" | "deactivate" | "reactivate" | "resume" | "delete" | "backup_create" | "backup_check" | "backup_remove";
+            action: "sync" | "spamcheck" | "refresh" | "deactivate" | "reactivate" | "resume" | "delete" | "backup_create" | "backup_check" | "backup_remove" | "backup_failover";
             /**
              * Log Out
              * @description delete only: also end the Telegram session (a few accounts)
@@ -8526,6 +8579,11 @@ export interface components {
             /** Quirks */
             quirks?: string | null;
         };
+        /** PhotosClearRequest */
+        PhotosClearRequest: {
+            /** Ids */
+            ids: number[];
+        };
         /**
          * PlanOut
          * @description A tariff; `None` in a limit means unlimited.
@@ -8914,6 +8972,24 @@ export interface components {
              * @description @name, t.me/…, t.me/+…, t.me/addlist/…
              */
             links: string[];
+        };
+        /**
+         * PrivacyRequest
+         * @description Set what others may see and do: only the given fields are changed; none given = just read the current state.
+         */
+        PrivacyRequest: {
+            /** Ids */
+            ids: number[];
+            /**
+             * Hide Phone
+             * @description true = nobody sees the phone number and finds by it
+             */
+            hide_phone?: boolean | null;
+            /**
+             * Block Calls
+             * @description true = nobody may call the account
+             */
+            block_calls?: boolean | null;
         };
         /**
          * ProblemOut
@@ -15966,6 +16042,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotosClearRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_privacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResult"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

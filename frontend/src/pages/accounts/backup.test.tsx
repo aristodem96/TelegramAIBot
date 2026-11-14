@@ -67,6 +67,24 @@ describe('backup session card', () => {
   })
 })
 
+describe('a dead account', () => {
+  it('can take its backup session by a button, not only at the next automatic look', async () => {
+    const calls = mockApi({ 'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [] }) })
+    renderApp(<BackupSessionCard account={detail({ has_backup_session: true, status: 'dead' })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with the backup session' }))
+    expect(await screen.findByText(/Trying to sign in with the backup session/)).toBeTruthy()
+    expect(await calls[0].json()).toEqual({ action: 'backup_failover', ids: [1], log_out: false, replace: false })
+  })
+
+  it('says there is nothing to switch to when the backup was lost too, and how to get the account back', () => {
+    renderApp(<BackupSessionCard account={detail({ has_backup_session: false, status: 'dead', backup_error: 'AuthKeyUnregisteredError' })} />)
+    expect(screen.getByText(/There is no backup session any more/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Connect the account again/ }).getAttribute('href')).toBe('/accounts')
+    expect(screen.getByText(/Telegram ended the backup session/)).toBeTruthy() // the reason from the log
+    expect(screen.queryByRole('button', { name: 'Sign in with the backup session' })).toBeNull()
+  })
+})
+
 describe('accounts list', () => {
   it('marks accounts that have a backup and creates backups for the selected', async () => {
     const calls = mockApi({

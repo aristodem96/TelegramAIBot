@@ -2,7 +2,7 @@ import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import ValidationError
@@ -32,6 +32,8 @@ from app.schemas.accounts import (
     LoginComplete,
     LoginStart,
     LoginStarted,
+    PhotosClearRequest,
+    PrivacyRequest,
     ProxyIn,
     ProxyOut,
 )
@@ -326,6 +328,49 @@ async def set_limits(body: LimitsUpdate, user: CurrentUser, db: Db) -> list[Acco
     return await _outs(db, list(accounts.values()))
 
 
+@router.post("/photos/clear")
+async def clear_photos(
+    body: PhotosClearRequest, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> ActionResult:
+    """Delete all profile photos of the accounts (one account after another, with pauses)."""
+    return await _profile_step(db, user, body.ids, queue, "account_photos_clear")
+
+
+@router.post("/privacy")
+async def set_privacy(
+    body: PrivacyRequest, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> ActionResult:
+    """Hide the phone number and/or forbid calls (`false` puts Telegram's defaults back). With neither given, the
+    current state is read from Telegram. Watch `phone_hidden` / `calls_blocked` of the account."""
+    return await _profile_step(db, user, body.ids, queue, "account_privacy", body.hide_phone, body.block_calls)
+
+
+PROFILE_STEP_STAGGER_SECONDS = 15  # between two accounts: the same change on many accounts at once looks automated
+
+
+async def _profile_step(db: Db, user: Any, ids: list[int], queue: Queue, job: str, *args: Any) -> ActionResult:
+    ids = list(dict.fromkeys(ids))
+    accounts = await _owned_accounts(db, user, ids)
+    result = ActionResult(done=[], skipped=[])
+    minute = int(time.time() // 60)
+    for account_id in ids:
+        account = accounts.get(account_id)
+        if account is None:
+            result.skipped.append(ActionSkipped(id=account_id, code="NOT_FOUND"))
+        elif account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
+        else:
+            await queue.enqueue(
+                job,
+                account_id,
+                *args,
+                job_id=f"{job}:{account_id}:{minute}",
+                defer_by=len(result.done) * PROFILE_STEP_STAGGER_SECONDS or None,
+            )
+            result.done.append(account_id)
+    return result
+
+
 @router.post("/actions")
 async def run_action(
     body: ActionRequest, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
@@ -365,6 +410,14 @@ async def run_action(
                     await queue.enqueue("account_refresh", account_id, job_id=f"account_refresh:{account_id}:{minute}")
                 case "resume":
                     await acc.resume_account(db, account, user.id)
+                case "backup_failover":  # a dead account takes its backup session now, not at the next look
+                    if not account.backup_session_enc:
+                        result.skipped.append(ActionSkipped(id=account_id, code="NO_BACKUP"))
+                        continue
+                    if account.status != AccountStatus.DEAD:
+                        result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_DEAD"))
+                        continue
+                    await queue.enqueue("session_failover", account_id, job_id=f"failover:{account_id}:manual:{minute}")
                 case "backup_create" | "backup_check" | "backup_remove" if not usable:
                     result.skipped.append(ActionSkipped(id=account_id, code="ACCOUNT_NOT_ACTIVE"))
                     continue

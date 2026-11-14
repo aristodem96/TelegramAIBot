@@ -41,6 +41,11 @@ class AccountOut(ApiModel):
     backup_checked_at: datetime | None = None
     backup_error: str | None = None  # why the last attempt failed, or why the backup was lost
 
+    # Privacy as last read from Telegram; null = not read yet.
+    phone_hidden: bool | None = None  # nobody sees the phone number
+    calls_blocked: bool | None = None  # nobody may call
+    privacy_checked_at: datetime | None = None
+
     # Own sending pace / limits; null = defaults, 0 = no limit.
     send_interval_seconds: int | None
     max_messages_per_hour: int | None
@@ -117,6 +122,7 @@ AccountAction = Literal[
     "backup_create",
     "backup_check",
     "backup_remove",
+    "backup_failover",
 ]
 
 
@@ -130,6 +136,18 @@ class ActionRequest(BaseModel):
 class ActionSkipped(BaseModel):
     id: int
     code: str  # NOT_FOUND / ACCOUNT_NOT_ACTIVE / ACCOUNT_DEAD / NOT_DISCONNECTED / DISABLED_BY_ADMIN / NOT_PAUSED / ...
+
+
+class PrivacyRequest(BaseModel):
+    """Set what others may see and do: only the given fields are changed; none given = just read the current state."""
+
+    ids: list[int] = Field(min_length=1, max_length=500)
+    hide_phone: bool | None = Field(default=None, description="true = nobody sees the phone number and finds by it")
+    block_calls: bool | None = Field(default=None, description="true = nobody may call the account")
+
+
+class PhotosClearRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
 
 
 class ActionResult(BaseModel):

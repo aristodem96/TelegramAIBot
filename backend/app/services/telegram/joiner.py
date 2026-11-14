@@ -380,11 +380,13 @@ async def _stop_account_items(db: AsyncSession, item: JoinItem, info: JoinErrorI
 async def run_join_item(db: AsyncSession, item_id: int, client: TelegramClient, now: datetime | None = None) -> ItemRun:
     """Execute one join item with the account's connected client. Commits."""
     now = now or _now()
-    item = await db.get(JoinItem, item_id)
+    # Read the state as it is NOW. The job loaded the rows before it waited for the account, and the jobs ahead of it
+    # may have changed them since (a FloodWait pause, the time of the last join): a stale copy joins again at once.
+    item = await db.get(JoinItem, item_id, populate_existing=True)
     if item is None or item.status != JoinItemStatus.PENDING:
         return ItemRun("noop")
     task = await db.get(JoinTask, item.task_id)
-    account = await db.get(TgAccount, item.account_id)
+    account = await db.get(TgAccount, item.account_id, populate_existing=True)
     assert task is not None and account is not None
 
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):

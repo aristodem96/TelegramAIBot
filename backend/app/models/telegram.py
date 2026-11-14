@@ -57,6 +57,10 @@ class TgAccount(TimestampMixin, Base):
     backup_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     backup_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     backup_error: Mapped[str | None] = mapped_column(String(64))  # why the last attempt failed / the backup was lost
+    # Privacy as last read from Telegram (None = not read yet): who may see the phone number, who may call.
+    phone_hidden: Mapped[bool | None] = mapped_column(Boolean)
+    calls_blocked: Mapped[bool | None] = mapped_column(Boolean)
+    privacy_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Client identity sent on connect: {device_model, system_version, app_version, lang_code, system_lang_code}.
     # Taken from the session's .json when imported with it; NULL -> Telethon defaults.
     device: Mapped[dict[str, Any] | None] = mapped_column(JSON)

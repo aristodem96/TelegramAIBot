@@ -90,6 +90,8 @@ class AccountEventType(StrEnum):
     BACKUP_LOST = "backup_lost"  # the backup session is gone (ended in Telegram, dead): {reason}
     BACKUP_REMOVED = "backup_removed"  # the user removed the backup session
     SESSION_FAILOVER = "session_failover"  # the main session died, the backup took over: {reason}
+    PHOTOS_CLEARED = "photos_cleared"  # the profile photos were deleted: {count}
+    PRIVACY_CHANGED = "privacy_changed"  # phone number hidden / calls forbidden changed: {phone_hidden, calls_blocked}
     ERROR = "error"
 
 

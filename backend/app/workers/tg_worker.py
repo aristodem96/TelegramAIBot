@@ -15,6 +15,7 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
   queues the ones whose time has come.
 - premium_quote / premium_pay / premium_check(order_id): buying Premium for an account by card through @PremiumBot
   (ADR-045); the card token comes from the browser through Redis, the card itself never reaches the worker.
+- account_photos_clear / account_privacy(account_id, …): delete the profile photos, hide the phone number, forbid calls.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
@@ -98,8 +99,8 @@ from app.services.posting.planner import due_campaigns, fallback_publication, pl
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
+from app.services.telegram import account_privacy, chat_activity, premium_buy, profiles
 from app.services.telegram import backup_session as backup
-from app.services.telegram import chat_activity, premium_buy, profiles
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
 from app.services.telegram.access import AccessError, run_access
@@ -900,6 +901,51 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
         return f"done {len(built.folders)}"
 
 
+async def _profile_job(ctx: dict[str, Any], account_id: int, work: Any) -> str:
+    """One Telegram step on an account's profile: busy accounts wait, a FloodWait waits it out, the rest is a result."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        try:
+            async with pool.client(account, urgent=True) as client:
+                return await work(db, client, account)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except DEAD_SESSION_ERRORS as exc:
+            return f"failed {type(exc).__name__}"
+        except Exception as exc:  # noqa: BLE001 - recorded in the log, the panel shows the old state
+            log.exception("Profile step of account %s failed", account_id)
+            return f"failed {type(exc).__name__}"
+
+
+async def account_photos_clear(ctx: dict[str, Any], account_id: int) -> str:
+    """Delete all profile photos of the account."""
+
+    async def work(db: Any, client: Any, account: TgAccount) -> str:
+        count = await account_privacy.clear_photos(client)
+        account_event(db, account.id, AccountEventType.PHOTOS_CLEARED, count=count)
+        await db.commit()
+        return f"cleared {count}"
+
+    return await _profile_job(ctx, account_id, work)
+
+
+async def account_privacy_job(
+    ctx: dict[str, Any], account_id: int, hide_phone: bool | None = None, block_calls: bool | None = None
+) -> str:
+    """Hide the phone number / forbid calls (or put them back), then remember what Telegram really has."""
+
+    async def work(db: Any, client: Any, account: TgAccount) -> str:
+        hidden, blocked = await account_privacy.run(db, client, account, hide_phone=hide_phone, block_calls=block_calls)
+        return f"phone_hidden={hidden} calls_blocked={blocked}"
+
+    return await _profile_job(ctx, account_id, work)
+
+
 async def backup_session_create(ctx: dict[str, Any], account_id: int, replace: bool = False) -> str:
     """Make the backup session of a working account from its main session (ADR-043)."""
     pool: ClientPool = ctx["pool"]
@@ -1341,6 +1387,8 @@ class WorkerSettings:
     functions = [
         publish,
         direct_send,
+        account_photos_clear,
+        func(account_privacy_job, name="account_privacy"),
         premium_quote,
         premium_pay,
         premium_check,

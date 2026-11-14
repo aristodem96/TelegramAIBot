@@ -314,7 +314,8 @@
     "TOO_MANY_ACCOUNTS": "Up to {{max}} accounts at a time.",
     "FOLDER_FULL": "The folder is full: there is no room left.",
     "FOLDER_NOT_ENOUGH_SPACE": "The folder has room for {{free}} more, but {{chosen}} new groups are chosen. Choose fewer groups or another folder.",
-    "FOLDER_NOT_FOUND": "The folder was not found among the first account's folders."
+    "FOLDER_NOT_FOUND": "The folder was not found among the first account's folders.",
+    "ACCOUNT_NOT_DEAD": "The account works: no need to switch to the backup."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -515,11 +516,40 @@
       "started": {
         "backup_create": "Creating the backup session: it takes a few seconds.",
         "backup_check": "Checking the backup session.",
-        "backup_remove": "The backup session was removed."
+        "backup_remove": "The backup session was removed.",
+        "backup_failover": "Trying to sign in with the backup session."
       },
       "markConfirmed": "Has a backup session",
       "markUnconfirmed": "Has a backup session (waiting for Telegram's confirmation)",
-      "tooYoung": "The main session is not a day old yet. Telegram lets only a main session older than 24 hours confirm a new one, and it ends an unconfirmed one, so the service makes the backup by itself as soon as the main session turns a day old."
+      "tooYoung": "The main session is not a day old yet. Telegram lets only a main session older than 24 hours confirm a new one, and it ends an unconfirmed one, so the service makes the backup by itself as soon as the main session turns a day old.",
+      "failover": "Sign in with the backup session",
+      "lostHint": "There is no backup session any more (Telegram ended it too), so there is nothing to switch to.",
+      "reconnect": "Connect the account again (phone number or a .session file): its settings and history are kept."
+    },
+    "privacy": {
+      "title": "Photos and privacy",
+      "hint": "What others see of this account: profile photos, the phone number and calls. Changes are made in Telegram itself.",
+      "hide_phone": "Hide the phone number",
+      "hide_phoneHint": "Nobody sees the number, and only contacts can find the account by it.",
+      "block_calls": "Forbid calls",
+      "block_callsHint": "Nobody may call this account.",
+      "unknown": "not checked",
+      "check": "Check in Telegram",
+      "checkedAt": "Checked {{when}}",
+      "photosTitle": "Profile photos",
+      "photosHint": "Deletes all uploaded profile photos of this account. They cannot be brought back.",
+      "clearPhotos": "Clear all photos",
+      "clearTitle": "Delete all profile photos?",
+      "clearText": "All profile photos of this account will be deleted in Telegram and cannot be restored.",
+      "clearConfirm": "Delete all photos",
+      "notActive": "The account is not connected: changes are available after it is connected again.",
+      "started": {
+        "hide_phone": "Hiding the number: this takes a few seconds.",
+        "block_calls": "Forbidding calls: this takes a few seconds.",
+        "undo": "Putting Telegram’s standard settings back.",
+        "check": "Checking the settings in Telegram.",
+        "photos": "Deleting the photos: this takes a few seconds."
+      }
     }
   },
   "events": {
@@ -538,7 +568,9 @@
     "backup_created": "Backup session created",
     "backup_lost": "Backup session lost",
     "backup_removed": "Backup session removed",
-    "session_failover": "Switched to the backup session"
+    "session_failover": "Switched to the backup session",
+    "photos_cleared": "Profile photos deleted",
+    "privacy_changed": "Privacy changed"
   },
   "chatType": {
     "supergroup": "Supergroup",
@@ -2711,7 +2743,9 @@
         "direct_send": "Campaign private message",
         "premium_quote": "Premium: price from @PremiumBot",
         "premium_pay": "Premium: card payment",
-        "premium_check": "Premium: check after payment"
+        "premium_check": "Premium: check after payment",
+        "account_photos_clear": "Clearing profile photos",
+        "account_privacy": "Account privacy"
       }
     },
     "links": {

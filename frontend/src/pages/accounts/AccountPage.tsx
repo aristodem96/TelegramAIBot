@@ -24,6 +24,7 @@ import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind 
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
+import { PrivacyCard } from './PrivacyCard'
 import { TelegramAccessCard } from './TelegramAccessCard'
 
 type EventType = components['schemas']['AccountEventType']
@@ -371,6 +372,7 @@ export function AccountPage() {
       <BackupSessionCard account={a} />
       <TelegramAccessCard accountId={a.id} />
       <AccountProfileCard accountId={a.id} />
+      <PrivacyCard account={a} />
       <AccountPersonaCard accountId={a.id} />
       <EventsCard id={a.id} />
 

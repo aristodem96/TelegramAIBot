@@ -147,3 +147,21 @@ export function useCompleteLogin() {
     onSuccess: invalidate,
   })
 }
+
+// ---- photos and privacy of an account (hide the number, forbid calls, clear photos) ----
+
+export function usePrivacy() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (body: Schemas['PrivacyRequest']) => unwrap(await api.POST('/api/v1/accounts/privacy', { body })),
+    onSuccess: invalidate,
+  })
+}
+
+export function useClearPhotos() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (ids: number[]) => unwrap(await api.POST('/api/v1/accounts/photos/clear', { body: { ids } })),
+    onSuccess: invalidate,
+  })
+}

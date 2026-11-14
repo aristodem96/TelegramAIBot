@@ -284,3 +284,38 @@ async def test_leave_folder_of_other_user_or_dead_account_is_skipped(world):
         ],
     }
     assert w.pool.jobs == []
+
+
+async def test_groups_are_left_slowly_with_random_pauses_and_a_big_shared_folder_goes_group_by_group(world):
+    from app.api.v1.chats import LARGE_FOLDER, LEAVE_PAUSE
+    from app.models import AccountChat, Chat
+    from app.models.enums import ChatType
+
+    w = world
+    chats = [
+        Chat(tg_chat_id=-1008000000000 - i, type=ChatType.SUPERGROUP, title=f"Big {i}") for i in range(LARGE_FOLDER + 2)
+    ]
+    w.db.add_all(chats)
+    await w.db.flush()
+    w.db.add_all([AccountChat(account_id=w.a1.id, chat_id=c.id, is_member=True) for c in chats])
+    big = AccountFolder(
+        account_id=w.a1.id, tg_filter_id=9, title="Big", is_chatlist=True, chat_ids=[c.id for c in chats]
+    )
+    w.db.add(big)
+    await w.db.commit()
+    r = await w.c.post("/api/v1/chats/folders/leave", json={"folder_ids": [big.id]}, headers=auth(w.a))
+    assert r.json()["done"] == [big.id]
+    *leaves, last = w.pool.jobs
+    assert [j[0] for j in leaves] == ["leave_chat"] * len(chats)  # not one request for all of them at once
+    delays = [j[3] or 0 for j in leaves]
+    assert delays[0] == 0 and delays == sorted(delays)
+    gaps = [b - a for a, b in zip(delays, delays[1:], strict=False)]
+    assert (
+        all(LEAVE_PAUSE[0] <= g <= LEAVE_PAUSE[1] for g in gaps) and len(set(gaps)) > 1
+    )  # spaced, and not mechanically
+    assert last[0] == "leave_folder" and last[1] == (
+        w.a1.id,
+        big.id,
+        False,
+    )  # only the folder is left: the groups are gone
+    assert last[3] > delays[-1]
