@@ -27,6 +27,7 @@
 | `SlowModeWaitError(seconds)` | Перепланувати публікацію в цю групу |
 | `ChatWriteForbiddenError`, `UserBannedInChannelError`, `ChatSendMediaForbiddenError` | Позначити групу як недоступну для акаунта, сповістити; «остаточні» (крім медіа) рахуються для виходу з групи (ADR-021) |
 | `RPCError 403: ALLOW_PAYMENT_REQUIRED_<зірки>` (платні повідомлення, Telegram Stars; класу в Telethon немає — розпізнаємо за текстом) | Код `PAID_MESSAGES`, категорія «чат заборонений»: безкоштовно писати не можна — група пропонується до виключення; рахується як «остаточна» для виходу з групи (ADR-021); для особистих повідомлень — остаточно для цієї людини |
+| `RPCError 400: TOPIC_CLOSED` (форум: тему закрито, писати можуть лише адміни; класу в Telethon немає) | Код `TOPIC_CLOSED`, «чат заборонений»: рахується як «остаточна» для виходу з групи (ADR-021) і **не** рахується в лічильнику «непояснених BadRequest» (ADR-019: інакше кілька закритих тем поспіль дали б хибний «спамблок»). `TopicDeletedError` — `TOPIC_DELETED`, лише пояснення |
 | `PeerFloodError` | Зупинити акаунт, сповістити користувача |
 | `MessageTooLongError`, `MediaCaptionTooLongError`, `EntitiesTooLongError` | Помилка валідації (не мала статись) → лог + fail |
 | `AuthKeyUnregisteredError`, `SessionRevokedError`, `UserDeactivatedError` | Акаунт → статус `dead`, сповістити |

@@ -17,7 +17,7 @@ from app.core.config import get_settings
 from app.models import AccountChat, Chat, TgAccount, User
 from app.models.enums import AccountEventType, ChatType
 from app.services.events import account_event, audit
-from app.services.telegram.errors import is_paid_messages_required
+from app.services.telegram.errors import is_paid_messages_required, is_topic_closed
 
 log = logging.getLogger(__name__)
 
@@ -39,8 +39,9 @@ _ALREADY_OUT = (
 
 
 def is_write_forbidden(exc: BaseException) -> bool:
-    """The account cannot write to the chat for free: the errors above, or Telegram Stars are asked for a message."""
-    return type(exc).__name__ in WRITE_FORBIDDEN_ERRORS or is_paid_messages_required(exc)
+    """The account cannot write to the chat for free: the errors above, Telegram Stars asked for a message, or the
+    topic of a forum group is closed."""
+    return type(exc).__name__ in WRITE_FORBIDDEN_ERRORS or is_paid_messages_required(exc) or is_topic_closed(exc)
 
 
 def auto_leave_due(link: AccountChat, chat: Chat) -> bool:

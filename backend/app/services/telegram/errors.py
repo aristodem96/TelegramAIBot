@@ -34,6 +34,7 @@ def _e(code: str, category: ErrorCategory, message: str, hint: str) -> ErrorInfo
 
 C = ErrorCategory
 PAID_MESSAGES_KEY = "_PaidMessages"
+TOPIC_CLOSED_KEY = "_TopicClosed"
 CATALOG: dict[str, ErrorInfo] = {
     "FloodWaitError": _e(
         "FLOOD_WAIT",
@@ -78,6 +79,16 @@ CATALOG: dict[str, ErrorInfo] = {
         C.CHAT_FORBIDDEN,
         "Messages in this chat are paid (Telegram Stars)",
         "Exclude the group or leave it: a free message cannot be sent here",
+    ),
+    # A forum group whose topic is closed: only admins may write. Also found by the text (no Telethon class).
+    TOPIC_CLOSED_KEY: _e(
+        "TOPIC_CLOSED",
+        C.CHAT_FORBIDDEN,
+        "The topic of this forum group is closed: only admins can write",
+        "Exclude the group or leave it",
+    ),
+    "TopicDeletedError": _e(
+        "TOPIC_DELETED", C.CHAT_FORBIDDEN, "The topic of this forum group was deleted", "Re-sync the account groups"
     ),
     "ChatRestrictedError": _e(
         "CHAT_RESTRICTED", C.CHAT_FORBIDDEN, "The account is restricted in this group", "Exclude the group"
@@ -143,9 +154,16 @@ def is_paid_messages_required(exc: BaseException) -> bool:
     )
 
 
+def is_topic_closed(exc: BaseException) -> bool:
+    """`400 TOPIC_CLOSED`: the topic of a forum group is closed for ordinary members."""
+    return isinstance(exc, tg_errors.RPCError) and "TOPIC_CLOSED" in (getattr(exc, "message", None) or str(exc))
+
+
 def classify(exc: BaseException) -> ErrorInfo:
     if is_paid_messages_required(exc):
         return CATALOG[PAID_MESSAGES_KEY]
+    if is_topic_closed(exc):
+        return CATALOG[TOPIC_CLOSED_KEY]
     info = CATALOG.get(type(exc).__name__)
     if info is not None:
         return info
@@ -158,7 +176,7 @@ def classify(exc: BaseException) -> ErrorInfo:
 
 def is_unexplained_bad_request(exc: BaseException) -> bool:
     """A 400 error without a specific Telethon class (unknown message): typical for spam-blocked accounts (ADR-019)."""
-    return type(exc) is tg_errors.BadRequestError
+    return type(exc) is tg_errors.BadRequestError and not is_topic_closed(exc)  # a known reason is not a symptom
 
 
 def wait_seconds(exc: BaseException) -> int | None:

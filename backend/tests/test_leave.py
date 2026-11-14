@@ -251,3 +251,22 @@ async def test_a_refusal_of_telegram_itself_needs_no_second_look(db):
     tg = LiveTg(supergroup(text_banned=False))
     result = await leave_chat(db, tg, account, chat.id, reason="auto", auto=True)  # no verify_rights
     assert result.status == "left"
+
+
+def test_a_closed_forum_topic_is_a_known_reason_not_a_spam_symptom_and_counts_as_write_forbidden() -> None:
+    """The owner's log: `400 TOPIC_CLOSED` came out as "TG_BADREQUEST, contact support" - and, being a bare BadRequest,
+    fed the "unexplained BadRequests in a row = spam block" counter."""
+    from app.services.telegram import spam
+    from app.services.telegram.errors import is_unexplained_bad_request
+
+    exc = tg_errors.BadRequestError(request=None, message="TOPIC_CLOSED", code=400)
+    info = classify(exc)
+    assert (info.code, info.category) == ("TOPIC_CLOSED", ErrorCategory.CHAT_FORBIDDEN)
+    assert not is_unexplained_bad_request(exc) and is_write_forbidden(exc)
+    assert is_unexplained_bad_request(tg_errors.BadRequestError(request=None, message="SOMETHING_NEW", code=400))
+    publisher, pub, account, link = make()
+    for _ in range(5):  # closed topics in five groups must not make the account "suspected of a spam block"
+        assert not spam.note_error(account, exc)
+    assert (account.bad_request_streak or 0) == 0
+    publisher._apply_error(exc, info, pub, account, link)
+    assert publisher._apply_error(exc, info, pub, account, link).leave_candidate  # two in a row: leaves, if allowed

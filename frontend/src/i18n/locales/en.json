@@ -1537,7 +1537,9 @@
     "MAINTENANCE": "The service is under maintenance, the send was postponed. It goes as soon as the work is over.",
     "STOP_WORD": "The post contains a forbidden word or link, the send was cancelled. Change the post text.",
     "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write",
-    "PAID_MESSAGES": "Messages in this group are paid: writing here costs Telegram Stars per message. Exclude the group from sending or leave it."
+    "PAID_MESSAGES": "Messages in this group are paid: writing here costs Telegram Stars per message. Exclude the group from sending or leave it.",
+    "TOPIC_CLOSED": "The topic of this forum group is closed: only admins can write. Exclude the group from sending or leave it.",
+    "TOPIC_DELETED": "The topic of this forum group was deleted. Sync the account's chats or exclude the group."
   },
   "picker": {
     "time": "Time",
