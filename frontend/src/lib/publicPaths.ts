@@ -11,8 +11,8 @@ export type SeoLang = (typeof SEO_LANGS)[number]
 export const PUBLIC_PAGES = ['home', 'terms', 'privacy', 'login', 'register'] as const
 export type PublicPage = (typeof PUBLIC_PAGES)[number]
 
-/** Pages a search engine may index; sign-in and sign-up are `noindex`. */
-export const INDEXABLE_PAGES: readonly PublicPage[] = ['home', 'terms', 'privacy']
+/** Pages a search engine may index and the sitemap lists: all of them (people search for "telebot login" too). */
+export const INDEXABLE_PAGES: readonly PublicPage[] = PUBLIC_PAGES
 
 const TAIL: Record<PublicPage, string> = { home: '', terms: 'terms', privacy: 'privacy', login: 'login', register: 'register' }
 

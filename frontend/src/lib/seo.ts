@@ -39,7 +39,7 @@ function textsFor(t: TFunction, page: PublicPage): { title: string; description:
 export function publicHead(page: PublicPage, lang: SeoLang, t: TFunction, site: string): Head {
   const { title, description } = textsFor(t, page)
   const url = site + pagePath(lang, page)
-  const image = `${site}/og-image.jpg`
+  const image = `${site}/og-image-${lang}.jpg` // the picture says its words in the language of the page
   const tags: Tag[] = [
     meta({ name: 'description', content: description }),
     ...(INDEXABLE_PAGES.includes(page) ? [] : [meta({ name: 'robots', content: 'noindex, follow' })]),
@@ -74,7 +74,7 @@ function jsonLd(page: PublicPage, lang: SeoLang, name: string, description: stri
       '@type': 'WebApplication',
       name: 'Telebot',
       url,
-      image: `${site}/og-image.jpg`,
+      image: `${site}/og-image-${lang}.jpg`,
       description,
       inLanguage: lang,
       applicationCategory: 'BusinessApplication',

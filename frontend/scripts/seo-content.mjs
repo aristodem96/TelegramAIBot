@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const MANIFEST = path.join(root, 'seo-content.json')
 const LANGS = ['uk', 'ru', 'en']
+const PAGES = ['home', 'terms', 'privacy', 'login', 'register']
 
 async function locale(lang) {
   return JSON.parse(await readFile(path.join(root, 'src', 'i18n', 'locales', `${lang}.json`), 'utf8'))
@@ -24,6 +25,7 @@ async function locale(lang) {
 async function parts(page) {
   const texts = await Promise.all(LANGS.map(locale))
   if (page === 'home') return texts.map((t) => ({ landing: t.landing, common: t.common?.appName }))
+  if (page === 'login' || page === 'register') return texts.map((t) => ({ auth: t.auth, seo: t.seo?.[page] }))
   // The terms and the privacy policy: their own long texts and the common labels of the page.
   const legal = await readFile(path.join(root, 'src', 'pages', 'legal', 'texts.ts'), 'utf8')
   return [legal, ...texts.map((t) => ({ legal: t.legal, seo: t.seo?.[page] }))]
@@ -31,7 +33,7 @@ async function parts(page) {
 
 export async function currentHashes() {
   const hashes = {}
-  for (const page of ['home', 'terms', 'privacy']) {
+  for (const page of PAGES) {
     hashes[page] = createHash('sha256').update(JSON.stringify(await parts(page))).digest('hex').slice(0, 16)
   }
   return hashes

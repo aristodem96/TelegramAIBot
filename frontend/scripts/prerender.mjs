@@ -64,6 +64,7 @@ for (const lang of SEO_LANGS) {
     const url = pagePath(lang, name)
     const { body, head, key } = await renderPage(lang, name, url, plans)
     if (!/<h1[\s>]/.test(body)) throw new Error(`prerender: ${url} has no <h1>`)
+    if (head.includes('name="robots"')) throw new Error(`prerender: ${url} is a public page that must be indexed but has a robots tag`)
     const file = path.join(dist, '_pages', lang, `${name}.html`)
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, page(lang, head, key, body))

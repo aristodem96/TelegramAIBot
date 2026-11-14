@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { applyLanguage } from '@/i18n'
 
-import { INDEXABLE_PAGES, PUBLIC_PAGES, SEO_LANGS, pagePath } from './publicPaths'
+import { PUBLIC_PAGES, SEO_LANGS, pagePath } from './publicPaths'
 import { appHead, applyHead, headHtml, publicHead, type Head } from './seo'
 
 const SITE = 'https://example.test'
@@ -35,14 +35,15 @@ describe('the head of a public page', () => {
         for (const code of SEO_LANGS) expect(one(head, { rel: 'alternate', hreflang: code }).href).toBe(SITE + pagePath(code, page))
         expect(one(head, { rel: 'alternate', hreflang: 'x-default' }).href).toBe(SITE + pagePath('uk', page)) // Ukrainian
         expect(one(head, { property: 'og:url' }).content).toBe(url)
+        expect(one(head, { property: 'og:image' }).content).toBe(`${SITE}/og-image-${lang}.jpg`)
+        expect(one(head, { name: 'twitter:image' }).content).toBe(`${SITE}/og-image-${lang}.jpg`)
         expect(one(head, { property: 'og:locale' }).content).toBe({ uk: 'uk_UA', ru: 'ru_RU', en: 'en_US' }[lang])
         expect(tag(head, { property: 'og:locale:alternate' })).toHaveLength(2)
         expect(one(head, { property: 'og:title' }).content).toBe(head.title)
-        // Only sign-in and sign-up are kept out of the search.
-        expect(tag(head, { name: 'robots' }).map((t) => t.attrs.content)).toEqual(INDEXABLE_PAGES.includes(page) ? [] : ['noindex, follow'])
+        // Every public page (sign-in and sign-up too) may be indexed: no robots tag at all.
+        expect(tag(head, { name: 'robots' })).toEqual([])
         // Structured data says the right language and address.
-        if (INDEXABLE_PAGES.includes(page)) expect(head.jsonLd).toMatchObject({ inLanguage: lang, url })
-        else expect(head.jsonLd).toBeNull()
+        expect(head.jsonLd).toMatchObject({ inLanguage: lang, url })
       })
     }
   }

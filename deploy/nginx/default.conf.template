@@ -78,9 +78,8 @@ server {
 
   # ---- search engines (docs/modules/seo.md) ----
 
-  # Only the public pages are for search engines; the panel behind the login and the API are not. /login and /register
-  # are NOT closed here: they carry `noindex`, which a crawler can only read if it is allowed to open them. /faq is a
-  # page of the panel (it needs a login), so it stays closed.
+  # Only the public pages are for search engines (landing, terms, privacy, sign-in and sign-up, in three languages); the
+  # panel behind the login and the API are not. /faq is a page of the panel (it needs a login), so it stays closed.
   location = /robots.txt {
     default_type text/plain;
     add_header Cache-Control "public, max-age=3600";

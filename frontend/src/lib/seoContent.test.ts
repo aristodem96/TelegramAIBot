@@ -15,6 +15,6 @@ describe('lastmod of the sitemap', () => {
 
   it('has a date for every indexable page', async () => {
     const manifest = await readManifest()
-    for (const page of ['home', 'terms', 'privacy']) expect(manifest[page].lastmod, page).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    for (const page of ['home', 'terms', 'privacy', 'login', 'register']) expect(manifest[page].lastmod, page).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
