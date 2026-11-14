@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import re
 import time
@@ -107,6 +108,10 @@ async def _outs(db: AsyncSession, accounts: list[TgAccount]) -> list[AccountOut]
     return [_to_out(a, counts.get(a.id, 0)) for a in accounts]
 
 
+def _avatar_url(data: bytes | None) -> str | None:
+    return f"data:image/jpeg;base64,{base64.b64encode(data).decode()}" if data else None
+
+
 def _detail(account: TgAccount, chats_count: int) -> AccountDetailOut:
     proxy = decrypt_proxy(account.proxy_enc)
     lang = (account.device or {}).get("lang_code")
@@ -118,6 +123,7 @@ def _detail(account: TgAccount, chats_count: int) -> AccountDetailOut:
             if proxy
             else None,
             "lang_code": lang if isinstance(lang, str) else None,
+            "avatar": _avatar_url(account.avatar),
         }
     )
 
@@ -569,6 +575,7 @@ async def get_account(account_id: int, user: CurrentUser, db: Db) -> AccountDeta
     count = await db.scalar(
         select(func.count()).where(AccountChat.account_id == account.id, AccountChat.is_member.is_(True))
     )
+    await db.refresh(account, ["avatar"])  # a deferred column: loaded only for the detail
     return _detail(account, count or 0)
 
 
@@ -589,6 +596,7 @@ async def update_account(account_id: int, body: AccountUpdate, user: CurrentUser
     count = await db.scalar(
         select(func.count()).where(AccountChat.account_id == account.id, AccountChat.is_member.is_(True))
     )
+    await db.refresh(account, ["avatar"])  # a deferred column: loaded only for the detail
     return _detail(account, count or 0)
 
 

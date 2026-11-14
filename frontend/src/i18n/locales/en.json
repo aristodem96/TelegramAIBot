@@ -607,6 +607,19 @@
         "check": "Checking the settings in Telegram.",
         "photos": "Deleting the photos: this takes a few seconds."
       }
+    },
+    "profileCard": {
+      "title": "Telegram profile",
+      "name": "Name",
+      "bio": "About (bio)",
+      "photos": "Profile photos",
+      "photosCount": "{{n}}",
+      "noPhoto": "No photo",
+      "noName": "No name",
+      "noBio": "Empty",
+      "notRead": "The profile has not been read from Telegram yet — press “Refresh profile”.",
+      "read": "Read {{time}}",
+      "refresh": "Refresh profile"
     }
   },
   "events": {

@@ -16,6 +16,10 @@ class AccountOut(ApiModel):
     phone: str | None
     username: str | None
     first_name: str | None
+    last_name: str | None = None
+    bio: str | None = None  # as last read from Telegram; with `profile_read_at` null = not read yet
+    photo_count: int | None = None
+    profile_read_at: datetime | None = None
     is_premium: bool
     premium_since: datetime | None  # when the service saw Premium appear (ADR-034); null = unknown
     premium_until: datetime | None  # when it ends, as given by the user; null = unknown
@@ -111,6 +115,7 @@ class AccountDetailOut(AccountOut):
     api_id: int | None  # own api_id (the hash is never returned)
     proxy: ProxyOut | None
     lang_code: str | None  # client language from the session's .json; @SpamBot answers in it
+    avatar: str | None = None  # the current profile photo, small, as a `data:image/jpeg;base64,…` address
 
 
 class AccountUpdate(BaseModel):

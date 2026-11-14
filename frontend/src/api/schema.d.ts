@@ -4230,6 +4230,14 @@ export interface components {
             username: string | null;
             /** First Name */
             first_name: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /** Photo Count */
+            photo_count?: number | null;
+            /** Profile Read At */
+            profile_read_at?: string | null;
             /** Is Premium */
             is_premium: boolean;
             /** Premium Since */
@@ -4310,6 +4318,8 @@ export interface components {
             proxy: components["schemas"]["ProxyOut"] | null;
             /** Lang Code */
             lang_code: string | null;
+            /** Avatar */
+            avatar?: string | null;
         };
         /**
          * AccountEventType
@@ -4380,6 +4390,14 @@ export interface components {
             username: string | null;
             /** First Name */
             first_name: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /** Photo Count */
+            photo_count?: number | null;
+            /** Profile Read At */
+            profile_read_at?: string | null;
             /** Is Premium */
             is_premium: boolean;
             /** Premium Since */

@@ -14,6 +14,7 @@ from app.models import TgAccount
 from app.models.enums import AccountEventType, AccountStatus, LimitKind
 from app.services.billing.limits import check_limit
 from app.services.events import account_event, audit
+from app.services.telegram import account_card
 from app.services.telegram.client import (
     DeviceInfo,
     ProxyConfig,
@@ -92,6 +93,7 @@ async def _save_account(
     account.phone_country = phone_country(me.phone)
     account.username = me.username
     account.first_name = me.first_name
+    account.last_name = me.last_name or None
     track_premium(account, bool(me.premium), _now())
     account.api_id = api_id
     account.api_hash_enc = crypto.encrypt(api_hash) if api_hash else None
@@ -254,6 +256,7 @@ async def refresh_account(db: AsyncSession, account: TgAccount, client: Telegram
             await client.connect()
         me = await _fetch_me(client)
         place = await fetch_login_place(client)
+        await account_card.refresh_card(client, account, me)
     except (*DEAD_SESSION_ERRORS, AccountError) as exc:
         reason = str(exc) or type(exc).__name__
         if account.status != AccountStatus.DEAD:
@@ -282,6 +285,7 @@ def apply_profile(db: AsyncSession, account: TgAccount, me: TgUser, place: Login
     track_premium(account, bool(me.premium), now)
     account.username = me.username
     account.first_name = me.first_name
+    account.last_name = me.last_name or None
     account.phone_country = phone_country(me.phone or account.phone)
     store_login_place(account, place)
     account.last_connected_at = now

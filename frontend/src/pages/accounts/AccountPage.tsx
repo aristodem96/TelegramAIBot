@@ -28,6 +28,7 @@ import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
 import { PrivacyCard } from './PrivacyCard'
+import { ProfileSummaryCard } from './ProfileSummaryCard'
 import { TelegramAccessCard } from './TelegramAccessCard'
 
 type EventType = components['schemas']['AccountEventType']
@@ -335,6 +336,13 @@ export function AccountPage() {
         )}
         {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
       </div>
+
+      <ProfileSummaryCard
+        account={a}
+        working={working}
+        refreshing={working && busy === 'refresh'}
+        onRefresh={() => run('refresh')}
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

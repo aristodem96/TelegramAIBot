@@ -8,12 +8,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import AccountEventType, AccountStatus, ChatType, SpamStatus, str_enum
@@ -64,6 +65,13 @@ class TgAccount(TimestampMixin, Base):
     # Client identity sent on connect: {device_model, system_version, app_version, lang_code, system_lang_code}.
     # Taken from the session's .json when imported with it; NULL -> Telethon defaults.
     device: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # The profile as last read from Telegram (`services/telegram/account_card.py`); NULL = not read yet. The avatar is
+    # the small photo (about 160 px) and is loaded only when asked for.
+    last_name: Mapped[str | None] = mapped_column(String(128))
+    bio: Mapped[str | None] = mapped_column(Text)
+    photo_count: Mapped[int | None] = mapped_column(Integer)
+    avatar: Mapped[bytes | None] = deferred(mapped_column(LargeBinary))
+    profile_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     status: Mapped[AccountStatus] = mapped_column(str_enum(AccountStatus), default=AccountStatus.ACTIVE, index=True)
     paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

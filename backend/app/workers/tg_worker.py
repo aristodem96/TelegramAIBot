@@ -99,7 +99,7 @@ from app.services.posting.planner import due_campaigns, fallback_publication, pl
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
-from app.services.telegram import account_privacy, chat_activity, premium_buy, profiles
+from app.services.telegram import account_card, account_privacy, chat_activity, premium_buy, profiles
 from app.services.telegram import backup_session as backup
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
@@ -927,6 +927,7 @@ async def account_photos_clear(ctx: dict[str, Any], account_id: int) -> str:
 
     async def work(db: Any, client: Any, account: TgAccount) -> str:
         count = await account_privacy.clear_photos(client)
+        account_card.forget_photos(account)
         account_event(db, account.id, AccountEventType.PHOTOS_CLEARED, count=count)
         await db.commit()
         return f"cleared {count}"

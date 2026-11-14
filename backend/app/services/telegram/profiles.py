@@ -28,6 +28,7 @@ from app.models.enums import (
 from app.services.errors import ServiceError
 from app.services.events import account_event
 from app.services.media.storage import path_for
+from app.services.telegram import account_card
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 
 log = logging.getLogger(__name__)
@@ -299,6 +300,8 @@ async def apply_item(db: AsyncSession, item_id: int, client: TelegramClient) -> 
         account.first_name = item.first_name
     if "username" in changed:
         account.username = item.username or None
+    if changed:  # the card shows what Telegram really has now (name, bio, photo)
+        await account_card.refresh_card(client, account)
     account_event(db, account.id, AccountEventType.PROFILE_CHANGED, batch=batch.id, fields=changed)
     return await _finish(db, batch, item, ProfileItemStatus.DONE, item.error_code, item.error_text)
 
