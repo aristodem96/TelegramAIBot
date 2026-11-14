@@ -1,0 +1,229 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import i18n from '@/i18n'
+import { account, failure, json, mockApi, renderApp } from '@/test-utils'
+
+import { DiscoveryPage } from './DiscoveryPage'
+
+const page = (items: unknown[]) => json(200, { items, total: items.length, limit: 200, offset: 0 })
+
+const limits = (over: Record<string, unknown> = {}) => ({
+  searches_per_day: 5,
+  used: 2,
+  results_limit: 30,
+  cooldowns: {},
+  ...over,
+})
+
+const search = (over: Record<string, unknown> = {}) => ({
+  id: 7,
+  account_id: 1,
+  topic: 'crypto',
+  min_members: 0,
+  status: 'running',
+  stage: 'search',
+  progress_done: 3,
+  progress_total: 25,
+  language: 'en',
+  found_total: 0,
+  results_limit: 30,
+  error_code: null,
+  error_text: null,
+  created_at: '2026-11-14T10:00:00Z',
+  finished_at: null,
+  candidates: null,
+  ...over,
+})
+
+const candidate = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  username: 'cryptohub',
+  title: 'Crypto Hub',
+  members_count: 4200,
+  slowmode: false,
+  relevance: 88,
+  score: 80,
+  measured: true,
+  sample_size: 100,
+  messages_24h: 120,
+  messages_7d: 700,
+  last_message_at: '2026-11-14T09:58:00Z',
+  authors: 35,
+  bot_share: 0,
+  link_share: 0.1,
+  channel_title: null,
+  channel_username: null,
+  accounts_in: 0,
+  accounts_total: 2,
+  ...over,
+})
+
+const done = (candidates: unknown[]) => search({ status: 'done', stage: 'done', found_total: candidates.length, candidates })
+
+const routes = (extra: Parameters<typeof mockApi>[0] = {}) => ({
+  'GET /api/v1/discovery/limits': () => json(200, limits()),
+  'GET /api/v1/discovery/collections': () => json(200, []),
+  'GET /api/v1/accounts': () => page([account(), account({ id: 2, first_name: 'Bob' })]),
+  ...extra,
+})
+
+beforeEach(async () => {
+  localStorage.clear()
+  await act(() => i18n.changeLanguage('en'))
+})
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await act(() => i18n.changeLanguage('uk'))
+})
+
+describe('discovery page', () => {
+  it('shows what the plan allows and starts a search with the chosen account', async () => {
+    const calls = mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, search()),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    expect(await screen.findByText(/Searches today: 2 of 5/)).toBeTruthy()
+    expect(screen.getByText(/up to 30 groups shown/)).toBeTruthy()
+    await userEvent.type(screen.getByLabelText('Topic'), '  crypto ')
+    await userEvent.selectOptions(screen.getByLabelText('Account for the search'), '2')
+    await userEvent.type(screen.getByLabelText('Min. members'), '500')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const post = calls.find((c) => c.method === 'POST')!
+    expect(await post.json()).toEqual({ topic: 'crypto', account_id: 2, min_members: 500 })
+    expect(await screen.findByText('Searching Telegram')).toBeTruthy() // the progress of the running search
+    expect(screen.getByText('3 of 25')).toBeTruthy()
+  })
+
+  it('lists the groups by how alive they are and hides the dead ones until asked', async () => {
+    mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () =>
+          json(
+            200,
+            done([
+              candidate(),
+              candidate({ id: 2, username: 'quietchat', title: 'Quiet Chat', messages_24h: 4, authors: 3, score: 40 }),
+              candidate({ id: 3, username: 'ghosttown', title: 'Ghost Town', messages_24h: 0, authors: 0, score: 10, last_message_at: '2026-09-01T00:00:00Z' }),
+              candidate({ id: 4, username: 'adsboard', title: 'Ads Board', link_share: 0.9, score: 30 }),
+              candidate({ id: 5, username: 'closedlist', title: 'Closed List', measured: false, messages_24h: 0, sample_size: 0, authors: 0, last_message_at: null }),
+            ]),
+          ),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByText('Crypto Hub')).toBeTruthy()
+    expect(screen.getByText('Groups found: 5, shown: 5')).toBeTruthy()
+    expect(screen.getAllByText('Alive')).toHaveLength(2) // the hub and the ads board: busy is not the same as useful
+    expect(screen.getByText('Quiet')).toBeTruthy()
+    expect(screen.getByText('ads / bots')).toBeTruthy() // links in most messages
+    expect(screen.queryByText('Ghost Town')).toBeNull() // dead: nothing written
+    expect(screen.getByText('Closed List')).toBeTruthy() // not measured is not "dead": it stays, marked as not checked
+    expect(screen.getByText('Dead groups hidden: 1')).toBeTruthy()
+    await userEvent.click(screen.getByLabelText('Show dead groups'))
+    expect(screen.getByText('Ghost Town')).toBeTruthy()
+  })
+
+  it('marks the comments group of a channel and filters chats from comments', async () => {
+    mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () =>
+          json(200, done([candidate(), candidate({ id: 2, username: 'newsgroup', title: 'News Discussion', channel_title: 'Crypto News', channel_username: 'cryptonews' })])),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Crypto Hub')
+    expect(screen.getByText('Comments of the channel “Crypto News”')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'chats')
+    expect(screen.queryByText('News Discussion')).toBeNull()
+    expect(screen.getByText('Crypto Hub')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'comments')
+    expect(screen.getByText('News Discussion')).toBeTruthy()
+    expect(screen.queryByText('Crypto Hub')).toBeNull()
+  })
+
+  it('joins the chosen groups: accounts in the order of choice, an optional folder name', async () => {
+    const calls = mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate(), candidate({ id: 2, username: 'second', title: 'Second' })])),
+        'POST /api/v1/discovery/collections': () => json(201, { id: 1 }),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Crypto Hub')
+    await userEvent.click(screen.getByLabelText('Crypto Hub'))
+    await userEvent.click(screen.getByLabelText('Second'))
+    expect(screen.getByText('Selected: 2')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Join and make a folder' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('lead')).toBeTruthy() // the account of the search leads by default
+    await userEvent.click(within(dialog).getByLabelText('Bob'))
+    await userEvent.type(within(dialog).getByLabelText('Folder name'), 'Crypto')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }))
+    expect(await screen.findByText(/the account is joining the groups/)).toBeTruthy()
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/collections'))!
+    expect(await post.json()).toEqual({ search_id: 7, candidate_ids: [1, 2], account_ids: [1, 2], title: 'Crypto' })
+  })
+
+  it('says why a search is refused', async () => {
+    mockApi(
+      routes({
+        'GET /api/v1/discovery/limits': () => json(200, limits({ used: 5 })),
+        'POST /api/v1/discovery/searches': () => failure(402, 'PLAN_LIMIT', { kind: 'searches_per_day', limit: 5, used: 5 }),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('5 of 5')
+  })
+
+  it('blocks searching with an account Telegram asked to wait, and shows a failed search', async () => {
+    mockApi(
+      routes({
+        'GET /api/v1/discovery/limits': () => json(200, limits({ cooldowns: { 1: 90 } })),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    expect(await screen.findByText(/wait 90 s more/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.selectOptions(screen.getByLabelText('Account for the search'), '2')
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('shows the collections being built with their folders', async () => {
+    mockApi(
+      routes({
+        'GET /api/v1/discovery/collections': () =>
+          json(200, [
+            {
+              id: 1, topic: 'crypto', title: '', language: 'en', status: 'sharing', lead_account_id: 1, account_ids: [1, 2],
+              chats: [{ username: 'cryptohub', title: 'Crypto Hub' }],
+              folders: [{ account_id: 1, title: 'Crypto', link: 'https://t.me/addlist/abc', chats_count: 1 }],
+              join_task_id: 3, share_task_id: 4, join: { total: 2, done: 1, failed: 0 }, error_code: 'NO_SHARE_LINK', error_text: null,
+              created_at: '2026-11-14T10:00:00Z', finished_at: null,
+            },
+          ]),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    expect(await screen.findByText('Other accounts are joining')).toBeTruthy()
+    expect(screen.getByText('Joining: 1 of 2, failed: 0')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'folder link' }).getAttribute('href')).toBe('https://t.me/addlist/abc')
+    expect(screen.getByText(/gave no share link/)).toBeTruthy()
+  })
+})

@@ -5,13 +5,14 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AccountChat, AiUsage, Campaign, JoinItem, Publication, TgAccount
+from app.models import AccountChat, AiUsage, Campaign, DiscoverySearch, JoinItem, Publication, TgAccount
 from app.models.enums import AccountStatus, CampaignStatus, JoinItemStatus, LimitKind, PublicationStatus
 
 # AI requests the user starts themselves; the accounts' conversation (`interaction`) is part of every plan.
 AI_LIMITED_KINDS = ("generate", "edit", "profile", "persona", "campaign_chat", "auto_reply")
 AI_WINDOW = timedelta(days=30)
 PUBLICATIONS_WINDOW = timedelta(hours=24)
+SEARCHES_WINDOW = timedelta(hours=24)
 
 
 async def count_accounts(db: AsyncSession, user_id: int) -> int:
@@ -88,6 +89,19 @@ async def count_active_campaigns(db: AsyncSession, user_id: int) -> int:
     )
 
 
+async def count_searches(db: AsyncSession, user_id: int, now: datetime | None = None) -> int:
+    """Topic searches started in the last 24 hours (ADR-042)."""
+    since = (now or datetime.now(UTC)) - SEARCHES_WINDOW
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(DiscoverySearch)
+            .where(DiscoverySearch.user_id == user_id, DiscoverySearch.created_at >= since)
+        )
+        or 0
+    )
+
+
 async def get_usage(db: AsyncSession, user_id: int, now: datetime | None = None) -> dict[LimitKind, int]:
     return {
         LimitKind.ACCOUNTS: await count_accounts(db, user_id),
@@ -95,4 +109,5 @@ async def get_usage(db: AsyncSession, user_id: int, now: datetime | None = None)
         LimitKind.PUBLICATIONS_PER_DAY: await count_publications(db, user_id, now),
         LimitKind.AI_GENERATIONS: await count_ai_generations(db, user_id, now),
         LimitKind.ACTIVE_CAMPAIGNS: await count_active_campaigns(db, user_id),
+        LimitKind.SEARCHES_PER_DAY: await count_searches(db, user_id, now),
     }

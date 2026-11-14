@@ -22,12 +22,14 @@ import {
 } from './queries'
 
 const STATE_BADGE = { trial: 'default', active: 'success', grace: 'warning', expired: 'danger' } as const
-const PLAN_LIMITS: [keyof Plan, LimitKind][] = [
+const PLAN_LIMITS: [keyof Plan, LimitKind | 'search_results'][] = [
   ['max_accounts', 'accounts'],
   ['max_chats_per_account', 'chats_per_account'],
   ['max_publications_per_day', 'publications_per_day'],
   ['max_ai_generations', 'ai_generations'],
   ['max_active_campaigns', 'active_campaigns'],
+  ['max_searches_per_day', 'searches_per_day'],
+  ['max_search_results', 'search_results'],
 ]
 
 function useLimitValue() {

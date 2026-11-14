@@ -14073,6 +14073,517 @@
         ]
       }
     },
+    "/api/v1/discovery/limits": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Get Limits",
+        "description": "What the plan allows and what is left today, plus the accounts Telegram asked to wait.",
+        "operationId": "get_limits",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryLimitsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discovery/searches": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "List Searches",
+        "operationId": "list_searches",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SearchOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Searches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Start Search",
+        "description": "Search groups by topic with the chosen account. The worker does it (minutes): poll `GET /searches/{id}`.",
+        "operationId": "start_search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discovery/searches/{search_id}": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Get Search",
+        "operationId": "get_search",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Search Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discovery/collections": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "List Collections",
+        "operationId": "list_collections",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Collections"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Create Collection",
+        "description": "The chosen groups: the first account joins them, then the folders are made (AI names them unless a title is\ngiven) and the other accounts join by the folders' links. Follow it with `GET /discovery/collections/{id}`.",
+        "operationId": "create_collection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/discovery/collections/{collection_id}": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Get Collection",
+        "operationId": "get_collection",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chats": {
       "get": {
         "tags": [
@@ -22952,6 +23463,28 @@
             ],
             "title": "Max Active Campaigns"
           },
+          "max_searches_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Searches Per Day"
+          },
+          "max_search_results": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Search Results"
+          },
           "analytics": {
             "type": "string",
             "enum": [
@@ -22989,6 +23522,8 @@
           "max_publications_per_day",
           "max_ai_generations",
           "max_active_campaigns",
+          "max_searches_per_day",
+          "max_search_results",
           "analytics",
           "sort_order",
           "catalog",
@@ -26915,6 +27450,136 @@
         ],
         "title": "CampaignsBlock"
       },
+      "CandidateOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "members_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members Count"
+          },
+          "slowmode": {
+            "type": "boolean",
+            "title": "Slowmode"
+          },
+          "channel_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Title"
+          },
+          "channel_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Username"
+          },
+          "relevance": {
+            "type": "integer",
+            "title": "Relevance"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "measured": {
+            "type": "boolean",
+            "title": "Measured"
+          },
+          "sample_size": {
+            "type": "integer",
+            "title": "Sample Size"
+          },
+          "messages_24h": {
+            "type": "integer",
+            "title": "Messages 24H"
+          },
+          "messages_7d": {
+            "type": "integer",
+            "title": "Messages 7D"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "authors": {
+            "type": "integer",
+            "title": "Authors"
+          },
+          "bot_share": {
+            "type": "number",
+            "title": "Bot Share"
+          },
+          "link_share": {
+            "type": "number",
+            "title": "Link Share"
+          },
+          "accounts_in": {
+            "type": "integer",
+            "title": "Accounts In",
+            "default": 0
+          },
+          "accounts_total": {
+            "type": "integer",
+            "title": "Accounts Total",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "title",
+          "members_count",
+          "slowmode",
+          "relevance",
+          "score",
+          "measured",
+          "sample_size",
+          "messages_24h",
+          "messages_7d",
+          "last_message_at",
+          "authors",
+          "bot_share",
+          "link_share"
+        ],
+        "title": "CandidateOut"
+      },
       "CatalogAddIn": {
         "properties": {
           "links": {
@@ -28247,6 +28912,287 @@
         ],
         "title": "CheckoutIn"
       },
+      "CollectionChatOut": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "title"
+        ],
+        "title": "CollectionChatOut"
+      },
+      "CollectionCreate": {
+        "properties": {
+          "search_id": {
+            "type": "integer",
+            "title": "Search Id"
+          },
+          "candidate_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Candidate Ids"
+          },
+          "account_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Account Ids",
+            "description": "the first one joins and builds the folders"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "the folder name; empty = the AI names it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "search_id",
+          "candidate_ids",
+          "account_ids"
+        ],
+        "title": "CollectionCreate"
+      },
+      "CollectionFolderOut": {
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "chats_count": {
+            "type": "integer",
+            "title": "Chats Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "title",
+          "link",
+          "chats_count"
+        ],
+        "title": "CollectionFolderOut"
+      },
+      "CollectionJoinOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "done",
+          "failed"
+        ],
+        "title": "CollectionJoinOut",
+        "description": "Progress of the joining task (the lead account joins the groups, then the others join by the folder links)."
+      },
+      "CollectionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CollectionStatus"
+          },
+          "lead_account_id": {
+            "type": "integer",
+            "title": "Lead Account Id"
+          },
+          "account_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Account Ids"
+          },
+          "chats": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionChatOut"
+            },
+            "type": "array",
+            "title": "Chats"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionFolderOut"
+            },
+            "type": "array",
+            "title": "Folders"
+          },
+          "join_task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join Task Id"
+          },
+          "share_task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Task Id"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CollectionJoinOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "topic",
+          "title",
+          "language",
+          "status",
+          "lead_account_id",
+          "account_ids",
+          "chats",
+          "folders",
+          "join_task_id",
+          "share_task_id",
+          "error_code",
+          "error_text",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "CollectionOut"
+      },
+      "CollectionStatus": {
+        "type": "string",
+        "enum": [
+          "joining",
+          "building",
+          "sharing",
+          "done",
+          "failed"
+        ],
+        "title": "CollectionStatus",
+        "description": "Groups built into folders (ADR-042): join -> build the folders -> share them with the other accounts."
+      },
       "ConnectedAccount": {
         "properties": {
           "account_id": {
@@ -28615,6 +29561,62 @@
           "closed_at"
         ],
         "title": "DialogOut"
+      },
+      "DiscoveryLimitsOut": {
+        "properties": {
+          "searches_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searches Per Day"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "results_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Results Limit"
+          },
+          "cooldowns": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Cooldowns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "searches_per_day",
+          "used",
+          "results_limit",
+          "cooldowns"
+        ],
+        "title": "DiscoveryLimitsOut"
+      },
+      "DiscoveryStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "DiscoveryStatus",
+        "description": "A topic group search (ADR-042)."
       },
       "DraftIn": {
         "properties": {
@@ -30891,7 +31893,8 @@
           "chats_per_account",
           "publications_per_day",
           "ai_generations",
-          "active_campaigns"
+          "active_campaigns",
+          "searches_per_day"
         ],
         "title": "LimitKind",
         "description": "What a plan limits (ADR-026); the same names are used in the API and the panel texts."
@@ -33789,6 +34792,28 @@
             ],
             "title": "Max Active Campaigns"
           },
+          "max_searches_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Searches Per Day"
+          },
+          "max_search_results": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Search Results"
+          },
           "analytics": {
             "type": "string",
             "title": "Analytics"
@@ -33948,6 +34973,32 @@
               }
             ],
             "title": "Max Active Campaigns"
+          },
+          "max_searches_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Searches Per Day"
+          },
+          "max_search_results": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Search Results"
           },
           "analytics": {
             "anyOf": [
@@ -36048,6 +37099,166 @@
           "continuous"
         ],
         "title": "ScheduleType"
+      },
+      "SearchCreate": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Topic"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "min_members": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Min Members",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "account_id"
+        ],
+        "title": "SearchCreate"
+      },
+      "SearchOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "min_members": {
+            "type": "integer",
+            "title": "Min Members"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DiscoveryStatus"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress_done": {
+            "type": "integer",
+            "title": "Progress Done"
+          },
+          "progress_total": {
+            "type": "integer",
+            "title": "Progress Total"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "found_total": {
+            "type": "integer",
+            "title": "Found Total"
+          },
+          "results_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Results Limit"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CandidateOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "topic",
+          "min_members",
+          "status",
+          "stage",
+          "progress_done",
+          "progress_total",
+          "language",
+          "found_total",
+          "results_limit",
+          "error_code",
+          "error_text",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "SearchOut"
       },
       "SendIn": {
         "properties": {

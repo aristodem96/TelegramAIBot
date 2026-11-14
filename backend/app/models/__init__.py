@@ -4,6 +4,7 @@ from app.models.auto_reply import AutoReply, AutoReplyTemplate
 from app.models.billing import Payment, Plan, Subscription
 from app.models.campaign import Campaign, CampaignAccount, CampaignDue, CampaignPost, CampaignTarget
 from app.models.catalog import CatalogEntry
+from app.models.discovery import DiscoveryCandidate, DiscoverySearch, GroupCollection
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
@@ -24,6 +25,9 @@ __all__ = [
     "AiUsage",
     "Campaign",
     "CatalogEntry",
+    "DiscoveryCandidate",
+    "DiscoverySearch",
+    "GroupCollection",
     "CampaignAccount",
     "CampaignDue",
     "CampaignPost",

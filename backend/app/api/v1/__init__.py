@@ -14,6 +14,7 @@ from app.api.v1 import (
     campaigns,
     catalog,
     chats,
+    discovery,
     interaction,
     joining,
     me,
@@ -48,6 +49,7 @@ router.include_router(auto_replies.router)
 router.include_router(billing.router)
 router.include_router(campaigns.router)
 router.include_router(catalog.router)
+router.include_router(discovery.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)
 router.include_router(joining.router)

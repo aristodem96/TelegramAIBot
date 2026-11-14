@@ -216,13 +216,23 @@ function AnnouncementCard({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-const LIMITS = ['max_accounts', 'max_chats_per_account', 'max_publications_per_day', 'max_ai_generations', 'max_active_campaigns'] as const
+const LIMITS = [
+  'max_accounts',
+  'max_chats_per_account',
+  'max_publications_per_day',
+  'max_ai_generations',
+  'max_active_campaigns',
+  'max_searches_per_day',
+  'max_search_results',
+] as const
 const LIMIT_LABEL = {
   max_accounts: 'accounts',
   max_chats_per_account: 'chats_per_account',
   max_publications_per_day: 'publications_per_day',
   max_ai_generations: 'ai_generations',
   max_active_campaigns: 'active_campaigns',
+  max_searches_per_day: 'searches_per_day',
+  max_search_results: 'search_results',
 } as const
 
 type Draft = { name: string; price: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
@@ -239,6 +249,8 @@ const draftOf = (p: AdminPlan): Draft => ({
   max_publications_per_day: p.max_publications_per_day == null ? '' : String(p.max_publications_per_day),
   max_ai_generations: p.max_ai_generations == null ? '' : String(p.max_ai_generations),
   max_active_campaigns: p.max_active_campaigns == null ? '' : String(p.max_active_campaigns),
+  max_searches_per_day: p.max_searches_per_day == null ? '' : String(p.max_searches_per_day),
+  max_search_results: p.max_search_results == null ? '' : String(p.max_search_results),
 })
 
 function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {

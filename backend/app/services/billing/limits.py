@@ -95,6 +95,8 @@ async def _used(db: AsyncSession, user_id: int, kind: LimitKind, account_id: int
             return await usage.count_ai_generations(db, user_id, now)
         case LimitKind.ACTIVE_CAMPAIGNS:
             return await usage.count_active_campaigns(db, user_id)
+        case LimitKind.SEARCHES_PER_DAY:
+            return await usage.count_searches(db, user_id, now)
 
 
 async def check_limit(

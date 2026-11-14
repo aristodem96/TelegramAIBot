@@ -45,3 +45,13 @@ USERNAME_MIN, USERNAME_MAX = 5, 32  # letters, digits, "_"; starts with a letter
 
 def bio_limit(is_premium: bool) -> int:
     return BIO_MAX_PREMIUM if is_premium else BIO_MAX
+
+
+# Folders (ADR-042). The title limit was checked live on 2026-11-14; the chat counts: docs/05-telegram-limits.md.
+FOLDER_TITLE_MAX = 12
+FOLDER_CHATS = 100  # VERIFY
+FOLDER_CHATS_PREMIUM = 200  # VERIFY
+
+
+def folder_capacity(is_premium: bool) -> int:
+    return FOLDER_CHATS_PREMIUM if is_premium else FOLDER_CHATS

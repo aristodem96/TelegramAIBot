@@ -32,7 +32,7 @@ const settings = (over: Record<string, unknown> = {}) => ({
 })
 const plan = (over: Record<string, unknown> = {}) => ({
   code: 'pro', name: 'Pro', price_usdt: 39, period_days: 30, max_accounts: 15, max_chats_per_account: 200, max_publications_per_day: 2000,
-  max_ai_generations: 1000, max_active_campaigns: 20, analytics: 'full', sort_order: 2, is_active: true, users: 4, ...over,
+  max_ai_generations: 1000, max_active_campaigns: 20, max_searches_per_day: 20, max_search_results: 100, analytics: 'full', sort_order: 2, is_active: true, users: 4, ...over,
 }) // fmt: skip
 
 beforeEach(async () => {
@@ -65,6 +65,7 @@ describe('admin settings', () => {
     expect(await put?.json()).toEqual({
       name: 'Pro', price_usdt: 45, period_days: 30, analytics: 'full', is_active: true, max_accounts: 15,
       max_chats_per_account: 200, max_publications_per_day: 2000, max_ai_generations: 1000, max_active_campaigns: null,
+      max_searches_per_day: 20, max_search_results: 100,
     }) // fmt: skip
   })
 

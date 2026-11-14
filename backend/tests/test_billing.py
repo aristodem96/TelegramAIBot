@@ -207,6 +207,7 @@ async def test_usage_counts(db):
         LimitKind.PUBLICATIONS_PER_DAY: 2,
         LimitKind.AI_GENERATIONS: 4,  # the conversation of accounts and anything older than 30 days is not counted
         LimitKind.ACTIVE_CAMPAIGNS: 1,
+        LimitKind.SEARCHES_PER_DAY: 0,
     }
     assert await chats_of_account(db, one.id) == 3
     assert await chats_of_account(db, two.id) == 2  # one member chat + one queued join

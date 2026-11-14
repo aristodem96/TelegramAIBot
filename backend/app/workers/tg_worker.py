@@ -14,6 +14,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
 - account_refresh(account_id): check the session and update the profile / Premium flag (panel button).
 - catalog_check(entry_ids): check catalog links (ADR-031) with service accounts picked at random.
+- discovery_search(search_id): topic group search with one account of the user (ADR-042).
+- collection_step(collection_id): after the lead account joined the chosen groups: make the folders and share them.
 - owner_task_prepare(run_id) / owner_task_item(item_id): global tasks of the service owner (ADR-036): AI texts of a
   run, then one account's message, sent ahead of the account's own work (urgent use of the pool).
 """
@@ -41,6 +43,8 @@ from app.models import (
     Campaign,
     CatalogEntry,
     Chat,
+    DiscoverySearch,
+    GroupCollection,
     JoinItem,
     OwnerTask,
     OwnerTaskItem,
@@ -51,6 +55,8 @@ from app.models import (
 from app.models.enums import (
     AccountEventType,
     AccountStatus,
+    CollectionStatus,
+    DiscoveryStatus,
     OwnerItemStatus,
     OwnerTaskStatus,
     PublicationStatus,
@@ -58,6 +64,7 @@ from app.models.enums import (
     SpamStatus,
 )
 from app.services import catalog
+from app.services import discovery as discovery_service
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.ai.generator import AiError, record_usage
 from app.services.analytics.problems import reconcile as reconcile_problems
@@ -80,16 +87,20 @@ from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
 from app.services.telegram import chat_activity, profiles
+from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
 from app.services.telegram.access import AccessError, run_access
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
 from app.services.telegram.errors import wait_seconds
+from app.services.telegram.folder_build import BuildFailed, build_folders
 from app.services.telegram.folders import leave_folder as leave_folder_service
 from app.services.telegram.join_preview import PreviewStore, run_preview
 from app.services.telegram.joiner import (
+    JoinTaskError,
     classify_join_error,
+    create_join_task,
     due_join_items,
     join_job_id,
     run_join_item,
@@ -566,6 +577,137 @@ async def leave_folder(ctx: dict[str, Any], account_id: int, folder_id: int, lea
         return f"{result.status} {result.chats_left}".strip()
 
 
+class _PooledClient:
+    """Sends each request through the pool: the account is taken for that one request only, so a long search does not
+    hold up the sends of the account between its requests."""
+
+    def __init__(self, pool: ClientPool, account: TgAccount) -> None:
+        self._pool, self._account = pool, account
+
+    async def __call__(self, request: Any) -> Any:
+        async with self._pool.client(self._account) as client:
+            return await client(request)
+
+
+async def _fail_search(db: Any, search: DiscoverySearch, code: str, text: str) -> None:
+    search.status, search.stage, search.error_code, search.error_text = (
+        DiscoveryStatus.FAILED,
+        "failed",
+        code,
+        text[:500],
+    )
+    search.finished_at = _now()
+    await db.commit()
+
+
+async def discovery_search(ctx: dict[str, Any], search_id: int) -> str:
+    """Topic group search (ADR-042): queries by the AI, Telegram search, liveness from the public history, ranking."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        search = await db.get(DiscoverySearch, search_id)
+        if search is None or search.status not in (DiscoveryStatus.QUEUED, DiscoveryStatus.RUNNING):
+            return "noop"
+        account = await db.get(TgAccount, search.account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            await _fail_search(db, search, "ACCOUNT_NOT_ACTIVE", "The account is not connected")
+            return "failed ACCOUNT_NOT_ACTIVE"
+        key = discovery_service.FLOOD_KEY.format(account_id=account.id)
+        try:
+            collected = await tg_discovery.run_search(db, _PooledClient(pool, account), search)  # type: ignore[arg-type]
+        except tg_discovery.SearchFailed as exc:
+            if exc.seconds:
+                await ctx["redis"].set(key, "1", ex=exc.seconds + 5)
+            await _fail_search(db, search, exc.code, exc.text)
+            return f"failed {exc.code}"
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            await ctx["redis"].set(key, "1", ex=exc.seconds + 5)
+            await _fail_search(db, search, "FLOOD_WAIT", f"Telegram asked to wait {exc.seconds} s")
+            return "failed FLOOD_WAIT"
+        except DEAD_SESSION_ERRORS as exc:
+            await _fail_search(db, search, "ACCOUNT_DEAD", type(exc).__name__)
+            return "failed ACCOUNT_DEAD"
+        except Exception as exc:  # noqa: BLE001 - the user sees a failed search, the log has the trace
+            log.exception("Topic search %s failed", search_id)
+            await db.rollback()
+            await _fail_search(db, search, "UNEXPECTED", f"{type(exc).__name__}: {exc}")
+            return "failed UNEXPECTED"
+        if collected.flood_seconds:
+            await ctx["redis"].set(key, "1", ex=collected.flood_seconds + 5)
+        return f"done {search.found_total}"
+
+
+async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
+    """The next step of a collection (ADR-042): the lead account has joined -> make the folders and give the other
+    accounts the share links to join; those joins are done -> finished."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        collection = await db.get(GroupCollection, collection_id)
+        if collection is None or collection.status not in (
+            CollectionStatus.JOINING,
+            CollectionStatus.BUILDING,
+            CollectionStatus.SHARING,
+        ):
+            return "noop"
+        if collection.status == CollectionStatus.SHARING:
+            collection.status, collection.finished_at = CollectionStatus.DONE, _now()
+            await db.commit()
+            return "done"
+
+        async def fail(code: str, text: str) -> str:
+            collection.status, collection.error_code, collection.error_text = CollectionStatus.FAILED, code, text[:500]
+            collection.finished_at = _now()
+            await db.commit()
+            return f"failed {code}"
+
+        account = await db.get(TgAccount, collection.lead_account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return await fail("ACCOUNT_NOT_ACTIVE", "The account is not connected")
+        collection.status = CollectionStatus.BUILDING
+        await db.commit()
+        try:
+            async with pool.client(account) as client:
+                built = await build_folders(db, client, account, collection)
+        except AccountBusy as exc:
+            collection.status = CollectionStatus.JOINING
+            await db.commit()
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            collection.status = CollectionStatus.JOINING
+            await db.commit()
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except BuildFailed as exc:
+            return await fail(exc.code, exc.text)
+        except DEAD_SESSION_ERRORS as exc:
+            return await fail("ACCOUNT_DEAD", type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Collection %s: folders not built", collection_id)
+            await db.rollback()
+            return await fail("UNEXPECTED", f"{type(exc).__name__}: {exc}")
+        others = collection.account_ids[1:]
+        if built.note:
+            collection.error_code = built.note  # a note, not a failure: some folders / links are missing
+        if others:
+            all_linked = all(f["link"] for f in built.folders)
+            links = (
+                [f["link"] for f in built.folders]
+                if all_linked
+                else [f"@{c['username']}" for c in collection.chats]  # no share link: they join the groups one by one
+            )
+            try:
+                task = await create_join_task(db, collection.user_id, others, links)
+            except JoinTaskError as exc:
+                collection.error_code, collection.error_text = "SHARE_REJECTED", str(exc)[:500]
+            else:
+                collection.share_task_id, collection.status = task.id, CollectionStatus.SHARING
+                await db.commit()
+                return f"sharing {len(built.folders)}"
+        collection.status, collection.finished_at = CollectionStatus.DONE, _now()
+        await db.commit()
+        return f"done {len(built.folders)}"
+
+
 async def profile_apply(ctx: dict[str, Any], item_id: int) -> str:
     """Apply one account's profile change of a bulk profile batch."""
     pool: ClientPool = ctx["pool"]
@@ -803,6 +945,14 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
             await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
 
+        for collection in await discovery_service.collections_due(db, now):  # joined -> folders -> shared (ADR-042)
+            window = int(now.timestamp() // 600)
+            await ctx["redis"].enqueue_job(
+                "collection_step",
+                collection.id,
+                _job_id=f"collection:{collection.id}:{collection.status.value}:{window}",
+            )
+
         await _owner_tasks_tick(ctx, db, now)
 
         if not paused:  # maintenance stops answering too (ADR-027)
@@ -890,6 +1040,8 @@ class WorkerSettings:
         interaction_step,
         leave_chat,
         leave_folder,
+        func(discovery_search, timeout=1800),
+        collection_step,
         campaign_ai_posts,
         profile_apply,
         account_import,

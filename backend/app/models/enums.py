@@ -244,6 +244,7 @@ class LimitKind(StrEnum):
     PUBLICATIONS_PER_DAY = "publications_per_day"
     AI_GENERATIONS = "ai_generations"
     ACTIVE_CAMPAIGNS = "active_campaigns"
+    SEARCHES_PER_DAY = "searches_per_day"  # topic group searches in the last 24 h (ADR-042)
 
 
 class PaymentStatus(StrEnum):
@@ -319,3 +320,22 @@ class AutoReplyStatus(StrEnum):
     SENT = "sent"
     FAILED = "failed"  # Telegram refused: the person is not answered again
     SKIPPED = "skipped"  # not sent on purpose (AI limit of the plan, stop word): not answered again either
+
+
+class DiscoveryStatus(StrEnum):
+    """A topic group search (ADR-042)."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class CollectionStatus(StrEnum):
+    """Groups built into folders (ADR-042): join -> build the folders -> share them with the other accounts."""
+
+    JOINING = "joining"  # the lead account joins the chosen groups
+    BUILDING = "building"  # the folders are being made (transient: the step is running)
+    SHARING = "sharing"  # the other accounts join by the folders' links
+    DONE = "done"
+    FAILED = "failed"

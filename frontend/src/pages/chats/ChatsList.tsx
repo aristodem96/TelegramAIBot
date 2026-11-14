@@ -47,7 +47,7 @@ function useDebounced<T>(value: T, delay = 300): T {
 }
 
 /** The user's thresholds of "alive / quiet / dead", remembered in this browser. */
-function useThresholds(): [Thresholds, (t: Thresholds) => void] {
+export function useThresholds(): [Thresholds, (t: Thresholds) => void] {
   const [value, setValue] = useState<Thresholds>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(THRESHOLDS_KEY) ?? 'null')

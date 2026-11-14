@@ -37,7 +37,8 @@
     "settings": "Settings",
     "admin": "Admin",
     "catalog": "Catalog",
-    "autoReplies": "Auto-replies"
+    "autoReplies": "Auto-replies",
+    "discovery": "Find groups"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -270,7 +271,13 @@
     "INSTRUCTION_TOO_LONG": "The instruction is too long (up to {{max}} characters).",
     "ABOUT_TOO_LONG": "The product description is too long (up to {{max}} characters).",
     "AUTO_REPLY_NOT_FOUND": "Auto-reply template not found.",
-    "TEMPLATE_NAME_REQUIRED": "Enter the template name."
+    "TEMPLATE_NAME_REQUIRED": "Enter the template name.",
+    "SEARCH_RUNNING": "This account is searching already — wait for it to finish or pick another.",
+    "SEARCH_COOLDOWN": "Telegram asked this account to wait {{seconds}} s more. Pick another account or try later.",
+    "DISCOVERY_INPUT": "Check the topic and the account.",
+    "SEARCH_NOT_DONE": "The search is not finished yet.",
+    "CANDIDATE_NOT_FOUND": "Some groups are not in this search.",
+    "JOIN_REJECTED": "Joining the groups could not be created."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1921,7 +1928,9 @@
       "chats_per_account": "Groups per account (the most)",
       "publications_per_day": "Publications in 24 hours",
       "ai_generations": "AI requests in 30 days",
-      "active_campaigns": "Active campaigns"
+      "active_campaigns": "Active campaigns",
+      "searches_per_day": "Group searches a day",
+      "search_results": "Groups in a search result"
     },
     "unlimited": "unlimited",
     "plansTitle": "Plans",
@@ -2611,7 +2620,8 @@
       "analytics": "How much was sent, and where and why it failed: by account, chat and campaign. The level of detail and CSV export depend on your plan.",
       "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
       "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login.",
-      "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got."
+      "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got.",
+      "discovery": "Group search by topic: enter a topic and pick an account — the service finds public groups and shows how alive they are (messages a day, how many people write, any ads) and how well they fit the topic. Tick the ones you want: the account joins them and a folder is built (the AI names it), and the other accounts join by its link. How many searches a day depends on your plan."
     },
     "flowTitle": "The path from an account to a running campaign",
     "flowIntro": "This is how a typical launch goes. Every step has its own menu section.",
@@ -3031,5 +3041,97 @@
       "USERPRIVACYRESTRICTED": "the person’s privacy settings",
       "INPUTUSERDEACTIVATED": "the person’s account was deleted"
     }
+  },
+  "discovery": {
+    "subtitle": "Find live groups on a topic, tick the ones you want: the account joins them and builds a folder.",
+    "topic": "Topic",
+    "topicPlaceholder": "For example: crypto, SEO, fitness",
+    "account": "Account for the search",
+    "minMembers": "Min. members",
+    "search": "Search",
+    "noAccounts": "You need at least one connected account.",
+    "limits": "Searches today: {{used}} of {{limit}}",
+    "limitsUnlimited": "Searches today: {{used}} (no limit)",
+    "resultsLimit": "up to {{count}} groups shown",
+    "cooldown": "Telegram asked this account to wait {{seconds}} s more — pick another account.",
+    "stages": {
+      "queued": "Queued",
+      "keywords": "The AI is choosing search queries",
+      "search": "Searching Telegram",
+      "rating": "The AI rates how well the groups fit",
+      "measure": "Checking how alive the groups are"
+    },
+    "progress": "{{done}} of {{total}}",
+    "failed": "The search failed",
+    "partial": "Telegram asked to wait, so only what was found until then is shown.",
+    "failCodes": {
+      "FLOOD_WAIT": "Telegram asks to wait — try later or with another account",
+      "ACCOUNT_DEAD": "the account session is invalid",
+      "ACCOUNT_NOT_ACTIVE": "the account is not connected",
+      "AI_NOT_CONFIGURED": "AI is not set up",
+      "AI_UNAVAILABLE": "AI is temporarily unavailable",
+      "UNEXPECTED": "unexpected error"
+    },
+    "none": "Nothing found. Try another topic or fewer minimum members.",
+    "found": "Groups found: {{found}}, shown: {{shown}}",
+    "showDead": "Show dead groups",
+    "hiddenDead": "Dead groups hidden: {{count}}",
+    "columns": {
+      "group": "Group",
+      "liveness": "Liveness",
+      "fit": "Fit to the topic",
+      "accounts": "Your accounts"
+    },
+    "fit": "Fit to the topic: {{value}}%",
+    "perDay": "{{count}} messages a day",
+    "authors": "people writing: {{count}}",
+    "lastMessage": "last: {{time}}",
+    "oneVoice": "1–2 people write",
+    "spammy": "ads / bots",
+    "slowmode": "slow mode",
+    "accountsIn": "{{n}} of {{total}} accounts are here already",
+    "selected": "Selected: {{count}}",
+    "join": "Join and make a folder",
+    "started": "Started: the account is joining the groups, the folder comes next.",
+    "dialog": {
+      "title": "Join and make a folder",
+      "description": "The first account joins the groups ({{count}}) and builds a folder from them; the other chosen accounts join by the folder link in one request.",
+      "accounts": "Accounts",
+      "lead": "lead",
+      "folderName": "Folder name",
+      "folderNamePlaceholder": "The AI will name it",
+      "folderNameHint": "Up to {{max}} characters. Empty: the AI names it from the groups.",
+      "confirm": "Join"
+    },
+    "collections": {
+      "title": "Collections",
+      "chats": "groups: {{count}}",
+      "link": "folder link",
+      "joinProgress": "Joining: {{done}} of {{total}}, failed: {{failed}}",
+      "status": {
+        "joining": "Joining the groups",
+        "building": "Building the folder",
+        "sharing": "Other accounts are joining",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "notes": {
+        "FOLDERS_LIMIT": "The account reached its folder limit — some groups are not in folders.",
+        "NO_SHARE_LINK": "Telegram gave no share link for the folder — the other accounts join the groups one by one.",
+        "SHARE_REJECTED": "The other accounts could not be queued to join.",
+        "NO_CHATS_JOINED": "The account joined none of the chosen groups (requests wait for approval or joining failed).",
+        "ACCOUNT_DEAD": "The account session is invalid.",
+        "ACCOUNT_NOT_ACTIVE": "The account is not connected.",
+        "NO_FOLDER": "The folder could not be made.",
+        "UNEXPECTED": "Unexpected error."
+      }
+    },
+    "kind": {
+      "label": "Type",
+      "all": "Chats and comments",
+      "chats": "Chats only",
+      "comments": "Channel comments only"
+    },
+    "commentsOf": "Comments of the channel “{{channel}}”"
   }
 }

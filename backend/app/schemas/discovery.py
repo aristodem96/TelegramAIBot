@@ -1,0 +1,108 @@
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.models.enums import CollectionStatus, DiscoveryStatus
+from app.schemas.common import ApiModel
+
+
+class SearchCreate(BaseModel):
+    topic: str = Field(min_length=2, max_length=200)
+    account_id: int
+    min_members: int = Field(default=0, ge=0, le=10_000_000)
+
+
+class DiscoveryLimitsOut(ApiModel):
+    searches_per_day: int | None  # null = unlimited
+    used: int  # searches started in the last 24 hours
+    results_limit: int | None  # groups shown in one search; null = unlimited
+    cooldowns: dict[int, int]  # account id -> seconds Telegram asked it to wait (only accounts that wait)
+
+
+class CandidateOut(ApiModel):
+    id: int
+    username: str
+    title: str
+    members_count: int | None
+    slowmode: bool
+    channel_title: str | None = None  # set: this is the comments group of that channel, not a chat
+    channel_username: str | None = None
+    relevance: int  # 0-100, how well the group fits the topic
+    score: int  # relevance and liveness together: the order of the list
+    measured: bool  # the history could be read; otherwise the numbers below are empty
+    sample_size: int
+    messages_24h: int  # per day (extrapolated when the sample is shorter)
+    messages_7d: int
+    last_message_at: datetime | None
+    authors: int
+    bot_share: float
+    link_share: float
+    accounts_in: int = 0  # accounts of the user that are in the group already
+    accounts_total: int = 0
+
+
+class SearchOut(ApiModel):
+    id: int
+    account_id: int
+    topic: str
+    min_members: int
+    status: DiscoveryStatus
+    stage: str  # queued / keywords / search / rating / measure / done / failed
+    progress_done: int
+    progress_total: int
+    language: str | None
+    found_total: int
+    results_limit: int | None
+    error_code: str | None
+    error_text: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    candidates: list[CandidateOut] | None = None  # when the search is done
+
+
+class CollectionCreate(BaseModel):
+    search_id: int
+    candidate_ids: list[int] = Field(min_length=1, max_length=300)
+    account_ids: list[int] = Field(
+        min_length=1, max_length=100, description="the first one joins and builds the folders"
+    )
+    title: str | None = Field(default=None, max_length=12, description="the folder name; empty = the AI names it")
+
+
+class CollectionChatOut(BaseModel):
+    username: str
+    title: str
+
+
+class CollectionFolderOut(BaseModel):
+    account_id: int
+    title: str
+    link: str | None  # the share link of the folder, when Telegram gave one
+    chats_count: int
+
+
+class CollectionJoinOut(BaseModel):
+    """Progress of the joining task (the lead account joins the groups, then the others join by the folder links)."""
+
+    total: int
+    done: int
+    failed: int
+
+
+class CollectionOut(ApiModel):
+    id: int
+    topic: str
+    title: str
+    language: str | None
+    status: CollectionStatus
+    lead_account_id: int
+    account_ids: list[int]
+    chats: list[CollectionChatOut]
+    folders: list[CollectionFolderOut]
+    join_task_id: int | None
+    share_task_id: int | None
+    join: CollectionJoinOut | None = None
+    error_code: str | None
+    error_text: str | None
+    created_at: datetime
+    finished_at: datetime | None

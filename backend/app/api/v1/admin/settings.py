@@ -38,6 +38,8 @@ LIMIT_FIELDS = (
     "max_publications_per_day",
     "max_ai_generations",
     "max_active_campaigns",
+    "max_searches_per_day",
+    "max_search_results",
 )
 
 
@@ -129,6 +131,8 @@ async def _plans(db) -> list[AdminPlanOut]:
             max_publications_per_day=p.max_publications_per_day,
             max_ai_generations=p.max_ai_generations,
             max_active_campaigns=p.max_active_campaigns,
+            max_searches_per_day=p.max_searches_per_day,
+            max_search_results=p.max_search_results,
             analytics=p.analytics,  # type: ignore[arg-type]
             catalog=p.catalog,
             sort_order=p.sort_order,

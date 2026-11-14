@@ -19,6 +19,8 @@ class PlanOut(ApiModel):
     max_publications_per_day: int | None
     max_ai_generations: int | None
     max_active_campaigns: int | None
+    max_searches_per_day: int | None = None  # topic group search (ADR-042)
+    max_search_results: int | None = None
     analytics: str
     catalog: bool = False  # the catalog of groups and folders (ADR-031)
 

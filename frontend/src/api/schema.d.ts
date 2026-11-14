@@ -2597,6 +2597,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Limits
+         * @description What the plan allows and what is left today, plus the accounts Telegram asked to wait.
+         */
+        get: operations["get_limits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Searches */
+        get: operations["list_searches"];
+        put?: never;
+        /**
+         * Start Search
+         * @description Search groups by topic with the chosen account. The worker does it (minutes): poll `GET /searches/{id}`.
+         */
+        post: operations["start_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/searches/{search_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Search */
+        get: operations["get_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Collections */
+        get: operations["list_collections"];
+        put?: never;
+        /**
+         * Create Collection
+         * @description The chosen groups: the first account joins them, then the folders are made (AI names them unless a title is
+         *     given) and the other accounts join by the folders' links. Follow it with `GET /discovery/collections/{id}`.
+         */
+        post: operations["create_collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/collections/{collection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Collection */
+        get: operations["get_collection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chats": {
         parameters: {
             query?: never;
@@ -4410,6 +4507,10 @@ export interface components {
             max_ai_generations: number | null;
             /** Max Active Campaigns */
             max_active_campaigns: number | null;
+            /** Max Searches Per Day */
+            max_searches_per_day: number | null;
+            /** Max Search Results */
+            max_search_results: number | null;
             /**
              * Analytics
              * @enum {string}
@@ -5579,6 +5680,53 @@ export interface components {
             /** Finished */
             finished: number;
         };
+        /** CandidateOut */
+        CandidateOut: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+            /** Title */
+            title: string;
+            /** Members Count */
+            members_count: number | null;
+            /** Slowmode */
+            slowmode: boolean;
+            /** Channel Title */
+            channel_title?: string | null;
+            /** Channel Username */
+            channel_username?: string | null;
+            /** Relevance */
+            relevance: number;
+            /** Score */
+            score: number;
+            /** Measured */
+            measured: boolean;
+            /** Sample Size */
+            sample_size: number;
+            /** Messages 24H */
+            messages_24h: number;
+            /** Messages 7D */
+            messages_7d: number;
+            /** Last Message At */
+            last_message_at: string | null;
+            /** Authors */
+            authors: number;
+            /** Bot Share */
+            bot_share: number;
+            /** Link Share */
+            link_share: number;
+            /**
+             * Accounts In
+             * @default 0
+             */
+            accounts_in: number;
+            /**
+             * Accounts Total
+             * @default 0
+             */
+            accounts_total: number;
+        };
         /** CatalogAddIn */
         CatalogAddIn: {
             /** Links */
@@ -5980,6 +6128,95 @@ export interface components {
              */
             plan_code: string;
         };
+        /** CollectionChatOut */
+        CollectionChatOut: {
+            /** Username */
+            username: string;
+            /** Title */
+            title: string;
+        };
+        /** CollectionCreate */
+        CollectionCreate: {
+            /** Search Id */
+            search_id: number;
+            /** Candidate Ids */
+            candidate_ids: number[];
+            /**
+             * Account Ids
+             * @description the first one joins and builds the folders
+             */
+            account_ids: number[];
+            /**
+             * Title
+             * @description the folder name; empty = the AI names it
+             */
+            title?: string | null;
+        };
+        /** CollectionFolderOut */
+        CollectionFolderOut: {
+            /** Account Id */
+            account_id: number;
+            /** Title */
+            title: string;
+            /** Link */
+            link: string | null;
+            /** Chats Count */
+            chats_count: number;
+        };
+        /**
+         * CollectionJoinOut
+         * @description Progress of the joining task (the lead account joins the groups, then the others join by the folder links).
+         */
+        CollectionJoinOut: {
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+        };
+        /** CollectionOut */
+        CollectionOut: {
+            /** Id */
+            id: number;
+            /** Topic */
+            topic: string;
+            /** Title */
+            title: string;
+            /** Language */
+            language: string | null;
+            status: components["schemas"]["CollectionStatus"];
+            /** Lead Account Id */
+            lead_account_id: number;
+            /** Account Ids */
+            account_ids: number[];
+            /** Chats */
+            chats: components["schemas"]["CollectionChatOut"][];
+            /** Folders */
+            folders: components["schemas"]["CollectionFolderOut"][];
+            /** Join Task Id */
+            join_task_id: number | null;
+            /** Share Task Id */
+            share_task_id: number | null;
+            join?: components["schemas"]["CollectionJoinOut"] | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Text */
+            error_text: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * CollectionStatus
+         * @description Groups built into folders (ADR-042): join -> build the folders -> share them with the other accounts.
+         * @enum {string}
+         */
+        CollectionStatus: "joining" | "building" | "sharing" | "done" | "failed";
         /**
          * ConnectedAccount
          * @description An account a worker holds an open Telegram connection for (kept for a while after its last job).
@@ -6092,6 +6329,25 @@ export interface components {
             /** Closed At */
             closed_at: string | null;
         };
+        /** DiscoveryLimitsOut */
+        DiscoveryLimitsOut: {
+            /** Searches Per Day */
+            searches_per_day: number | null;
+            /** Used */
+            used: number;
+            /** Results Limit */
+            results_limit: number | null;
+            /** Cooldowns */
+            cooldowns: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * DiscoveryStatus
+         * @description A topic group search (ADR-042).
+         * @enum {string}
+         */
+        DiscoveryStatus: "queued" | "running" | "done" | "failed";
         /** DraftIn */
         DraftIn: {
             /** Html */
@@ -6885,7 +7141,7 @@ export interface components {
          * @description What a plan limits (ADR-026); the same names are used in the API and the panel texts.
          * @enum {string}
          */
-        LimitKind: "accounts" | "chats_per_account" | "publications_per_day" | "ai_generations" | "active_campaigns";
+        LimitKind: "accounts" | "chats_per_account" | "publications_per_day" | "ai_generations" | "active_campaigns" | "searches_per_day";
         /** LimitUsageOut */
         LimitUsageOut: {
             kind: components["schemas"]["LimitKind"];
@@ -7808,6 +8064,10 @@ export interface components {
             max_ai_generations: number | null;
             /** Max Active Campaigns */
             max_active_campaigns: number | null;
+            /** Max Searches Per Day */
+            max_searches_per_day?: number | null;
+            /** Max Search Results */
+            max_search_results?: number | null;
             /** Analytics */
             analytics: string;
             /**
@@ -7848,6 +8108,10 @@ export interface components {
             max_ai_generations?: number | null;
             /** Max Active Campaigns */
             max_active_campaigns?: number | null;
+            /** Max Searches Per Day */
+            max_searches_per_day?: number | null;
+            /** Max Search Results */
+            max_search_results?: number | null;
             /** Analytics */
             analytics?: ("basic" | "full" | "full_export") | null;
             /** Catalog */
@@ -8549,6 +8813,55 @@ export interface components {
          * @enum {string}
          */
         ScheduleType: "once" | "interval" | "cron" | "continuous";
+        /** SearchCreate */
+        SearchCreate: {
+            /** Topic */
+            topic: string;
+            /** Account Id */
+            account_id: number;
+            /**
+             * Min Members
+             * @default 0
+             */
+            min_members: number;
+        };
+        /** SearchOut */
+        SearchOut: {
+            /** Id */
+            id: number;
+            /** Account Id */
+            account_id: number;
+            /** Topic */
+            topic: string;
+            /** Min Members */
+            min_members: number;
+            status: components["schemas"]["DiscoveryStatus"];
+            /** Stage */
+            stage: string;
+            /** Progress Done */
+            progress_done: number;
+            /** Progress Total */
+            progress_total: number;
+            /** Language */
+            language: string | null;
+            /** Found Total */
+            found_total: number;
+            /** Results Limit */
+            results_limit: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Text */
+            error_text: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Candidates */
+            candidates?: components["schemas"]["CandidateOut"][] | null;
+        };
         /** SendIn */
         SendIn: {
             /** Account Id */
@@ -18313,6 +18626,410 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryLimitsOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_searches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_collections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOut"][];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

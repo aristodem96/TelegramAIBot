@@ -191,6 +191,8 @@ class AdminPlanOut(ApiModel):
     max_publications_per_day: int | None
     max_ai_generations: int | None
     max_active_campaigns: int | None
+    max_searches_per_day: int | None
+    max_search_results: int | None
     analytics: Literal["basic", "full", "full_export"]
     sort_order: int
     catalog: bool
@@ -209,6 +211,8 @@ class PlanUpdate(BaseModel):
     max_publications_per_day: int | None = Field(default=None, ge=0, le=10_000_000)
     max_ai_generations: int | None = Field(default=None, ge=0, le=10_000_000)
     max_active_campaigns: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_searches_per_day: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_search_results: int | None = Field(default=None, ge=0, le=100_000)
     analytics: Literal["basic", "full", "full_export"] | None = None
     catalog: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)

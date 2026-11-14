@@ -54,7 +54,13 @@ class Entitlement:
             LimitKind.PUBLICATIONS_PER_DAY: self.plan.max_publications_per_day,
             LimitKind.AI_GENERATIONS: self.plan.max_ai_generations,
             LimitKind.ACTIVE_CAMPAIGNS: self.plan.max_active_campaigns,
+            LimitKind.SEARCHES_PER_DAY: self.plan.max_searches_per_day,
         }[kind]
+
+    @property
+    def search_results(self) -> int | None:
+        """Groups one topic search shows at most (ADR-042); `None` = unlimited."""
+        return self.plan.max_search_results
 
 
 async def _overrides(db: AsyncSession, user_id: int) -> dict[str, int | None]:

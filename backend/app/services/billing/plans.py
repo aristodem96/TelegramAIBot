@@ -24,13 +24,31 @@ class PlanSeed:
     analytics: str
     sort_order: int
     catalog: bool = False  # the catalog of groups and folders (ADR-031)
+    max_searches_per_day: int | None = None  # topic group search (ADR-042)
+    max_search_results: int | None = None
 
 
 # Draft numbers, to be confirmed by the owner (ADR-012).
 DEFAULT_PLANS = (
-    PlanSeed("start", "Start", "15.00", 3, 50, 300, 100, 3, "basic", 1),
-    PlanSeed("pro", "Pro", "39.00", 15, 200, 2_000, 1_000, 20, "full", 2),
-    PlanSeed("business", "Business", "99.00", 50, 500, 10_000, 5_000, None, "full_export", 3, catalog=True),
+    PlanSeed("start", "Start", "15.00", 3, 50, 300, 100, 3, "basic", 1, max_searches_per_day=5, max_search_results=30),
+    PlanSeed(
+        "pro", "Pro", "39.00", 15, 200, 2_000, 1_000, 20, "full", 2, max_searches_per_day=20, max_search_results=100
+    ),
+    PlanSeed(
+        "business",
+        "Business",
+        "99.00",
+        50,
+        500,
+        10_000,
+        5_000,
+        None,
+        "full_export",
+        3,
+        catalog=True,
+        max_searches_per_day=None,
+        max_search_results=300,
+    ),
 )
 
 
@@ -52,6 +70,8 @@ async def ensure_default_plans(db: AsyncSession) -> None:
                     max_active_campaigns=seed.max_active_campaigns,
                     analytics=seed.analytics,
                     catalog=seed.catalog,
+                    max_searches_per_day=seed.max_searches_per_day,
+                    max_search_results=seed.max_search_results,
                     sort_order=seed.sort_order,
                 )
             )
