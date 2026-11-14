@@ -73,7 +73,7 @@ async def active_tasks(db: AsyncSession, user_id: int) -> list[ActiveTaskOut]:
             ActiveTaskOut(
                 kind="search", id=s.id, title=s.topic, state=s.status.value, stage=s.stage,
                 done=s.progress_done if s.progress_total else None, total=s.progress_total or None,
-                started_at=s.created_at, to="/discovery",
+                started_at=s.created_at, to=f"/discovery?search={s.id}",
             )
         )  # fmt: skip
 

@@ -136,9 +136,8 @@ async def test_only_what_is_running_and_only_the_users_own(world):
 async def test_a_search_shows_its_step_and_progress(world):
     searches = {t["title"]: t for t in by_kind(await tasks(world), "search")}
     running, queued = searches["crypto"], searches["queued topic"]
-    assert (running["state"], running["stage"], running["done"], running["total"], running["to"]) == (
-        "running", "measure", 12, 40, "/discovery",
-    )  # fmt: skip
+    assert (running["state"], running["stage"], running["done"], running["total"]) == ("running", "measure", 12, 40)
+    assert running["to"] == f"/discovery?search={running['id']}"  # opens that very search, not an empty page
     assert queued["state"] == "queued" and queued["total"] is None  # no counter before it starts
 
 

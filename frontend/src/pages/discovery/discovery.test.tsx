@@ -122,6 +122,39 @@ describe('discovery page', () => {
     expect((screen.getByLabelText(/^Broad/) as HTMLInputElement).checked).toBe(true)
   })
 
+  it('shows the finished search again when the user leaves while it runs and comes back', async () => {
+    let finished = false
+    mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search({ topic: 'crypto', min_members: 500, account_id: 2 })),
+        'GET /api/v1/discovery/searches/7': () =>
+          json(200, finished ? { ...done([candidate()]), min_members: 500, account_id: 2 } : search({ topic: 'crypto', min_members: 500, account_id: 2 })),
+      }),
+    )
+    const first = renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByText('Searching Telegram')).toBeTruthy()
+    first.unmount() // another page of the panel: the search goes on in the worker
+    finished = true
+    renderApp(<DiscoveryPage />) // back on the search page
+    expect(await screen.findByText('Crypto Hub')).toBeTruthy() // the result and the way to build a folder are there
+    expect(screen.queryByText('Searching Telegram')).toBeNull()
+    expect((screen.getByLabelText('Topic') as HTMLInputElement).value).toBe('crypto') // the form is filled again
+    expect((screen.getByLabelText('Min. members') as HTMLInputElement).value).toBe('500')
+  })
+
+  it('opens the search named in the link (from the active tasks) and forgets a search that is gone', async () => {
+    mockApi(routes({ 'GET /api/v1/discovery/searches/7': () => json(200, done([candidate()])) }))
+    const first = renderApp(<DiscoveryPage />, '/discovery?search=7')
+    expect(await screen.findByText('Crypto Hub')).toBeTruthy()
+    first.unmount()
+    mockApi(routes({ 'GET /api/v1/discovery/searches/7': () => failure(404, 'NOT_FOUND') }))
+    renderApp(<DiscoveryPage />)
+    await waitFor(() => expect(localStorage.getItem('discovery.search.anon')).toBeNull())
+    expect(screen.queryByText('Crypto Hub')).toBeNull()
+  })
+
   it('can ask for a fresh search without the cache', async () => {
     const calls = mockApi(routes({ 'POST /api/v1/discovery/searches': () => json(201, search({ stage: 'similar' })), 'GET /api/v1/discovery/searches/7': () => json(200, search({ stage: 'similar' })) }))
     renderApp(<DiscoveryPage />)

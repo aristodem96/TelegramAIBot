@@ -1,6 +1,7 @@
 import { Library, Loader2, Search as SearchIcon, UserPlus } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { useAuth } from '@/auth/store'
@@ -21,6 +22,27 @@ import { CatalogDialog } from './CatalogDialog'
 import { Collections } from './Collections'
 import { FindDialog } from './FindDialog'
 import { useDiscoveryLimits, useSearch, useStartSearch, type Candidate } from './queries'
+
+/** The search on screen is remembered, so leaving the page while it runs and coming back shows its result (a per-viewer convenience). */
+const rememberKey = (userId: number | undefined) => `discovery.search.${userId ?? 'anon'}`
+
+function recall(key: string): number | null {
+  try {
+    const n = Number(window.localStorage.getItem(key))
+    return Number.isInteger(n) && n > 0 ? n : null
+  } catch {
+    return null
+  }
+}
+
+function remember(key: string, id: number | null) {
+  try {
+    if (id === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, String(id))
+  } catch {
+    // storage unavailable: the page works without it
+  }
+}
 
 const STAGES = ['queued', 'keywords', 'search', 'rating', 'more', 'similar', 'measure'] as const
 
@@ -88,7 +110,19 @@ export function DiscoveryPage() {
   const [topic, setTopic] = useState('')
   const [accountId, setAccountId] = useState('')
   const [minMembers, setMinMembers] = useState('')
-  const [searchId, setSearchId] = useState<number | null>(null)
+  const { user } = useAuth()
+  const storeKey = rememberKey(user?.id)
+  const [params] = useSearchParams()
+  const [searchId, setSearchIdState] = useState<number | null>(() => {
+    const fromLink = Number(params.get('search'))
+    return Number.isInteger(fromLink) && fromLink > 0 ? fromLink : recall(storeKey)
+  })
+  const restored = useRef(searchId !== null) // the form is filled from a search that was already there, once
+  const setSearchId = (id: number | null) => {
+    restored.current = false
+    setSearchIdState(id)
+    remember(storeKey, id)
+  }
   const [showDead, setShowDead] = useState(false)
   const [fresh, setFresh] = useState(false)
   const [mode, setMode] = useState<'precise' | 'broad'>('precise')
@@ -96,7 +130,6 @@ export function DiscoveryPage() {
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState(false)
   const [catalogDialog, setCatalogDialog] = useState(false)
-  const { user } = useAuth()
   const isStaff = user?.role === 'admin' || user?.role === 'owner'
   const [notice, setNotice] = useState<string | null>(null)
   const [thresholds] = useThresholds()
@@ -108,6 +141,18 @@ export function DiscoveryPage() {
   }, [accounts, accountId])
 
   const data = search.data
+  useEffect(() => {
+    if (!data || !restored.current) return
+    restored.current = false
+    setTopic(data.topic)
+    setAccountId(String(data.account_id))
+    setMinMembers(data.min_members > 0 ? String(data.min_members) : '')
+    setMode(data.mode)
+  }, [data])
+  useEffect(() => {
+    // The remembered search is gone (deleted, or not this user's): forget it instead of showing nothing.
+    if (search.error && searchId !== null) setSearchId(null)
+  }, [search.error]) // eslint-disable-line react-hooks/exhaustive-deps
   const running = data != null && data.status !== 'done' && data.status !== 'failed'
   const wait = limits.data?.cooldowns[Number(accountId)] ?? 0
   const members = Number(minMembers) > 0 ? Number(minMembers) : 0
