@@ -330,6 +330,9 @@ export function DiscoveryPage() {
                       {t('discovery.catalog.add')}
                     </Button>
                   )}
+                  <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
+                    {t('common.cancel')}
+                  </Button>
                 </div>
               )}
             </div>

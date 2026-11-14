@@ -219,6 +219,24 @@ describe('discovery page', () => {
     expect(screen.queryByText('Crypto Hub')).toBeNull()
   })
 
+  it('cancels the selection: the bar with Join / Add to catalog closes and the ticks go', async () => {
+    mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate()])),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await screen.findByText('Crypto Hub')
+    await userEvent.click(screen.getByLabelText('Crypto Hub'))
+    expect(screen.getByText('Selected: 1')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText('Selected: 1')).toBeNull()
+    expect((screen.getByLabelText('Crypto Hub') as HTMLInputElement).checked).toBe(false)
+  })
+
   it('joins the chosen groups: accounts in the order of choice, an optional folder name', async () => {
     const calls = mockApi(
       routes({
