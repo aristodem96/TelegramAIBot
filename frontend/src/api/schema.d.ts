@@ -3490,6 +3490,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Active Tasks
+         * @description Everything of the user that is running now (topic searches, collections of groups, joins, campaigns, bulk profile
+         *     changes, imports), the newest first: the "Active tasks" block of the dashboard.
+         */
+        get: operations["get_active_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/batches": {
         parameters: {
             query?: never;
@@ -4207,6 +4228,38 @@ export interface components {
             id: number;
             /** Code */
             code: string;
+        };
+        /**
+         * ActiveTaskOut
+         * @description One thing of the user that is being done right now (the "Active tasks" block of the dashboard).
+         */
+        ActiveTaskOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "search" | "collection" | "join" | "campaign" | "profile" | "import";
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** State */
+            state: string;
+            /** Stage */
+            stage?: string | null;
+            /** Done */
+            done?: number | null;
+            /** Total */
+            total?: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Next At */
+            next_at?: string | null;
+            /** To */
+            to: string;
         };
         /** ActivityCheckIn */
         ActivityCheckIn: {
@@ -22085,6 +22138,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_active_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveTaskOut"][];
+                };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
             401: {

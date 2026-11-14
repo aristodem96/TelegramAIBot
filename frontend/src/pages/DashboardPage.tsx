@@ -11,6 +11,7 @@ import { Section, useDuration } from './analytics/common'
 import { ProblemsCard } from './analytics/ProblemsCard'
 import { FilterBar } from './analytics/FilterBar'
 import { usePeriod } from './analytics/period'
+import { ActiveTasks } from './tasks/ActiveTasks'
 import { useAccountStats, useOverview } from './analytics/queries'
 import { SeriesChart } from './analytics/SeriesChart'
 import { formatRate, StatTile } from './analytics/StatTile'
@@ -88,6 +89,7 @@ export function DashboardPage() {
         <p className="text-sm text-muted-foreground">{t('dashboard.subtitle')}</p>
       </div>
       <ProblemsCard keep={period.keep} />
+      <ActiveTasks />
       <FilterBar period={period} />
       {overview.error && <Alert>{errorMessage(t, overview.error)}</Alert>}
       {!data ? (

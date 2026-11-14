@@ -100,7 +100,33 @@
     "attentionHint": "Accounts that are not working or had errors in the chosen period.",
     "attentionEmpty": "Everything works, no errors in the period.",
     "failedCount": "Errors: {{count}}",
-    "more": "All analytics by account →"
+    "more": "All analytics by account →",
+    "tasks": {
+      "title": "Active tasks",
+      "hint": "Everything that is running right now: group searches, collections being built, joins, campaigns, profile changes, account imports.",
+      "empty": "Nothing is running right now.",
+      "kind": {
+        "search": "Group search",
+        "collection": "Collection",
+        "join": "Joining",
+        "campaign": "Campaign",
+        "profile": "Profiles",
+        "import": "Import"
+      },
+      "state": {
+        "queued": "Queued",
+        "running": "Running",
+        "joining": "Joining the groups",
+        "building": "Building the folder",
+        "sharing": "Other accounts are joining",
+        "active": "Running",
+        "applying": "Applying",
+        "importing": "Connecting"
+      },
+      "progress": "{{done}} of {{total}}",
+      "next": "next run: {{time}}",
+      "started": "started {{time}}"
+    }
   },
   "notFound": {
     "title": "Page not found",
