@@ -4497,7 +4497,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "collection" | "join" | "campaign" | "profile" | "import";
+            kind: "search" | "collection" | "join" | "campaign" | "profile" | "import" | "interaction" | "premium";
             /** Id */
             id: number;
             /** Title */

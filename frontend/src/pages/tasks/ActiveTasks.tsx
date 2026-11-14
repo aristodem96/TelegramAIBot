@@ -1,4 +1,4 @@
-import { Compass, FileUp, FolderPlus, Loader2, Megaphone, UserCog, UserPlus, type LucideIcon } from 'lucide-react'
+import { Compass, Crown, FileUp, FolderPlus, Loader2, Megaphone, UserCog, UserPlus, Workflow, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
@@ -15,6 +15,8 @@ const ICON: Record<ActiveTask['kind'], LucideIcon> = {
   campaign: Megaphone,
   profile: UserCog,
   import: FileUp,
+  interaction: Workflow,
+  premium: Crown,
 }
 
 function Row({ task }: { task: ActiveTask }) {
@@ -22,7 +24,9 @@ function Row({ task }: { task: ActiveTask }) {
   const Icon = ICON[task.kind]
   const hasProgress = task.total != null && task.total > 0
   const percent = hasProgress ? Math.min(100, Math.round(((task.done ?? 0) / (task.total ?? 1)) * 100)) : 0
-  const running = task.kind !== 'campaign'
+  // Working steadily (a campaign, a warming group) or waiting for the user (a purchase to pay or confirm) is not "in progress"
+  const waiting = ['active', 'ready', 'verification'].includes(task.state)
+  const running = !waiting
   return (
     <li className="flex flex-col gap-1.5 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -31,7 +35,7 @@ function Row({ task }: { task: ActiveTask }) {
         <Link to={task.to} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
           {task.title}
         </Link>
-        <Badge variant={running ? 'warning' : 'success'}>
+        <Badge variant={running ? 'warning' : task.state === 'active' ? 'success' : 'default'}>
           {running && <Loader2 className="size-3 animate-spin" aria-hidden />}
           {t(`dashboard.tasks.state.${task.state}`)}
         </Badge>

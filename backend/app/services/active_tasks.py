@@ -5,6 +5,7 @@ into folders, a join task, an active campaign, a bulk profile change, an import 
 the list stays short."""
 
 from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,15 +16,22 @@ from app.models import (
     Campaign,
     DiscoverySearch,
     GroupCollection,
+    InteractionGroup,
+    InteractionMember,
     JoinItem,
     JoinTask,
+    PremiumOrder,
     ProfileBatch,
+    TgAccount,
 )
 from app.models.enums import (
+    OPEN_PREMIUM_STATUSES,
     CampaignStatus,
     CollectionStatus,
     DiscoveryStatus,
     ImportItemStatus,
+    InteractionGroupStatus,
+    InteractionMemberStatus,
     JoinItemStatus,
     JoinTaskStatus,
     ProfileBatchStatus,
@@ -32,6 +40,7 @@ from app.models.enums import (
 from app.schemas.tasks import ActiveTaskOut
 
 PER_KIND = 20
+PREMIUM_FRESH = timedelta(hours=2)
 _JOINING = (CollectionStatus.JOINING, CollectionStatus.BUILDING, CollectionStatus.SHARING)
 
 
@@ -163,6 +172,50 @@ async def active_tasks(db: AsyncSession, user_id: int) -> list[ActiveTaskOut]:
             ActiveTaskOut(
                 kind="import", id=batch.id, title=f"{len(statuses)}", state="importing",
                 done=len(statuses) - pending, total=len(statuses), started_at=batch.created_at, to="/accounts",
+            )
+        )  # fmt: skip
+
+    for g in await db.scalars(
+        select(InteractionGroup)
+        .where(InteractionGroup.user_id == user_id, InteractionGroup.status == InteractionGroupStatus.ACTIVE)
+        .order_by(InteractionGroup.id.desc())
+        .limit(PER_KIND)
+    ):
+        soonest = await db.scalar(
+            select(func.min(InteractionMember.next_action_at)).where(
+                InteractionMember.group_id == g.id, InteractionMember.status == InteractionMemberStatus.ACTIVE
+            )
+        )
+        out.append(
+            ActiveTaskOut(
+                kind="interaction", id=g.id, title=g.name, state="active", started_at=g.started_at or g.created_at,
+                next_at=soonest, to=f"/interaction/{g.id}",
+            )
+        )  # fmt: skip
+
+    names = dict(
+        (
+            await db.execute(
+                select(TgAccount.id, func.coalesce(TgAccount.first_name, TgAccount.username)).where(
+                    TgAccount.user_id == user_id
+                )
+            )
+        ).all()
+    )
+    for order in await db.scalars(
+        select(PremiumOrder)
+        .where(
+            PremiumOrder.user_id == user_id,
+            PremiumOrder.status.in_(OPEN_PREMIUM_STATUSES),
+            PremiumOrder.updated_at >= datetime.now(UTC) - PREMIUM_FRESH,  # an abandoned price request is not a task
+        )
+        .order_by(PremiumOrder.id.desc())
+        .limit(PER_KIND)
+    ):
+        out.append(
+            ActiveTaskOut(
+                kind="premium", id=order.id, title=names.get(order.account_id) or f"#{order.account_id}",
+                state=order.status.value, started_at=order.created_at, to="/premium",
             )
         )  # fmt: skip
 

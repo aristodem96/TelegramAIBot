@@ -104,7 +104,7 @@
     "more": "All analytics by account →",
     "tasks": {
       "title": "Active tasks",
-      "hint": "Everything that is running right now: group searches, collections being built, joins, campaigns, profile changes, account imports.",
+      "hint": "Everything running right now: group searches, collections, joins, campaigns, account interaction, Premium purchases, profile changes, account imports.",
       "empty": "Nothing is running right now.",
       "kind": {
         "search": "Group search",
@@ -112,7 +112,9 @@
         "join": "Joining",
         "campaign": "Campaign",
         "profile": "Profiles",
-        "import": "Import"
+        "import": "Import",
+        "interaction": "Interaction",
+        "premium": "Premium"
       },
       "state": {
         "queued": "Queued",
@@ -122,7 +124,12 @@
         "sharing": "Other accounts are joining",
         "active": "Running",
         "applying": "Applying",
-        "importing": "Connecting"
+        "importing": "Connecting",
+        "ready": "Waiting for payment",
+        "paying": "Paying",
+        "verification": "Confirm in the bank",
+        "checking": "Checking Premium",
+        "quoting": "Asking the price"
       },
       "progress": "{{done}} of {{total}}",
       "next": "next run: {{time}}",

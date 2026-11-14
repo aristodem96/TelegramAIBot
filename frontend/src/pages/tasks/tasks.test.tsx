@@ -52,6 +52,25 @@ describe('active tasks', () => {
     expect(within(items[3]).queryByRole('progressbar')).toBeNull() // a campaign has no counter
   })
 
+  it('shows a running interaction group and a Premium purchase, and does not spin for what only waits', async () => {
+    mockApi({
+      'GET /api/v1/tasks/active': () =>
+        json(200, [
+          task({ kind: 'interaction', id: 5, title: 'Warm-up', state: 'active', next_at: '2026-11-15T09:00:00Z', to: '/interaction/5' }),
+          task({ kind: 'premium', id: 6, title: 'Alice', state: 'verification', to: '/premium' }),
+          task({ kind: 'premium', id: 7, title: 'Bob', state: 'paying', to: '/premium' }),
+        ]),
+    })
+    renderApp(<ActiveTasks />)
+    const items = await screen.findAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(within(items[0]).getByText('Interaction')).toBeTruthy()
+    expect(within(items[0]).getByRole('link', { name: 'Warm-up' }).getAttribute('href')).toBe('/interaction/5')
+    expect(within(items[1]).getByText('Confirm in the bank')).toBeTruthy() // waits for the user, no spinner
+    expect(items[1].querySelector('.animate-spin')).toBeNull()
+    expect(items[2].querySelector('.animate-spin')).not.toBeNull() // a payment in progress does spin
+  })
+
   it('says so when nothing is running', async () => {
     mockApi({ 'GET /api/v1/tasks/active': () => json(200, []) })
     renderApp(<ActiveTasks />)

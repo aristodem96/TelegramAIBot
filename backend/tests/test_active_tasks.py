@@ -15,8 +15,11 @@ from app.models import (
     Campaign,
     DiscoverySearch,
     GroupCollection,
+    InteractionGroup,
+    InteractionMember,
     JoinItem,
     JoinTask,
+    PremiumOrder,
     ProfileBatch,
     ProfileItem,
     TgAccount,
@@ -27,8 +30,11 @@ from app.models.enums import (
     CollectionStatus,
     DiscoveryStatus,
     ImportItemStatus,
+    InteractionGroupStatus,
+    InteractionMemberStatus,
     JoinItemStatus,
     JoinTaskStatus,
+    PremiumOrderStatus,
     ProfileBatchStatus,
     ProfileItemStatus,
 )
@@ -92,7 +98,34 @@ async def world(db):
         (ImportItemStatus.PENDING, ImportItemStatus.PENDING, ImportItemStatus.DONE))]  # fmt: skip
     imported = AccountImportBatch(user_id=a.id)
     imported.items = [AccountImportItem(filename="done.session", status=ImportItemStatus.DONE)]
-    db.add_all([*searches, *collections, *campaigns, applying, draft, importing, imported])
+    running = InteractionGroup(user_id=a.id, name="Warm-up", status=InteractionGroupStatus.ACTIVE, started_at=NOW)
+    running.members = [
+        InteractionMember(
+            account_id=acc.id, status=InteractionMemberStatus.ACTIVE, next_action_at=NOW + timedelta(minutes=5)
+        )
+    ]
+    paused = InteractionGroup(user_id=a.id, name="Paused group", status=InteractionGroupStatus.PAUSED)
+    foreign_group = InteractionGroup(user_id=b.id, name="Their group", status=InteractionGroupStatus.ACTIVE)
+    orders = [
+        PremiumOrder(user_id=a.id, account_id=acc.id, status=PremiumOrderStatus.VERIFICATION),
+        PremiumOrder(user_id=a.id, account_id=acc.id, status=PremiumOrderStatus.PAID),  # done: not a task
+        PremiumOrder(user_id=b.id, account_id=other.id, status=PremiumOrderStatus.PAYING),  # someone else's
+    ]
+    db.add_all(
+        [
+            *searches,
+            *collections,
+            *campaigns,
+            applying,
+            draft,
+            importing,
+            imported,
+            running,
+            paused,
+            foreign_group,
+            *orders,
+        ]
+    )
     await db.commit()
 
     app = create_app()
@@ -124,12 +157,15 @@ async def test_only_what_is_running_and_only_the_users_own(world):
         "collection",
         "collection",
         "import",
+        "interaction",
         "join",
+        "premium",
         "profile",
         "search",
         "search",
     ]
     assert "not mine" not in str(items) and "Theirs" not in str(items) and "Paused" not in str(items)
+    assert "Their group" not in str(items) and "Paused group" not in str(items)
     assert (await world.c.get("/api/v1/tasks/active", headers={"Authorization": "Bearer bad"})).status_code == 401
 
 
@@ -170,4 +206,13 @@ async def test_each_user_sees_only_their_own(world):
     other = {"Authorization": f"Bearer {create_access_token(world.b.id, world.b.role)}"}
     r = await world.c.get("/api/v1/tasks/active", headers=other)
     kinds = sorted(t["kind"] for t in r.json())
-    assert kinds == ["campaign", "join", "search"]  # b has only its own three
+    assert kinds == ["campaign", "interaction", "join", "premium", "search"]  # b has only its own five
+
+
+async def test_a_running_interaction_group_and_an_open_premium_purchase_are_shown(world):
+    items = await tasks(world)
+    (group,) = by_kind(items, "interaction")
+    assert (group["title"], group["state"], group["to"]) == ("Warm-up", "active", f"/interaction/{group['id']}")
+    assert group["next_at"] is not None  # when its accounts act next
+    (order,) = by_kind(items, "premium")
+    assert order["state"] == "verification" and order["to"] == "/premium"  # waits for the bank: the user should see it

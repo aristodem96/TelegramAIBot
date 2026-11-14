@@ -23984,7 +23984,9 @@
               "join",
               "campaign",
               "profile",
-              "import"
+              "import",
+              "interaction",
+              "premium"
             ],
             "title": "Kind"
           },

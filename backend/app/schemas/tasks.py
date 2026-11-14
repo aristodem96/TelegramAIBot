@@ -3,7 +3,7 @@ from typing import Literal
 
 from app.schemas.common import ApiModel
 
-TaskKind = Literal["search", "collection", "join", "campaign", "profile", "import"]
+TaskKind = Literal["search", "collection", "join", "campaign", "profile", "import", "interaction", "premium"]
 
 
 class ActiveTaskOut(ApiModel):
