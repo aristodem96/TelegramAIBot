@@ -1359,6 +1359,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/catalog/from-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Add From Search
+         * @description Groups of the admin's own topic search become hidden entries (title, members and chat id from the search).
+         */
+        post: operations["admin_add_from_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/from-collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Add From Collection
+         * @description The share links of the folders built from a search become hidden folder entries; the check fills their chats.
+         */
+        post: operations["admin_add_from_collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/catalog/check": {
         parameters: {
             query?: never;
@@ -5793,6 +5833,31 @@ export interface components {
             tags?: string[] | null;
             /** Published */
             published?: boolean | null;
+        };
+        /**
+         * CatalogFromCollectionIn
+         * @description The share links of the folders of the admin's collection, as hidden folder entries.
+         */
+        CatalogFromCollectionIn: {
+            /** Collection Id */
+            collection_id: number;
+            /** Topic */
+            topic?: string | null;
+        };
+        /**
+         * CatalogFromSearchIn
+         * @description Groups of the admin's own topic search (ADR-042, 9.31e) put into the catalog as hidden entries.
+         */
+        CatalogFromSearchIn: {
+            /** Search Id */
+            search_id: number;
+            /** Candidate Ids */
+            candidate_ids: number[];
+            /**
+             * Topic
+             * @description the catalog topic; empty = the search topic
+             */
+            topic?: string | null;
         };
         /** CatalogJoinIn */
         CatalogJoinIn: {
@@ -14092,6 +14157,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_add_from_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogFromSearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAddOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_add_from_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogFromCollectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAddOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

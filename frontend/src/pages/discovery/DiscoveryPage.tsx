@@ -1,8 +1,9 @@
-import { Loader2, Search as SearchIcon, UserPlus } from 'lucide-react'
+import { Library, Loader2, Search as SearchIcon, UserPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
+import { useAuth } from '@/auth/store'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ import { accountTitle } from '@/pages/accounts/state'
 import { useThresholds } from '@/pages/chats/ChatsList'
 import { activityView } from '@/pages/chats/state'
 
+import { CatalogDialog } from './CatalogDialog'
 import { Collections } from './Collections'
 import { FindDialog } from './FindDialog'
 import { useDiscoveryLimits, useSearch, useStartSearch, type Candidate } from './queries'
@@ -91,6 +93,9 @@ export function DiscoveryPage() {
   const [kind, setKind] = useState<'all' | 'chats' | 'comments'>('all')
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState(false)
+  const [catalogDialog, setCatalogDialog] = useState(false)
+  const { user } = useAuth()
+  const isStaff = user?.role === 'admin' || user?.role === 'owner'
   const [notice, setNotice] = useState<string | null>(null)
   const [thresholds] = useThresholds()
   const start = useStartSearch()
@@ -232,6 +237,12 @@ export function DiscoveryPage() {
                     <UserPlus />
                     {t('discovery.join')}
                   </Button>
+                  {isStaff && (
+                    <Button size="sm" variant="secondary" onClick={() => setCatalogDialog(true)}>
+                      <Library />
+                      {t('discovery.catalog.add')}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -296,8 +307,21 @@ export function DiscoveryPage() {
           </>
         ))}
 
-      <Collections />
+      <Collections isStaff={isStaff} onNotice={setNotice} />
 
+      {catalogDialog && data && (
+        <CatalogDialog
+          open
+          searchId={data.id}
+          candidateIds={[...picked]}
+          topic={data.topic}
+          onOpenChange={(o) => !o && setCatalogDialog(false)}
+          onDone={() => {
+            setNotice(t('discovery.catalog.done'))
+            setPicked(new Set())
+          }}
+        />
+      )}
       {dialog && data && accountId && (
         <FindDialog
           open

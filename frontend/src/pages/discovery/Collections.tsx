@@ -1,16 +1,21 @@
-import { FolderOpen, Loader2 } from 'lucide-react'
+import { FolderOpen, Library, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { errorMessage } from '@/api/errors'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatRelative } from '@/lib/format'
 
-import { useCollections, type Collection } from './queries'
+import { useAddToCatalog, useCollections, type Collection } from './queries'
 
 const VARIANT = { joining: 'warning', building: 'warning', sharing: 'warning', done: 'success', failed: 'danger' } as const
 
-function CollectionCard({ c }: { c: Collection }) {
+function CollectionCard({ c, isStaff, onNotice }: { c: Collection; isStaff: boolean; onNotice: (text: string) => void }) {
   const { t } = useTranslation()
+  const { fromCollection } = useAddToCatalog()
+  const linked = c.folders.some((f) => f.link)
   const running = c.status === 'joining' || c.status === 'building' || c.status === 'sharing'
   return (
     <Card className="flex flex-col gap-2 p-4">
@@ -45,6 +50,26 @@ function CollectionCard({ c }: { c: Collection }) {
           ))}
         </ul>
       )}
+      {isStaff && linked && (
+        <div className="flex flex-col gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            disabled={fromCollection.isPending}
+            onClick={() =>
+              fromCollection.mutate(
+                { collection_id: c.id },
+                { onSuccess: (r) => onNotice(t('discovery.catalog.foldersDone', { added: r.added.length, skipped: r.skipped.length })) },
+              )
+            }
+          >
+            <Library />
+            {t('discovery.catalog.addFolders')}
+          </Button>
+          {fromCollection.error && <Alert>{errorMessage(t, fromCollection.error)}</Alert>}
+        </div>
+      )}
       {c.error_code && (
         <p className={`text-sm ${c.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
           {t(`discovery.collections.notes.${c.error_code}`, { defaultValue: c.error_text ?? c.error_code })}
@@ -55,7 +80,7 @@ function CollectionCard({ c }: { c: Collection }) {
 }
 
 /** What the user built from found groups: joining, the folders, their share links. */
-export function Collections() {
+export function Collections({ isStaff = false, onNotice = () => {} }: { isStaff?: boolean; onNotice?: (text: string) => void }) {
   const { t } = useTranslation()
   const list = useCollections()
   const items = list.data ?? []
@@ -64,7 +89,7 @@ export function Collections() {
     <section className="flex flex-col gap-2" aria-label={t('discovery.collections.title')}>
       <h2 className="text-lg font-semibold">{t('discovery.collections.title')}</h2>
       {items.map((c) => (
-        <CollectionCard key={c.id} c={c} />
+        <CollectionCard key={c.id} c={c} isStaff={isStaff} onNotice={onNotice} />
       ))}
     </section>
   )

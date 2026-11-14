@@ -61,3 +61,21 @@ export function useCollections() {
     refetchInterval: (q) => (q.state.data?.some((c) => ['joining', 'building', 'sharing'].includes(c.status)) ? 5000 : 30000),
   })
 }
+
+/** For admins (9.31e): the found groups / the folder links of a collection go into the catalog as hidden entries. */
+export function useAddToCatalog() {
+  const client = useQueryClient()
+  const done = () => client.invalidateQueries({ queryKey: ['admin', 'catalog'] })
+  return {
+    fromSearch: useMutation({
+      mutationFn: async (body: Schemas['CatalogFromSearchIn']) =>
+        unwrap(await api.POST('/api/v1/admin/catalog/from-search', { body })),
+      onSuccess: done,
+    }),
+    fromCollection: useMutation({
+      mutationFn: async (body: Schemas['CatalogFromCollectionIn']) =>
+        unwrap(await api.POST('/api/v1/admin/catalog/from-collection', { body })),
+      onSuccess: done,
+    }),
+  }
+}

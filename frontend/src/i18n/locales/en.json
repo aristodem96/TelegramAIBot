@@ -2548,7 +2548,9 @@
         "SESSION_DEAD": "The checking accounts have dead sessions. Check again: other accounts will take it.",
         "ACCOUNT_UNAVAILABLE": "The checking accounts could not connect. Check again later.",
         "FLOOD_WAIT": "Telegram limited the checking accounts for a while. Check again later."
-      }
+      },
+      "searchHint": "Fill it with a search: find groups by topic and add them to the catalog (or build a folder and add its link).",
+      "searchLink": "Search by topic"
     },
     "system": {
       "queueTitle": "Worker job queue",
@@ -3132,6 +3134,18 @@
       "chats": "Chats only",
       "comments": "Channel comments only"
     },
-    "commentsOf": "Comments of the channel “{{channel}}”"
+    "commentsOf": "Comments of the channel “{{channel}}”",
+    "catalog": {
+      "add": "Add to the catalog",
+      "title": "Add to the catalog",
+      "description": "The chosen groups ({{count}}) become hidden catalog entries: title, members and chat come from the search. Publish them in the catalog admin.",
+      "topic": "Catalog topic",
+      "topicHint": "Entries are grouped under this topic in the catalog (up to 64 characters).",
+      "confirm": "Add",
+      "open": "Catalog admin",
+      "done": "Added to the catalog (hidden). Publish the entries in the catalog admin; the ones already there were skipped.",
+      "addFolders": "Add the folders to the catalog",
+      "foldersDone": "Folders added to the catalog: {{added}}, skipped (already there or no link): {{skipped}}. Their chats are filled in after the check."
+    }
   }
 }

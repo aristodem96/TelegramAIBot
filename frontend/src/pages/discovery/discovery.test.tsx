@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { authStore, bootstrapAuth } from '@/auth/store'
 import i18n from '@/i18n'
 import { account, failure, json, mockApi, renderApp } from '@/test-utils'
 
@@ -70,6 +71,7 @@ const routes = (extra: Parameters<typeof mockApi>[0] = {}) => ({
 })
 
 beforeEach(async () => {
+  authStore.reset()
   localStorage.clear()
   await act(() => i18n.changeLanguage('en'))
 })
@@ -225,5 +227,81 @@ describe('discovery page', () => {
     expect(screen.getByText('Joining: 1 of 2, failed: 0')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'folder link' }).getAttribute('href')).toBe('https://t.me/addlist/abc')
     expect(screen.getByText(/gave no share link/)).toBeTruthy()
+  })
+})
+
+const staffUser = {
+  id: 1, email: 'a@x.io', username: null, role: 'admin', timezone: 'UTC', auto_leave_forbidden_chats: false,
+  terms_accepted_at: null, last_login_at: null, created_at: '2026-01-01T00:00:00Z',
+}
+
+const asAdmin = (extra: Parameters<typeof mockApi>[0] = {}) =>
+  routes({
+    'POST /api/v1/auth/refresh': () => json(200, { access_token: 't', token_type: 'bearer', expires_in: 900, user: staffUser }),
+    ...extra,
+  })
+
+describe('discovery for the catalog (admins)', () => {
+  it('has no catalog button for an ordinary user', async () => {
+    mockApi(
+      routes({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate()])),
+      }),
+    )
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await userEvent.click(await screen.findByLabelText('Crypto Hub'))
+    expect(screen.getByRole('button', { name: 'Join and make a folder' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Add to the catalog' })).toBeNull()
+  })
+
+  it('puts the chosen groups into the catalog under a topic', async () => {
+    const calls = mockApi(
+      asAdmin({
+        'POST /api/v1/discovery/searches': () => json(201, search()),
+        'GET /api/v1/discovery/searches/7': () => json(200, done([candidate(), candidate({ id: 2, username: 'second', title: 'Second' })])),
+        'POST /api/v1/admin/catalog/from-search': () => json(201, { added: [{ id: 1 }], skipped: [] }),
+      }),
+    )
+    await bootstrapAuth()
+    renderApp(<DiscoveryPage />)
+    await userEvent.type(await screen.findByLabelText('Topic'), 'crypto')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await userEvent.click(await screen.findByLabelText('Crypto Hub'))
+    await userEvent.click(screen.getByLabelText('Second'))
+    await userEvent.click(screen.getByRole('button', { name: 'Add to the catalog' }))
+    const dialog = await screen.findByRole('dialog')
+    expect((within(dialog).getByLabelText('Catalog topic') as HTMLInputElement).value).toBe('crypto') // the search topic
+    await userEvent.clear(within(dialog).getByLabelText('Catalog topic'))
+    await userEvent.type(within(dialog).getByLabelText('Catalog topic'), 'Crypto chats')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText(/Added to the catalog \(hidden\)/)).toBeTruthy()
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/from-search'))!
+    expect(await post.json()).toEqual({ search_id: 7, candidate_ids: [1, 2], topic: 'Crypto chats' })
+  })
+
+  it('adds the folder links of a collection to the catalog', async () => {
+    const calls = mockApi(
+      asAdmin({
+        'GET /api/v1/discovery/collections': () =>
+          json(200, [
+            {
+              id: 5, topic: 'crypto', title: '', language: 'en', status: 'done', lead_account_id: 1, account_ids: [1],
+              chats: [], folders: [{ account_id: 1, title: 'Crypto', link: 'https://t.me/addlist/abc', chats_count: 3 }],
+              join_task_id: 3, share_task_id: null, join: null, error_code: null, error_text: null,
+              created_at: '2026-11-14T10:00:00Z', finished_at: null,
+            },
+          ]),
+        'POST /api/v1/admin/catalog/from-collection': () => json(201, { added: [{ id: 9 }], skipped: [] }),
+      }),
+    )
+    await bootstrapAuth()
+    renderApp(<DiscoveryPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Add the folders to the catalog' }))
+    expect(await screen.findByText(/Folders added to the catalog: 1, skipped/)).toBeTruthy()
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/from-collection'))!
+    expect(await post.json()).toEqual({ collection_id: 5 })
   })
 })

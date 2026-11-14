@@ -67,6 +67,21 @@ class CatalogAddIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
 
 
+class CatalogFromSearchIn(BaseModel):
+    """Groups of the admin's own topic search (ADR-042, 9.31e) put into the catalog as hidden entries."""
+
+    search_id: int
+    candidate_ids: list[int] = Field(min_length=1, max_length=300)
+    topic: str | None = Field(default=None, max_length=64, description="the catalog topic; empty = the search topic")
+
+
+class CatalogFromCollectionIn(BaseModel):
+    """The share links of the folders of the admin's collection, as hidden folder entries."""
+
+    collection_id: int
+    topic: str | None = Field(default=None, max_length=64)
+
+
 class CatalogSkipped(BaseModel):
     raw: str
     reason: Literal["INVALID_LINK", "EXISTS"]

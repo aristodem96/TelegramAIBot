@@ -1,5 +1,6 @@
-import { Eye, EyeOff, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { Compass, Eye, EyeOff, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
@@ -166,6 +167,13 @@ export function CatalogAdminPage() {
   const actionError = update.error ?? check.error ?? remove.error
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+        <Compass className="size-4 text-muted-foreground" aria-hidden />
+        <span className="min-w-0 flex-1">{t('admin.catalog.searchHint')}</span>
+        <Button asChild variant="secondary" size="sm">
+          <Link to="/discovery">{t('admin.catalog.searchLink')}</Link>
+        </Button>
+      </div>
       <AddForm />
       <div className="flex flex-wrap gap-2">
         <div className="w-48">

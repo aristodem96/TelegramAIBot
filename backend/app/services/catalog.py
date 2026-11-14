@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AccountChat, CatalogEntry, Chat, JoinTask, TgAccount
+from app.models import AccountChat, CatalogEntry, Chat, DiscoveryCandidate, JoinTask, TgAccount
 from app.models.enums import AccountStatus, CatalogKind, SpamStatus
 from app.services.billing.limits import BillingLimitError, SubscriptionExpired, enforced
 from app.services.billing.subscription import get_entitlement
@@ -93,6 +93,52 @@ async def add_entries(
             published=False,
             needs_check=False,
             request_needed=False,
+            created_by=created_by,
+        )
+        db.add(entry)
+        result.added.append(entry)
+    await db.flush()
+    return result
+
+
+COMMENTS_OF = {"uk": "Група обговорення каналу «{channel}»", "ru": "Группа обсуждения канала «{channel}»",
+               "en": "Discussion group of the channel “{channel}”"}  # fmt: skip
+
+
+async def add_from_candidates(
+    db: AsyncSession, candidates: list[DiscoveryCandidate], *, topic: str | None, language: str | None, created_by: int
+) -> AddResult:
+    """Hidden entries from the groups of a topic search (9.31e): title, members and chat id come from the search, so
+    they count as checked and can be published at once. A group already in the catalog is skipped."""
+    result = AddResult([], [])
+    now = _now()
+    for c in candidates:
+        key = str(parse_link(f"@{c.username}"))
+        taken = await db.scalar(
+            select(CatalogEntry.id).where((CatalogEntry.link == key) | (CatalogEntry.tg_chat_id == c.tg_chat_id))
+        )
+        if taken or any(e.link == key for e in result.added):
+            result.skipped.append((key, "EXISTS"))
+            continue
+        comments = (
+            COMMENTS_OF.get(language or "", COMMENTS_OF["en"]).format(channel=c.channel_title)
+            if c.channel_title
+            else None
+        )
+        entry = CatalogEntry(
+            kind=CatalogKind.GROUP,
+            link=key,
+            title=c.title,
+            description=comments,
+            topic=clean_topic(topic),
+            tags=["comments"] if c.channel_title else [],
+            members_count=c.members_count,
+            tg_chat_id=c.tg_chat_id,
+            chats=[],
+            published=False,
+            needs_check=False,
+            request_needed=False,
+            checked_at=now,
             created_by=created_by,
         )
         db.add(entry)

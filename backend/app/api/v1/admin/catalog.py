@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from app.api.deps import Admin, Db, client_ip
 from app.api.errors import ApiError, NotFound
 from app.api.queue import Queue, get_queue
-from app.models import CatalogEntry
+from app.models import CatalogEntry, DiscoveryCandidate, DiscoverySearch, GroupCollection
 from app.models.enums import CatalogKind
 from app.schemas.catalog import (
     AdminCatalogEntryOut,
@@ -16,6 +16,8 @@ from app.schemas.catalog import (
     CatalogAddOut,
     CatalogCheckIn,
     CatalogEntryUpdate,
+    CatalogFromCollectionIn,
+    CatalogFromSearchIn,
     CatalogSkipped,
 )
 from app.services import catalog as service
@@ -77,6 +79,66 @@ async def admin_add_catalog(
         added=[AdminCatalogEntryOut.model_validate(e) for e in result.added],
         skipped=[CatalogSkipped(raw=raw, reason=reason) for raw, reason in result.skipped],  # type: ignore[arg-type]
     )
+
+
+def _add_out(result: service.AddResult) -> CatalogAddOut:
+    return CatalogAddOut(
+        added=[AdminCatalogEntryOut.model_validate(e) for e in result.added],
+        skipped=[CatalogSkipped(raw=raw, reason=reason) for raw, reason in result.skipped],  # type: ignore[arg-type]
+    )
+
+
+@router.post("/from-search", status_code=201)
+async def admin_add_from_search(body: CatalogFromSearchIn, admin: Admin, db: Db, request: Request) -> CatalogAddOut:
+    """Groups of the admin's own topic search become hidden entries (title, members and chat id from the search)."""
+    search = await db.get(DiscoverySearch, body.search_id)
+    if search is None or search.user_id != admin.id:
+        raise NotFound("Search")
+    ids = list(dict.fromkeys(body.candidate_ids))
+    rows = list(
+        await db.scalars(
+            select(DiscoveryCandidate).where(DiscoveryCandidate.search_id == search.id, DiscoveryCandidate.id.in_(ids))
+        )
+    )
+    if len(rows) != len(ids):
+        raise ApiError(404, "CANDIDATE_NOT_FOUND", "Some groups are not in this search")
+    rows.sort(key=lambda c: ids.index(c.id))
+    result = await service.add_from_candidates(
+        db, rows, topic=body.topic or search.topic, language=search.language, created_by=admin.id
+    )
+    for entry in result.added:
+        audit(db, admin.id, "admin.catalog.add", "catalog_entry", entry.id, ip=client_ip(request), link=entry.link,
+              source="search", search_id=search.id)  # fmt: skip
+    await db.commit()
+    return _add_out(result)
+
+
+@router.post("/from-collection", status_code=201)
+async def admin_add_from_collection(
+    body: CatalogFromCollectionIn, admin: Admin, db: Db, request: Request, queue: Annotated[Queue, Depends(get_queue)]
+) -> CatalogAddOut:
+    """The share links of the folders built from a search become hidden folder entries; the check fills their chats."""
+    collection = await db.get(GroupCollection, body.collection_id)
+    if collection is None or collection.user_id != admin.id:
+        raise NotFound("Collection")
+    folders = [f for f in collection.folders if f.get("link")]
+    if not folders:
+        raise ApiError(409, "COLLECTION_NO_LINKS", "The collection has no folder links yet")
+    result = service.AddResult([], [])
+    for folder in folders:
+        one = await service.add_entries(
+            db, [folder["link"]], topic=body.topic or collection.topic, tags=[], created_by=admin.id
+        )
+        for entry in one.added:
+            entry.title = entry.title or folder["title"]
+        result.added += one.added
+        result.skipped += one.skipped
+    for entry in result.added:
+        audit(db, admin.id, "admin.catalog.add", "catalog_entry", entry.id, ip=client_ip(request), link=entry.link,
+              source="collection", collection_id=collection.id)  # fmt: skip
+    await db.commit()
+    await _check(queue, [e.id for e in result.added])
+    return _add_out(result)
 
 
 @router.post("/check", status_code=202)

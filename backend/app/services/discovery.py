@@ -15,8 +15,16 @@ from app.models import (
     GroupCollection,
     JoinTask,
     TgAccount,
+    User,
 )
-from app.models.enums import AccountStatus, CollectionStatus, DiscoveryStatus, JoinTaskStatus, LimitKind
+from app.models.enums import (
+    AccountStatus,
+    CollectionStatus,
+    DiscoveryStatus,
+    JoinTaskStatus,
+    LimitKind,
+    UserRole,
+)
 from app.services.billing import limits, usage
 from app.services.billing.subscription import get_entitlement
 from app.services.errors import ServiceError
@@ -47,10 +55,16 @@ class DiscoveryInputError(ServiceError):
     kind = "invalid"
 
 
+async def _is_staff(db: AsyncSession, user_id: int) -> bool:
+    """Admins and the owner search for the catalog (9.31e): the plan limits of searches are not theirs."""
+    role = await db.scalar(select(User.role).where(User.id == user_id))
+    return role in (UserRole.ADMIN, UserRole.OWNER)
+
+
 async def search_limits(db: AsyncSession, user_id: int) -> tuple[int | None, int, int | None]:
     """(searches a day allowed, used in the last 24 h, groups in a result) for the user's plan. Unlimited = None."""
     used = await usage.count_searches(db, user_id)
-    if not limits.enforced():
+    if not limits.enforced() or await _is_staff(db, user_id):
         return None, used, None
     ent = await get_entitlement(db, user_id)
     return ent.limit(LimitKind.SEARCHES_PER_DAY), used, ent.search_results
@@ -70,7 +84,8 @@ async def start_search(
         raise DiscoveryInputError("The topic is too short")
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
         raise DiscoveryInputError("The account is not connected", code="ACCOUNT_NOT_ACTIVE", kind="conflict")
-    await limits.check_limit(db, user_id, LimitKind.SEARCHES_PER_DAY)
+    if not await _is_staff(db, user_id):
+        await limits.check_limit(db, user_id, LimitKind.SEARCHES_PER_DAY)
     wait = await cooldown_seconds(redis, account.id)
     if wait:
         raise SearchCooldown("Telegram asked this account to wait", params={"seconds": wait})
