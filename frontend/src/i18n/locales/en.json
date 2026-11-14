@@ -38,7 +38,8 @@
     "admin": "Admin",
     "catalog": "Catalog",
     "autoReplies": "Auto-replies",
-    "discovery": "Find groups"
+    "discovery": "Find groups",
+    "premium": "Premium"
   },
   "auth": {
     "loginTitle": "Log in",
@@ -305,7 +306,12 @@
     "CANDIDATE_NOT_FOUND": "Some groups are not in this search.",
     "JOIN_REJECTED": "Joining the groups could not be created.",
     "BACKUP_EXISTS": "There is a backup session already. Choose “Replace” to make a new one.",
-    "NO_BACKUP": "This account has no backup session."
+    "NO_BACKUP": "This account has no backup session.",
+    "ORDER_NOT_READY": "The purchase is not waiting for a payment.",
+    "ORDER_NOT_AWAITING_CONFIRMATION": "The purchase is not waiting for the bank.",
+    "ORDER_NOT_CANCELLABLE": "The payment has started and cannot be cancelled here.",
+    "NO_ACCOUNTS": "Choose at least one account.",
+    "TOO_MANY_ACCOUNTS": "Up to {{max}} accounts at a time."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2693,7 +2699,10 @@
         "session_failover": "Switching to the backup session",
         "auto_reply_scan": "Auto-replies: reading incoming messages",
         "chat_activity_check": "Chat activity check",
-        "direct_send": "Campaign private message"
+        "direct_send": "Campaign private message",
+        "premium_quote": "Premium: price from @PremiumBot",
+        "premium_pay": "Premium: card payment",
+        "premium_check": "Premium: check after payment"
       }
     }
   },
@@ -2707,13 +2716,13 @@
     "menuTitle": "What each menu section is for",
     "menu": {
       "dashboard": "An overview: what needs attention (errors, accounts with problems) and the state of your subscription. Start your day here.",
-      "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium and its term, spam block, country and each account’s limits. The account page shows Telegram login codes and active sessions (a foreign one can be ended). Everything in the service is done on behalf of these accounts.",
+      "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium and its term, spam block, country and each account’s limits. The account page shows Telegram login codes and active sessions (a foreign one can be ended). Everything in the service is done on behalf of these accounts. For reliability you can add a backup session to an account: if the main one drops, the service switches to the backup by itself.",
       "chats": "Groups and channels your accounts are in (after a sync), and a separate “Folders” tab: accounts can leave a folder or a group. These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
       "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
       "catalog": "Ready groups and folders from the administration (Business plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
       "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
       "ai": "AI writes posts from your task and brand description. Templates let you repeat a task that worked, and the counter shows the cost. What it writes can be edited and saved as a post.",
-      "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create campaigns here (with the wizard or with “Create with AI” — describe the campaign in a chat), start, pause and stop mailings.",
+      "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create campaigns here (with the wizard or with “Create with AI” — describe the campaign in a chat), start, pause and stop mailings. A campaign can also write in private messages to the people on a pasted list (each once, at a safe pace, within the limits).",
       "history": "Every send: what went where and from whom, what failed and why. Failed sends can be retried.",
       "profiles": "Change the name, bio, username and avatar of several accounts at once: from a template or with AI, with a preview and a rollback.",
       "interaction": "A group of accounts that message each other, react and browse chats and channels. AI writes the replies according to each account’s persona. It makes accounts look alive.",
@@ -2721,10 +2730,11 @@
       "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
       "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login.",
       "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got.",
-      "discovery": "Find groups by topic: the AI chooses the queries, the service shows public groups with a “liveness” rating (how much is written, any ads) and how well they fit the topic. Two modes: “Precise” (quick, on topic) and “Broad” (more groups). The account joins the chosen groups and builds a folder (the AI names it), and the other accounts join by the folder link."
+      "discovery": "Find groups by topic: the AI chooses the queries, the service shows public groups with a “liveness” rating (how much is written, any ads) and how well they fit the topic. Two modes: “Precise” (quick, on topic) and “Broad” (more groups). The account joins the chosen groups and builds a folder (the AI names it), and the other accounts join by the folder link.",
+      "premium": "Buy Telegram Premium for your own accounts right from the panel: pick accounts, see the price from @PremiumBot, enter a card and pay. The card goes from your browser straight to the payment provider and never reaches our server. It is a monthly Telegram subscription: it renews by itself until it is cancelled in Telegram."
     },
     "flowTitle": "The path from an account to a running campaign",
-    "flowIntro": "This is how a typical launch goes. Every step has its own menu section.",
+    "flowIntro": "This is how a typical launch goes. Each step has its menu section. Separately the menu has “Premium” (buying Telegram Premium for accounts) and the campaign's “private messages”.",
     "flow": {
       "s1": {
         "t": "Connect accounts",
@@ -2800,13 +2810,21 @@
       "q12": {
         "q": "Can I write to people in private messages?",
         "a": "Yes. In the campaign's Targets step turn on “Also write to people in private messages” and paste a list (@username, t.me/… or +phone). Each person gets the post once, from your accounts, within the limits: by default up to 5 an hour and 20 a day per account, plus the plan's daily limit. If Telegram restricts an account it stops at once and another account takes over the people. Write only to people who can expect a message from you: mass messages to strangers risk a ban."
+      },
+      "q13": {
+        "q": "How do I buy Telegram Premium for my accounts?",
+        "a": "The “Premium” section: pick accounts (up to 10 at a time) and press “Get the price” — Telegram via @PremiumBot names the sum for each account, it depends on the country of the number. Then enter the card, confirm and pay. The card goes from your browser straight to the payment provider and only a one-time token reaches the server. If the bank asks for 3-D Secure, open the bank page, confirm and press “I confirmed”. It is a monthly subscription: it renews by itself until it is cancelled in Telegram on the account itself. For some countries paying from the panel is not available yet: the account then shows a message and nothing is charged."
+      },
+      "q14": {
+        "q": "Why a backup session for an account?",
+        "a": "On the account page you can make a second, backup session by QR login. If the main one drops (it was ended, the key was used from two IPs), the service switches to the backup by itself and makes a new one. The backup can be confirmed once the main session is more than a day old. If the account itself is banned or deleted the backup does not help."
       }
     }
   },
   "landing": {
     "meta": {
       "title": "Telebot — an AI ecosystem for managing Telegram accounts",
-      "description": "Telegram accounts in one ecosystem: account control, groups and folders, AI group search, posts and campaigns, auto-replies, accounts that look alive, analytics. Free trial."
+      "description": "Telegram accounts in one ecosystem: control and backup sessions, groups and folders, AI group search, posts and campaigns, private messages, auto-replies, “living” accounts, buying Telegram Premium from the panel, analytics. Free trial."
     },
     "nav": {
       "features": "Features",
@@ -2820,7 +2838,7 @@
       "badge": "AI-powered Telegram account management",
       "title": "All your Telegram accounts —",
       "accent": "one ecosystem",
-      "subtitle": "Connect accounts, fill them with groups and folders, publish and reply on their behalf and keep them active — with AI helping at every step: from finding groups and writing posts to replies. One panel, every action checked, Telegram's limits under control.",
+      "subtitle": "Connect accounts, fill them with groups and folders, post, message people and reply on their behalf, buy Telegram Premium right from the panel and keep accounts “alive” — with AI helping at every step. One panel, every action checked, Telegram limits under control.",
       "cta": "Try it free",
       "secondary": "How it works",
       "note": "A trial period with no payment. Pay with crypto through CryptoBot."
@@ -2880,6 +2898,18 @@
       "f9": {
         "t": "Account control",
         "d": "Telegram login codes, active sessions with an “End” button, the Premium term and the account’s country — on every account’s page."
+      },
+      "f10": {
+        "t": "Private messages to a list",
+        "d": "Paste a list of @usernames, links or numbers — accounts write to each person once, at a safe pace. If Telegram restricts an account it stops at once and another account takes over."
+      },
+      "f11": {
+        "t": "Premium for accounts from the panel",
+        "d": "Pick your accounts, see the price from @PremiumBot and pay by card. The card goes from your browser to the payment provider, not to our server."
+      },
+      "f12": {
+        "t": "Backup session",
+        "d": "Add a second, backup session to an account. If the main one drops, the service switches to the backup by itself and makes a new one, so you do not lose the account."
       }
     },
     "how": {
@@ -2891,7 +2921,7 @@
       },
       "s2": {
         "t": "Fill them with groups",
-        "d": "Pick your own groups, find new ones by topic with AI or join by a link — the accounts collect them into folders."
+        "d": "Pick your groups, find new ones by topic with AI or join by link — accounts gather them into folders."
       },
       "s3": {
         "t": "Add a post",
@@ -2916,6 +2946,18 @@
       "p3": {
         "t": "Data protection",
         "d": "Sessions are stored encrypted; secrets live only in the server settings. Foreign sessions of an account are visible in the panel and can be ended."
+      },
+      "p4": {
+        "t": "Backup session",
+        "d": "A second authorization of the account: if the main one is cut off, the service switches to the backup and makes a new one."
+      },
+      "p5": {
+        "t": "Careful private messages",
+        "d": "Small limits per account, pauses between people, and the account stops the moment Telegram restricts it."
+      },
+      "p6": {
+        "t": "The card does not reach us",
+        "d": "To buy Premium the card is entered in the panel but goes from the browser to the payment provider: the server only gets a one-time token."
       }
     },
     "pricing": {
@@ -2937,7 +2979,8 @@
       },
       "catalog": "Catalog of groups and folders",
       "searches": "Group search by topic: {{value}} a day",
-      "results": "Groups in a search result: {{value}}"
+      "results": "Groups in a search result: {{value}}",
+      "direct": "Private messages per day: {{value}}"
     },
     "faq": {
       "title": "Frequently asked questions",
@@ -2947,8 +2990,8 @@
         "a": "Sessions are only stored encrypted and the service keeps to Telegram's limits. Still, Telegram does not approve of mass messaging, so follow the rules of the communities you write to."
       },
       "q2": {
-        "q": "Where can I publish?",
-        "a": "To groups and supergroups, and to the comments under channel posts when comments are enabled."
+        "q": "Where can I post?",
+        "a": "In groups and supergroups, in comments under channel posts (if comments are on) and in private messages to the people on a list you paste into a campaign."
       },
       "q3": {
         "q": "How does the AI work?",
@@ -2956,7 +2999,7 @@
       },
       "q4": {
         "q": "How do I pay?",
-        "a": "In USDT through CryptoBot: the dashboard creates an invoice and the subscription is renewed once the payment is confirmed."
+        "a": "The service subscription is paid in USDT through CryptoBot: the panel creates an invoice and the subscription renews once the payment is confirmed. Telegram Premium for your accounts is paid separately, by card, in the “Premium” section."
       },
       "q5": {
         "q": "What happens when the subscription ends?",
@@ -2969,6 +3012,18 @@
       "q7": {
         "q": "How is Telebot different from ordinary auto-posting?",
         "a": "Auto-posting is only one module. Telebot manages the accounts as a whole: it finds the audience (AI group search, folders, a catalog), watches the state of the accounts and keeps them alive, publishes and replies, and reports — all in one workspace."
+      },
+      "q8": {
+        "q": "Can I buy Telegram Premium for my accounts from the panel?",
+        "a": "Yes. In the “Premium” section pick accounts, see the price from @PremiumBot and pay by card. The card goes from your browser straight to the payment provider, only a one-time token comes to us. It is a monthly Telegram subscription: it renews by itself until it is cancelled in Telegram."
+      },
+      "q9": {
+        "q": "Can I write to people in private messages?",
+        "a": "Yes. In a campaign paste a list of @usernames, links or numbers, and accounts write to each person once, at a safe pace and within your plan's limits. If Telegram restricts an account it stops and another one takes the people. Write only to people who can expect a message from you: mass messages to strangers risk a ban."
+      },
+      "q10": {
+        "q": "What if an account's session drops?",
+        "a": "You can add a backup session to an account: if the main one stops working the service switches to the backup by itself and makes a new one. It saves you from losing only the main key; it does not help if Telegram banned or deleted the account itself."
       }
     },
     "cta": {
@@ -2987,7 +3042,7 @@
       "subtitle": "Everything you need to work with Telegram accounts — in one workspace, under one control.",
       "v1": {
         "t": "Accounts and control",
-        "d": "Connect by .session or phone number, state and Premium, @SpamBot checks, limits and pauses, login codes and active sessions — every account in one list."
+        "d": "Connect by .session or phone number, see status and Premium term (and buy Premium right from the panel), @SpamBot checks, limits and pauses, login codes and active sessions. A backup session takes over if the main one drops."
       },
       "v2": {
         "t": "Groups, folders and audience",
@@ -2999,7 +3054,7 @@
       },
       "v4": {
         "t": "Communication",
-        "d": "Campaigns and auto-posting to groups and channel comments — from a wizard or an AI chat — plus auto-replies to private messages."
+        "d": "Campaigns and autoposting to groups and channel comments — in the wizard or the AI chat — private messages to a list of people with account protection, plus an auto-reply to private messages."
       },
       "v5": {
         "t": "Accounts that look alive",
@@ -3008,6 +3063,72 @@
       "v6": {
         "t": "Analytics and plans",
         "d": "What was sent, where and why errors happen, problems in one list; clear plans paid in crypto, and a UA / EN / RU interface."
+      }
+    },
+    "premium": {
+      "badge": "New",
+      "title": "Telegram Premium for your accounts — right from the panel",
+      "subtitle": "No more logging into each account to pay for Premium by hand: pick the accounts, pay and follow the result in one place.",
+      "s1": {
+        "t": "Pick accounts",
+        "d": "Up to 10 at a time. Accounts that already have Premium are marked."
+      },
+      "s2": {
+        "t": "See the price",
+        "d": "Telegram itself (@PremiumBot) gives the price for each account: it depends on the country of the number."
+      },
+      "s3": {
+        "t": "Enter the card",
+        "d": "The card goes from your browser straight to the payment provider. Only a one-time token comes to us."
+      },
+      "s4": {
+        "t": "Confirm in the bank",
+        "d": "If the bank asks for 3-D Secure, the service shows the confirmation page, and Premium appears on the account."
+      },
+      "b1": {
+        "t": "We never see or store the card",
+        "d": "The card number does not reach our server, logs or database."
+      },
+      "b2": {
+        "t": "Honest about the subscription",
+        "d": "It is a monthly Telegram subscription: it renews by itself until it is cancelled in Telegram. We tell you before you pay."
+      },
+      "cta": "Try it"
+    },
+    "why": {
+      "title": "Why Telebot",
+      "subtitle": "The advantages of a whole ecosystem, not a single tool.",
+      "w1": {
+        "t": "Everything in one place",
+        "d": "Accounts, groups, content, campaigns, replies, Premium and analytics — without a dozen separate tools."
+      },
+      "w2": {
+        "t": "AI at every step",
+        "d": "Group search, post texts, building a campaign in chat, replies, folder names: Claude helps where it saves time."
+      },
+      "w3": {
+        "t": "Account safety first",
+        "d": "Every action checked, limits, FloodWait and protection from Telegram restrictions: the account stops first, not after a ban."
+      },
+      "w4": {
+        "t": "Accounts do not get lost",
+        "d": "A backup session, status monitoring, @SpamBot checks, login codes and active sessions are always at hand."
+      },
+      "w5": {
+        "t": "Transparency",
+        "d": "Every send in the history with the reason of an error in plain words, problems in one list, active tasks on the home page."
+      },
+      "w6": {
+        "t": "Data and money protected",
+        "d": "Sessions are encrypted, we never see the card for Premium, the service subscription is paid in crypto through CryptoBot."
+      },
+      "w7": {
+        "t": "From one account to dozens",
+        "d": "Clear tariffs with fixed limits and a free trial: start small."
+      },
+      "w8": {
+        "t": "In your language",
+        "d": "The interface is in Ukrainian, English and Russian, and errors and tips are explained in words, not codes."
       }
     }
   },
@@ -3358,6 +3479,62 @@
       "POST_BLOCKED": "post blocked",
       "PEER_FLOOD": "account limited by Telegram",
       "MEDIA_MISSING": "media missing"
+    }
+  },
+  "premiumBuy": {
+    "subtitle": "Buy 1 month of Telegram Premium for chosen accounts by card without leaving the panel.",
+    "subscriptionTitle": "This is a subscription.",
+    "subscription": "Premium from @PremiumBot is a monthly subscription: after the payment it renews by itself and the amount is charged every month until the subscription is cancelled in Telegram on that account (Settings → Telegram Premium). A purchase cannot be undone; refunds go through your bank or Telegram.",
+    "pickTitle": "Accounts",
+    "pickHint": "Pick accounts (up to {{max}} at a time). Telegram gives the price per account: it depends on the country of the number.",
+    "noAccounts": "No connected accounts.",
+    "premiumUntil": "Premium until {{date}}",
+    "hasPremium": "Has Premium",
+    "inProgress": "Payment in progress",
+    "skip": {
+      "ALREADY_PREMIUM": "already has Premium",
+      "ACCOUNT_NOT_ACTIVE": "account is not connected",
+      "IN_PROGRESS": "a payment is already in progress"
+    },
+    "askPrice": "Get the price ({{count}})",
+    "ordersTitle": "Purchases",
+    "cancel": "Cancel",
+    "paidUntil": "Premium is active until {{date}}",
+    "verify": "The bank asks you to confirm the payment (3-D Secure). Open the bank page, confirm, then press “I confirmed”.",
+    "openBank": "Open the bank page",
+    "confirmed": "I confirmed",
+    "status": {
+      "quoting": "Asking the price",
+      "ready": "Ready to pay",
+      "paying": "Paying",
+      "verification": "Confirmation needed",
+      "checking": "Checking Premium",
+      "paid": "Paid",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "error": {
+      "NOT_CONFIRMED_YET": "Premium has not appeared yet: the confirmation in the bank is not finished. Finish it and press “I confirmed” again.",
+      "UNSUPPORTED_PROVIDER": "Paying from the panel is not available for this account yet (another payment provider).",
+      "ACCOUNT_NOT_ACTIVE": "The account is not connected.",
+      "ACCOUNT_DEAD": "The account session is no longer valid.",
+      "NO_INVOICE": "@PremiumBot did not send an invoice. Try again later.",
+      "TOKEN_EXPIRED": "The payment did not go through in time, start again. Nothing was charged.",
+      "PREMIUM_NOT_VISIBLE": "The payment was sent but Premium did not appear on the account. Check the account in Telegram."
+    },
+    "payTitle": "Pay by card ({{count}})",
+    "safe": "The card goes from your browser straight to the payment provider. Our server does not see or store it, only a one-time token comes to us.",
+    "cardNumber": "Card number",
+    "expiry": "Expiry",
+    "problem": {
+      "NUMBER": "Check the card number."
+    },
+    "agree": "I understand this is a subscription that renews every month and that the charge cannot be undone. Total: {{total}} ({{count}} accounts).",
+    "progress": "Paying: {{done}} of {{total}}. We pause between accounts.",
+    "pay": "Pay {{total}}",
+    "tokenize": {
+      "NETWORK": "Could not reach the payment provider. Nothing was charged.",
+      "REFUSED": "The provider did not accept the card. Check the details. Nothing was charged."
     }
   }
 }

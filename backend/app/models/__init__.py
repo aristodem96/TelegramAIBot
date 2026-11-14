@@ -18,6 +18,7 @@ from app.models.joining import JoinItem, JoinTask
 from app.models.media import MediaFile, MediaUploadCache
 from app.models.owner_tasks import OwnerTask, OwnerTaskItem, OwnerTaskRun
 from app.models.posting import Post, Publication
+from app.models.premium import PremiumOrder
 from app.models.problems import Problem
 from app.models.profiles import ProfileBatch, ProfileItem
 from app.models.settings import ServiceSetting, StopWord
@@ -33,6 +34,7 @@ __all__ = [
     "Campaign",
     "CatalogEntry",
     "DiscoveryCandidate",
+    "PremiumOrder",
     "DiscoverySearch",
     "GroupCollection",
     "CampaignAccount",

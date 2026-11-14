@@ -1,0 +1,119 @@
+"""Buying Telegram Premium for an account through @PremiumBot (ADR-045).
+
+How it works (verified live 2026-11-14): `/start` makes the bot send an invoice message (the monthly Premium
+subscription; the yearly one is a button). `payments.getPaymentForm` for that message says who takes the card (the
+provider, a public key, where to send the card). The BROWSER sends the card to the provider and gets a one-time token;
+the account then gives the token to `payments.sendPaymentForm`. The answer is either the payment result or a
+3-D Secure page the user confirms in the bank. The card number never reaches this code.
+
+The purchase is a monthly SUBSCRIPTION that renews by itself until it is cancelled in Telegram (`save_recurring`)."""
+
+import asyncio
+import json
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from telethon import TelegramClient
+from telethon.tl.functions.payments import GetPaymentFormRequest, SendPaymentFormRequest
+from telethon.tl.types import DataJSON, InputInvoiceMessage, InputPaymentCredentials, MessageMediaInvoice
+from telethon.tl.types.payments import PaymentVerificationNeeded
+
+PREMIUM_BOT = "PremiumBot"
+SUPPORTED_PROVIDERS = {"smartglocal"}  # the card form is built for these (the token format is the provider's)
+INVOICE_WAIT = 25  # seconds to wait for the bot's invoice after /start
+SERVICE_PERIOD = timedelta(days=30)  # one paid month
+_UNTIL = re.compile(r"until\s+(\d{1,2}\s+\w{3}\s+\d{4}\s+\d{2}:\d{2}:\d{2})", re.IGNORECASE)
+
+
+class PremiumBuyError(Exception):
+    def __init__(self, code: str, message: str | None = None) -> None:
+        super().__init__(message or code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Offer:
+    msg_id: int
+    amount: int  # smallest unit: 18999 = 189.99
+    currency: str
+    provider: str | None
+    tokenize_url: str | None
+    public_token: str | None
+
+    @property
+    def supported(self) -> bool:
+        return self.provider in SUPPORTED_PROVIDERS and bool(self.tokenize_url) and bool(self.public_token)
+
+
+@dataclass(frozen=True)
+class PayResult:
+    verification_url: str | None  # set: the bank wants 3-D Secure; None: the payment went through
+
+
+def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
+    params: dict = {}
+    raw = getattr(getattr(form, "native_params", None), "data", None)
+    if raw:
+        try:
+            params = json.loads(raw)
+        except ValueError:
+            params = {}
+    return Offer(
+        msg_id=invoice_msg,
+        amount=int(media.total_amount),
+        currency=str(media.currency),
+        provider=getattr(form, "native_provider", None),
+        tokenize_url=params.get("tokenize_url"),
+        public_token=params.get("public_token"),
+    )
+
+
+async def fetch_offer(client: TelegramClient) -> Offer:
+    """Ask the bot for the monthly invoice and read its payment form (nothing is paid)."""
+    bot = await client.get_input_entity(PREMIUM_BOT)
+    before = max((m.id for m in await client.get_messages(bot, limit=5)), default=0)
+    await client.send_message(bot, "/start")
+    deadline = asyncio.get_running_loop().time() + INVOICE_WAIT
+    while asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(2)
+        fresh = [
+            m
+            for m in await client.get_messages(bot, limit=10)
+            if m.id > before and isinstance(m.media, MessageMediaInvoice)
+        ]
+        if fresh:
+            message = min(fresh, key=lambda m: m.media.total_amount)  # the monthly one is the cheaper
+            form = await client(GetPaymentFormRequest(invoice=InputInvoiceMessage(peer=bot, msg_id=message.id)))
+            return _offer(form, message.id, message.media)
+    raise PremiumBuyError("NO_INVOICE", "@PremiumBot did not send an invoice")
+
+
+async def pay(client: TelegramClient, invoice_msg_id: int, token: str) -> PayResult:
+    """Give the card token to the payment form of the invoice. The form is read again: its id is short-lived."""
+    bot = await client.get_input_entity(PREMIUM_BOT)
+    invoice = InputInvoiceMessage(peer=bot, msg_id=invoice_msg_id)
+    form = await client(GetPaymentFormRequest(invoice=invoice))
+    credentials = InputPaymentCredentials(data=DataJSON(data=json.dumps({"token": token, "type": "card"})))
+    result = await client(SendPaymentFormRequest(form_id=form.form_id, invoice=invoice, credentials=credentials))
+    if isinstance(result, PaymentVerificationNeeded):
+        return PayResult(verification_url=result.url)
+    return PayResult(verification_url=None)
+
+
+async def premium_until(client: TelegramClient, now: datetime | None = None) -> tuple[bool, datetime]:
+    """Does the account have Premium now, and until when (the bot's thank-you message says it; a month otherwise)."""
+    now = now or datetime.now(UTC)
+    me = await client.get_me()
+    until = now + SERVICE_PERIOD
+    if getattr(me, "premium", False):
+        try:
+            bot = await client.get_input_entity(PREMIUM_BOT)
+            for message in await client.get_messages(bot, limit=5):
+                found = _UNTIL.search(message.text or "")
+                if found:
+                    until = datetime.strptime(found.group(1), "%d %b %Y %H:%M:%S").replace(tzinfo=UTC)
+                    break
+        except Exception:  # noqa: BLE001 - the date is a nicety, Premium itself is certain
+            pass
+    return bool(getattr(me, "premium", False)), until

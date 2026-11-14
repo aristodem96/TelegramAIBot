@@ -48,6 +48,7 @@ const CampaignPage = page(() => import('@/pages/campaigns/CampaignPage'), 'Campa
 const CampaignsPage = page(() => import('@/pages/campaigns/CampaignsPage'), 'CampaignsPage')
 const AutoRepliesPage = page(() => import('@/pages/autoReplies/AutoRepliesPage'), 'AutoRepliesPage')
 const ChatsPage = page(() => import('@/pages/chats/ChatsPage'), 'ChatsPage')
+const PremiumPage = page(() => import('@/pages/premium/PremiumPage'), 'PremiumPage')
 const DiscoveryPage = page(() => import('@/pages/discovery/DiscoveryPage'), 'DiscoveryPage')
 const DashboardPage = page(() => import('@/pages/DashboardPage'), 'DashboardPage')
 const FaqPage = page(() => import('@/pages/FaqPage'), 'FaqPage')
@@ -117,6 +118,7 @@ export default function App() {
             <Route path="chats" element={<ChatsPage />} />
             <Route path="chats/folders" element={<ChatsPage />} />
             <Route path="discovery" element={<DiscoveryPage />} />
+            <Route path="premium" element={<PremiumPage />} />
             <Route path="joining" element={<JoiningPage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="posts" element={<PostsPage />} />

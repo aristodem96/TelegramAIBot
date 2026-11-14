@@ -1,0 +1,427 @@
+"""Premium for accounts bought by card through @PremiumBot (ADR-045): orders, the API, the worker steps."""
+
+import contextlib
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from sqlalchemy import select
+from telethon import errors as tg_errors
+from telethon.tl.functions.payments import GetPaymentFormRequest, SendPaymentFormRequest
+from telethon.tl.types import MessageMediaInvoice
+from telethon.tl.types.payments import PaymentVerificationNeeded
+
+from app.api.deps import get_redis
+from app.api.queue import Queue, get_queue
+from app.core import crypto
+from app.core.security import create_access_token
+from app.db.session import get_db
+from app.main import create_app
+from app.models import AccountEvent, PremiumOrder, TgAccount, User
+from app.models.enums import AccountEventType, AccountStatus, PremiumOrderStatus
+from app.services import premium as service
+from app.services.telegram import premium_buy
+from app.services.telegram.premium_buy import Offer, PayResult
+from app.workers import tg_worker
+
+Status = PremiumOrderStatus
+NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
+
+
+class FakeRedis:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+        self.jobs: list[tuple] = []
+
+    async def set(self, key, value, ex=None):
+        self.data[key] = value
+
+    async def getdel(self, key):
+        return self.data.pop(key, None)
+
+    async def enqueue_job(self, function, *args, _job_id=None, _defer_by=None):
+        self.jobs.append((function, args, _job_id))
+
+
+def auth(user) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
+
+
+@pytest.fixture
+async def world(db):
+    a, b = User(email="a@x.io"), User(email="b@x.io")
+    db.add_all([a, b])
+    await db.flush()
+
+    def acct(user, i, **kw) -> TgAccount:
+        return TgAccount(user_id=user.id, tg_user_id=i, session_enc=crypto.encrypt("S"), first_name=f"Acc{i}", **kw)
+
+    a1, a2 = acct(a, 1), acct(a, 2)
+    prem = acct(a, 3, is_premium=True)
+    dead = acct(a, 4, status=AccountStatus.DEAD)
+    b1 = acct(b, 5)
+    db.add_all([a1, a2, prem, dead, b1])
+    await db.commit()
+    redis = FakeRedis()
+    queue = FakeRedis()  # records enqueue_job calls
+
+    app = create_app()
+
+    async def override_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_redis] = lambda: redis
+    app.dependency_overrides[get_queue] = lambda: Queue(queue)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        yield SimpleNamespace(
+            c=client, a=a, b=b, a1=a1, a2=a2, prem=prem, dead=dead, b1=b1, db=db, redis=redis, queue=queue
+        )
+
+
+async def order(w, account, status=Status.READY, **kw) -> PremiumOrder:
+    base = dict(amount=18999, currency="TRY", provider="smartglocal", tokenize_url="https://p.example/tokenize",
+                public_token="tg_pub", invoice_msg_id=506)  # fmt: skip
+    base.update(kw)
+    o = PremiumOrder(user_id=account.user_id, account_id=account.id, status=status, **base)
+    w.db.add(o)
+    await w.db.commit()
+    return o
+
+
+# ---- the rules of an order ----
+
+
+async def test_an_order_is_made_per_account_and_the_ones_that_cannot_buy_are_skipped(world):
+    w = world
+    await order(w, w.a2, Status.PAYING)  # a payment of a2 is under way: a second order would charge twice
+    orders, skipped = await service.create_orders(w.db, w.a.id, [w.a1, w.a2, w.prem, w.dead])
+    assert [o.account_id for o in orders] == [w.a1.id] and orders[0].status == Status.QUOTING
+    assert {(s.account_id, s.reason) for s in skipped} == {
+        (w.a2.id, "IN_PROGRESS"), (w.prem.id, "ALREADY_PREMIUM"), (w.dead.id, "ACCOUNT_NOT_ACTIVE"),
+    }  # fmt: skip
+
+
+async def test_an_order_that_only_asked_for_the_price_is_replaced_and_a_stale_payment_too(world):
+    w = world
+    old = await order(w, w.a1, Status.READY)
+    stuck = await order(w, w.a2, Status.VERIFICATION)
+    stuck.updated_at = datetime.now(UTC) - timedelta(hours=3)  # nobody came back for it
+    await w.db.commit()
+    orders, skipped = await service.create_orders(w.db, w.a.id, [w.a1, w.a2])
+    assert len(orders) == 2 and skipped == []
+    await w.db.refresh(old)
+    assert old.status == Status.CANCELLED and old.error_code == "REPLACED"
+
+
+async def test_a_batch_is_capped_and_cannot_be_empty(world):
+    w = world
+    with pytest.raises(service.PremiumInputError) as empty:
+        await service.create_orders(w.db, w.a.id, [])
+    assert empty.value.code == "NO_ACCOUNTS"
+    many = [SimpleNamespace(id=i) for i in range(service.MAX_BATCH + 1)]
+    with pytest.raises(service.PremiumInputError) as big:
+        await service.create_orders(w.db, w.a.id, many)  # type: ignore[arg-type]
+    assert big.value.code == "TOO_MANY_ACCOUNTS"
+
+
+async def test_the_state_changes_follow_the_payment(world):
+    w = world
+    ready = await order(w, w.a1)
+    await service.start_payment(w.db, w.redis, ready, "tok_12345678")
+    assert ready.status == Status.PAYING and w.redis.data[service.token_key(ready.id)] == "tok_12345678"
+    with pytest.raises(service.PremiumInputError) as again:  # a second click must not pay twice
+        await service.start_payment(w.db, w.redis, ready, "tok_other_1")
+    assert again.value.code == "ORDER_NOT_READY"
+    with pytest.raises(service.PremiumInputError):
+        service.cancel(ready)  # money may have moved
+    with pytest.raises(service.PremiumInputError):
+        service.request_check(ready)
+    ready.status = Status.VERIFICATION
+    service.request_check(ready)
+    assert ready.status == Status.CHECKING
+    until = NOW + timedelta(days=30)
+    service.complete(w.db, ready, w.a1, until, NOW)
+    await w.db.commit()
+    assert (ready.status, ready.paid_until, w.a1.is_premium, w.a1.premium_until) == (Status.PAID, until, True, until)
+    events = list(await w.db.scalars(select(AccountEvent.type).where(AccountEvent.account_id == w.a1.id)))
+    assert AccountEventType.PREMIUM_CHANGED in events
+
+
+# ---- the Telegram side ----
+
+
+def invoice(msg_id, amount):
+    return SimpleNamespace(id=msg_id, text="", media=MessageMediaInvoice(
+        shipping_address_requested=False, test=False, title="Premium", description="", currency="TRY",
+        total_amount=amount, start_param="",
+    ))  # fmt: skip
+
+
+class BotClient:
+    def __init__(self, messages, provider="smartglocal", verification=None, me_premium=True):
+        self.messages, self.provider, self.verification, self.me_premium = messages, provider, verification, me_premium
+        self.requests, self.sent = [], []
+
+    async def get_input_entity(self, name):
+        return "bot"
+
+    async def get_messages(self, peer, limit=10):
+        return list(self.messages)
+
+    async def send_message(self, peer, text):
+        self.sent.append(text)
+        self.messages.insert(0, invoice(600, 18999))
+        self.messages.insert(0, invoice(601, 189990))  # the yearly one is dearer
+
+    async def get_me(self):
+        return SimpleNamespace(premium=self.me_premium)
+
+    async def __call__(self, request):
+        self.requests.append(request)
+        if isinstance(request, GetPaymentFormRequest):
+            params = '{"public_token": "tg_pub", "tokenize_url": "https://p.example/tokenize"}'
+            return SimpleNamespace(
+                form_id=77, native_provider=self.provider, native_params=SimpleNamespace(data=params)
+            )
+        if isinstance(request, SendPaymentFormRequest):
+            return PaymentVerificationNeeded(self.verification) if self.verification else SimpleNamespace()
+        raise AssertionError(request)
+
+
+async def test_the_bot_is_asked_for_the_monthly_invoice_and_its_form_is_read(monkeypatch):
+    monkeypatch.setattr(premium_buy, "INVOICE_WAIT", 5)
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(premium_buy.asyncio, "sleep", no_sleep)
+    client = BotClient([SimpleNamespace(id=500, text="old", media=None)])
+    offer = await premium_buy.fetch_offer(client)  # type: ignore[arg-type]
+    assert client.sent == ["/start"]
+    assert (offer.msg_id, offer.amount, offer.currency, offer.provider) == (600, 18999, "TRY", "smartglocal")  # monthly
+    assert offer.tokenize_url == "https://p.example/tokenize" and offer.public_token == "tg_pub" and offer.supported
+    other = await premium_buy.fetch_offer(BotClient([], provider="stripe"))  # type: ignore[arg-type]
+    assert not other.supported  # a provider the card form is not built for
+
+
+async def test_paying_gives_the_token_to_the_form_and_tells_3ds_from_done():
+    done = BotClient([])
+    assert (await premium_buy.pay(done, 600, "tok_x")).verification_url is None  # type: ignore[arg-type]
+    sent = next(r for r in done.requests if isinstance(r, SendPaymentFormRequest))
+    assert sent.form_id == 77 and '"token": "tok_x"' in sent.credentials.data.data
+    bank = BotClient([], verification="https://bank.example/3ds")
+    assert (await premium_buy.pay(bank, 600, "tok_x")).verification_url == "https://bank.example/3ds"  # type: ignore[arg-type]
+
+
+async def test_the_end_date_is_read_from_the_thank_you_message():
+    thanks = SimpleNamespace(text="Your premium subscription is now active until 14 Dec 2026 11:53:09 UTC.", media=None)
+    has, until = await premium_buy.premium_until(BotClient([thanks]), NOW)  # type: ignore[arg-type]
+    assert has and until == datetime(2026, 12, 14, 11, 53, 9, tzinfo=UTC)
+    has, until = await premium_buy.premium_until(BotClient([], me_premium=False), NOW)  # type: ignore[arg-type]
+    assert not has
+
+
+# ---- the API ----
+
+
+async def test_orders_are_created_listed_and_the_card_fields_show_only_while_waiting_for_the_card(world):
+    w = world
+    r = await w.c.post("/api/v1/premium/orders", json={"account_ids": [w.a1.id, w.prem.id]}, headers=auth(w.a))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert [o["status"] for o in body["orders"]] == ["quoting"] and body["skipped"] == [
+        {"account_id": w.prem.id, "reason": "ALREADY_PREMIUM"}
+    ]
+    assert [j[0] for j in w.queue.jobs] == ["premium_quote"]
+    got = (await w.c.get("/api/v1/premium/orders", headers=auth(w.a))).json()
+    assert got[0]["account_name"] == "Acc1" and got[0]["tokenize_url"] is None
+    ready = await order(w, w.a2)
+    listed = {o["id"]: o for o in (await w.c.get("/api/v1/premium/orders", headers=auth(w.a))).json()}
+    assert listed[ready.id]["tokenize_url"] == "https://p.example/tokenize" and listed[ready.id]["supported"] is True
+    assert listed[ready.id]["public_token"] == "tg_pub"
+    assert (await w.c.get("/api/v1/premium/orders", headers=auth(w.b))).json() == []
+
+
+async def test_someone_elses_account_or_order_is_not_found(world):
+    w = world
+    assert (
+        await w.c.post("/api/v1/premium/orders", json={"account_ids": [w.b1.id]}, headers=auth(w.a))
+    ).status_code == 404
+    theirs = await order(w, w.b1)
+    for path in ("pay", "check", "cancel"):
+        r = await w.c.post(
+            f"/api/v1/premium/orders/{theirs.id}/{path}", json={"token": "tok_12345678"}, headers=auth(w.a)
+        )
+        assert r.status_code == 404, path
+    too_many = list(range(1, 12))
+    assert (
+        await w.c.post("/api/v1/premium/orders", json={"account_ids": too_many}, headers=auth(w.a))
+    ).status_code == 422
+
+
+async def test_pay_keeps_the_token_in_redis_not_in_the_database_and_queues_the_payment(world):
+    w = world
+    ready = await order(w, w.a1)
+    r = await w.c.post(f"/api/v1/premium/orders/{ready.id}/pay", json={"token": "tok_12345678"}, headers=auth(w.a))
+    assert r.status_code == 200 and r.json()["status"] == "paying"
+    assert "tok_12345678" not in r.text and w.redis.data[service.token_key(ready.id)] == "tok_12345678"
+    assert w.queue.jobs[-1][0] == "premium_pay"
+    again = await w.c.post(f"/api/v1/premium/orders/{ready.id}/pay", json={"token": "tok_87654321"}, headers=auth(w.a))
+    assert again.status_code == 409 and again.json()["code"] == "ORDER_NOT_READY"  # never charged twice
+    short = await w.c.post(f"/api/v1/premium/orders/{ready.id}/pay", json={"token": "x"}, headers=auth(w.a))
+    assert short.status_code == 422
+
+
+async def test_check_and_cancel_follow_the_state(world):
+    w = world
+    waiting = await order(w, w.a1, Status.VERIFICATION, verification_url="https://bank.example/3ds")
+    listed = (await w.c.get("/api/v1/premium/orders", headers=auth(w.a))).json()
+    assert listed[0]["verification_url"] == "https://bank.example/3ds"
+    cancel = await w.c.post(f"/api/v1/premium/orders/{waiting.id}/cancel", headers=auth(w.a))
+    assert cancel.status_code == 409  # the payment started: not cancelled from here
+    checked = await w.c.post(f"/api/v1/premium/orders/{waiting.id}/check", headers=auth(w.a))
+    assert (
+        checked.status_code == 200 and checked.json()["status"] == "checking" and w.queue.jobs[-1][0] == "premium_check"
+    )
+    fresh = await order(w, w.a2, Status.READY)
+    done = await w.c.post(f"/api/v1/premium/orders/{fresh.id}/cancel", headers=auth(w.a))
+    assert done.json()["status"] == "cancelled"
+
+
+# ---- the worker steps ----
+
+
+class FakePool:
+    def __init__(self, error=None):
+        self.error, self.forgot = error, []
+
+    @contextlib.asynccontextmanager
+    async def client(self, account, urgent=False):
+        assert urgent  # the user's own purchase goes ahead of background work
+        if self.error:
+            raise self.error
+        yield object()
+
+    async def forget(self, account_id):
+        self.forgot.append(account_id)
+
+
+@pytest.fixture
+def worker(world, monkeypatch):
+    @contextlib.asynccontextmanager
+    async def factory():
+        yield world.db
+
+    monkeypatch.setattr(tg_worker, "SessionFactory", factory)
+    return world
+
+
+async def test_worker_quote_makes_the_order_ready_or_says_the_provider_is_not_supported(worker, monkeypatch):
+    w = worker
+    asked = await order(w, w.a1, Status.QUOTING, amount=None, tokenize_url=None, public_token=None, provider=None)
+
+    async def offer(client):
+        return Offer(600, 18999, "TRY", "smartglocal", "https://p.example/t", "tg_pub")
+
+    monkeypatch.setattr(tg_worker.premium_buy, "fetch_offer", offer)
+    assert await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, asked.id) == "ready"
+    await w.db.refresh(asked)
+    assert (asked.amount, asked.currency, asked.invoice_msg_id, asked.tokenize_url) == (
+        18999,
+        "TRY",
+        600,
+        "https://p.example/t",
+    )
+
+    other = await order(w, w.a2, Status.QUOTING)
+
+    async def stripe(client):
+        return Offer(601, 500, "USD", "stripe", None, None)
+
+    monkeypatch.setattr(tg_worker.premium_buy, "fetch_offer", stripe)
+    await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, other.id)
+    await w.db.refresh(other)
+    assert (other.status, other.error_code, other.error_text) == (Status.FAILED, "UNSUPPORTED_PROVIDER", "stripe")
+
+
+async def test_worker_pay_goes_to_3ds_or_to_checking_and_uses_the_token_once(worker, monkeypatch):
+    w = worker
+    paying = await order(w, w.a1, Status.PAYING)
+    w.redis.data[service.token_key(paying.id)] = "tok_12345678"
+    seen = []
+
+    async def bank(client, msg_id, token):
+        seen.append((msg_id, token))
+        return PayResult("https://bank.example/3ds")
+
+    monkeypatch.setattr(tg_worker.premium_buy, "pay", bank)
+    assert await tg_worker.premium_pay({"pool": FakePool(), "redis": w.redis}, paying.id) == "verification"
+    await w.db.refresh(paying)
+    assert seen == [(506, "tok_12345678")] and paying.verification_url == "https://bank.example/3ds"
+    assert service.token_key(paying.id) not in w.redis.data  # the token is gone once used
+
+    quick = await order(w, w.a2, Status.PAYING)
+    w.redis.data[service.token_key(quick.id)] = "tok_87654321"
+
+    async def done(client, msg_id, token):
+        return PayResult(None)
+
+    monkeypatch.setattr(tg_worker.premium_buy, "pay", done)
+    assert await tg_worker.premium_pay({"pool": FakePool(), "redis": w.redis}, quick.id) == "checking"
+    assert w.redis.jobs[-1][0] == "premium_check"
+    assert await tg_worker.premium_pay({"pool": FakePool(), "redis": w.redis}, quick.id) == "noop"  # not paid twice
+
+
+async def test_worker_pay_fails_cleanly_without_a_token_and_on_a_refused_payment_and_never_retries(worker, monkeypatch):
+    w = worker
+    lost = await order(w, w.a1, Status.PAYING)  # the token expired in Redis
+    assert (await tg_worker.premium_pay({"pool": FakePool(), "redis": w.redis}, lost.id)) == "failed TOKEN_EXPIRED"
+    refused = await order(w, w.a2, Status.PAYING)
+    w.redis.data[service.token_key(refused.id)] = "tok_12345678"
+
+    async def declined(client, msg_id, token):
+        raise tg_errors.RPCError(None, "PAYMENT_FAILED", 400)
+
+    monkeypatch.setattr(tg_worker.premium_buy, "pay", declined)
+    out = await tg_worker.premium_pay({"pool": FakePool(), "redis": w.redis}, refused.id)
+    await w.db.refresh(refused)
+    assert out.startswith("failed") and refused.status == Status.FAILED and refused.error_code
+
+
+async def test_worker_check_marks_premium_waits_and_gives_the_user_a_way_on(worker, monkeypatch):
+    w = worker
+    checking = await order(w, w.a1, Status.CHECKING)
+    until = NOW + timedelta(days=30)
+
+    async def has_premium(client):
+        return True, until
+
+    monkeypatch.setattr(tg_worker.premium_buy, "premium_until", has_premium)
+    assert await tg_worker.premium_check({"pool": FakePool(), "redis": w.redis}, checking.id) == "paid"
+    await w.db.refresh(w.a1)
+    assert w.a1.is_premium and w.a1.premium_until == until
+
+    waiting = await order(w, w.a2, Status.CHECKING, verification_url="https://bank.example/3ds")
+
+    async def not_yet(client):
+        return False, until
+
+    monkeypatch.setattr(tg_worker.premium_buy, "premium_until", not_yet)
+    ctx = {"pool": FakePool(), "redis": w.redis}
+    for _ in range(service.CHECK_ATTEMPTS - 1):
+        assert await tg_worker.premium_check(ctx, waiting.id) == "waiting"
+    assert w.redis.jobs[-1][0] == "premium_check"
+    assert await tg_worker.premium_check(ctx, waiting.id) == "verification"  # not confirmed in the bank yet
+    await w.db.refresh(waiting)
+    assert waiting.error_code == "NOT_CONFIRMED_YET" and waiting.verification_url
+
+
+async def test_a_dead_session_fails_the_order_and_the_pool_forgets_the_account(worker):
+    w = worker
+    asked = await order(w, w.a1, Status.QUOTING)
+    pool = FakePool(tg_errors.AuthKeyUnregisteredError(request=None))
+    assert await tg_worker.premium_quote({"pool": pool, "redis": w.redis}, asked.id) == "failed ACCOUNT_DEAD"
+    assert pool.forgot == [w.a1.id]

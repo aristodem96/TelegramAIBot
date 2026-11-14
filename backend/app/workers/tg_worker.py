@@ -13,6 +13,8 @@ Run: arq app.workers.tg_worker.WorkerSettings   (several processes may run in pa
   finds dead accounts with a backup and the backups that were not looked at for a day.
 - direct_send(recipient_id): one private message of a campaign to one person (ADR-044); `tick` plans the people and
   queues the ones whose time has come.
+- premium_quote / premium_pay / premium_check(order_id): buying Premium for an account by card through @PremiumBot
+  (ADR-045); the card token comes from the browser through Redis, the card itself never reaches the worker.
 - spam_check(account_id, trigger): ask @SpamBot after a likely spam block, pause or release the account (ADR-019).
 - interaction_step(member_id): one action of one account of an interaction group (ADR-020).
 - account_import(item_id): connect one uploaded .session of a bulk import (panel).
@@ -53,6 +55,7 @@ from app.models import (
     JoinItem,
     OwnerTask,
     OwnerTaskItem,
+    PremiumOrder,
     ProfileItem,
     Publication,
     TgAccount,
@@ -64,6 +67,7 @@ from app.models.enums import (
     DiscoveryStatus,
     OwnerItemStatus,
     OwnerTaskStatus,
+    PremiumOrderStatus,
     PublicationStatus,
     RecipientStatus,
     ScheduleType,
@@ -71,6 +75,7 @@ from app.models.enums import (
 )
 from app.services import catalog
 from app.services import discovery as discovery_service
+from app.services import premium as premium_service
 from app.services.ai.campaign_chat import delete_old_chats as delete_old_ai_chats
 from app.services.ai.generator import AiError, record_usage
 from app.services.analytics.problems import reconcile as reconcile_problems
@@ -94,7 +99,7 @@ from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
 from app.services.telegram import backup_session as backup
-from app.services.telegram import chat_activity, profiles
+from app.services.telegram import chat_activity, premium_buy, profiles
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
 from app.services.telegram.access import AccessError, run_access
@@ -235,6 +240,142 @@ async def direct_send(ctx: dict[str, Any], recipient_id: int) -> str:
             trigger = "direct" + (FLOOD_SUFFIX if outcome.spam_flood else "")
             await enqueue_spam_check(ctx["redis"], account.id, trigger)
         return f"{outcome.status.value} {outcome.code or ''}".strip()
+
+
+async def _premium_order(
+    db: Any, order_id: int, *statuses: PremiumOrderStatus
+) -> tuple[PremiumOrder, TgAccount] | None:
+    order = await db.get(PremiumOrder, order_id)
+    if order is None or order.status not in statuses:
+        return None
+    account = await db.get(TgAccount, order.account_id)
+    if account is None:
+        return None
+    if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        premium_service.fail(order, "ACCOUNT_NOT_ACTIVE")
+        await db.commit()
+        return None
+    return order, account
+
+
+async def _premium_error(ctx: dict[str, Any], db: Any, order: PremiumOrder, account: TgAccount, exc: Exception) -> str:
+    """A failed step of a purchase: recorded for the panel; never retried by itself (it could charge twice)."""
+    await db.rollback()
+    order = await db.get(PremiumOrder, order.id)  # type: ignore[assignment]
+    if isinstance(exc, premium_buy.PremiumBuyError):
+        code, text = exc.code, str(exc)
+    elif isinstance(exc, DEAD_SESSION_ERRORS):
+        code, text = "ACCOUNT_DEAD", type(exc).__name__
+        await ctx["pool"].forget(account.id)
+    else:
+        log.warning("Premium order %s failed: %s: %s", order.id, type(exc).__name__, exc)
+        code, text = type(exc).__name__.removesuffix("Error").upper() or "UNEXPECTED", str(exc)
+    premium_service.fail(order, code, text)
+    await db.commit()
+    return f"failed {code}"
+
+
+async def premium_quote(ctx: dict[str, Any], order_id: int) -> str:
+    """Ask @PremiumBot for the monthly invoice and read its payment form: the price and who takes the card."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        found = await _premium_order(db, order_id, PremiumOrderStatus.QUOTING)
+        if found is None:
+            return "noop"
+        order, account = found
+        await db.commit()
+        try:
+            async with pool.client(account, urgent=True) as client:
+                offer = await premium_buy.fetch_offer(client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except Exception as exc:  # noqa: BLE001 - recorded for the panel
+            return await _premium_error(ctx, db, order, account, exc)
+        order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+        order.amount, order.currency, order.provider = offer.amount, offer.currency, offer.provider
+        order.tokenize_url, order.public_token, order.invoice_msg_id = (
+            offer.tokenize_url,
+            offer.public_token,
+            offer.msg_id,
+        )
+        if offer.supported:
+            order.status = PremiumOrderStatus.READY
+        else:  # a provider the card form is not built for: say so instead of failing at the payment
+            premium_service.fail(order, "UNSUPPORTED_PROVIDER", offer.provider)
+        await db.commit()
+        return order.status.value
+
+
+async def premium_pay(ctx: dict[str, Any], order_id: int) -> str:
+    """Give the card token to the invoice's payment form. Never retried once the form was sent (no double charge)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        found = await _premium_order(db, order_id, PremiumOrderStatus.PAYING)
+        if found is None:
+            return "noop"
+        order, account = found
+        invoice_msg_id = order.invoice_msg_id
+        await db.commit()
+        try:
+            async with pool.client(account, urgent=True) as client:
+                token = await ctx["redis"].getdel(premium_service.token_key(order_id))
+                if token is None or invoice_msg_id is None:
+                    raise premium_buy.PremiumBuyError("TOKEN_EXPIRED", "The card token expired, start again")
+                result = await premium_buy.pay(
+                    client, invoice_msg_id, token.decode() if isinstance(token, bytes) else token
+                )
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except Exception as exc:  # noqa: BLE001 - recorded for the panel
+            return await _premium_error(ctx, db, order, account, exc)
+        order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+        if result.verification_url:
+            order.status, order.verification_url = PremiumOrderStatus.VERIFICATION, result.verification_url
+        else:
+            order.status, order.attempts = PremiumOrderStatus.CHECKING, 0
+        await db.commit()
+        if order.status == PremiumOrderStatus.CHECKING:
+            await ctx["redis"].enqueue_job(
+                "premium_check", order_id, _defer_by=5, _job_id=f"premium_check:{order_id}:0"
+            )
+        return order.status.value
+
+
+async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
+    """Is Premium on the account yet? Looks a few times (the bank needs a moment), then gives the user a way on."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        found = await _premium_order(db, order_id, PremiumOrderStatus.CHECKING)
+        if found is None:
+            return "noop"
+        order, account = found
+        await db.commit()
+        try:
+            async with pool.client(account, urgent=True) as client:
+                has, until = await premium_buy.premium_until(client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except Exception as exc:  # noqa: BLE001 - recorded for the panel
+            return await _premium_error(ctx, db, order, account, exc)
+        order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+        account = await db.get(TgAccount, order.account_id)  # type: ignore[assignment]
+        if has:
+            premium_service.complete(db, order, account, until)
+        else:
+            order.attempts += 1
+            if order.attempts < premium_service.CHECK_ATTEMPTS:
+                await db.commit()
+                job_id = f"premium_check:{order_id}:{order.attempts}"
+                await ctx["redis"].enqueue_job(
+                    "premium_check", order_id, _defer_by=premium_service.CHECK_EVERY, _job_id=job_id
+                )
+                return "waiting"
+            if order.verification_url:  # not confirmed in the bank yet: the user may confirm and check again
+                order.status, order.error_code = PremiumOrderStatus.VERIFICATION, "NOT_CONFIRMED_YET"
+            else:
+                premium_service.fail(order, "PREMIUM_NOT_VISIBLE", "Premium did not appear after the payment")
+        await db.commit()
+        return order.status.value
 
 
 async def join(ctx: dict[str, Any], item_id: int) -> str:
@@ -1198,6 +1339,9 @@ class WorkerSettings:
     functions = [
         publish,
         direct_send,
+        premium_quote,
+        premium_pay,
+        premium_check,
         join,
         join_preview,
         saved_list,

@@ -37,7 +37,10 @@ describe('landing page', () => {
     expect(within(document.getElementById('pricing')!).getAllByText('Catalog of groups and folders')).toHaveLength(1) // only Business
     expect(screen.getByText('Popular')).toBeTruthy() // the Pro plan is highlighted
     expect(screen.getAllByRole('link', { name: /Try it free/ }).length).toBeGreaterThanOrEqual(1)
-    expect(document.querySelectorAll('details')).toHaveLength(7)
+    expect(document.querySelectorAll('details')).toHaveLength(10)
+    expect(document.getElementById('premium')).toBeTruthy() // Telegram Premium from the panel
+    expect(screen.getByText('We never see or store the card')).toBeTruthy()
+    expect(document.getElementById('why')!.querySelectorAll('h3')).toHaveLength(8) // the advantages
   })
 
   it('hides the tariffs when they cannot be loaded', async () => {

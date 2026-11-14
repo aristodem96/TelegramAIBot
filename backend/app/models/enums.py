@@ -327,6 +327,28 @@ class AutoReplyStatus(StrEnum):
     SKIPPED = "skipped"  # not sent on purpose (AI limit of the plan, stop word): not answered again either
 
 
+class PremiumOrderStatus(StrEnum):
+    """Buying Telegram Premium for an account by card through @PremiumBot (ADR-045)."""
+
+    QUOTING = "quoting"  # the worker asks @PremiumBot for the invoice and the payment form
+    READY = "ready"  # the price is known, waiting for the card token from the browser
+    PAYING = "paying"  # the token was given to the account's payment form
+    VERIFICATION = "verification"  # the bank wants 3-D Secure: the user opens the link and confirms
+    CHECKING = "checking"  # paid / confirmed: waiting for Premium to show up on the account
+    PAID = "paid"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+OPEN_PREMIUM_STATUSES = (
+    PremiumOrderStatus.QUOTING,
+    PremiumOrderStatus.READY,
+    PremiumOrderStatus.PAYING,
+    PremiumOrderStatus.VERIFICATION,
+    PremiumOrderStatus.CHECKING,
+)
+
+
 class DiscoveryStatus(StrEnum):
     """A topic group search (ADR-042)."""
 

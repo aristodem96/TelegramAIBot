@@ -4,10 +4,14 @@ import {
   Bot,
   CalendarClock,
   ChevronDown,
+  Check,
   Compass,
+  Crown,
   FolderPlus,
   KeyRound,
   LibraryBig,
+  LifeBuoy,
+  MessageCircle,
   MessagesSquare,
   Send,
   ShieldCheck,
@@ -39,6 +43,9 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'f7', icon: Bot },
   { key: 'f8', icon: LibraryBig },
   { key: 'f9', icon: KeyRound },
+  { key: 'f10', icon: MessageCircle },
+  { key: 'f11', icon: Crown },
+  { key: 'f12', icon: LifeBuoy },
 ]
 // The six directions of the ecosystem, equal in weight: the product is more than auto-posting or a group search.
 const PILLARS: { key: string; icon: LucideIcon }[] = [
@@ -50,8 +57,11 @@ const PILLARS: { key: string; icon: LucideIcon }[] = [
   { key: 'v6', icon: BarChart3 },
 ]
 const STEPS = ['s1', 's2', 's3', 's4'] as const
-const SAFETY = ['p1', 'p2', 'p3'] as const
-const QUESTIONS = ['q7', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const
+const SAFETY = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] as const
+const QUESTIONS = ['q7', 'q1', 'q2', 'q3', 'q4', 'q8', 'q5', 'q6', 'q9', 'q10'] as const
+const PREMIUM_STEPS = ['s1', 's2', 's3', 's4'] as const
+const PREMIUM_POINTS = ['b1', 'b2'] as const
+const WHY = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'] as const
 const TRUST = ['tg', 'ai', 'crypto', 'lang'] as const
 
 /** Moves the glow of a card to the pointer. */
@@ -203,6 +213,49 @@ export function LandingPage() {
           </div>
         </section>
 
+        <section id="premium" className="scroll-mt-20 px-4 pb-20 sm:pb-28">
+          <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/10 via-card to-violet-500/10 p-6 sm:p-10">
+            <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
+                  <Crown className="size-3.5" />
+                  {t('landing.premium.badge')}
+                </span>
+                <h2 className="mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{t('landing.premium.title')}</h2>
+                <p className="mt-3 text-muted-foreground">{t('landing.premium.subtitle')}</p>
+                <ul className="mt-6 flex flex-col gap-4">
+                  {PREMIUM_POINTS.map((key) => (
+                    <li key={key} className="flex items-start gap-3">
+                      <Check className="mt-0.5 size-5 shrink-0 text-primary" />
+                      <span>
+                        <strong className="block font-semibold">{t(`landing.premium.${key}.t`)}</strong>
+                        <span className="text-sm text-muted-foreground">{t(`landing.premium.${key}.d`)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <Link to="/register" className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>
+                  {t('landing.premium.cta')}
+                  <ArrowRight />
+                </Link>
+              </div>
+              <ol className="flex flex-col gap-3">
+                {PREMIUM_STEPS.map((key, index) => (
+                  <li key={key} className="flex gap-4 rounded-2xl border bg-card/80 p-4">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-violet-500 font-bold text-primary-foreground">
+                      {index + 1}
+                    </span>
+                    <span>
+                      <strong className="block font-semibold">{t(`landing.premium.${key}.t`)}</strong>
+                      <span className="text-sm text-muted-foreground">{t(`landing.premium.${key}.d`)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </Reveal>
+        </section>
+
         <section id="how" className="scroll-mt-20 bg-muted/40 px-4 py-20 sm:py-28">
           <div className="mx-auto max-w-5xl">
             <SectionTitle title={t('landing.how.title')} subtitle={t('landing.how.subtitle')} />
@@ -220,6 +273,23 @@ export function LandingPage() {
                 </li>
               ))}
             </ol>
+          </div>
+        </section>
+
+        <section id="why" className="scroll-mt-20 px-4 py-20 sm:py-28">
+          <div className="mx-auto max-w-6xl">
+            <SectionTitle title={t('landing.why.title')} subtitle={t('landing.why.subtitle')} />
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {WHY.map((key, index) => (
+                <Reveal key={key} delay={(index % 4) * 90} className="h-full">
+                  <div onMouseMove={track} className="lp-spot h-full rounded-2xl border bg-card p-5">
+                    <Check className="size-5 text-primary" />
+                    <h3 className="mt-3 font-semibold">{t(`landing.why.${key}.t`)}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(`landing.why.${key}.d`)}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -24,6 +24,7 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
     limit(t, 'ai', plan.max_ai_generations),
     limit(t, 'campaigns', plan.max_active_campaigns),
     limit(t, 'searches', plan.max_searches_per_day ?? null),
+    ...(plan.max_direct_per_day !== undefined ? [limit(t, 'direct', plan.max_direct_per_day)] : []),
     ...(plan.max_search_results != null ? [limit(t, 'results', plan.max_search_results)] : []),
     t(`landing.pricing.analyticsLevel.${plan.analytics}`, { defaultValue: plan.analytics }),
     ...(plan.catalog ? [t('landing.pricing.catalog')] : []),

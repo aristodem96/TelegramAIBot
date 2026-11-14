@@ -51,7 +51,7 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user cr
 ## Безпека
 - Назовні відкриті лише 80/443 (nginx). `api` приймає заголовок `X-Forwarded-For` тільки від nginx, який його **перезаписує** адресою клієнта,
   тому журнал дій і ліміти спроб бачать справжню адресу.
-- У проді `/docs` і `/openapi.json` вимкнені, cookie оновлення — `Secure`, `Content-Security-Policy` забороняє чужі скрипти.
+- У проді `/docs` і `/openapi.json` вимкнені, cookie оновлення — `Secure`, `Content-Security-Policy` забороняє чужі скрипти. `connect-src` дозволяє, крім свого домену, лише Telegram OAuth і `tgpb.smart-glocal.com` (токенізація картки для покупки Premium, ADR-045).
 - Telegram Login (віджет з telegram.org) потребує дозволу в CSP (`script-src`, `frame-src`) — додається разом з увімкненням входу.
 
 ## Бекапи

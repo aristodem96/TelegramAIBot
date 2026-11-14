@@ -20,6 +20,7 @@ from app.api.v1 import (
     me,
     media,
     posts,
+    premium,
     problems,
     profiles,
     publications,
@@ -51,6 +52,7 @@ router.include_router(billing.router)
 router.include_router(campaigns.router)
 router.include_router(catalog.router)
 router.include_router(discovery.router)
+router.include_router(premium.router)
 router.include_router(chats.router)
 router.include_router(interaction.router)
 router.include_router(joining.router)

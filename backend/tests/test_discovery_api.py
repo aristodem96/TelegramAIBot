@@ -239,6 +239,7 @@ async def test_collection_joins_with_the_lead_account_and_skips_groups_it_is_in(
     assert out["status"] == "joining" and out["lead_account_id"] == w.a1.id and out["title"] == "Crypto"
     assert [c["username"] for c in out["chats"]] == ["topgroup", "midgroup"]  # the order the user chose
     task = await w.db.get(JoinTask, out["join_task_id"])
+    await w.db.refresh(task, ["items"])  # not a lazy load: the session may have dropped the object the request made
     assert task.links == [
         "@midgroup"
     ]  # the lead is in "top" already; only the lead joins, the others use the folder link
