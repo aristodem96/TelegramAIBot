@@ -3920,8 +3920,8 @@
     "ordersTitle": "Purchases",
     "cancel": "Cancel",
     "paidUntil": "Premium is active until {{date}}",
-    "verify": "The bank asks you to confirm the payment (3-D Secure). Open the bank page, confirm, then press “I confirmed”.",
-    "openBank": "Open the bank page",
+    "verify": "One step left: open the payment page, enter the cardholder's name, press \"Pay\" and confirm the payment in your bank. Then come back and press \"I confirmed\".",
+    "openBank": "Open the payment page",
     "confirmed": "I confirmed",
     "status": {
       "quoting": "Asking the price",

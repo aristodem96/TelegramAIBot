@@ -118,7 +118,7 @@ describe('buying Premium from the panel', () => {
       () => new Response('{}'),
     )
     renderApp(<PremiumPage />)
-    const link = await screen.findByRole('link', { name: 'Open the bank page' })
+    const link = await screen.findByRole('link', { name: 'Open the payment page' })
     expect(link.getAttribute('href')).toBe('https://bank.example/3ds')
     await userEvent.click(screen.getByRole('button', { name: 'I confirmed' }))
     await waitFor(() => expect(calls.some((r) => r.url.endsWith('/9/check'))).toBe(true))
