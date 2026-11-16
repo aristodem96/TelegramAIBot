@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { usePublicPath } from "@/lib/usePublicPath";
 
@@ -29,8 +29,13 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
+  const navigate = useNavigate();
+  // With e-mail confirmation (ADR-053) the next step is the code from the letter; otherwise the session starts.
   const mutation = useMutation({
     mutationFn: () => register(email, password, terms),
+    onSuccess: (pending) => {
+      if (pending) navigate(`/verify-email?email=${encodeURIComponent(pending)}`, { state: { sent: true } });
+    },
   });
   const telegram = useTelegramConfig().data;
   const viaTelegram = useMutation({

@@ -23,6 +23,10 @@ PUBLIC_PATHS = {
     "/api/v1/auth/logout",
     "/api/v1/auth/telegram",  # signed by Telegram, not by a token
     "/api/v1/auth/telegram/config",
+    "/api/v1/auth/email/verify",  # e-mail confirmation and password reset by the code from a letter (ADR-053)
+    "/api/v1/auth/email/resend",
+    "/api/v1/auth/password/forgot",
+    "/api/v1/auth/password/reset",
     "/api/v1/billing/plans",  # the landing page shows the prices (ADR-032)
 }
 

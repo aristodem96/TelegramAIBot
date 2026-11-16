@@ -60,7 +60,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         navigateFallback: '/app.html',
         navigateFallbackAllowlist: [
-          /^\/(accounts|chats|discovery|premium|joining|catalog|posts|ai|campaigns|auto-replies|history|interaction|profiles|analytics|billing|admin|faq|settings)(\/|$)/,
+          /^\/(accounts|chats|discovery|premium|joining|catalog|posts|ai|campaigns|auto-replies|history|interaction|profiles|analytics|billing|admin|faq|settings|verify-email|forgot-password|reset-password)(\/|$)/,
         ],
         // The API is never served from the cache: data must be live, and tokens must not be stored. Files that nginx
         // serves itself (sitemap.xml, robots.txt, images…) are opened as they are, not as a page of the app.

@@ -59,7 +59,31 @@
     "or": "or",
     "telegramNeedsTerms": "To register with Telegram, accept the terms above.",
     "telegramButton": "Continue with Telegram",
-    "telegramUnavailable": "Telegram could not be loaded. Check your connection or ad blocker."
+    "telegramUnavailable": "Telegram could not be loaded. Check your connection or ad blocker.",
+    "forgot": "Forgot password?",
+    "verify": {
+      "title": "Confirm your e-mail",
+      "subtitle": "We sent a letter with a code to {{email}}. Enter the code or press the button in the letter.",
+      "noEmail": "Open the link from the letter or sign up again.",
+      "code": "Code from the letter",
+      "submit": "Confirm",
+      "resent": "A new letter is on its way.",
+      "noLetter": "No letter? Check Spam and Promotions.",
+      "resend": "Send the letter again",
+      "resendIn": "Send again in {{seconds}} s",
+      "otherEmail": "Use another e-mail",
+      "toLogin": "The e-mail is already confirmed — log in"
+    },
+    "reset": {
+      "title": "Reset password",
+      "subtitle": "Enter your account e-mail and we'll send a code for a new password.",
+      "sent": "If {{email}} is registered, we sent it a letter with a code. Enter the code and a new password.",
+      "byLink": "Choose a new password.",
+      "newPassword": "New password",
+      "send": "Send code",
+      "submit": "Save password and log in",
+      "back": "Back to login"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -326,7 +350,14 @@
     "PROXY_HOST_INVALID": "The proxy address must be on the public internet.",
     "PROXY_SECRET_INVALID": "The MTProto secret looks wrong: it must be hex (16 bytes, with a dd or ee prefix) or base64.",
     "SUPPORT_TEXT_TOO_LONG": "The message is too long: up to {{max}} characters.",
-    "SUPPORT_NO_VISITOR": "Reload the page and try again."
+    "SUPPORT_NO_VISITOR": "Reload the page and try again.",
+    "EMAIL_NOT_VERIFIED": "Confirm your e-mail first: we sent a new letter with a code.",
+    "EMAIL_DISPOSABLE": "Throwaway mailboxes are not accepted. Use your permanent e-mail.",
+    "CODE_INVALID": "Wrong code. Check the letter and try again.",
+    "CODE_EXPIRED": "The code is invalid or expired. Send a new letter.",
+    "EMAIL_ALREADY_VERIFIED": "The e-mail is already confirmed. Log in with your password.",
+    "EMAIL_TOO_SOON": "You can send a new letter in {{seconds}} s.",
+    "EMAIL_SEND_FAILED": "The letter could not be sent. Try again in a few minutes."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",

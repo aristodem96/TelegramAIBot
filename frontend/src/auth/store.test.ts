@@ -47,7 +47,7 @@ describe('auth store', () => {
     await login('a@x.io', 'secret pass')
     expect(authStore.getSnapshot()).toEqual({ status: 'authenticated', user: USER })
     expect(authStore.getToken()).toBe('T1')
-    expect(await calls[0].json()).toEqual({ email: 'a@x.io', password: 'secret pass' })
+    expect(await calls[0].json()).toEqual({ email: 'a@x.io', password: 'secret pass', language: expect.stringMatching(/^(uk|ru|en)$/) })
     expect(JSON.stringify(Object.entries(localStorage))).not.toContain('T1')
   })
 

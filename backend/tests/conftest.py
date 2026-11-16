@@ -5,6 +5,7 @@ from cryptography.fernet import Fernet
 os.environ.setdefault("APP_ENV", "test")
 os.environ["SESSION_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 os.environ.setdefault("BILLING_ENFORCE", "false")  # most tests use users without a subscription
+os.environ.setdefault("EMAIL_VERIFICATION", "false")  # tests of ADR-053 turn it on themselves
 os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-0123")
 
 import asyncpg  # noqa: E402

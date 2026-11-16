@@ -31,6 +31,8 @@ const LinksPage = page(() => import('@/pages/admin/LinksPage'), 'LinksPage')
 const LinkPage = page(() => import('@/pages/admin/LinkPage'), 'LinkPage')
 const ServerPage = page(() => import('@/pages/admin/ServerPage'), 'ServerPage')
 const SupportPage = page(() => import('@/pages/admin/SupportPage'), 'SupportPage')
+const VerifyEmailPage = page(() => import('@/pages/auth/VerifyEmailPage'), 'VerifyEmailPage')
+const PasswordResetPage = page(() => import('@/pages/auth/PasswordResetPage'), 'PasswordResetPage')
 const CatalogAdminPage = page(() => import('@/pages/admin/CatalogAdminPage'), 'CatalogAdminPage')
 const CatalogPage = page(() => import('@/pages/catalog/CatalogPage'), 'CatalogPage')
 const ModerationLayout = page(() => import('@/pages/admin/ModerationLayout'), 'ModerationLayout')
@@ -169,6 +171,12 @@ export default function App() {
       <Routes>
         {/* The public pages, each language at its own address (docs/modules/seo.md). */}
         {SEO_LANGS.flatMap((lang) => publicRoutes(lang))}
+        {/* E-mail confirmation and password reset (ADR-053): pages of the app, not for search engines. */}
+        <Route element={<GuestOnly />}>
+          <Route path="verify-email" element={<VerifyEmailPage />} />
+          <Route path="forgot-password" element={<PasswordResetPage />} />
+          <Route path="reset-password" element={<PasswordResetPage />} />
+        </Route>
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<DashboardPage />} />

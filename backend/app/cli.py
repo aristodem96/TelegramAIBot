@@ -139,7 +139,12 @@ def _print_account(a: TgAccount) -> None:
 async def user_create(args: argparse.Namespace) -> None:
     password = getpass.getpass("Password: ")
     async with SessionFactory() as db:
-        user = User(email=args.email, password_hash=hash_password(password), role=UserRole(args.role))
+        user = User(
+            email=args.email,
+            password_hash=hash_password(password),
+            role=UserRole(args.role),
+            email_verified_at=datetime.now(UTC),  # created by the owner: nothing to confirm (ADR-053)
+        )
         db.add(user)
         await db.flush()
         await grant_trial(db, user.id)

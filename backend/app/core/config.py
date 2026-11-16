@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     telegram_login_max_age_seconds: int = Field(default=86400, ge=60)  # how old the widget's `auth_date` may be
 
     # Monitor (ADR-029): alerts to the owner in Telegram. Without a token and a chat id it only writes to the log.
+    # E-mail (ADR-053): confirmation of new registrations and password reset. Gmail: smtp.gmail.com:587, the address as
+    # the user and an app password (myaccount.google.com/apppasswords). Without SMTP_HOST in prod confirmation is off.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    mail_from: str = "Telebot <telebot.my@gmail.com>"
+    public_url: str = "http://localhost:5173"  # links in letters
+    email_code_minutes: int = Field(default=30, ge=5, le=1440)
+    email_verification: bool | None = None  # None: on with SMTP or outside prod; true / false force it
     alert_bot_token: SecretStr | None = None
     alert_chat_id: str | None = None
     # Support chat (ADR-052): AI answers a day per visitor (not from the plan's AI quota), messages an hour per chat,

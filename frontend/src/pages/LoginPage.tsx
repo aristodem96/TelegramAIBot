@@ -1,11 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { usePublicPath } from "@/lib/usePublicPath";
 
-import { errorMessage } from "@/api/errors";
+import { ApiError, errorMessage } from "@/api/errors";
 import { loginWithTelegram, login } from "@/auth/store";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
 import { AuthLayout } from "@/components/AuthLayout";
@@ -26,7 +26,17 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // On success the auth state changes and the router leaves this page.
-  const mutation = useMutation({ mutationFn: () => login(email, password) });
+  const navigate = useNavigate();
+  const mutation = useMutation({
+    mutationFn: () => login(email, password),
+    onError: (error) => {
+      // A registration waiting for the code (ADR-053): the server sent a new letter, the code is entered there.
+      if (error instanceof ApiError && error.code === "EMAIL_NOT_VERIFIED") {
+        const pending = String(error.params.email ?? email);
+        navigate(`/verify-email?email=${encodeURIComponent(pending)}`, { state: { sent: true } });
+      }
+    },
+  });
   const telegram = useTelegramConfig().data;
   const viaTelegram = useMutation({
     mutationFn: (auth: Record<string, string | number>) =>
@@ -73,6 +83,9 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <Link to="/forgot-password" className="self-end text-xs text-muted-foreground hover:underline">
+                {t("auth.forgot")}
+              </Link>
             </div>
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitLogin")}

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.users import UserOut
@@ -6,10 +8,35 @@ from app.schemas.users import UserOut
 class Credentials(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(max_length=128)
+    language: Literal["uk", "ru", "en"] = "uk"  # of a letter, if one is sent (ADR-053)
 
 
 class RegisterRequest(Credentials):
     accept_terms: bool
+
+
+class VerificationSent(BaseModel):
+    """Registration is done, the e-mail must be confirmed with the code from the letter (ADR-053)."""
+
+    verification_required: Literal[True] = True
+    email: str
+
+
+class EmailIn(BaseModel):
+    email: str = Field(max_length=255)
+    language: Literal["uk", "ru", "en"] = "uk"
+
+
+class EmailCodeIn(BaseModel):
+    """The 6-digit code typed by the user, or the token from the link in the letter."""
+
+    email: str = Field(max_length=255)
+    code: str | None = Field(default=None, max_length=12)
+    token: str | None = Field(default=None, max_length=128)
+
+
+class PasswordResetIn(EmailCodeIn):
+    password: str = Field(max_length=128)
 
 
 class ChangePasswordRequest(BaseModel):

@@ -30,6 +30,9 @@ class User(TimestampMixin, Base):
     auto_leave_forbidden_chats: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the e-mail was confirmed (ADR-053): set by the code from the letter, by the CLI, and for users from before
+    # ADR-053. Empty = a registration waiting for the code (Telegram-login users have no e-mail at all).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The tracked link the user came from when registering (the owner's ad statistics, admin area).
     signup_link_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_links.id", ondelete="SET NULL"), index=True)
 

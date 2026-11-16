@@ -175,6 +175,16 @@ CRYPTOBOT_TESTNET=true
 
 BILLING_ENFORCE=true
 
+# --- e-mail (ADR-053): confirmation of registrations and password reset. Without SMTP_HOST confirmation is off. ---
+# SMTP_PASSWORD is a Google *app password* (16 chars), not the mailbox password: sign in to telebot.my@gmail.com,
+# turn on 2-step verification (https://myaccount.google.com/signinoptions/two-step-verification), then
+# https://myaccount.google.com/apppasswords -> name "Telebot" -> Create -> copy the 16 characters without spaces.
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=telebot.my@gmail.com
+SMTP_PASSWORD=
+PUBLIC_URL=https://telebot.my
+
 # --- log in with Telegram (ADR-030): the bot's domain is set in @BotFather (/setdomain panel.example.com) ---
 TELEGRAM_LOGIN_BOT_TOKEN=
 TELEGRAM_LOGIN_BOT_USERNAME=

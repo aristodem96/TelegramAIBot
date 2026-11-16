@@ -19,6 +19,7 @@ from app.models import RefreshToken, User
 from app.models.enums import UserStatus
 from app.services.billing.subscription import grant_trial
 from app.services.errors import ServiceError
+from app.services.mail.disposable import is_disposable
 
 PASSWORD_MIN, PASSWORD_MAX = 8, 128
 EMAIL_MAX = 255
@@ -103,19 +104,48 @@ def _invalid_credentials() -> AuthError:
 # ---- accounts ----
 
 
-async def register(db: AsyncSession, email: str, password: str, *, accept_terms: bool) -> User:
+async def register(db: AsyncSession, email: str, password: str, *, accept_terms: bool, verify: bool = False) -> User:
+    """A new user. With `verify` (ADR-053) the e-mail is not confirmed yet: no trial until it is, and an address that
+    nobody confirmed can be registered again (the password is replaced), so no one can hold someone else's e-mail."""
     email = normalize_email(email)
+    if is_disposable(email):
+        raise AuthError("Throwaway mailboxes are not accepted", code="EMAIL_DISPOSABLE")
     check_password_strength(password)
     if not accept_terms:
         raise AuthError("The terms must be accepted", code="TERMS_NOT_ACCEPTED")
-    if await db.scalar(select(User.id).where(User.email == email)):
-        raise AuthError("This e-mail is already registered", code="EMAIL_TAKEN", kind="conflict")
     now = _now()
-    user = User(email=email, password_hash=hash_password(password), terms_accepted_at=now, last_login_at=now)
+    existing = await db.scalar(select(User).where(User.email == email))
+    if existing is not None:
+        if verify and existing.email_verified_at is None and existing.password_hash:
+            existing.password_hash, existing.terms_accepted_at = hash_password(password), now
+            return existing
+        raise AuthError("This e-mail is already registered", code="EMAIL_TAKEN", kind="conflict")
+    user = User(
+        email=email,
+        password_hash=hash_password(password),
+        terms_accepted_at=now,
+        last_login_at=now,
+        email_verified_at=None if verify else now,
+    )
     db.add(user)
     await db.flush()
-    await grant_trial(db, user.id, now)  # once per user (ADR-026)
+    if not verify:
+        await grant_trial(db, user.id, now)  # once per user (ADR-026)
     return user
+
+
+async def confirm_email(db: AsyncSession, user: User) -> None:
+    """The code from the letter was right: the e-mail is confirmed and the trial starts (once per user)."""
+    if user.email_verified_at is None:
+        user.email_verified_at = _now()
+        await grant_trial(db, user.id, user.email_verified_at)
+
+
+async def set_password(db: AsyncSession, user: User, new: str) -> None:
+    """Password reset by a code from the letter (ADR-053): every login session ends."""
+    check_password_strength(new)
+    user.password_hash = hash_password(new)
+    await revoke_all(db, user.id)
 
 
 async def authenticate(db: AsyncSession, email: str, password: str) -> User:

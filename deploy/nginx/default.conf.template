@@ -51,8 +51,8 @@ server {
 
   # ---- API (unchanged) ----
 
-  # Login and registration are throttled twice: here by address, in the API by address and e-mail.
-  location ~ ^/api/v1/auth/(login|register|telegram)$ {
+  # Login, registration and the e-mail codes (ADR-053) are throttled twice: here by address, in the API as well.
+  location ~ ^/api/v1/auth/(login|register|telegram|email/verify|email/resend|password/forgot|password/reset)$ {
     limit_req zone=auth burst=10 nodelay;
     include /etc/nginx/proxy_api.conf;
     proxy_pass http://api;
@@ -136,7 +136,7 @@ server {
   # ---- the panel (behind the login) ----
 
   # The shell of the panel for its own addresses only. It is not for search engines (the pages need a login).
-  location ~ ^/(accounts|chats|discovery|premium|joining|catalog|posts|ai|campaigns|auto-replies|history|interaction|profiles|analytics|billing|admin|faq|settings)(/|$) {
+  location ~ ^/(accounts|chats|discovery|premium|joining|catalog|posts|ai|campaigns|auto-replies|history|interaction|profiles|analytics|billing|admin|faq|settings|verify-email|forgot-password|reset-password)(/|$) {
     include /etc/nginx/security_headers.conf;
     add_header Cache-Control "no-cache" always;
     add_header X-Robots-Tag "noindex" always;

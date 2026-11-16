@@ -17,6 +17,7 @@ from app.models import User
 from app.models.enums import UserRole, UserStatus
 from app.services.auth import Throttle
 from app.services.job_results import ResultStore
+from app.services.mail.codes import EmailCodes
 from app.services.telegram.join_preview import PreviewStore
 from app.services.telegram.login_store import LoginStore
 
@@ -131,3 +132,7 @@ def get_preview_store() -> PreviewStore:
 
 def get_result_store() -> ResultStore:
     return ResultStore(_redis())
+
+
+def get_email_codes() -> EmailCodes:
+    return EmailCodes(_redis())

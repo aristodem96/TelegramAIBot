@@ -1,3 +1,4 @@
+import i18n from 'i18next'
 import { useSyncExternalStore } from 'react'
 
 import { api, authHooks, unwrap } from '@/api/client'
@@ -112,18 +113,55 @@ export async function bootstrapAuth() {
   await refreshSession()
 }
 
+type Lang = 'uk' | 'ru' | 'en'
+
+/** The language of letters (ADR-053): the interface's, if the site has it. */
+function letterLanguage(): Lang {
+  const code = i18n.language
+  return code === 'ru' || code === 'en' ? code : 'uk'
+}
+
+/** 403 `EMAIL_NOT_VERIFIED` {email}: the e-mail of a new registration is not confirmed yet (a new letter went out). */
 export async function login(email: string, password: string) {
-  applySession(unwrap(await api.POST('/api/v1/auth/login', { body: { email, password } })))
+  applySession(
+    unwrap(await api.POST('/api/v1/auth/login', { body: { email, password, language: letterLanguage() } })),
+  )
 }
 
 export async function loginWithTelegram(auth: Record<string, string | number>, acceptTerms = false) {
   applySession(unwrap(await api.POST('/api/v1/auth/telegram', { body: { auth, accept_terms: acceptTerms } })))
 }
 
-export async function register(email: string, password: string, acceptTerms: boolean) {
-  applySession(
-    unwrap(await api.POST('/api/v1/auth/register', { body: { email, password, accept_terms: acceptTerms } })),
+/** Returns the e-mail to confirm when the server sent a code (ADR-053), or null when the session started at once. */
+export async function register(email: string, password: string, acceptTerms: boolean): Promise<string | null> {
+  const result = unwrap(
+    await api.POST('/api/v1/auth/register', {
+      body: { email, password, accept_terms: acceptTerms, language: letterLanguage() },
+    }),
   )
+  if ('access_token' in result) {
+    applySession(result)
+    return null
+  }
+  return result.email
+}
+
+/** The code from the letter (or the token of its link): the e-mail is confirmed and the session starts. */
+export async function verifyEmail(email: string, proof: { code?: string; token?: string }) {
+  applySession(unwrap(await api.POST('/api/v1/auth/email/verify', { body: { email, ...proof } })))
+}
+
+export async function resendVerification(email: string) {
+  unwrap(await api.POST('/api/v1/auth/email/resend', { body: { email, language: letterLanguage() } }))
+}
+
+export async function forgotPassword(email: string) {
+  unwrap(await api.POST('/api/v1/auth/password/forgot', { body: { email, language: letterLanguage() } }))
+}
+
+/** A new password by the code (or the link) from the letter; the session starts with it. */
+export async function resetPassword(email: string, proof: { code?: string; token?: string }, password: string) {
+  applySession(unwrap(await api.POST('/api/v1/auth/password/reset', { body: { email, password, ...proof } })))
 }
 
 export async function logout() {
