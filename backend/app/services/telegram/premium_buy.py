@@ -11,13 +11,25 @@ The purchase is a monthly SUBSCRIPTION that renews by itself until it is cancell
 import asyncio
 import json
 import re
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from telethon import TelegramClient
+from telethon import TelegramClient, events
+from telethon.errors import RPCError
 from telethon.tl.functions.payments import GetPaymentFormRequest, SendPaymentFormRequest
-from telethon.tl.types import DataJSON, InputInvoiceMessage, InputPaymentCredentials, MessageMediaInvoice
+from telethon.tl.types import (
+    DataJSON,
+    InputInvoiceMessage,
+    InputPaymentCredentials,
+    MessageMediaInvoice,
+    UpdateServiceNotification,
+)
 from telethon.tl.types.payments import PaymentVerificationNeeded
+
+from app.services.telegram.access import telegram_messages
 
 PREMIUM_BOT = "PremiumBot"
 SUPPORTED_PROVIDERS = {"smartglocal"}  # the card form is built for these (the token format is the provider's)
@@ -51,6 +63,58 @@ class PayResult:
     verification_url: str | None  # set: the bank wants 3-D Secure; None: the payment went through
 
 
+EXPLANATION_WAIT = 3.0  # seconds for Telegram's explanation of a refusal to arrive
+EXPLANATION_MAX = 480
+
+
+async def telegram_explanation(client: TelegramClient, since: datetime, pushed: list[str]) -> str | None:
+    """Why Telegram refused (a 406 error comes with an explanation sent apart): the service notification pushed while
+    the call ran, else the newest message of the chat with Telegram (777000) since the call started."""
+    if pushed:
+        return pushed[-1][:EXPLANATION_MAX]
+    await asyncio.sleep(EXPLANATION_WAIT)
+    if pushed:
+        return pushed[-1][:EXPLANATION_MAX]
+    try:
+        for message in await telegram_messages(client, limit=3):
+            if message.date >= since - timedelta(seconds=5):
+                return message.text[:EXPLANATION_MAX]
+    except Exception:  # noqa: BLE001 - the explanation is a nicety, the refusal itself is known
+        return None
+    return None
+
+
+@asynccontextmanager
+async def _notifications(client: TelegramClient) -> Any:
+    """Collects Telegram's service notifications (popups included, which never reach the chat) while a call runs."""
+    pushed: list[str] = []
+
+    async def handler(update: Any) -> None:
+        if isinstance(update, UpdateServiceNotification) and (update.message or "").strip():
+            pushed.append(update.message.strip())
+
+    client.add_event_handler(handler, events.Raw(UpdateServiceNotification))
+    try:
+        yield pushed
+    finally:
+        client.remove_event_handler(handler)
+
+
+async def _guarded[T](client: TelegramClient, call: Callable[[], Awaitable[T]]) -> T:
+    """Runs a step of the purchase; Telegram's refusal of payments for this account (406, e.g. PAYMENT_UNSUPPORTED)
+    becomes `PAYMENT_UNSUPPORTED` with Telegram's own explanation as the text."""
+    since = datetime.now(UTC)
+    async with _notifications(client) as pushed:
+        try:
+            return await call()
+        except RPCError as exc:
+            if exc.code != 406 and "PAYMENT" not in (exc.message or ""):
+                raise
+            why = await telegram_explanation(client, since, pushed)
+            code = "PAYMENT_UNSUPPORTED" if "UNSUPPORTED" in (exc.message or "") else (exc.message or "PAYMENT_REFUSED")
+            raise PremiumBuyError(code, why or exc.message) from exc
+
+
 def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
     params: dict = {}
     raw = getattr(getattr(form, "native_params", None), "data", None)
@@ -71,6 +135,10 @@ def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
 
 async def fetch_offer(client: TelegramClient) -> Offer:
     """Ask the bot for the monthly invoice and read its payment form (nothing is paid)."""
+    return await _guarded(client, lambda: _fetch_offer(client))
+
+
+async def _fetch_offer(client: TelegramClient) -> Offer:
     bot = await client.get_input_entity(PREMIUM_BOT)
     before = max((m.id for m in await client.get_messages(bot, limit=5)), default=0)
     await client.send_message(bot, "/start")
@@ -91,6 +159,10 @@ async def fetch_offer(client: TelegramClient) -> Offer:
 
 async def pay(client: TelegramClient, invoice_msg_id: int, token: str) -> PayResult:
     """Give the card token to the payment form of the invoice. The form is read again: its id is short-lived."""
+    return await _guarded(client, lambda: _pay(client, invoice_msg_id, token))
+
+
+async def _pay(client: TelegramClient, invoice_msg_id: int, token: str) -> PayResult:
     bot = await client.get_input_entity(PREMIUM_BOT)
     invoice = InputInvoiceMessage(peer=bot, msg_id=invoice_msg_id)
     form = await client(GetPaymentFormRequest(invoice=invoice))

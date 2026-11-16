@@ -90,6 +90,11 @@ function Orders({ orders }: { orders: PremiumOrder[] }) {
               {o.error_code === 'UNSUPPORTED_PROVIDER' && o.error_text ? ` (${o.error_text})` : ''}
             </p>
           )}
+          {o.status === 'failed' && o.error_code === 'PAYMENT_UNSUPPORTED' && o.error_text && (
+            <p className="text-xs text-muted-foreground">
+              {t('premiumBuy.telegramSays')} «{o.error_text}»
+            </p>
+          )}
         </li>
       ))}
     </ul>

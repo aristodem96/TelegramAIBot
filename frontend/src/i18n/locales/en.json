@@ -3934,7 +3934,8 @@
       "ACCOUNT_DEAD": "The account session is no longer valid.",
       "NO_INVOICE": "@PremiumBot did not send an invoice. Try again later.",
       "TOKEN_EXPIRED": "The payment did not go through in time, start again. Nothing was charged.",
-      "PREMIUM_NOT_VISIBLE": "The payment was sent but Premium did not appear on the account. Check the account in Telegram."
+      "PREMIUM_NOT_VISIBLE": "The payment was sent but Premium did not appear on the account. Check the account in Telegram.",
+      "PAYMENT_UNSUPPORTED": "Telegram does not let this account buy Premium through the bot. Nothing was charged."
     },
     "payTitle": "Pay by card ({{count}})",
     "safe": "The card goes from your browser straight to the payment provider. Our server does not see or store it, only a one-time token comes to us.",
@@ -3949,7 +3950,8 @@
     "tokenize": {
       "NETWORK": "Could not reach the payment provider. Nothing was charged.",
       "REFUSED": "The provider did not accept the card. Check the details. Nothing was charged."
-    }
+    },
+    "telegramSays": "Telegram says:"
   },
   "jobs": {
     "progress": "({{done}} of {{total}})",

@@ -179,6 +179,12 @@ class BotClient:
     async def get_me(self):
         return SimpleNamespace(premium=self.me_premium)
 
+    def add_event_handler(self, handler, event):
+        self.handler = handler
+
+    def remove_event_handler(self, handler):
+        self.handler = None
+
     async def __call__(self, request):
         self.requests.append(request)
         if isinstance(request, GetPaymentFormRequest):
@@ -425,3 +431,41 @@ async def test_a_dead_session_fails_the_order_and_the_pool_forgets_the_account(w
     pool = FakePool(tg_errors.AuthKeyUnregisteredError(request=None))
     assert await tg_worker.premium_quote({"pool": pool, "redis": w.redis}, asked.id) == "failed ACCOUNT_DEAD"
     assert pool.forgot == [w.a1.id]
+
+
+async def test_telegram_refusing_payments_comes_with_its_own_explanation(monkeypatch):
+    """`/start` to @PremiumBot answered with 406 PAYMENT_UNSUPPORTED: the order shows why, as Telegram explained it."""
+    from telethon.errors import RPCError
+    from telethon.tl.types import UpdateServiceNotification
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(premium_buy.asyncio, "sleep", no_sleep)
+
+    class Refused(BotClient):
+        async def send_message(self, peer, text):
+            await self.handler(UpdateServiceNotification(
+                type="PAYMENT_UNSUPPORTED", message="Premium is not available in your region.", media=None,
+                entities=[], popup=True,
+            ))  # fmt: skip
+            raise RPCError(None, "PAYMENT_UNSUPPORTED", 406)
+
+    with pytest.raises(premium_buy.PremiumBuyError) as error:
+        await premium_buy.fetch_offer(Refused([]))  # type: ignore[arg-type]
+    assert error.value.code == "PAYMENT_UNSUPPORTED" and str(error.value) == "Premium is not available in your region."
+
+    class RefusedQuietly(BotClient):  # no notification pushed: the chat with Telegram is read
+        async def send_message(self, peer, text):
+            raise RPCError(None, "PAYMENT_UNSUPPORTED", 406)
+
+    async def chat(client, limit=3):
+        from app.services.telegram.access import ServiceMessage
+
+        return [ServiceMessage(message_id=9, date=datetime.now(UTC), text="Payments are unavailable.", code=None)]
+
+    monkeypatch.setattr(premium_buy, "telegram_messages", chat)
+    with pytest.raises(premium_buy.PremiumBuyError) as error:
+        await premium_buy.fetch_offer(RefusedQuietly([]))  # type: ignore[arg-type]
+    assert error.value.code == "PAYMENT_UNSUPPORTED" and str(error.value) == "Payments are unavailable."
+
