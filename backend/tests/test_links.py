@@ -92,7 +92,7 @@ async def hit(w, agent=CHROME, code=None, **headers):
 async def test_a_visit_redirects_records_what_the_browser_told_and_sets_the_cookie(world):
     w = world
     r = await hit(w, IPHONE, **{"accept-language": "uk-UA,uk;q=0.9", "referer": "https://t.me/somechannel"})
-    assert r.status_code == 302 and r.headers["location"] == "/register"
+    assert r.status_code == 302 and r.headers["location"] == f"/register?ref={w.link.code}"  # ADR-054
     assert service.COOKIE in r.headers["set-cookie"] and w.link.code in r.headers["set-cookie"]
     visit = await w.db.scalar(select(LinkVisit))
     assert (visit.device, visit.browser, visit.os, visit.is_bot) == ("mobile", "Safari", "iOS", False)
@@ -212,3 +212,88 @@ async def test_the_detail_shows_days_sources_devices_and_the_latest_visits(world
     gone = await w.c.delete(f"/api/v1/admin/links/{w.link.id}", headers=auth(w.owner))
     assert gone.status_code == 204 and list(await w.db.scalars(select(LinkVisit))) == []  # the visits go with the link
     assert await w.db.scalar(select(TrackedLink).where(TrackedLink.id == w.link.id)) is None
+
+
+# ---- ADR-054: sources, funnel, cost ----
+
+
+def test_the_redirect_tells_the_page_which_link_it_was() -> None:
+    assert service.with_ref("/", "abc") == "/?ref=abc"
+    assert service.with_ref("/#pricing", "abc") == "/?ref=abc#pricing"
+    assert service.with_ref("/login?x=1", "abc") == "/login?x=1&ref=abc"
+
+
+async def register(w, email, source=None, cookies=None):
+    body = {"email": email, "password": "strong-pass-123", "accept_terms": True}
+    if source is not None:
+        body["source"] = source
+    return await w.c.post("/api/v1/auth/register", json=body, cookies=cookies or {})
+
+
+async def test_the_last_touch_gets_the_registration_and_the_first_is_kept(world):
+    w = world
+    first = {"kind": "link", "ref": w.link.code, "landing": "/register"}
+    last = {"kind": "utm", "source": "lolz", "medium": "forum", "campaign": "review", "landing": "/"}
+    r = await register(w, "a@example.com", {"first": first, "last": last}, cookies={service.COOKIE: w.link.code})
+    assert r.status_code == 201, r.text
+    a = await w.db.scalar(select(User).where(User.email == "a@example.com"))
+    assert a.signup_link_id is None  # the forum came last: the link gets no credit, even with its cookie
+    assert a.signup_source["source"] == "lolz" and a.first_source["ref"] == w.link.code
+
+    await register(w, "b@example.com", {"last": {"kind": "link", "ref": w.link.code.upper()}})
+    b = await w.db.scalar(select(User).where(User.email == "b@example.com"))
+    assert b.signup_link_id == w.link.id and b.first_source == b.signup_source
+
+    await register(w, "c@example.com", cookies={service.COOKIE: w.link.code})  # an old browser: the cookie, as before
+    c = await w.db.scalar(select(User).where(User.email == "c@example.com"))
+    assert c.signup_link_id == w.link.id and c.signup_source == {"kind": "link", "ref": w.link.code}
+
+
+async def test_funnel_sources_report_and_cost(world):
+    w = world
+    from app.models import Campaign, TgAccount
+    from app.models.enums import CampaignStatus
+
+    await register(w, "p@example.com", {"last": {"kind": "link", "ref": w.link.code}})
+    await register(w, "q@example.com", {"last": {"kind": "link", "ref": w.link.code}})
+    await register(w, "s@example.com", {"last": {"kind": "search", "source": "google.com", "referrer": "google.com"}})
+    p = await w.db.scalar(select(User).where(User.email == "p@example.com"))
+    w.db.add_all([
+        TgAccount(user_id=p.id, tg_user_id=77, session_enc="x"),
+        Campaign(user_id=p.id, name="C", status=CampaignStatus.ACTIVE),
+    ])  # fmt: skip
+    await ensure_default_plans(w.db)
+    plan = await get_plan(w.db, "start")
+    for amount, status in ((Decimal("15"), PaymentStatus.PAID), (Decimal("39"), PaymentStatus.PAID),
+                           (Decimal("99"), PaymentStatus.PENDING)):  # fmt: skip
+        w.db.add(Payment(user_id=p.id, plan_id=plan.id, amount=amount, status=status))
+    await w.db.commit()
+
+    r = await w.c.patch(
+        f"/api/v1/admin/links/{w.link.id}", json={"cost": "830", "cost_currency": "UAH"}, headers=auth(w.owner)
+    )
+    body = r.json()
+    assert body["cost"] == "830.00" and body["cost_usd"] == "20.00"  # 830 / 41.5
+    t = body["totals"]
+    assert (t["registrations"], t["verified"], t["connected"], t["launched"], t["paid"]) == (2, 2, 1, 1, 1)
+    assert Decimal(t["revenue"]) == Decimal("54")
+
+    r = await w.c.get("/api/v1/admin/links/sources", params={"days": 30}, headers=auth(w.owner))
+    report = r.json()
+    assert r.status_code == 200, r.text
+    rows = {(row["kind"], row["source"]): row for row in report["rows"]}
+    link_row = rows[("link", "Channel X, post 12 Nov")]
+    assert link_row["registrations"] == 2 and Decimal(link_row["revenue"]) == 54 and link_row["cost_usd"] == "20.00"
+    assert rows[("search", "google.com")]["registrations"] == 1
+    assert ("unknown", None) in rows  # the users created directly (before ADR-054)
+    assert report["total"]["registrations"] == sum(row["registrations"] for row in report["rows"])
+
+    r = await w.c.put("/api/v1/admin/links/rate", json={"uah_per_usd": "40"}, headers=auth(w.owner))
+    assert Decimal(r.json()["uah_per_usd"]) == 40
+    r = await w.c.get("/api/v1/admin/links", headers=auth(w.owner))
+    assert r.json()[0]["cost_usd"] == "20.75"
+    r = await w.c.patch(f"/api/v1/admin/links/{w.link.id}", json={"clear_cost": True}, headers=auth(w.owner))
+    assert r.json()["cost"] is None and r.json()["cost_usd"] is None
+    assert (await w.c.get("/api/v1/admin/links/sources", headers=auth(w.user))).status_code == 403
+    card = (await w.c.get(f"/api/v1/admin/users/{p.id}", headers=auth(w.owner))).json()
+    assert card["signup_link"] == "Channel X, post 12 Nov" and card["signup_source"]["kind"] == "link"

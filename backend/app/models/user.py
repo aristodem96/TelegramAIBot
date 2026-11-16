@@ -35,6 +35,11 @@ class User(TimestampMixin, Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The tracked link the user came from when registering (the owner's ad statistics, admin area).
     signup_link_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_links.id", ondelete="SET NULL"), index=True)
+    # Where the user came from (ADR-054), as the browser saw it: the last touch before registering (it gets the credit)
+    # and the first one. {kind: link|utm|search|referral|direct, ref?, source?, medium?, campaign?, content?, term?,
+    # referrer?, landing?, at?}
+    signup_source: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    first_source: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     @property
     def telegram_linked(self) -> bool:

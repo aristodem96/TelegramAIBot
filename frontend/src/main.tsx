@@ -7,6 +7,7 @@ import App from './App'
 import { bootstrapAuth, hasSessionHint } from './auth/store'
 import { languageReady } from './i18n'
 import './index.css'
+import { captureTouch } from './lib/attribution'
 import { applyTheme, getTheme } from './lib/theme'
 import { PLANS_KEY } from './pages/billing/queries'
 
@@ -30,6 +31,12 @@ function seedPrerenderedData() {
   }
 }
 
+// Where the visitor came from (utm_*, a tracked link, the referring site): kept in the browser until registration.
+try {
+  captureTouch()
+} catch {
+  /* never in the way of the page */
+}
 void bootstrapAuth()
 
 const tree = (

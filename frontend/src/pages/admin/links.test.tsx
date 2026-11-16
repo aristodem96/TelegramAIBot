@@ -60,7 +60,7 @@ describe('tracked links in the admin area', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByText(new RegExp(`${window.location.origin}/r/zzzz9999`))).toBeTruthy()
     const post = calls.find((c) => c.method === 'POST')!
-    expect(await post.json()).toEqual({ name: 'Chat Y', target: '/#pricing' })
+    expect(await post.json()).toEqual({ name: 'Chat Y', target: '/#pricing', cost: null, cost_currency: 'UAH' })
   })
 
   it('shows the reason when the server refuses a path', async () => {
@@ -113,7 +113,7 @@ describe('tracked links in the admin area', () => {
     )
     await userEvent.click(await screen.findByRole('button', { name: 'Switch off' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
-    expect(await (calls.find((c) => c.method === 'PATCH')!).json()).toEqual({ is_active: false })
+    expect(await (calls.find((c) => c.method === 'PATCH')!).json()).toEqual({ is_active: false, clear_cost: false })
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
   })

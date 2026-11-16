@@ -11,6 +11,7 @@ import { formatDay, formatNumber, formatDateTime } from '@/lib/format'
 
 import { CopyButton, linkUrl } from './LinksPage'
 import { useDeleteLink, useLink, useUpdateLink, type LinkDetail } from './queries'
+import { CostEditor, FunnelStats } from './traffic'
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -108,7 +109,7 @@ export function LinkPage() {
         <code className="min-w-0 flex-1 truncate">{linkUrl(link.code)}</code>
         <span className="text-muted-foreground">→ {link.target}</span>
         <CopyButton text={linkUrl(link.code)} label={t('admin.links.copy')} />
-        <Button type="button" size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ is_active: !link.is_active })}>
+        <Button type="button" size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ is_active: !link.is_active, clear_cost: false })}>
           {link.is_active ? t('admin.links.switchOff') : t('admin.links.switchOn')}
         </Button>
         <Button
@@ -134,6 +135,17 @@ export function LinkPage() {
         <Stat label={t('admin.links.bots')} value={formatNumber(tot.bots)} hint={t('admin.links.botsHint')} />
         <Stat label={t('admin.links.last')} value={tot.last_visit ? formatDateTime(tot.last_visit) : '—'} />
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('admin.traffic.funnelTitle')}</CardTitle>
+          <CardDescription>{t('admin.traffic.funnelHint')}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <FunnelStats funnel={tot} costUsd={link.cost_usd} />
+          <CostEditor link={link} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

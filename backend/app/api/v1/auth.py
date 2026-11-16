@@ -25,6 +25,7 @@ from app.schemas.auth import (
     TokenResponse,
     VerificationSent,
 )
+from app.schemas.links import SourceIn
 from app.schemas.users import UserOut
 from app.services import auth, links, telegram_login
 from app.services.auth import AuthError, Throttle
@@ -58,13 +59,9 @@ def _cookie_deletion_header() -> dict[str, str]:
     return {"Set-Cookie": probe.headers["set-cookie"]}
 
 
-async def _attribute(db: Db, request: Request, user: User) -> None:
-    """Remembers the tracked link the new user came through (the owner's ad statistics); no cookie, no mark."""
-    code = request.cookies.get(links.COOKIE)
-    if code and user.signup_link_id is None:
-        link = await links.by_code(db, code[:16])
-        if link is not None:
-            user.signup_link_id = link.id
+async def _attribute(db: Db, request: Request, user: User, source: SourceIn | None) -> None:
+    """Where the new user came from (ADR-046, ADR-054): the browser's last touch, else the tracked-link cookie."""
+    await links.attribute(db, user, source, request.cookies.get(links.COOKIE))
 
 
 def _client(request: Request) -> tuple[str | None, str | None]:
@@ -139,9 +136,9 @@ async def register(
     user = await auth.register(db, body.email, body.password, accept_terms=body.accept_terms, verify=verify)
     await throttle.hit(ip_key, auth.REGISTER_WINDOW)
     if not verify:
-        await _attribute(db, request, user)
+        await _attribute(db, request, user, body.source)
         return await _start_session(db, request, response, user, "register")
-    await _attribute(db, request, user)
+    await _attribute(db, request, user, body.source)
     audit(db, user.id, "auth.register_pending", "user", user.id, ip=ip)
     await db.commit()
     assert user.email
@@ -308,7 +305,7 @@ async def telegram_login_endpoint(
         raise
     await db.refresh(user, ["created_at"])  # filled by the database: not loaded after the flush
     if (datetime.now(UTC) - user.created_at).total_seconds() < 120:
-        await _attribute(db, request, user)  # a Telegram account that has just registered
+        await _attribute(db, request, user, body.source)  # a Telegram account that has just registered
     return await _start_session(db, request, response, user, "telegram_login")
 
 

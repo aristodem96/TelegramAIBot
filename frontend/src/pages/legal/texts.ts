@@ -136,7 +136,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '5. Cookie і локальне сховище',
           p: [
-            'Ми використовуємо лише необхідну cookie входу (недоступна для скриптів сторінки, діє до 30 днів) і зберігаємо у вашому браузері обрані мову й тему. Якщо ви прийшли за рекламним посиланням проєкту, ми ставимо cookie з кодом цього посилання (до 30 днів), щоб знати, яка реклама працює; особистих даних вона не містить. Для підрахунку переходів ми зберігаємо тип пристрою, браузер, мову й сайт, звідки ви прийшли; саму IP-адресу не зберігаємо, лише її односторонній хеш для підрахунку унікальних відвідувачів.',
+            'Ми використовуємо лише необхідну cookie входу (недоступна для скриптів сторінки, діє до 30 днів) і зберігаємо у вашому браузері обрані мову й тему. Якщо ви прийшли за рекламним посиланням проєкту, ми ставимо cookie з кодом цього посилання (до 30 днів), щоб знати, яка реклама працює; особистих даних вона не містить. Для підрахунку переходів ми зберігаємо тип пристрою, браузер, мову й сайт, звідки ви прийшли; саму IP-адресу не зберігаємо, лише її односторонній хеш для підрахунку унікальних відвідувачів. Ваш браузер також до 30 днів пам’ятає, звідки ви прийшли на сайт (рекламні мітки посилання, сайт-джерело, перша сторінка); ці дані надсилаються нам лише разом із реєстрацією, щоб знати, яка реклама працює.',
             'Рекламних і аналітичних трекерів немає. На сторінках входу й реєстрації завантажується офіційний віджет входу з telegram.org.',
           ],
         },
@@ -290,7 +290,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '5. Cookies and local storage',
           p: [
-            'We use only the necessary sign-in cookie (not readable by page scripts, valid for up to 30 days) and keep your chosen language and theme in your browser. If you arrive through an advertising link of the project, we set a cookie with the code of that link (up to 30 days) to know which advertising works; it holds no personal data. To count visits we store the device type, browser, language and the site you came from; we do not store the IP address itself, only a one-way hash of it to count unique visitors.',
+            'We use only the necessary sign-in cookie (not readable by page scripts, valid for up to 30 days) and keep your chosen language and theme in your browser. If you arrive through an advertising link of the project, we set a cookie with the code of that link (up to 30 days) to know which advertising works; it holds no personal data. To count visits we store the device type, browser, language and the site you came from; we do not store the IP address itself, only a one-way hash of it to count unique visitors. Your browser also remembers for up to 30 days where you came to the site from (the advertising marks of the link, the referring site, the first page); this is sent to us only together with your registration, to know which advertising works.',
             'There are no advertising or analytics trackers. The sign-in and sign-up pages load the official login widget from telegram.org.',
           ],
         },
@@ -444,7 +444,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '5. Cookie и локальное хранилище',
           p: [
-            'Мы используем только необходимую cookie входа (недоступна скриптам страницы, действует до 30 дней) и храним в вашем браузере выбранные язык и тему. Если вы пришли по рекламной ссылке проекта, мы ставим cookie с кодом этой ссылки (до 30 дней), чтобы знать, какая реклама работает; личных данных она не содержит. Для подсчёта переходов мы храним тип устройства, браузер, язык и сайт, откуда вы пришли; сам IP-адрес не храним, только его односторонний хеш для подсчёта уникальных посетителей.',
+            'Мы используем только необходимую cookie входа (недоступна скриптам страницы, действует до 30 дней) и храним в вашем браузере выбранные язык и тему. Если вы пришли по рекламной ссылке проекта, мы ставим cookie с кодом этой ссылки (до 30 дней), чтобы знать, какая реклама работает; личных данных она не содержит. Для подсчёта переходов мы храним тип устройства, браузер, язык и сайт, откуда вы пришли; сам IP-адрес не храним, только его односторонний хеш для подсчёта уникальных посетителей. Ваш браузер также до 30 дней помнит, откуда вы пришли на сайт (рекламные метки ссылки, сайт-источник, первая страница); эти данные отправляются нам только вместе с регистрацией, чтобы знать, какая реклама работает.',
             'Рекламных и аналитических трекеров нет. На страницах входа и регистрации загружается официальный виджет входа с telegram.org.',
           ],
         },

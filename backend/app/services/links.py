@@ -8,16 +8,19 @@ import hmac
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
 
-from sqlalchemy import Date, cast, distinct, func, select
+from sqlalchemy import Date, case, cast, distinct, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement
 
 from app.core.config import get_settings
-from app.models import LinkVisit, Payment, TrackedLink, User
-from app.models.enums import PaymentStatus
+from app.models import Campaign, LinkVisit, Payment, TgAccount, TrackedLink, User
+from app.models.enums import CampaignStatus, PaymentStatus
 from app.services.errors import ServiceError
+from app.services.settings import get_setting, set_setting
 
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no look-alike characters
 CODE_LENGTH = 8
@@ -151,11 +154,54 @@ async def record_visit(
 # ---- statistics ----
 
 
+# ---- the funnel of users (ADR-054) ----
+
+FUNNEL_KEYS = ("registrations", "verified", "connected", "launched", "paid", "revenue")
+
+
+def empty_funnel() -> dict[str, Any]:
+    return {k: Decimal(0) if k == "revenue" else 0 for k in FUNNEL_KEYS}
+
+
+async def funnels(
+    db: AsyncSession, keys: list[ColumnElement[Any]], where: list[ColumnElement[bool]]
+) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+    """Registrations → confirmed e-mail → connected an account → started a campaign → paid (+ the sum of paid
+    invoices, USDT) of the users matching `where`, grouped by `keys`."""
+    revenue = (
+        select(Payment.user_id, func.sum(Payment.amount).label("total"))
+        .where(Payment.status == PaymentStatus.PAID)
+        .group_by(Payment.user_id)
+        .subquery()
+    )
+    verified = or_(User.email_verified_at.is_not(None), User.email.is_(None))
+    connected = exists().where(TgAccount.user_id == User.id)
+    launched = exists().where(Campaign.user_id == User.id, Campaign.status != CampaignStatus.DRAFT)
+    rows = await db.execute(
+        select(
+            *keys,
+            func.count(),
+            func.count().filter(verified),
+            func.count().filter(connected),
+            func.count().filter(launched),
+            func.count(revenue.c.total),
+            func.coalesce(func.sum(revenue.c.total), 0),
+        )
+        .select_from(User)
+        .outerjoin(revenue, revenue.c.user_id == User.id)
+        .where(*where)
+        .group_by(*keys)
+    )
+    out = []
+    for row in rows:
+        values = row[len(keys) :]
+        out.append((tuple(row[: len(keys)]), dict(zip(FUNNEL_KEYS, values, strict=True))))
+    return out
+
+
 async def totals(db: AsyncSession, link_ids: list[int]) -> dict[int, dict[str, Any]]:
-    """Clicks, unique visitors, bot hits, last visit, registrations and paying users of each link."""
-    out = {
-        i: {"clicks": 0, "unique": 0, "bots": 0, "last_visit": None, "registrations": 0, "paid": 0} for i in link_ids
-    }
+    """Clicks, unique visitors, bot hits, last visit and the funnel of the users of each link."""
+    out = {i: {"clicks": 0, "unique": 0, "bots": 0, "last_visit": None, **empty_funnel()} for i in link_ids}
     if not link_ids:
         return out
     rows = await db.execute(
@@ -171,19 +217,8 @@ async def totals(db: AsyncSession, link_ids: list[int]) -> dict[int, dict[str, A
     )
     for link_id, clicks, unique, bots, last in rows:
         out[link_id].update(clicks=clicks, unique=unique, bots=bots, last_visit=last)
-    regs = await db.execute(
-        select(User.signup_link_id, func.count()).where(User.signup_link_id.in_(link_ids)).group_by(User.signup_link_id)
-    )
-    for link_id, count in regs:
-        out[link_id]["registrations"] = count
-    paid = await db.execute(
-        select(User.signup_link_id, func.count(distinct(User.id)))
-        .join(Payment, Payment.user_id == User.id)
-        .where(User.signup_link_id.in_(link_ids), Payment.status == PaymentStatus.PAID)
-        .group_by(User.signup_link_id)
-    )
-    for link_id, count in paid:
-        out[link_id]["paid"] = count
+    for (link_id,), funnel in await funnels(db, [User.signup_link_id], [User.signup_link_id.in_(link_ids)]):
+        out[link_id].update(funnel)
     return out
 
 
@@ -253,3 +288,123 @@ async def create_link(db: AsyncSession, admin_id: int, name: str, target: str) -
 
 async def by_code(db: AsyncSession, code: str) -> TrackedLink | None:
     return await db.scalar(select(TrackedLink).where(TrackedLink.code == code.lower()))
+
+
+# ---- where users came from (ADR-054) ----
+
+
+def with_ref(target: str, code: str) -> str:
+    """The target with `ref=<code>`, so the page (the browser) knows which tracked link brought the visitor."""
+    path, hash_mark, fragment = target.partition("#")
+    joiner = "&" if "?" in path else "?"
+    return f"{path}{joiner}ref={code}{hash_mark}{fragment}"
+
+
+RATE_KEY = "uah_per_usd"
+DEFAULT_RATE = Decimal("41.5")
+
+
+async def uah_per_usd(db: AsyncSession) -> Decimal:
+    value = await get_setting(db, RATE_KEY)
+    try:
+        return Decimal(str(value["rate"])) if value else DEFAULT_RATE
+    except (KeyError, ArithmeticError, ValueError):
+        return DEFAULT_RATE
+
+
+async def set_uah_per_usd(db: AsyncSession, rate: Decimal, user_id: int) -> None:
+    await set_setting(db, RATE_KEY, {"rate": str(rate)}, user_id)
+
+
+def cost_usd(link: TrackedLink, rate: Decimal) -> Decimal | None:
+    if link.cost is None:
+        return None
+    value = Decimal(link.cost) if link.cost_currency == "USD" else Decimal(link.cost) / rate
+    return value.quantize(Decimal("0.01"))
+
+
+def _touch(touch: Any) -> dict[str, Any]:
+    return touch.model_dump(mode="json", exclude_none=True)
+
+
+async def attribute(db: AsyncSession, user: User, source: Any | None, cookie_code: str | None) -> None:
+    """Credits a new registration (ADR-054): to the last touch the browser kept (its tracked link, if it was one);
+    without it, to the link of the `tb_ref` cookie, as before. The first touch is kept too."""
+    last = source.last or source.first if source else None
+    if last is not None:
+        user.signup_source = _touch(last)
+        user.first_source = _touch(source.first or last)
+        link = await by_code(db, last.ref[:16]) if last.kind == "link" and last.ref else None
+        user.signup_link_id = link.id if link is not None else None
+        return
+    if cookie_code and user.signup_link_id is None:
+        link = await by_code(db, cookie_code[:16])
+        if link is not None:
+            user.signup_link_id = link.id
+            user.signup_source = {"kind": "link", "ref": link.code}
+
+
+def _kind() -> ColumnElement[Any]:
+    """The kind of the credited touch; registrations from before ADR-054 are `link` (with a link) or `unknown`."""
+    return func.coalesce(
+        User.signup_source["kind"].as_string(),
+        case((User.signup_link_id.is_not(None), "link"), else_="unknown"),
+    )
+
+
+async def sources(db: AsyncSession, days: int | None, now: datetime | None = None) -> dict[str, Any]:
+    """The report «Sources»: the funnel of registrations by kind / source / medium / campaign (a tracked link is its
+    own row, named after it, with its cost)."""
+    now = now or datetime.now(UTC)
+    where = [User.created_at >= now - timedelta(days=days)] if days else []
+    keys = [
+        _kind(),
+        User.signup_source["source"].as_string(),
+        User.signup_source["medium"].as_string(),
+        User.signup_source["campaign"].as_string(),
+        User.signup_link_id,
+    ]
+    grouped = await funnels(db, keys, where)
+    rate = await uah_per_usd(db)
+    # A tracked link is one row (its utm marks, if any, do not split it); a paid link with no registrations yet is
+    # still there, so its cost counts.
+    paid_links = select(TrackedLink).where(TrackedLink.cost.is_not(None))
+    if days:
+        paid_links = paid_links.where(TrackedLink.created_at >= now - timedelta(days=days))
+    link_ids = {key[4] for key, _ in grouped if key[4] is not None}
+    links = {link.id: link for link in await db.scalars(paid_links)}
+    missing = link_ids - set(links)
+    if missing:
+        links |= {link.id: link for link in await db.scalars(select(TrackedLink).where(TrackedLink.id.in_(missing)))}
+    merged: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for (kind, source, medium, campaign, link_id), funnel in grouped:
+        link = links.get(link_id)
+        if link is not None:
+            key: tuple[Any, ...] = ("link", link.id)
+            row = {
+                "kind": "link",
+                "source": link.name,
+                "medium": None,
+                "campaign": None,
+                "cost_usd": cost_usd(link, rate),
+            }
+        else:
+            kind = kind if kind in ("link", "utm", "search", "referral", "direct") else "unknown"
+            key = (kind, source, medium, campaign)
+            row = {"kind": kind, "source": source, "medium": medium, "campaign": campaign, "cost_usd": None}
+        target = merged.setdefault(key, {**row, **empty_funnel()})
+        for k in FUNNEL_KEYS:
+            target[k] += funnel[k]
+    for link in links.values():
+        if link.cost is not None:
+            merged.setdefault(("link", link.id), {
+                "kind": "link", "source": link.name, "medium": None, "campaign": None,
+                "cost_usd": cost_usd(link, rate), **empty_funnel(),
+            })  # fmt: skip
+    rows = list(merged.values())
+    total = empty_funnel()
+    for row in rows:
+        for k in FUNNEL_KEYS:
+            total[k] += row[k]
+    rows.sort(key=lambda r: (-r["registrations"], -r["revenue"], r["kind"], r["source"] or ""))
+    return {"days": days, "uah_per_usd": rate, "total": total, "rows": rows}

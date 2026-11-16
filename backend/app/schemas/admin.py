@@ -76,6 +76,9 @@ class AdminUserDetail(AdminUserRow):
     counts: UserCounts
     payments: list[PaymentOut]
     audit: list[AuditOut]
+    signup_source: dict[str, Any] | None = None  # the last touch before registering (ADR-054)
+    first_source: dict[str, Any] | None = None
+    signup_link: str | None = None  # the name of the tracked link that got the credit
 
 
 class BlockIn(BaseModel):

@@ -1,5 +1,6 @@
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 
@@ -334,6 +335,8 @@ function ActivityCard({ card }: { card: AdminUser }) {
               ['timezone', card.timezone],
               ['registered', formatDateTime(card.created_at)],
               ['lastLogin', formatDateTime(card.last_login_at)],
+              ['source', describeSource(t, card.signup_source, card.signup_link)],
+              ['firstSource', describeSource(t, card.first_source, null)],
             ] as const
           ).map(([k, v]) => (
             <div key={k}>
@@ -447,3 +450,13 @@ export function UserPage() {
     </div>
   )
 }
+
+/** «Telegram channel X» / «utm: lolz · forum · review» / «Search: google.com» / «Direct» (ADR-054). */
+function describeSource(t: TFunction, source: Record<string, unknown> | null | undefined, linkName: string | null | undefined): string {
+  if (!source) return linkName ?? '—'
+  const kind = String(source.kind ?? 'unknown')
+  const parts = [source.source, source.medium, source.campaign].filter((v): v is string => typeof v === 'string' && !!v)
+  const what = kind === 'link' ? (linkName ?? String(source.ref ?? '')) : parts.join(' · ')
+  return [t(`admin.traffic.kind.${kind}`, { defaultValue: kind }), what].filter(Boolean).join(': ')
+}
+

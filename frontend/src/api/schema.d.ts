@@ -1559,6 +1559,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/links/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Traffic Sources
+         * @description Where the users of the period came from (ADR-054): the funnel by kind / source / medium / campaign.
+         */
+        get: operations["traffic_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/links/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Rate
+         * @description The UAH / USD rate the costs are converted at.
+         */
+        put: operations["set_rate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/links/{link_id}": {
         parameters: {
             query?: never;
@@ -5619,6 +5659,16 @@ export interface components {
             payments: components["schemas"]["PaymentOut"][];
             /** Audit */
             audit: components["schemas"]["AuditOut"][];
+            /** Signup Source */
+            signup_source?: {
+                [key: string]: unknown;
+            } | null;
+            /** First Source */
+            first_source?: {
+                [key: string]: unknown;
+            } | null;
+            /** Signup Link */
+            signup_link?: string | null;
         };
         /**
          * AdminUserRow
@@ -7738,6 +7788,42 @@ export interface components {
             days_left: number | null;
         };
         /**
+         * Funnel
+         * @description What the users of one link / source did (ADR-054); `revenue` is the sum of their paid invoices, USDT.
+         */
+        Funnel: {
+            /**
+             * Registrations
+             * @default 0
+             */
+            registrations: number;
+            /**
+             * Verified
+             * @default 0
+             */
+            verified: number;
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Launched
+             * @default 0
+             */
+            launched: number;
+            /**
+             * Paid
+             * @default 0
+             */
+            paid: number;
+            /**
+             * Revenue
+             * @default 0
+             */
+            revenue: string;
+        };
+        /**
          * GenerateIn
          * @description A task to write from, or a saved template (the template brings its own task, brand and settings).
          */
@@ -8308,6 +8394,17 @@ export interface components {
              * @default /
              */
             target: string;
+            /**
+             * Cost
+             * @description what the placement cost
+             */
+            cost?: number | string | null;
+            /**
+             * Cost Currency
+             * @default UAH
+             * @enum {string}
+             */
+            cost_currency: "UAH" | "USD";
         };
         /** LinkDetailOut */
         LinkDetailOut: {
@@ -8348,10 +8445,49 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Cost */
+            cost: string | null;
+            /**
+             * Cost Currency
+             * @enum {string}
+             */
+            cost_currency: "UAH" | "USD";
+            /** Cost Usd */
+            cost_usd: string | null;
             totals: components["schemas"]["LinkTotals"];
         };
         /** LinkTotals */
         LinkTotals: {
+            /**
+             * Registrations
+             * @default 0
+             */
+            registrations: number;
+            /**
+             * Verified
+             * @default 0
+             */
+            verified: number;
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Launched
+             * @default 0
+             */
+            launched: number;
+            /**
+             * Paid
+             * @default 0
+             */
+            paid: number;
+            /**
+             * Revenue
+             * @default 0
+             */
+            revenue: string;
             /** Clicks */
             clicks: number;
             /** Unique */
@@ -8360,10 +8496,6 @@ export interface components {
             bots: number;
             /** Last Visit */
             last_visit: string | null;
-            /** Registrations */
-            registrations: number;
-            /** Paid */
-            paid: number;
         };
         /** LinkUpdate */
         LinkUpdate: {
@@ -8373,6 +8505,15 @@ export interface components {
             target?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Cost */
+            cost?: number | string | null;
+            /**
+             * Clear Cost
+             * @default false
+             */
+            clear_cost: boolean;
+            /** Cost Currency */
+            cost_currency?: ("UAH" | "USD") | null;
         };
         /** LoadOut */
         LoadOut: {
@@ -9991,6 +10132,11 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["QueueJob"][];
         };
+        /** RateIn */
+        RateIn: {
+            /** Uah Per Usd */
+            uah_per_usd: number | string;
+        };
         /** ReasonIn */
         ReasonIn: {
             /**
@@ -10098,6 +10244,7 @@ export interface components {
             language: "uk" | "ru" | "en";
             /** Accept Terms */
             accept_terms: boolean;
+            source?: components["schemas"]["SourceIn"] | null;
         };
         /**
          * Restriction
@@ -10558,6 +10705,70 @@ export interface components {
             reason: string;
         };
         /**
+         * SourceIn
+         * @description The first and the last touch kept by the browser; sent once, with the registration.
+         */
+        SourceIn: {
+            first?: components["schemas"]["Touch"] | null;
+            last?: components["schemas"]["Touch"] | null;
+        };
+        /** SourceRow */
+        SourceRow: {
+            /**
+             * Registrations
+             * @default 0
+             */
+            registrations: number;
+            /**
+             * Verified
+             * @default 0
+             */
+            verified: number;
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Launched
+             * @default 0
+             */
+            launched: number;
+            /**
+             * Paid
+             * @default 0
+             */
+            paid: number;
+            /**
+             * Revenue
+             * @default 0
+             */
+            revenue: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "link" | "utm" | "search" | "referral" | "direct" | "unknown";
+            /** Source */
+            source: string | null;
+            /** Medium */
+            medium: string | null;
+            /** Campaign */
+            campaign: string | null;
+            /** Cost Usd */
+            cost_usd?: string | null;
+        };
+        /** SourcesOut */
+        SourcesOut: {
+            /** Days */
+            days: number | null;
+            /** Uah Per Usd */
+            uah_per_usd: string;
+            total: components["schemas"]["Funnel"];
+            /** Rows */
+            rows: components["schemas"]["SourceRow"][];
+        };
+        /**
          * SpamStatus
          * @description Last @SpamBot answer for an account (ADR-019).
          * @enum {string}
@@ -10922,6 +11133,7 @@ export interface components {
              * @default false
              */
             accept_terms: boolean;
+            source?: components["schemas"]["SourceIn"] | null;
         };
         /** TelegramMessageOut */
         TelegramMessageOut: {
@@ -11094,6 +11306,35 @@ export interface components {
             queued: number;
             /** Success Rate */
             success_rate: number | null;
+        };
+        /**
+         * Touch
+         * @description Where a visitor came from, as the browser saw it on the first page of a visit (ADR-054).
+         */
+        Touch: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "link" | "utm" | "search" | "referral" | "direct";
+            /** Ref */
+            ref?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Medium */
+            medium?: string | null;
+            /** Campaign */
+            campaign?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Term */
+            term?: string | null;
+            /** Referrer */
+            referrer?: string | null;
+            /** Landing */
+            landing?: string | null;
+            /** At */
+            at?: string | null;
         };
         /**
          * TypicalBefore
@@ -16451,6 +16692,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    traffic_sources: {
+        parameters: {
+            query?: {
+                /** @description 0 = all time */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

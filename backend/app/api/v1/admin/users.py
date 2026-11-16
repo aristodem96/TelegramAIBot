@@ -10,7 +10,19 @@ from app.api.deps import Admin, Db, Owner, Paging, client_ip
 from app.api.errors import NotFound
 from app.api.v1.admin.audit import audit_rows, audit_select
 from app.core.config import get_settings
-from app.models import AiUsage, AuditLog, Campaign, Payment, Plan, Post, Publication, Subscription, TgAccount, User
+from app.models import (
+    AiUsage,
+    AuditLog,
+    Campaign,
+    Payment,
+    Plan,
+    Post,
+    Publication,
+    Subscription,
+    TgAccount,
+    TrackedLink,
+    User,
+)
 from app.models.enums import CampaignStatus, PublicationStatus, SubscriptionState, UserRole, UserStatus
 from app.schemas.admin import (
     AdminUserDetail,
@@ -181,6 +193,11 @@ async def _detail(db: AsyncSession, user_id: int) -> AdminUserDetail:
         counts=counts,
         payments=[await payment_out(db, p) for p in payments],
         audit=audit_rows(entries),
+        signup_source=user.signup_source,
+        first_source=user.first_source,
+        signup_link=await db.scalar(select(TrackedLink.name).where(TrackedLink.id == user.signup_link_id))
+        if user.signup_link_id
+        else None,
     )
 
 

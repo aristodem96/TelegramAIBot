@@ -16,7 +16,7 @@ async def follow(code: str, request: Request, db: Db) -> Response:
     link = await links.by_code(db, code[:16])
     if link is None or not link.is_active:
         return RedirectResponse("/", status_code=302)
-    response = RedirectResponse(link.target, status_code=302)
+    response = RedirectResponse(links.with_ref(link.target, link.code), status_code=302)
     if request.method == "HEAD":  # a probe, not a visitor
         return response
     visit = await links.record_visit(

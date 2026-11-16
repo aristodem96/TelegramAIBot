@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { api, authHooks, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
+import { currentSource } from '@/lib/attribution'
 
 export type User = components['schemas']['UserOut']
 type TokenResponse = components['schemas']['TokenResponse']
@@ -129,14 +130,18 @@ export async function login(email: string, password: string) {
 }
 
 export async function loginWithTelegram(auth: Record<string, string | number>, acceptTerms = false) {
-  applySession(unwrap(await api.POST('/api/v1/auth/telegram', { body: { auth, accept_terms: acceptTerms } })))
+  applySession(
+    unwrap(
+      await api.POST('/api/v1/auth/telegram', { body: { auth, accept_terms: acceptTerms, source: currentSource() } }),
+    ),
+  )
 }
 
 /** Returns the e-mail to confirm when the server sent a code (ADR-053), or null when the session started at once. */
 export async function register(email: string, password: string, acceptTerms: boolean): Promise<string | null> {
   const result = unwrap(
     await api.POST('/api/v1/auth/register', {
-      body: { email, password, accept_terms: acceptTerms, language: letterLanguage() },
+      body: { email, password, accept_terms: acceptTerms, language: letterLanguage(), source: currentSource() },
     }),
   )
   if ('access_token' in result) {

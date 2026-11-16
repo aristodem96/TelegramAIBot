@@ -7691,6 +7691,168 @@
         ]
       }
     },
+    "/api/v1/admin/links/sources": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Traffic Sources",
+        "description": "Where the users of the period came from (ADR-054): the funnel by kind / source / medium / campaign.",
+        "operationId": "traffic_sources",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3650,
+              "minimum": 0,
+              "description": "0 = all time",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "0 = all time"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/links/rate": {
+      "put": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Set Rate",
+        "description": "The UAH / USD rate the costs are converted at.",
+        "operationId": "set_rate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/links/{link_id}": {
       "get": {
         "tags": [
@@ -28061,6 +28223,41 @@
             },
             "type": "array",
             "title": "Audit"
+          },
+          "signup_source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Source"
+          },
+          "first_source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Source"
+          },
+          "signup_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Link"
           }
         },
         "type": "object",
@@ -34744,6 +34941,43 @@
         ],
         "title": "ForecastOut"
       },
+      "Funnel": {
+        "properties": {
+          "registrations": {
+            "type": "integer",
+            "title": "Registrations",
+            "default": 0
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified",
+            "default": 0
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected",
+            "default": 0
+          },
+          "launched": {
+            "type": "integer",
+            "title": "Launched",
+            "default": 0
+          },
+          "paid": {
+            "type": "integer",
+            "title": "Paid",
+            "default": 0
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "title": "Funnel",
+        "description": "What the users of one link / source did (ADR-054); `revenue` is the sum of their paid invoices, USDT."
+      },
       "GenerateIn": {
         "properties": {
           "task": {
@@ -36489,6 +36723,32 @@
             "title": "Target",
             "description": "a path of this site: /, /register, /#pricing ...",
             "default": "/"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost",
+            "description": "what the placement cost"
+          },
+          "cost_currency": {
+            "type": "string",
+            "enum": [
+              "UAH",
+              "USD"
+            ],
+            "title": "Cost Currency",
+            "default": "UAH"
           }
         },
         "type": "object",
@@ -36605,6 +36865,36 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "cost_currency": {
+            "type": "string",
+            "enum": [
+              "UAH",
+              "USD"
+            ],
+            "title": "Cost Currency"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
           "totals": {
             "$ref": "#/components/schemas/LinkTotals"
           }
@@ -36617,12 +36907,45 @@
           "target",
           "is_active",
           "created_at",
+          "cost",
+          "cost_currency",
+          "cost_usd",
           "totals"
         ],
         "title": "LinkOut"
       },
       "LinkTotals": {
         "properties": {
+          "registrations": {
+            "type": "integer",
+            "title": "Registrations",
+            "default": 0
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified",
+            "default": 0
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected",
+            "default": 0
+          },
+          "launched": {
+            "type": "integer",
+            "title": "Launched",
+            "default": 0
+          },
+          "paid": {
+            "type": "integer",
+            "title": "Paid",
+            "default": 0
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue",
+            "default": "0"
+          },
           "clicks": {
             "type": "integer",
             "title": "Clicks"
@@ -36646,14 +36969,6 @@
               }
             ],
             "title": "Last Visit"
-          },
-          "registrations": {
-            "type": "integer",
-            "title": "Registrations"
-          },
-          "paid": {
-            "type": "integer",
-            "title": "Paid"
           }
         },
         "type": "object",
@@ -36661,9 +36976,7 @@
           "clicks",
           "unique",
           "bots",
-          "last_visit",
-          "registrations",
-          "paid"
+          "last_visit"
         ],
         "title": "LinkTotals"
       },
@@ -36704,6 +37017,42 @@
               }
             ],
             "title": "Is Active"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "clear_cost": {
+            "type": "boolean",
+            "title": "Clear Cost",
+            "default": false
+          },
+          "cost_currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "UAH",
+                  "USD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Currency"
           }
         },
         "type": "object",
@@ -41823,6 +42172,28 @@
         ],
         "title": "QueueJobs"
       },
+      "RateIn": {
+        "properties": {
+          "uah_per_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Uah Per Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uah_per_usd"
+        ],
+        "title": "RateIn"
+      },
       "ReasonIn": {
         "properties": {
           "reason": {
@@ -42120,6 +42491,16 @@
           "accept_terms": {
             "type": "boolean",
             "title": "Accept Terms"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -43523,6 +43904,168 @@
         ],
         "title": "SkippedOut"
       },
+      "SourceIn": {
+        "properties": {
+          "first": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Touch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Touch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SourceIn",
+        "description": "The first and the last touch kept by the browser; sent once, with the registration."
+      },
+      "SourceRow": {
+        "properties": {
+          "registrations": {
+            "type": "integer",
+            "title": "Registrations",
+            "default": 0
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified",
+            "default": 0
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected",
+            "default": 0
+          },
+          "launched": {
+            "type": "integer",
+            "title": "Launched",
+            "default": 0
+          },
+          "paid": {
+            "type": "integer",
+            "title": "Paid",
+            "default": 0
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue",
+            "default": "0"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "link",
+              "utm",
+              "search",
+              "referral",
+              "direct",
+              "unknown"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "medium": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medium"
+          },
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "medium",
+          "campaign"
+        ],
+        "title": "SourceRow"
+      },
+      "SourcesOut": {
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "uah_per_usd": {
+            "type": "string",
+            "title": "Uah Per Usd"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Funnel"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "uah_per_usd",
+          "total",
+          "rows"
+        ],
+        "title": "SourcesOut"
+      },
       "SpamStatus": {
         "type": "string",
         "enum": [
@@ -44491,6 +45034,16 @@
             "type": "boolean",
             "title": "Accept Terms",
             "default": false
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -44948,6 +45501,135 @@
         ],
         "title": "Totals",
         "description": "Sends by outcome. `queued` = waiting for the worker or for a retry. `success_rate` = sent / (sent + failed),\nin %; null when nothing was sent or failed."
+      },
+      "Touch": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "link",
+              "utm",
+              "search",
+              "referral",
+              "direct"
+            ],
+            "title": "Kind"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "medium": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medium"
+          },
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "referrer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer"
+          },
+          "landing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landing"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Touch",
+        "description": "Where a visitor came from, as the browser saw it on the first page of a visit (ADR-054)."
       },
       "TypicalBefore": {
         "properties": {

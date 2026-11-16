@@ -1,8 +1,9 @@
 """Tracked links for the project's own advertising (owner, admin area): where visitors come from and what they do."""
 
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -19,6 +20,9 @@ class TrackedLink(TimestampMixin, Base):
     target: Mapped[str] = mapped_column(String(200), default="/")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     created_by: Mapped[int | None] = mapped_column(Integer)  # the admin; no foreign key: users point back at links
+    # What the placement cost (ADR-054): the price of the post / ad, in UAH or USD; empty = free or unknown.
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    cost_currency: Mapped[str] = mapped_column(String(3), default="UAH", server_default="UAH")
 
 
 class LinkVisit(Base):

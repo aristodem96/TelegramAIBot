@@ -2399,7 +2399,9 @@
       "noteTitle": "Admin note",
       "noteHint": "Only admins see it. The log holds just the length of the text.",
       "recentAudit": "Recent actions",
-      "allAudit": "All actions in the log"
+      "allAudit": "All actions in the log",
+      "source": "Sign-up source",
+      "firstSource": "First source"
     },
     "settings": {
       "maintenanceTitle": "Maintenance mode",
@@ -3057,6 +3059,47 @@
         "user": "User",
         "ai": "AI assistant",
         "admin": "Support"
+      }
+    },
+    "traffic": {
+      "tabs": {
+        "links": "Links",
+        "sources": "Sources"
+      },
+      "registrations": "Sign-ups",
+      "verified": "Confirmed e-mail",
+      "connected": "Connected an account",
+      "launched": "Started a campaign",
+      "paid": "Paid",
+      "revenue": "Revenue",
+      "cost": "Cost",
+      "perRegistration": "Cost per sign-up",
+      "perPaid": "Cost per customer",
+      "profit": "Return",
+      "noCost": "no cost set",
+      "costLabel": "Placement cost",
+      "currency": "Currency",
+      "saveCost": "Save cost",
+      "costHint": "What the post / ad cost — for the return. You can add it later.",
+      "funnelTitle": "Funnel and return",
+      "funnelHint": "What the people who signed up through this link did and how much they paid. Revenue is in USDT ≈ $.",
+      "period": "Period",
+      "days": "{{count}} days",
+      "allTime": "All time",
+      "rate": "Rate, UAH per $",
+      "saveRate": "Save rate",
+      "hint": "Each sign-up is credited to the last source the person came from (within 30 days): a /r/… link, UTM marks (utm_source, utm_medium, utm_campaign), search, another site or a direct visit. Numbers are for people who signed up in the period.",
+      "tableTitle": "Sign-up sources",
+      "tableHint": "For UTM marks the source is shown with medium · campaign below. Costs only for /r/… links.",
+      "empty": "No sign-ups in this period.",
+      "source": "Source",
+      "kind": {
+        "link": "Link",
+        "utm": "UTM",
+        "search": "Search",
+        "referral": "Site",
+        "direct": "Direct",
+        "unknown": "Unknown"
       }
     }
   },

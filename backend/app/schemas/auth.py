@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.links import SourceIn
 from app.schemas.users import UserOut
 
 
@@ -13,6 +14,7 @@ class Credentials(BaseModel):
 
 class RegisterRequest(Credentials):
     accept_terms: bool
+    source: SourceIn | None = None  # where the visitor came from (ADR-054)
 
 
 class VerificationSent(BaseModel):
@@ -67,3 +69,4 @@ class TelegramLoginRequest(BaseModel):
 
     auth: dict[str, str | int] = Field(description="The widget's data as received", max_length=16)
     accept_terms: bool = False
+    source: SourceIn | None = None  # where the visitor came from, for a new registration (ADR-054)
