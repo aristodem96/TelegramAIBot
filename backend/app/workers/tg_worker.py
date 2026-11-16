@@ -384,7 +384,7 @@ async def premium_pay(ctx: dict[str, Any], order_id: int) -> str:
         await db.commit()
         if order.status == PremiumOrderStatus.CHECKING:
             await ctx["redis"].enqueue_job(
-                "premium_check", order_id, _defer_by=5, _job_id=f"premium_check:{order_id}:0"
+                "premium_check", order_id, _defer_by=5, _job_id=f"premium_check:{order_id}:0:{int(time.time())}"
             )
         return order.status.value
 
@@ -413,13 +413,17 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
             order.attempts += 1
             if order.attempts < premium_service.CHECK_ATTEMPTS:
                 await db.commit()
-                job_id = f"premium_check:{order_id}:{order.attempts}"
+                # Unique per round: a finished job id is kept by the queue for an hour, and a second "check" press
+                # reusing it would never run (the order then stayed "checking" for good).
+                job_id = f"premium_check:{order_id}:{order.attempts}:{int(time.time())}"
                 await ctx["redis"].enqueue_job(
                     "premium_check", order_id, _defer_by=premium_service.CHECK_EVERY, _job_id=job_id
                 )
                 return "waiting"
             if order.verification_url:  # not confirmed in the bank yet: the user may confirm and check again
-                order.status, order.error_code = PremiumOrderStatus.VERIFICATION, "NOT_CONFIRMED_YET"
+                page = premium_service.on_provider_page(order)
+                order.status = PremiumOrderStatus.VERIFICATION
+                order.error_code = "PAY_ON_PAGE" if page else "NOT_CONFIRMED_YET"
             else:
                 premium_service.fail(order, "PREMIUM_NOT_VISIBLE", "Premium did not appear after the payment")
         await db.commit()

@@ -57,6 +57,13 @@ function WaitBackup({ until }: { until: string | null | undefined }) {
   )
 }
 
+/** The card form is below the list of purchases: take the user there. */
+function toCardForm() {
+  const input = document.getElementById('premium-card-number')
+  input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  input?.focus({ preventScroll: true })
+}
+
 function Orders({ orders }: { orders: PremiumOrder[] }) {
   const { t, i18n } = useTranslation()
   const check = useOrderAction('check')
@@ -71,10 +78,27 @@ function Orders({ orders }: { orders: PremiumOrder[] }) {
             <Badge variant={VARIANT[o.status]}>{t(`premiumBuy.status.${o.status}`)}</Badge>
           </div>
           {o.status === 'ready' && (
-            <div>
+            <div className="flex flex-wrap gap-2">
+              {o.supported && (
+                <Button type="button" size="sm" onClick={toCardForm}>
+                  {t('premiumBuy.payByCard')}
+                </Button>
+              )}
               <Button type="button" size="sm" variant="ghost" onClick={() => cancel.mutate(o.id)}>
                 {t('premiumBuy.cancel')}
               </Button>
+            </div>
+          )}
+          {o.status === 'checking' && (
+            <div>
+              <Button type="button" size="sm" variant="outline" disabled={check.isPending} onClick={() => check.mutate(o.id)}>
+                {t('premiumBuy.checkAgain')}
+              </Button>
+              {o.error_code === 'PAY_ON_PAGE' && (
+                <Button type="button" size="sm" variant="ghost" onClick={() => cancel.mutate(o.id)}>
+                  {t('premiumBuy.cancel')}
+                </Button>
+              )}
             </div>
           )}
           {o.status === 'paid' && o.paid_until && (
@@ -316,6 +340,7 @@ export function PremiumPage() {
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t('premiumBuy.cardNumber')}</span>
                 <Input
+                  id="premium-card-number"
                   inputMode="numeric"
                   autoComplete="cc-number"
                   placeholder="1234 5678 9012 3456"

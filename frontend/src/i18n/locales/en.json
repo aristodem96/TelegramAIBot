@@ -3964,7 +3964,9 @@
     "waitBackupWhy": "The wait is because Telegram allows it only once the account's main session is a day old. Then come back here and press \"Get price\".",
     "payOnPage": "For this country Telegram takes the payment on the payment provider's page. Press \"Pay\", enter the card on the page that opens, then come back and press \"I paid — check\".",
     "payButton": "Pay",
-    "paidCheck": "I paid — check"
+    "paidCheck": "I paid — check",
+    "payByCard": "Enter the card",
+    "checkAgain": "Check again"
   },
   "jobs": {
     "progress": "({{done}} of {{total}})",

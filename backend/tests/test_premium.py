@@ -543,3 +543,23 @@ def test_an_order_left_on_the_providers_page_can_be_cancelled():
     bank = PremiumOrder(status=Status.VERIFICATION, error_code=None)  # 3-D Secure: the money may be moving
     with pytest.raises(service.PremiumInputError):
         service.cancel(bank)
+
+
+def test_a_check_can_be_started_again_and_a_page_order_keeps_its_mark():
+    """A second "check" press must run (it once reused a finished job id and stayed "checking" for good), and an order
+    of the provider's page stays cancellable through the checks."""
+    from app.models import PremiumOrder
+
+    page = PremiumOrder(
+        status=Status.VERIFICATION, error_code="PAY_ON_PAGE", verification_url="https://p/apm/tokenize/x/y"
+    )
+    service.request_check(page)
+    assert (page.status, page.error_code) == (Status.CHECKING, "PAY_ON_PAGE")
+    service.request_check(page)  # stuck "checking": started again
+    service.cancel(page)
+    assert page.status == Status.CANCELLED
+    bank = PremiumOrder(status=Status.CHECKING, error_code=None, verification_url="https://bank.example/3ds")
+    service.request_check(bank)
+    assert bank.error_code is None
+    with pytest.raises(service.PremiumInputError):
+        service.cancel(bank)

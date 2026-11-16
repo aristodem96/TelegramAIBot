@@ -101,16 +101,25 @@ async def start_payment(db: AsyncSession, redis: Any, order: PremiumOrder, token
     await db.flush()
 
 
+def on_provider_page(order: PremiumOrder) -> bool:
+    """The order sends the user to the provider's own payment page (ADR-055), not to a bank's 3-D Secure page."""
+    return order.error_code == "PAY_ON_PAGE" or "/apm/tokenize/" in (order.verification_url or "")
+
+
 def request_check(order: PremiumOrder) -> None:
-    """The user says the bank confirmed the payment: look for Premium on the account."""
-    if order.status != PremiumOrderStatus.VERIFICATION:
+    """The user says the payment is done: look for Premium on the account. A check that seems stuck ("checking") may
+    be started again."""
+    if order.status not in (PremiumOrderStatus.VERIFICATION, PremiumOrderStatus.CHECKING):
         raise PremiumInputError("The order is not waiting for the bank", code="ORDER_NOT_AWAITING_CONFIRMATION")
-    order.status, order.attempts, order.error_code = PremiumOrderStatus.CHECKING, 0, None
+    page = on_provider_page(order)
+    order.status, order.attempts = PremiumOrderStatus.CHECKING, 0
+    order.error_code = "PAY_ON_PAGE" if page else None  # the page order keeps its mark: it can still be cancelled
 
 
 def cancel(order: PremiumOrder) -> None:
     """Only before money moves: a payment that is already under way is not cancelled from here."""
-    on_page = order.status == PremiumOrderStatus.VERIFICATION and order.error_code == "PAY_ON_PAGE"  # nothing sent
+    # The provider's own page: Telegram never got a card token from it, so no money moved through this order.
+    on_page = order.status in (PremiumOrderStatus.VERIFICATION, PremiumOrderStatus.CHECKING) and on_provider_page(order)
     if order.status not in (PremiumOrderStatus.QUOTING, PremiumOrderStatus.READY) and not on_page:
         raise PremiumInputError("A payment that has started cannot be cancelled here", code="ORDER_NOT_CANCELLABLE")
     order.status = PremiumOrderStatus.CANCELLED
