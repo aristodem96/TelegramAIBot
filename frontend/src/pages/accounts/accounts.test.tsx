@@ -9,7 +9,7 @@ import { account, failure, json, mockApi, renderApp } from '@/test-utils'
 import { AccountsPage } from './AccountsPage'
 import { ImportDialog, pairFiles } from './ImportDialog'
 import { LoginDialog } from './LoginDialog'
-import { spamView, statusView } from './state'
+import { canResume, spamView, statusView } from './state'
 
 const page = (items: unknown[]) => json(200, { items, total: items.length, limit: 50, offset: 0 })
 
@@ -32,6 +32,14 @@ describe('status views', () => {
     })
     expect(statusView({ status: 'dead', paused_until: null }, now).variant).toBe('danger')
     expect(statusView({ status: 'disconnected', paused_until: null }, now).variant).toBe('muted')
+  })
+
+  it('offers to lift only a pause that is still in force and not the administration\'s', () => {
+    const paused = { status: 'paused' as const, last_error: 'PEER_FLOOD' }
+    expect(canResume({ ...paused, paused_until: '2026-11-07T13:00:00Z' }, now)).toBe(true)
+    expect(canResume({ ...paused, paused_until: '2026-11-07T11:00:00Z' }, now)).toBe(false) // over: shown as working
+    expect(canResume({ ...paused, paused_until: '2026-11-07T13:00:00Z', last_error: 'ADMIN_PAUSE' }, now)).toBe(false)
+    expect(canResume({ status: 'active', paused_until: null, last_error: null }, now)).toBe(false)
   })
   it('tells @SpamBot answers apart', () => {
     expect(spamView({ spam_status: null }).key).toBe('never')
@@ -127,7 +135,7 @@ describe('accounts list', () => {
 
   it('ends a pause of the selected accounts and says which were not paused', async () => {
     const calls = mockApi({
-      'GET /api/v1/accounts': () => page([account({ id: 1, status: 'paused', last_error: 'PEER_FLOOD' }), account({ id: 2, first_name: 'Bob' })]),
+      'GET /api/v1/accounts': () => page([account({ id: 1, status: 'paused', last_error: 'PEER_FLOOD', paused_until: '2099-01-01T00:00:00Z' }), account({ id: 2, first_name: 'Bob' })]),
       'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'NOT_PAUSED' }], jobs: [] }),
     })
     renderApp(<AccountsPage />)

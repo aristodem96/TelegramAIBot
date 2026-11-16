@@ -25,7 +25,7 @@ import { useJobs } from '@/lib/jobs'
 
 import { useAccountCountries, useAccounts, useAction, type ActionKind } from './queries'
 import { BackupMark, PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
-import { accountTitle, type Account } from './state'
+import { accountTitle, canResume, type Account } from './state'
 
 const PAGE_SIZE = 50
 
@@ -217,7 +217,7 @@ export function AccountsPage() {
       {selected.size > 0 && (
         <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm">
           <span className="px-2 text-sm font-medium">{t('accounts.selected', { count: selected.size })}</span>
-          {bulk.map(({ kind, icon: Icon }) => (
+          {bulk.filter(({ kind }) => kind !== 'resume' || items.some((a) => selected.has(a.id) && canResume(a))).map(({ kind, icon: Icon }) => (
             <Button key={kind} variant="secondary" size="sm" disabled={action.isPending || jobs.running} onClick={() => run(kind)}>
               {(action.isPending || jobs.running) && busy === kind ? <Loader2 className="animate-spin" /> : <Icon />}
               {t(`actions.${kind}`)}

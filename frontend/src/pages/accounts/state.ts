@@ -25,6 +25,12 @@ export function statusView(a: Pick<Account, 'status' | 'paused_until'>, now: Dat
   }
 }
 
+/** The account is on a pause the owner may lift: one still in force and not set by the administration. A pause whose
+ * time is over stays `paused` in the database until the account is next used, but it already counts as working. */
+export function canResume(a: Pick<Account, 'status' | 'paused_until' | 'last_error'>, now: Date = new Date()): boolean {
+  return statusView(a, now).key === 'paused' && a.last_error !== 'ADMIN_PAUSE'
+}
+
 export type SpamView = { key: 'free' | 'limited' | 'blocked' | 'unknown' | 'never'; variant: 'success' | 'danger' | 'muted' }
 
 export function spamView(a: Pick<Account, 'spam_status'>): SpamView {

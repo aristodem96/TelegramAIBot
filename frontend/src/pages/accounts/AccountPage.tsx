@@ -25,7 +25,7 @@ import { LimitsDialog } from './LimitsDialog'
 import { PremiumTerm } from './PremiumTerm'
 import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
-import { accountTitle, type AccountDetail } from './state'
+import { accountTitle, canResume, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
 import { PrivacyCard } from './PrivacyCard'
 import { ProfileSummaryCard } from './ProfileSummaryCard'
@@ -306,7 +306,7 @@ export function AccountPage() {
           <Act kind="sync" icon={<RefreshCw />} busy={busy} working={working} disabled={!usable} onClick={run} />
           <Act kind="spamcheck" icon={<ShieldCheck />} busy={busy} working={working} disabled={!usable} onClick={run} />
           <Act kind="refresh" icon={<Users />} busy={busy} working={working} onClick={run} />
-          {a.status === 'paused' && a.last_error !== 'ADMIN_PAUSE' && (
+          {canResume(a) && (
             <Act kind="resume" icon={<PlayCircle />} busy={busy} working={working} primary title={t('actions.resumeHint')} onClick={run} />
           )}
           {a.status === 'disconnected' ? (
