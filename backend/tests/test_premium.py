@@ -468,4 +468,3 @@ async def test_telegram_refusing_payments_comes_with_its_own_explanation(monkeyp
     with pytest.raises(premium_buy.PremiumBuyError) as error:
         await premium_buy.fetch_offer(RefusedQuietly([]))  # type: ignore[arg-type]
     assert error.value.code == "PAYMENT_UNSUPPORTED" and str(error.value) == "Payments are unavailable."
-
