@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next'
 
 // Ukrainian is the default and the fallback, so it is always in the bundle; the other languages are loaded on demand
 // (each is ~150 KB that a visitor of the landing page would otherwise download for nothing).
-import { browserLanguage, isSeoLang, parsePublicPath } from '@/lib/publicPaths'
+import { browserLanguage, isSeoLang, publicPageOf } from '@/lib/publicPaths'
 import uk from './locales/uk.json'
 
 export const LANGUAGES = [
@@ -38,13 +38,23 @@ export function rememberLanguage(code: LanguageCode) {
   }
 }
 
+/** The browser had a session (auth/store.ts SESSION_HINT_KEY; read here directly: the store imports this module's
+ * neighbours, not the other way round). */
+function sessionHint(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('session-hint') === '1'
+  } catch {
+    return false
+  }
+}
+
 /** The language of a page. A PUBLIC page (landing, terms, privacy, sign-in, sign-up) speaks the language of its address
  * and nothing else: not the browser's, not the saved choice (a search engine must see every version). The panel behind
  * the login uses the saved choice, else the first of the browser's languages that the site has, else Ukrainian (the
  * default of the product). */
-export function detectLanguage(pathname?: string): LanguageCode {
+export function detectLanguage(pathname?: string, loggedIn = sessionHint()): LanguageCode {
   const here = pathname ?? (typeof location !== 'undefined' ? location.pathname : '/')
-  const page = parsePublicPath(here)
+  const page = publicPageOf(here, loggedIn) // `/` of a logged-in user is the panel
   if (page) return page.lang
   return explicitLanguage() ?? browserLanguage() ?? 'uk'
 }

@@ -41,6 +41,14 @@ export function parsePublicPath(pathname: string): { lang: SeoLang; page: Public
 
 export const isPublicPath = (pathname: string) => parsePublicPath(pathname) !== null
 
+/** `/` is two pages: the public landing page for a visitor and the panel's home for a logged-in user (ADR-032). For
+ * the panel's home this is null, so it gets the panel's language switch, language and head, like any page of the
+ * panel. `loggedIn`: the user is logged in, or the browser had a session that is being restored. */
+export function publicPageOf(pathname: string, loggedIn: boolean): { lang: SeoLang; page: PublicPage } | null {
+  if (loggedIn && pathname === '/') return null
+  return parsePublicPath(pathname)
+}
+
 /** The same page in another language, for the language links. */
 export function switchPath(pathname: string, lang: SeoLang): string {
   const current = parsePublicPath(pathname)

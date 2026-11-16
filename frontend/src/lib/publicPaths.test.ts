@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { browserLanguage, pagePath, parsePublicPath, PUBLIC_PAGES, SEO_LANGS, switchPath } from './publicPaths'
+import { detectLanguage } from '@/i18n'
+
+import { browserLanguage, pagePath, parsePublicPath, PUBLIC_PAGES, publicPageOf, SEO_LANGS, switchPath } from './publicPaths'
 
 describe('addresses of the public pages', () => {
   it('gives Ukrainian no prefix and the others /ru and /en, the home pages with a trailing slash', () => {
@@ -40,5 +42,21 @@ describe('the browser language', () => {
     vi.stubGlobal('navigator', { language: 'fr', languages: ['fr'] })
     expect(browserLanguage()).toBeNull()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('the home page of a logged-in user is the panel', () => {
+  it('is not a public page for a logged-in user, only for a visitor', () => {
+    expect(publicPageOf('/', false)).toEqual({ lang: 'uk', page: 'home' })
+    expect(publicPageOf('/', true)).toBeNull()
+    expect(publicPageOf('/ru/', true)).toEqual({ lang: 'ru', page: 'home' }) // the landing page of another language
+    expect(publicPageOf('/terms', true)).toEqual({ lang: 'uk', page: 'terms' })
+  })
+
+  it("keeps the panel's language there instead of forcing Ukrainian", () => {
+    localStorage.setItem('language', 'ru')
+    expect(detectLanguage('/', true)).toBe('ru')
+    expect(detectLanguage('/', false)).toBe('uk')
+    localStorage.removeItem('language')
   })
 })

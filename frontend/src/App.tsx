@@ -7,7 +7,8 @@ import { hasSessionHint, useAuth } from '@/auth/store'
 import { LanguageBanner } from '@/components/LanguageBanner'
 import { SupportWidget } from '@/components/support/SupportWidget'
 import { applyLanguage, detectLanguage, explicitLanguage } from '@/i18n'
-import { isSeoLang, pagePath, parsePublicPath, SEO_LANGS } from '@/lib/publicPaths'
+import { isSeoLang, pagePath, publicPageOf, SEO_LANGS } from '@/lib/publicPaths'
+import { useLoggedIn } from '@/lib/usePublicPath'
 import { appHead, applyHead, publicHead } from '@/lib/seo'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LegalPage } from '@/pages/legal/LegalPage'
@@ -91,10 +92,11 @@ function Splash() {
 function LanguageSync() {
   const { pathname } = useLocation()
   const { i18n } = useTranslation()
+  const loggedIn = useLoggedIn()
   useEffect(() => {
-    const code = detectLanguage(pathname)
+    const code = detectLanguage(pathname, loggedIn)
     if (code !== i18n.language) void applyLanguage(code)
-  }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pathname, loggedIn]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
@@ -103,12 +105,13 @@ function LanguageSync() {
 function SeoSync() {
   const { pathname } = useLocation()
   const { t, i18n } = useTranslation()
+  const loggedIn = useLoggedIn()
   useEffect(() => {
-    const page = parsePublicPath(pathname)
+    const page = publicPageOf(pathname, loggedIn)
     if (!page) return applyHead(appHead(t('common.appName')))
     if (i18n.language !== page.lang) return // the texts of the page's language are still coming
     applyHead(publicHead(page.page, page.lang, t, location.origin))
-  }, [pathname, i18n.language, t])
+  }, [pathname, loggedIn, i18n.language, t])
   return null
 }
 

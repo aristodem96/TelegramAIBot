@@ -2,15 +2,27 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { MouseEvent } from 'react'
 
+import { hasSessionHint, useAuth } from '@/auth/store'
 import { applyLanguage, rememberLanguage } from '@/i18n'
 
-import { isSeoLang, pagePath, parsePublicPath, type PublicPage, type SeoLang } from './publicPaths'
+import { isSeoLang, pagePath, publicPageOf, type PublicPage, type SeoLang } from './publicPaths'
+
+/** Whether the visitor is logged in (or a session is being restored): then `/` is the panel, not the landing page. */
+export function useLoggedIn(): boolean {
+  const { status } = useAuth()
+  return status === 'authenticated' || (status === 'loading' && hasSessionHint())
+}
+
+/** The public page the visitor is on, or null inside the panel (the panel's home `/` included). */
+export function usePublicPage() {
+  const { pathname } = useLocation()
+  return publicPageOf(pathname, useLoggedIn())
+}
 
 /** The language of the page the visitor is on: its address on a public page, else the language of the panel. */
 export function usePageLang(): SeoLang {
-  const { pathname } = useLocation()
   const { i18n } = useTranslation()
-  return parsePublicPath(pathname)?.lang ?? (isSeoLang(i18n.language) ? i18n.language : 'uk')
+  return usePublicPage()?.lang ?? (isSeoLang(i18n.language) ? i18n.language : 'uk')
 }
 
 /** Links between public pages stay in the language of the page: `/register` on a Ukrainian page, `/ru/register` on a

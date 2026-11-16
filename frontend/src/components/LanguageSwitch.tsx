@@ -3,17 +3,17 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router-dom'
 
 import { LANGUAGES, type LanguageCode, setLanguage } from '@/i18n'
-import { parsePublicPath, switchPath } from '@/lib/publicPaths'
-import { useLanguageLink } from '@/lib/usePublicPath'
+import { switchPath } from '@/lib/publicPaths'
+import { useLanguageLink, usePublicPage } from '@/lib/usePublicPath'
 import { cn } from '@/lib/utils'
 
 /** On a public page: three ordinary links to the same page in each language (a search engine follows them, and every
- * language has its own address). Inside the panel: a select that changes the language of the panel. */
+ * language has its own address). Inside the panel (its home `/` too): a select that changes the language of the panel. */
 export function LanguageSwitch() {
   const { t, i18n } = useTranslation()
   const { pathname } = useLocation()
   const go = useLanguageLink()
-  const page = parsePublicPath(pathname)
+  const page = usePublicPage()
 
   if (page) {
     return (

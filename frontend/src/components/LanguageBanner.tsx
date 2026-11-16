@@ -1,9 +1,9 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
-import { browserLanguage, pagePath, parsePublicPath, type SeoLang } from '@/lib/publicPaths'
-import { useLanguageLink } from '@/lib/usePublicPath'
+import { browserLanguage, pagePath, type SeoLang } from '@/lib/publicPaths'
+import { useLanguageLink, usePublicPage } from '@/lib/usePublicPath'
 
 const DISMISSED_KEY = 'language-hint-dismissed'
 
@@ -26,10 +26,9 @@ function dismissed(): boolean {
  * the browser's language. It never redirects. It exists only in the browser (not in the prerendered HTML) and is
  * `position: fixed`, so it cannot shift the content. */
 export function LanguageBanner() {
-  const { pathname } = useLocation()
   const go = useLanguageLink()
   const [wanted, setWanted] = useState<SeoLang | null>(null)
-  const page = parsePublicPath(pathname)
+  const page = usePublicPage()
 
   useEffect(() => {
     const browser = browserLanguage()
