@@ -67,6 +67,8 @@ async def create_orders(
         accounts_found = {a.id for a in accounts}
         raise NotFound(f"TgAccount {sorted(set(body.account_ids) - accounts_found)[0]}")
     orders, skipped = await service.create_orders(db, user.id, accounts)
+    for order in orders:
+        order.stop_renewal = body.stop_renewal
     await db.commit()
     for order in orders:
         await queue.enqueue("premium_quote", order.id, job_id=f"premium_quote:{order.id}")
@@ -109,6 +111,21 @@ async def check_order(
     await db.refresh(order)
     await queue.enqueue(
         "premium_check", order.id, job_id=f"premium_check:{order.id}:{int(datetime.now(UTC).timestamp())}"
+    )
+    return _out(order, await _names(db, user.id))
+
+
+@router.post("/orders/{order_id}/stop-renewal")
+async def premium_order_stop_renewal(
+    order_id: int, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> PremiumOrderOut:
+    """Switch the monthly renewal of a paid order off (`/stop` to @PremiumBot, ADR-056); also for one bought before."""
+    order = await _order(db, order_id, user.id)
+    service.request_stop_renewal(order)
+    await db.commit()
+    await db.refresh(order)
+    await queue.enqueue(
+        "premium_stop_renewal", order.id, job_id=f"premium_stop:{order.id}:{int(datetime.now(UTC).timestamp())}"
     )
     return _out(order, await _names(db, user.id))
 

@@ -3220,6 +3220,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/premium/orders/{order_id}/stop-renewal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Premium Order Stop Renewal
+         * @description Switch the monthly renewal of a paid order off (`/stop` to @PremiumBot, ADR-056); also for one bought before.
+         */
+        post: operations["premium_order_stop_renewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/premium/orders/{order_id}/cancel": {
         parameters: {
             query?: never;
@@ -9692,6 +9712,11 @@ export interface components {
         PremiumCreate: {
             /** Account Ids */
             account_ids: number[];
+            /**
+             * Stop Renewal
+             * @default true
+             */
+            stop_renewal: boolean;
         };
         /** PremiumCreateOut */
         PremiumCreateOut: {
@@ -9734,6 +9759,15 @@ export interface components {
             error_text: string | null;
             /** Paid Until */
             paid_until: string | null;
+            /**
+             * Stop Renewal
+             * @default true
+             */
+            stop_renewal: boolean;
+            /** Renewal */
+            renewal?: string | null;
+            /** Renewal Note */
+            renewal_note?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -22838,6 +22872,64 @@ export interface operations {
         };
     };
     check_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PremiumOrderOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    premium_order_stop_renewal: {
         parameters: {
             query?: never;
             header?: never;

@@ -10,6 +10,7 @@ class PremiumCreate(BaseModel):
     """Accounts to buy Premium for: one order each (the price is asked from @PremiumBot, nothing is paid yet)."""
 
     account_ids: list[int] = Field(min_length=1, max_length=10)
+    stop_renewal: bool = True  # ADR-056: switch the monthly renewal off right after the payment
 
 
 class PremiumPayIn(BaseModel):
@@ -33,6 +34,9 @@ class PremiumOrderOut(ApiModel):
     error_code: str | None
     error_text: str | None
     paid_until: datetime | None
+    stop_renewal: bool = True
+    renewal: str | None = None  # stopping / stopped / failed (ADR-056)
+    renewal_note: str | None = None  # the bot's last answer
     created_at: datetime
     updated_at: datetime
 

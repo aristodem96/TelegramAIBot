@@ -17192,6 +17192,84 @@
         }
       }
     },
+    "/api/v1/premium/orders/{order_id}/stop-renewal": {
+      "post": {
+        "tags": [
+          "premium"
+        ],
+        "summary": "Premium Order Stop Renewal",
+        "description": "Switch the monthly renewal of a paid order off (`/stop` to @PremiumBot, ADR-056); also for one bought before.",
+        "operationId": "premium_order_stop_renewal",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PremiumOrderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/premium/orders/{order_id}/cancel": {
       "post": {
         "tags": [
@@ -40678,6 +40756,11 @@
             "maxItems": 10,
             "minItems": 1,
             "title": "Account Ids"
+          },
+          "stop_renewal": {
+            "type": "boolean",
+            "title": "Stop Renewal",
+            "default": true
           }
         },
         "type": "object",
@@ -40844,6 +40927,33 @@
               }
             ],
             "title": "Paid Until"
+          },
+          "stop_renewal": {
+            "type": "boolean",
+            "title": "Stop Renewal",
+            "default": true
+          },
+          "renewal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal"
+          },
+          "renewal_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Note"
           },
           "created_at": {
             "type": "string",

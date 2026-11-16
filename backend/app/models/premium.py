@@ -31,5 +31,10 @@ class PremiumOrder(TimestampMixin, Base):
     error_text: Mapped[str | None] = mapped_column(Text)
     # Talked to Telegram through the account's backup session (ADR-055: Telegram refuses payments to an iPhone app).
     via_backup: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # ADR-056: switch the monthly renewal off right after the payment (`/stop` to @PremiumBot), and how it went:
+    # None (not asked) / stopping / stopped / failed; `renewal_note` - the bot's last answer.
+    stop_renewal: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    renewal: Mapped[str | None] = mapped_column(String(16))
+    renewal_note: Mapped[str | None] = mapped_column(Text)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

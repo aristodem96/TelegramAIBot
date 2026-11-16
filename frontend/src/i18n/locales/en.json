@@ -2928,7 +2928,8 @@
         "premium_pay": "Premium: card payment",
         "premium_check": "Premium: check after payment",
         "account_photos_clear": "Clearing profile photos",
-        "account_privacy": "Account privacy"
+        "account_privacy": "Account privacy",
+        "premium_stop_renewal": "Premium: switching auto-renewal off"
       }
     },
     "links": {
@@ -3904,7 +3905,7 @@
   "premiumBuy": {
     "subtitle": "Buy 1 month of Telegram Premium for chosen accounts by card without leaving the panel.",
     "subscriptionTitle": "This is a subscription.",
-    "subscription": "Premium from @PremiumBot is a monthly subscription: after the payment it renews by itself and the amount is charged every month until the subscription is cancelled in Telegram on that account (Settings → Telegram Premium). A purchase cannot be undone; refunds go through your bank or Telegram.",
+    "subscription": "Premium from @PremiumBot is a monthly subscription. With \"Do not renew automatically\" ticked, the service switches the renewal off right after the payment, so the card is charged once. Without it the card is charged every month until the subscription is cancelled (@PremiumBot → /stop or Settings → Telegram Premium). The purchase is final; refunds go through your bank or Telegram.",
     "pickTitle": "Accounts",
     "pickHint": "Pick accounts (up to {{max}} at a time). Telegram gives the price per account: it depends on the country of the number.",
     "noAccounts": "No connected accounts.",
@@ -3966,7 +3967,17 @@
     "payButton": "Pay",
     "paidCheck": "I paid — check",
     "payByCard": "Enter the card",
-    "checkAgain": "Check again"
+    "checkAgain": "Check again",
+    "stopRenewal": "Do not renew automatically (recommended)",
+    "stopRenewalHint": "Right after the payment the service switches the monthly renewal off in @PremiumBot: the paid month stays, the card is not charged again. To extend, simply buy again.",
+    "renewal": {
+      "on": "Auto-renewal is on: the card will be charged again next month.",
+      "stopping": "Switching auto-renewal off…",
+      "stopped": "Auto-renewal is off: the card will not be charged again.",
+      "failed": "Auto-renewal could not be switched off automatically.",
+      "stop": "Switch auto-renewal off",
+      "manual": "Or by hand: on the account, send /stop to @PremiumBot."
+    }
   },
   "jobs": {
     "progress": "({{done}} of {{total}})",

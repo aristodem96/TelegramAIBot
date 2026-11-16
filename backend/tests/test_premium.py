@@ -563,3 +563,86 @@ def test_a_check_can_be_started_again_and_a_page_order_keeps_its_mark():
     assert bank.error_code is None
     with pytest.raises(service.PremiumInputError):
         service.cancel(bank)
+
+
+# ---- ADR-056: the monthly renewal is switched off after the payment ----
+
+
+class StopBot:
+    """@PremiumBot answering /stop: a confirm question, then a reason question, then the last word."""
+
+    def __init__(self, last_word="Your subscription has been cancelled. Premium stays until 9 Dec."):
+        self.messages, self.sent, self.clicks, self.last_word = [], [], [], last_word
+
+    def _say(self, msg_id, text, buttons=()):
+        message = SimpleNamespace(id=msg_id, out=False, message=text, buttons=None)
+        if buttons:
+            message.buttons = [[SimpleNamespace(text=b, url=None, click=self._clicker(message, b)) for b in buttons]]
+        self.messages.insert(0, message)
+
+    def _clicker(self, message, text):
+        async def click():
+            self.clicks.append(text)
+            if text == "Cancel subscription":
+                self._say(902, "Why are you leaving?", ["Too expensive", "Other"])
+            else:
+                message.message, message.buttons = self.last_word, None  # the bot edits the question
+
+        return click
+
+    async def get_input_entity(self, name):
+        return "bot"
+
+    async def get_messages(self, peer, limit=5):
+        return list(self.messages)[:limit]
+
+    async def send_message(self, peer, text):
+        self.sent.append(text)
+        self._say(901, "Do you want to cancel Telegram Premium?", ["Keep Premium", "Cancel subscription"])
+
+    def add_event_handler(self, handler, event):
+        pass
+
+    def remove_event_handler(self, handler):
+        pass
+
+
+async def test_stop_renewal_answers_the_bot_and_reads_its_last_word(monkeypatch):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(premium_buy.asyncio, "sleep", no_sleep)
+    bot = StopBot()
+    result = await premium_buy.stop_renewal(bot)  # type: ignore[arg-type]
+    assert bot.sent == ["/stop"] and bot.clicks == ["Cancel subscription", "Too expensive"]  # never "Keep Premium"
+    assert result.stopped and "cancelled" in result.note
+
+    unclear = StopBot(last_word="Thank you!")
+    result = await premium_buy.stop_renewal(unclear)  # type: ignore[arg-type]
+    assert not result.stopped and result.note == "Thank you!"  # not called stopped without the bot saying so
+
+
+async def test_a_paid_order_switches_its_renewal_off_and_the_user_can_ask_again(worker, monkeypatch):
+    w = worker
+    checking = await order(w, w.a1, Status.CHECKING)
+
+    async def has_premium(client):
+        return True, NOW + timedelta(days=30)
+
+    monkeypatch.setattr(tg_worker.premium_buy, "premium_until", has_premium)
+    await tg_worker.premium_check({"pool": FakePool(), "redis": w.redis}, checking.id)
+    await w.db.refresh(checking)
+    assert checking.renewal == "stopping" and w.redis.jobs[-1][0] == "premium_stop_renewal"
+
+    async def stopped(client):
+        return premium_buy.RenewalResult(True, "Subscription cancelled")
+
+    monkeypatch.setattr(tg_worker.premium_buy, "stop_renewal", stopped)
+    assert await tg_worker.premium_stop_renewal({"pool": FakePool(), "redis": w.redis}, checking.id) == "stopped"
+    await w.db.refresh(checking)
+    assert (checking.renewal, checking.renewal_note) == ("stopped", "Subscription cancelled")
+
+    service.request_stop_renewal(checking)  # again, e.g. the bot asked something new
+    assert checking.renewal == "stopping"
+    with pytest.raises(service.PremiumInputError):
+        service.request_stop_renewal(checking)  # not twice at the same time

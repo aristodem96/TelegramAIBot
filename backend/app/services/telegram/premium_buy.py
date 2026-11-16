@@ -218,3 +218,89 @@ async def premium_until(client: TelegramClient, now: datetime | None = None) -> 
         except Exception:  # noqa: BLE001 - the date is a nicety, Premium itself is certain
             pass
     return bool(getattr(me, "premium", False)), until
+
+
+# ---- switching the monthly renewal off (ADR-056) ----
+
+STOP_STEPS = 4  # /stop, then the bot's questions (confirm, a reason)
+REPLY_WAIT = 20  # seconds for each answer of the bot
+# Buttons of the bot's questions, several languages: what cancels, what keeps the subscription.
+_CANCEL_BUTTON = re.compile(
+    r"cancel|stop|unsubscri|disable|turn off|confirm|\byes\b|"
+    r"отмен|отключ|отпис|подтвер|\bда\b|скасу|відмін|вимкн|підтвер|\bтак\b",
+    re.IGNORECASE,
+)
+_KEEP_BUTTON = re.compile(
+    r"keep|stay|continue|\bback\b|\bno\b|остав|продолж|назад|\bнет\b|залиш|продовж|\bні\b|не отмен|не скасо",
+    re.IGNORECASE,
+)
+# The bot's last word, when the renewal is off.
+_STOPPED = re.compile(
+    r"cancel|stopped|will not (be )?renew|won.t (be )?renew|turned off|disabled|"
+    r"отмен|отключ|не будет продл|скасов|вимкн|не буде продовж",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class RenewalResult:
+    stopped: bool
+    note: str  # what the bot said last
+
+
+def _buttons(message: Any) -> list[Any]:
+    rows = getattr(message, "buttons", None) or []
+    return [b for row in rows for b in row if not getattr(b, "url", None)]
+
+
+def _choose(message: Any, clicked: set[str], step: int) -> Any | None:
+    """The button that goes on with cancelling: one that says so; after the first answer (a question about the
+    reason) any button that does not keep the subscription. Never the same button twice."""
+    candidates = [b for b in _buttons(message) if b.text not in clicked and not _KEEP_BUTTON.search(b.text or "")]
+    for button in candidates:
+        if _CANCEL_BUTTON.search(button.text or ""):
+            return button
+    return candidates[0] if step > 0 and candidates else None
+
+
+async def _next_answer(client: TelegramClient, bot: Any, seen: dict[int, str]) -> Any | None:
+    """The bot's next answer: a new message, or one it edited after a button was pressed."""
+    deadline = asyncio.get_running_loop().time() + REPLY_WAIT
+    while asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(2)
+        fresh = [
+            m
+            for m in await client.get_messages(bot, limit=5)
+            if not getattr(m, "out", False) and seen.get(m.id) != (m.message or "")
+        ]
+        if fresh:
+            message = max(fresh, key=lambda m: m.id)
+            seen[message.id] = message.message or ""
+            return message
+    return None
+
+
+async def stop_renewal(client: TelegramClient) -> RenewalResult:
+    """`/stop` to @PremiumBot and its questions answered: the paid month stays, the next one is not charged. The bot's
+    words are kept as the note: its dialogue is not documented, so the result is read from what it said last."""
+
+    async def run() -> RenewalResult:
+        bot = await client.get_input_entity(PREMIUM_BOT)
+        seen = {m.id: (m.message or "") for m in await client.get_messages(bot, limit=5)}
+        await client.send_message(bot, "/stop")
+        notes: list[str] = []
+        clicked: set[str] = set()
+        for step in range(STOP_STEPS):
+            answer = await _next_answer(client, bot, seen)
+            if answer is None:
+                break
+            notes.append((answer.message or "").strip())
+            button = _choose(answer, clicked, step)
+            if button is None:
+                break
+            clicked.add(button.text)
+            await button.click()
+        last = next((n for n in reversed(notes) if n), "")
+        return RenewalResult(stopped=bool(last) and bool(_STOPPED.search(last)), note=last[:EXPLANATION_MAX])
+
+    return await _guarded(client, run)

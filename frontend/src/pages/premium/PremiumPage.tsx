@@ -23,6 +23,7 @@ import {
   useOrderAction,
   useOrders,
   usePayOrder,
+  useStopRenewal,
   type OrderStatus,
   type PremiumOrder,
 } from './queries'
@@ -54,6 +55,35 @@ function WaitBackup({ until }: { until: string | null | undefined }) {
       {t('premiumBuy.waitBackupIn')} {until ? <Countdown until={until} /> : t('countdown.soon')}.
       {long && <> {t('premiumBuy.waitBackupWhy')}</>}
     </>
+  )
+}
+
+/** Whether a paid order will charge the card again next month (ADR-056), and a way to stop it. */
+function Renewal({ order }: { order: PremiumOrder }) {
+  const { t } = useTranslation()
+  const stop = useStopRenewal()
+  const state = order.renewal ?? 'on' // never asked to stop (paid before ADR-056, or the user kept the renewal)
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      <p className={state === 'stopped' ? 'text-muted-foreground' : state === 'stopping' ? 'text-muted-foreground' : 'text-destructive'}>
+        {state === 'stopping' && <Loader2 className="mr-1 inline size-3 animate-spin" aria-hidden />}
+        {t(`premiumBuy.renewal.${state}`)}
+      </p>
+      {state === 'failed' && order.renewal_note && (
+        <p className="text-muted-foreground">
+          {t('premiumBuy.telegramSays')} «{order.renewal_note}»
+        </p>
+      )}
+      {(state === 'failed' || state === 'on') && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={stop.isPending} onClick={() => stop.mutate(order.id)}>
+            {t('premiumBuy.renewal.stop')}
+          </Button>
+          <span className="text-muted-foreground">{t('premiumBuy.renewal.manual')}</span>
+        </div>
+      )}
+      {stop.error && <Alert>{errorMessage(t, stop.error)}</Alert>}
+    </div>
   )
 }
 
@@ -101,6 +131,7 @@ function Orders({ orders }: { orders: PremiumOrder[] }) {
               )}
             </div>
           )}
+          {o.status === 'paid' && <Renewal order={o} />}
           {o.status === 'paid' && o.paid_until && (
             <p className="text-xs text-muted-foreground">{t('premiumBuy.paidUntil', { date: formatDateTime(o.paid_until) })}</p>
           )}
@@ -156,6 +187,7 @@ export function PremiumPage() {
   const create = useCreateOrders()
   const pay = usePayOrder()
   const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [stopRenewal, setStopRenewal] = useState(true) // ADR-056: no monthly charge unless the user wants it
   const [card, setCard] = useState<CardData>(EMPTY)
   const [agreed, setAgreed] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -192,7 +224,7 @@ export function PremiumPage() {
 
   function start() {
     setPayError(null)
-    create.mutate([...picked], {
+    create.mutate({ accountIds: [...picked], stopRenewal }, {
       onSuccess: (r) => {
         setPicked(new Set())
         setSkipped(r.skipped)
@@ -299,6 +331,13 @@ export function PremiumPage() {
               {skipped.map((s) => `${names.get(s.account_id) ?? `#${s.account_id}`}: ${t(`premiumBuy.skip.${s.reason}`, { defaultValue: s.reason })}`).join('; ')}
             </p>
           )}
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox checked={stopRenewal} onChange={() => setStopRenewal((v) => !v)} />
+            <span>
+              <span className="font-medium">{t('premiumBuy.stopRenewal')}</span>
+              <span className="block text-xs text-muted-foreground">{t('premiumBuy.stopRenewalHint')}</span>
+            </span>
+          </label>
           <div>
             <Button type="button" disabled={picked.size === 0 || create.isPending} onClick={start}>
               {create.isPending && <Loader2 className="animate-spin" />}

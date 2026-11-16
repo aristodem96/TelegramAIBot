@@ -152,3 +152,22 @@ describe('buying Premium from the panel', () => {
     expect(await screen.findByText(/Up to 10 accounts at a time/)).toBeTruthy()
   })
 })
+
+describe('the monthly renewal (ADR-056)', () => {
+  it('offers to switch it off for a paid order that still renews, and says when it is off', async () => {
+    const calls = mockApi({
+      'GET /api/v1/premium/orders': () =>
+        json(200, [
+          order({ id: 7, status: 'paid', paid_until: '2026-12-16T10:00:00Z', renewal: null }),
+          order({ id: 8, account_id: 2, status: 'paid', paid_until: '2026-12-16T10:00:00Z', renewal: 'stopped' }),
+        ]),
+      'POST /api/v1/premium/orders/7/stop-renewal': () => json(200, order({ id: 7, status: 'paid', renewal: 'stopping' })),
+      'GET /api/v1/accounts': () => json(200, { items: [], total: 0, limit: 200, offset: 0 }),
+    })
+    renderApp(<PremiumPage />)
+    expect(await screen.findByText(/Auto-renewal is on/)).toBeTruthy()
+    expect(screen.getByText(/Auto-renewal is off/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Switch auto-renewal off' }))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/premium/orders/7/stop-renewal'))).toBe(true))
+  })
+})

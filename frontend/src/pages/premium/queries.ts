@@ -24,8 +24,8 @@ export function useOrders() {
 export function useCreateOrders() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (accountIds: number[]) =>
-      unwrap(await api.POST('/api/v1/premium/orders', { body: { account_ids: accountIds } })),
+    mutationFn: async ({ accountIds, stopRenewal }: { accountIds: number[]; stopRenewal: boolean }) =>
+      unwrap(await api.POST('/api/v1/premium/orders', { body: { account_ids: accountIds, stop_renewal: stopRenewal } })),
     onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
   })
 }
@@ -69,3 +69,14 @@ export function money(amount: number | null, currency: string | null, locale: st
     return `${(amount / 100).toFixed(2)} ${currency}`
   }
 }
+
+/** Switch the monthly renewal of a paid order off (ADR-056): `/stop` to @PremiumBot from the account. */
+export function useStopRenewal() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.POST('/api/v1/premium/orders/{order_id}/stop-renewal', { params: { path: { order_id: id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+}
+

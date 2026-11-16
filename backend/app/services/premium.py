@@ -116,6 +116,15 @@ def request_check(order: PremiumOrder) -> None:
     order.error_code = "PAY_ON_PAGE" if page else None  # the page order keeps its mark: it can still be cancelled
 
 
+def request_stop_renewal(order: PremiumOrder) -> None:
+    """Only a paid order has a renewal to switch off; one being switched off is not asked twice."""
+    if order.status != PremiumOrderStatus.PAID:
+        raise PremiumInputError("Only a paid order renews", code="ORDER_NOT_PAID")
+    if order.renewal == "stopping":
+        raise PremiumInputError("The renewal is being switched off", code="RENEWAL_STOPPING", kind="conflict")
+    order.stop_renewal, order.renewal, order.renewal_note = True, "stopping", None
+
+
 def cancel(order: PremiumOrder) -> None:
     """Only before money moves: a payment that is already under way is not cancelled from here."""
     # The provider's own page: Telegram never got a card token from it, so no money moved through this order.

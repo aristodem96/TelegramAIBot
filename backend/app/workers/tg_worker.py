@@ -409,6 +409,11 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
         account = await db.get(TgAccount, order.account_id)  # type: ignore[assignment]
         if has:
             premium_service.complete(db, order, account, until)
+            if order.stop_renewal:  # ADR-056: the monthly renewal goes off at once
+                order.renewal = "stopping"
+                await db.commit()
+                job_id = f"premium_stop:{order_id}:{int(time.time())}"
+                await ctx["redis"].enqueue_job("premium_stop_renewal", order_id, _defer_by=10, _job_id=job_id)
         else:
             order.attempts += 1
             if order.attempts < premium_service.CHECK_ATTEMPTS:
@@ -428,6 +433,34 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
                 premium_service.fail(order, "PREMIUM_NOT_VISIBLE", "Premium did not appear after the payment")
         await db.commit()
         return order.status.value
+
+
+async def premium_stop_renewal(ctx: dict[str, Any], order_id: int) -> str:
+    """Switch the monthly renewal of a paid Premium off: `/stop` to @PremiumBot from the session that paid (ADR-056)."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        found = await _premium_order(db, order_id, PremiumOrderStatus.PAID)
+        if found is None:
+            return "noop"
+        order, account = found
+        via_backup = order.via_backup
+        await db.commit()
+        try:
+            async with _premium_client(pool, account, via_backup) as client:
+                result = await premium_buy.stop_renewal(client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except Exception as exc:  # noqa: BLE001 - recorded for the panel: the user can try again or do it by hand
+            log.warning("Premium renewal of order %s not stopped: %s: %s", order_id, type(exc).__name__, exc)
+            order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+            order.renewal, order.renewal_note = "failed", (str(exc) or type(exc).__name__)[:500]
+            await db.commit()
+            return "failed"
+        order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+        order.renewal = "stopped" if result.stopped else "failed"
+        order.renewal_note = result.note or None
+        await db.commit()
+        return order.renewal
 
 
 async def join(ctx: dict[str, Any], item_id: int) -> str:
@@ -1441,6 +1474,7 @@ class WorkerSettings:
         premium_quote,
         premium_pay,
         premium_check,
+        premium_stop_renewal,
         join,
         join_preview,
         saved_list,
