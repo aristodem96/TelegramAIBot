@@ -246,3 +246,14 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   .bar-run { animation: none; width: 100%; opacity: 0.5; }
 }
+
+/* Phones and tablets: iOS Safari zooms the whole page into a field whose text is under 16px (and the page stays
+ * zoomed, buttons go off the screen). Fields get 16px on touch screens; this rule is outside the layers on purpose,
+ * so it wins over `text-sm` / `text-xs` of the utilities. Larger text (`text-lg`, the code fields) stays as it is. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.text-lg):not(.text-xl),
+  textarea:not(.text-lg),
+  select {
+    font-size: 16px;
+  }
+}

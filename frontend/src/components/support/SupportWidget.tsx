@@ -241,7 +241,7 @@ function Widget({ loggedIn }: { loggedIn: boolean }) {
               maxLength={MAX_LENGTH}
               aria-label={t('support.placeholder')}
               placeholder={t('support.placeholder')}
-              className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-base outline-none sm:text-sm focus-visible:ring-2 focus-visible:ring-ring"
             />
             <Button type="submit" size="icon" aria-label={t('support.send')} disabled={busy || !text.trim()}>
               <Send />
