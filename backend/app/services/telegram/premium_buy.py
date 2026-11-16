@@ -9,6 +9,8 @@ the account then gives the token to `payments.sendPaymentForm`. The answer is ei
 The purchase is a monthly SUBSCRIPTION that renews by itself until it is cancelled in Telegram (`save_recurring`)."""
 
 import asyncio
+import base64
+import binascii
 import json
 import re
 from collections.abc import Awaitable, Callable
@@ -116,6 +118,26 @@ async def _guarded[T](client: TelegramClient, call: Callable[[], Awaitable[T]]) 
             raise PremiumBuyError(code, why or exc.message) from exc
 
 
+# Where SmartGlocal turns a card into a one-time token (the same endpoint its native form names).
+SMARTGLOCAL_TOKENIZE = "https://tgpb.smart-glocal.com/cds/v1/tokenize/card"
+_SMARTGLOCAL_PAGE = re.compile(r"^https://payment\.smart-glocal\.com/[a-z-]+/apm/tokenize/([A-Za-z0-9+/=_-]+)/")
+
+
+def page_public_token(url: str | None) -> str | None:
+    """The public key SmartGlocal puts into the address of its own payment page (base64 JSON `publicToken`). With it
+    the card is tokenized by our form as with the native one: the page itself only works inside Telegram (ADR-055)."""
+    found = _SMARTGLOCAL_PAGE.match(url or "")
+    if not found:
+        return None
+    raw = found.group(1)
+    try:
+        data = json.loads(base64.urlsafe_b64decode(raw.replace("+", "-").replace("/", "_") + "=" * (-len(raw) % 4)))
+    except (ValueError, binascii.Error):
+        return None
+    token = data.get("publicToken") if isinstance(data, dict) else None
+    return token if isinstance(token, str) and token else None
+
+
 def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
     params: dict = {}
     raw = getattr(getattr(form, "native_params", None), "data", None)
@@ -124,14 +146,19 @@ def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
             params = json.loads(raw)
         except ValueError:
             params = {}
+    provider = getattr(form, "native_provider", None)
+    tokenize_url, public_token = params.get("tokenize_url"), params.get("public_token")
+    web_url = getattr(form, "url", None) or None
+    if not public_token and (page_token := page_public_token(web_url)):
+        provider, tokenize_url, public_token = "smartglocal", SMARTGLOCAL_TOKENIZE, page_token
     return Offer(
         msg_id=invoice_msg,
         amount=int(media.total_amount),
         currency=str(media.currency),
-        provider=getattr(form, "native_provider", None),
-        tokenize_url=params.get("tokenize_url"),
-        public_token=params.get("public_token"),
-        web_url=getattr(form, "url", None) or None,
+        provider=provider,
+        tokenize_url=tokenize_url,
+        public_token=public_token,
+        web_url=web_url,
     )
 
 

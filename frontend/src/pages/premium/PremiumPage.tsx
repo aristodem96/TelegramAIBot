@@ -96,6 +96,11 @@ function Orders({ orders }: { orders: PremiumOrder[] }) {
                 <Button type="button" size="sm" variant="outline" disabled={check.isPending} onClick={() => check.mutate(o.id)}>
                   {o.error_code === 'PAY_ON_PAGE' ? t('premiumBuy.paidCheck') : t('premiumBuy.confirmed')}
                 </Button>
+                {o.error_code === 'PAY_ON_PAGE' && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => cancel.mutate(o.id)}>
+                    {t('premiumBuy.cancel')}
+                  </Button>
+                )}
               </div>
             </div>
           )}

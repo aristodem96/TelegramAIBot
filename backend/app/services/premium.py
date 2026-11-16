@@ -110,7 +110,8 @@ def request_check(order: PremiumOrder) -> None:
 
 def cancel(order: PremiumOrder) -> None:
     """Only before money moves: a payment that is already under way is not cancelled from here."""
-    if order.status not in (PremiumOrderStatus.QUOTING, PremiumOrderStatus.READY):
+    on_page = order.status == PremiumOrderStatus.VERIFICATION and order.error_code == "PAY_ON_PAGE"  # nothing sent
+    if order.status not in (PremiumOrderStatus.QUOTING, PremiumOrderStatus.READY) and not on_page:
         raise PremiumInputError("A payment that has started cannot be cancelled here", code="ORDER_NOT_CANCELLABLE")
     order.status = PremiumOrderStatus.CANCELLED
 

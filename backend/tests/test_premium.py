@@ -512,3 +512,34 @@ async def test_a_refused_main_session_switches_the_account_to_its_backup(worker,
     assert await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, first.id) == "waiting for the backup"
     await w.db.refresh(w.a2)
     assert w.a2.pay_via_backup  # from now on it pays through the backup, which the service makes
+
+
+def test_the_public_key_is_read_from_the_providers_page_address():
+    """ADR-055: Telegram gave only SmartGlocal's own page (it works inside Telegram only); its address carries the
+    public key, so our card form tokenizes the card as with the native form."""
+    import base64
+    import json
+
+    payload = base64.b64encode(json.dumps({"botId": 1, "publicToken": "pub_123"}).encode()).decode()
+    url = f"https://payment.smart-glocal.com/es/apm/tokenize/{payload}/sign123"
+    assert premium_buy.page_public_token(url) == "pub_123"
+    assert premium_buy.page_public_token("https://example.com/apm/tokenize/x/y") is None
+    assert premium_buy.page_public_token(f"https://payment.smart-glocal.com/es/apm/tokenize/{payload[:-4]}!/s") is None
+    media = MessageMediaInvoice(shipping_address_requested=False, test=False, title="P", description="", currency="CLP",
+                                total_amount=2600, start_param="")  # fmt: skip
+    form = SimpleNamespace(native_provider=None, native_params=None, url=url)
+    offer = premium_buy._offer(form, 700, media)
+    assert (
+        offer.supported and offer.public_token == "pub_123" and offer.tokenize_url == premium_buy.SMARTGLOCAL_TOKENIZE
+    )
+
+
+def test_an_order_left_on_the_providers_page_can_be_cancelled():
+    from app.models import PremiumOrder
+
+    stuck = PremiumOrder(status=Status.VERIFICATION, error_code="PAY_ON_PAGE")
+    service.cancel(stuck)
+    assert stuck.status == Status.CANCELLED
+    bank = PremiumOrder(status=Status.VERIFICATION, error_code=None)  # 3-D Secure: the money may be moving
+    with pytest.raises(service.PremiumInputError):
+        service.cancel(bank)
