@@ -24,6 +24,7 @@ from app.models.problems import Problem
 from app.models.profiles import ProfileBatch, ProfileItem
 from app.models.server import ServerSample
 from app.models.settings import ServiceSetting, StopWord
+from app.models.support import SupportChat, SupportMessage
 from app.models.telegram import AccountChat, AccountEvent, AccountFolder, Chat, TgAccount
 from app.models.user import RefreshToken, User
 
@@ -75,6 +76,8 @@ __all__ = [
     "RefreshToken",
     "ServiceSetting",
     "StopWord",
+    "SupportChat",
+    "SupportMessage",
     "Subscription",
     "TgAccount",
     "User",

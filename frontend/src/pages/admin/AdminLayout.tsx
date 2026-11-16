@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router-dom'
 
+import { api, unwrap } from '@/api/client'
 import { useAuth } from '@/auth/store'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -14,6 +16,7 @@ export const ADMIN_TABS = [
   { key: 'moderation', path: '/admin/moderation', ready: true, ownerOnly: false },
   { key: 'catalog', path: '/admin/catalog', ready: true, ownerOnly: false },
   { key: 'links', path: '/admin/links', ready: true, ownerOnly: false },
+  { key: 'support', path: '/admin/support', ready: true, ownerOnly: false },
   { key: 'tasks', path: '/admin/tasks', ready: true, ownerOnly: true },
   { key: 'server', path: '/admin/server', ready: true, ownerOnly: true },
   { key: 'settings', path: '/admin/settings', ready: true, ownerOnly: false },
@@ -23,7 +26,16 @@ export const ADMIN_TABS = [
 export function AdminLayout() {
   const { t } = useTranslation()
   const { user } = useAuth()
-  if (!user || (user.role !== 'admin' && user.role !== 'owner')) return <NotFoundPage />
+  const isAdmin = user?.role === 'admin' || user?.role === 'owner'
+  // Conversations with unseen live-support messages: a number on the "Support" tab (ADR-052).
+  const support = useQuery({
+    queryKey: ['admin', 'support', 'list', 1],
+    enabled: isAdmin,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/support/chats', { params: { query: { limit: 1 } } })),
+    refetchInterval: 30_000,
+  })
+  if (!user || !isAdmin) return <NotFoundPage />
+  const supportUnread = support.data?.unread_chats ?? 0
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -44,6 +56,9 @@ export function AdminLayout() {
               }
             >
               {t(`admin.tabs.${key}`)}
+              {key === 'support' && supportUnread > 0 && (
+                <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-xs text-white">{supportUnread}</span>
+              )}
             </NavLink>
           ) : (
             <span key={key} aria-disabled="true" className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-sm text-muted-foreground/60">

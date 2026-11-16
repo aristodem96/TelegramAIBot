@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     # Monitor (ADR-029): alerts to the owner in Telegram. Without a token and a chat id it only writes to the log.
     alert_bot_token: SecretStr | None = None
     alert_chat_id: str | None = None
+    # Support chat (ADR-052): AI answers a day per visitor (not from the plan's AI quota), messages an hour per chat,
+    # new guest conversations a day per IP, message length; the owner's replies come through the alert bot above.
+    support_ai_per_day_user: int = Field(default=30, ge=0)
+    support_ai_per_day_guest: int = Field(default=10, ge=0)
+    support_messages_per_hour: int = Field(default=30, ge=1)
+    support_guest_chats_per_ip_day: int = Field(default=10, ge=1)
+    support_message_max: int = Field(default=2000, ge=100, le=4000)
     monitor_interval_seconds: int = Field(default=60, ge=5)
     monitor_api_url: str = "http://api:8000/health"
     monitor_queue_max: int = Field(default=500, ge=1)  # tasks waiting in the queue

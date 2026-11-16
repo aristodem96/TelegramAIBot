@@ -324,7 +324,9 @@
     "FOLDER_NOT_FOUND": "The folder was not found among the first account's folders.",
     "ACCOUNT_NOT_DEAD": "The account works: no need to switch to the backup.",
     "PROXY_HOST_INVALID": "The proxy address must be on the public internet.",
-    "PROXY_SECRET_INVALID": "The MTProto secret looks wrong: it must be hex (16 bytes, with a dd or ee prefix) or base64."
+    "PROXY_SECRET_INVALID": "The MTProto secret looks wrong: it must be hex (16 bytes, with a dd or ee prefix) or base64.",
+    "SUPPORT_TEXT_TOO_LONG": "The message is too long: up to {{max}} characters.",
+    "SUPPORT_NO_VISITOR": "Reload the page and try again."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2262,7 +2264,8 @@
       "tasks": "Global tasks",
       "catalog": "Catalog",
       "links": "Links",
-      "server": "Server"
+      "server": "Server",
+      "support": "Support"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -3006,6 +3009,24 @@
       "thresholdMemory": "Memory: plan from {{warn}}%, urgent from {{critical}}%",
       "thresholdLoad": "CPU (15 min per core): plan from {{warn}}, urgent from {{critical}}",
       "thresholdForecast": "Disk forecast: plan when fewer than {{warn}} days are left, urgent below {{critical}} days"
+    },
+    "support": {
+      "hint": "Conversations from the support widget. Answer here or by replying in the Telegram bot.",
+      "empty": "No conversations yet.",
+      "pick": "Pick a conversation on the left.",
+      "guest": "Guest",
+      "live": "live",
+      "aiMode": "AI answers",
+      "close": "End live support",
+      "page": "Page",
+      "tokens": "AI tokens: {{input}} in, {{output}} out",
+      "reply": "Reply to the user…",
+      "send": "Send",
+      "sender": {
+        "user": "User",
+        "ai": "AI assistant",
+        "admin": "Support"
+      }
     }
   },
   "service": {
@@ -3893,5 +3914,25 @@
       "description": "Create a Telebot account and try it free: Telegram accounts, groups, posts, campaigns and analytics in one place."
     },
     "openPanel": "Open the panel"
+  },
+  "support": {
+    "open": "Contact support",
+    "title": "Telebot support",
+    "aiOn": "The AI assistant answers",
+    "liveOn": "Live support: a person will answer",
+    "greeting": "Hi! I'm the Telebot AI assistant. Ask about the service, plans or any section. If you need a person, write \"Live support\" or press the button below.",
+    "ai": "AI assistant",
+    "admin": "Support",
+    "liveButton": "Live support",
+    "placeholder": "Your question…",
+    "send": "Send",
+    "thinking": "The AI assistant is typing…",
+    "sending": "Sending…",
+    "system": {
+      "live_on": "The conversation is with live support now. We'll answer here as soon as we can; you can close the chat, the answer will wait for you.",
+      "live_off": "Live support has ended. The AI assistant answers again.",
+      "ai_limit": "Today's AI answers are used up. Write \"Live support\" and a person will answer.",
+      "ai_error": "The AI assistant is unavailable right now. Press \"Live support\" and a person will answer."
+    }
   }
 }

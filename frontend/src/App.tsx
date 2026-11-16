@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { landingPath } from '@/auth/landing'
 import { hasSessionHint, useAuth } from '@/auth/store'
 import { LanguageBanner } from '@/components/LanguageBanner'
+import { SupportWidget } from '@/components/support/SupportWidget'
 import { applyLanguage, detectLanguage, explicitLanguage } from '@/i18n'
 import { isSeoLang, pagePath, parsePublicPath, SEO_LANGS } from '@/lib/publicPaths'
 import { appHead, applyHead, publicHead } from '@/lib/seo'
@@ -29,6 +30,7 @@ const OwnerTasksPage = page(() => import('@/pages/admin/OwnerTasksPage'), 'Owner
 const LinksPage = page(() => import('@/pages/admin/LinksPage'), 'LinksPage')
 const LinkPage = page(() => import('@/pages/admin/LinkPage'), 'LinkPage')
 const ServerPage = page(() => import('@/pages/admin/ServerPage'), 'ServerPage')
+const SupportPage = page(() => import('@/pages/admin/SupportPage'), 'SupportPage')
 const CatalogAdminPage = page(() => import('@/pages/admin/CatalogAdminPage'), 'CatalogAdminPage')
 const CatalogPage = page(() => import('@/pages/catalog/CatalogPage'), 'CatalogPage')
 const ModerationLayout = page(() => import('@/pages/admin/ModerationLayout'), 'ModerationLayout')
@@ -163,6 +165,7 @@ export default function App() {
       <LanguageSync />
       <SeoSync />
       <LanguageBanner />
+      <SupportWidget />
       <Routes>
         {/* The public pages, each language at its own address (docs/modules/seo.md). */}
         {SEO_LANGS.flatMap((lang) => publicRoutes(lang))}
@@ -221,6 +224,8 @@ export default function App() {
               <Route path="links" element={<LinksPage />} />
               <Route path="server" element={<OwnerOnly><ServerPage /></OwnerOnly>} />
               <Route path="links/:id" element={<LinkPage />} />
+              <Route path="support" element={<SupportPage />} />
+              <Route path="support/:id" element={<SupportPage />} />
               <Route path="tasks" element={<OwnerOnly><OwnerTasksPage /></OwnerOnly>} />
               <Route path="tasks/new" element={<OwnerOnly><OwnerTaskForm /></OwnerOnly>} />
               <Route path="tasks/:id" element={<OwnerOnly><OwnerTaskPage /></OwnerOnly>} />

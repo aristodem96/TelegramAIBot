@@ -8,6 +8,8 @@ from redis.asyncio import Redis
 
 from app.core.config import get_settings
 from app.services import monitor
+from app.services.support import poller
+from app.services.support.bot import make_bot
 
 
 async def main() -> None:
@@ -17,6 +19,9 @@ async def main() -> None:
     async with httpx.AsyncClient() as http:
         send = monitor.telegram_sender(http)
         logging.getLogger("monitor").info("started; alerts to Telegram: %s", "on" if send else "off (log only)")
+        # Live support (ADR-052): the owner's replies in the bot chat reach the visitors.
+        bot = make_bot(http)
+        replies = asyncio.create_task(poller.run(redis, bot)) if bot else None  # noqa: F841 - runs for the process
         while True:
             try:
                 await monitor.tick(redis, http, send)

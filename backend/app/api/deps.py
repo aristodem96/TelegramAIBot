@@ -52,6 +52,16 @@ async def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+async def get_optional_user(
+    db: Db, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+) -> User | None:
+    """The user when a token is sent (an expired one is still a 401, so the panel refreshes it), else `None`."""
+    return None if credentials is None else await get_current_user(db, credentials)
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 def require_roles(*roles: UserRole) -> Callable[[User], Coroutine[Any, Any, User]]:
     """Dependency factory for admin-only endpoints (Phase 7): `Depends(require_roles(UserRole.ADMIN))`."""
 

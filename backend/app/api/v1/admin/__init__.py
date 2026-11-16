@@ -15,6 +15,7 @@ from app.api.v1.admin import (
     settings,
     stats,
     stopwords,
+    support,
     users,
 )
 from app.models.enums import UserRole
@@ -35,3 +36,4 @@ router.include_router(owner_tasks.router)
 router.include_router(catalog.router)
 router.include_router(links.router)
 router.include_router(server.router)
+router.include_router(support.router)

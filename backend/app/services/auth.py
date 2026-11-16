@@ -59,6 +59,11 @@ class Throttle:
         if value is not None and int(value) >= limit:
             raise AuthError("Too many attempts, try again later", code="TOO_MANY_ATTEMPTS", kind="rate_limited")
 
+    async def reached(self, key: str, limit: int) -> bool:
+        """`check` without the error: true once the limit is reached."""
+        value = await self._c.get(key)
+        return value is not None and int(value) >= limit
+
     async def hit(self, key: str, window: int) -> None:
         if await self._c.incr(key) == 1:
             await self._c.expire(key, window)

@@ -95,6 +95,7 @@ services:
   monitor:
     <<: *backend
     # Watches api, worker, queue, overdue sends, backups and disk; alerts the owner in Telegram (ALERT_BOT_TOKEN / ALERT_CHAT_ID).
+    # Also reads the owner's replies to live support in the same bot chat (ADR-052): exactly one monitor may run.
     command: ["python", "-m", "app.monitor"]
     volumes:
       - backups:/backups:ro
