@@ -221,3 +221,25 @@ async def test_without_confirmation_registration_logs_in_at_once(api, monkeypatc
 def test_letter_link_uses_the_public_address(monkeypatch):
     monkeypatch.setattr(get_settings(), "public_url", "https://telebot.my/")
     assert letters.link("reset", "a+b@x.io", "tok") == "https://telebot.my/reset-password?email=a%2Bb%40x.io&token=tok"
+
+
+async def test_brevo_is_used_when_its_key_is_set(monkeypatch):
+    from pydantic import SecretStr
+
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(201 if len(sent) == 1 else 401, json={})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mailer.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(get_settings(), "brevo_api_key", SecretStr("xkeysib-test"))
+    monkeypatch.setattr(get_settings(), "mail_from", "Telebot <noreply@telebot.my>")
+    assert mailer.configured()
+    await mailer.send_mail("a@x.io", "Subject", "text", "<b>html</b>")
+    body = sent[0].read().decode()
+    assert sent[0].url == mailer.BREVO_URL and sent[0].headers["api-key"] == "xkeysib-test"
+    assert '"sender":{"name":"Telebot","email":"noreply@telebot.my"}' in body.replace(" ", "")
+    with pytest.raises(mailer.MailError):
+        await mailer.send_mail("a@x.io", "Subject", "text")

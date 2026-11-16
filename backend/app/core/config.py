@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str | None = None
     smtp_password: SecretStr | None = None
+    # Brevo (HTTPS API, https://api.brevo.com): used instead of SMTP when set - the server's provider blocks SMTP.
+    # The sender in MAIL_FROM must be a sender / domain confirmed in Brevo.
+    brevo_api_key: SecretStr | None = None
     mail_from: str = "Telebot <telebot.my@gmail.com>"
     public_url: str = "http://localhost:5173"  # links in letters
     email_code_minutes: int = Field(default=30, ge=5, le=1440)

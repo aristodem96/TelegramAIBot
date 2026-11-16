@@ -175,7 +175,13 @@ CRYPTOBOT_TESTNET=true
 
 BILLING_ENFORCE=true
 
-# --- e-mail (ADR-053): confirmation of registrations and password reset. Without SMTP_HOST confirmation is off. ---
+# --- e-mail (ADR-053): confirmation of registrations and password reset. Without a mail service confirmation is off. ---
+# Brevo over HTTPS (used when set; the provider of the first server blocks SMTP to Google): https://app.brevo.com ->
+# account menu -> "SMTP & API" -> "API Keys" -> "Generate a new API key". The domain of MAIL_FROM must be authenticated
+# in Brevo ("Senders, Domains & Dedicated IPs" -> "Domains"), its DNS records added at the domain registrar.
+BREVO_API_KEY=
+MAIL_FROM=Telebot <noreply@telebot.my>
+# Or SMTP:
 # SMTP_PASSWORD is a Google *app password* (16 chars), not the mailbox password: sign in to telebot.my@gmail.com,
 # turn on 2-step verification (https://myaccount.google.com/signinoptions/two-step-verification), then
 # https://myaccount.google.com/apppasswords -> name "Telebot" -> Create -> copy the 16 characters without spaces.
