@@ -91,6 +91,9 @@ def _to_out(account: TgAccount, chats_count: int) -> AccountOut:
             "has_own_api": account.api_id is not None and account.api_hash_enc is not None,
             "has_proxy": account.proxy_enc is not None,
             "has_backup_session": account.backup_session_enc is not None,
+            "backup_ready_at": backup_session.ready_at(account) if backup_session.needs_new_backup(account) else None,
+            "pays_via_backup": backup_session.pays_via_backup(account),
+            "payment_ready": backup_session.payment_ready(account),
             "chats_count": chats_count,
         }
     )

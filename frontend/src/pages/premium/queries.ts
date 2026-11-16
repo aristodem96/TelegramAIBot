@@ -57,11 +57,14 @@ export function useOrderAction(action: 'check' | 'cancel') {
   })
 }
 
-/** The price as the provider charges it: 18999 TRY -> "189.99 TRY" in the language's format. */
+/** The price as the provider charges it, from the smallest unit of the currency: 18999 TRY -> "189.99 TRY", but
+ * 2600 CLP -> "2,600 CLP" (the peso, like the yen, has no cents), in the language's format. */
 export function money(amount: number | null, currency: string | null, locale: string): string {
   if (amount === null || !currency) return '—'
   try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount / 100)
+    const format = new Intl.NumberFormat(locale, { style: 'currency', currency })
+    const digits = format.resolvedOptions().maximumFractionDigits ?? 2
+    return format.format(amount / 10 ** digits)
   } catch {
     return `${(amount / 100).toFixed(2)} ${currency}`
   }

@@ -576,7 +576,8 @@
         "none": "None",
         "confirmed": "Ready",
         "unconfirmed": "Ready, not confirmed",
-        "dead": "The main session is gone"
+        "dead": "The main session is gone",
+        "waiting": "Being made"
       },
       "created": "Created",
       "checked": "Last check",
@@ -614,7 +615,12 @@
       "tooYoung": "The main session is not a day old yet. Telegram lets only a main session older than 24 hours confirm a new one, and it ends an unconfirmed one, so the service makes the backup by itself as soon as the main session turns a day old.",
       "failover": "Sign in with the backup session",
       "lostHint": "There is no backup session any more (Telegram ended it too), so there is nothing to switch to.",
-      "reconnect": "Connect the account again (phone number or a .session file): its settings and history are kept."
+      "reconnect": "Connect the account again (phone number or a .session file): its settings and history are kept.",
+      "autoHint": "A second session of the account: if the main one dies, the account keeps working through it. Telegram Premium is bought through it too. The service makes and keeps it by itself.",
+      "createdIn": "The backup session will be made automatically in",
+      "replaceIn": "The backup session will be renewed automatically in",
+      "why24h": "Telegram allows it only once the account's main session is a day old.",
+      "deadAuto": "The main session does not work: the service moves the account to the backup by itself."
     },
     "privacy": {
       "title": "Photos and privacy",
@@ -3935,7 +3941,8 @@
       "NO_INVOICE": "@PremiumBot did not send an invoice. Try again later.",
       "TOKEN_EXPIRED": "The payment did not go through in time, start again. Nothing was charged.",
       "PREMIUM_NOT_VISIBLE": "The payment was sent but Premium did not appear on the account. Check the account in Telegram.",
-      "PAYMENT_UNSUPPORTED": "Telegram does not let this account buy Premium through the bot. Nothing was charged."
+      "PAYMENT_UNSUPPORTED": "Telegram does not let this account buy Premium through the bot. Nothing was charged.",
+      "PAYMENT_SESSION_NOT_READY": "The account's backup session is not made yet: you cannot pay for now."
     },
     "payTitle": "Pay by card ({{count}})",
     "safe": "The card goes from your browser straight to the payment provider. Our server does not see or store it, only a one-time token comes to us.",
@@ -3951,7 +3958,13 @@
       "NETWORK": "Could not reach the payment provider. Nothing was charged.",
       "REFUSED": "The provider did not accept the card. Check the details. Nothing was charged."
     },
-    "telegramSays": "Telegram says:"
+    "telegramSays": "Telegram says:",
+    "waitBackup": "For this account Telegram takes Premium payments only through the service's backup session (the main session is the iPhone app, where Telegram does not sell Premium by card).",
+    "waitBackupIn": "It will be made automatically in",
+    "waitBackupWhy": "The wait is because Telegram allows it only once the account's main session is a day old. Then come back here and press \"Get price\".",
+    "payOnPage": "For this country Telegram takes the payment on the payment provider's page. Press \"Pay\", enter the card on the page that opens, then come back and press \"I paid — check\".",
+    "payButton": "Pay",
+    "paidCheck": "I paid — check"
   },
   "jobs": {
     "progress": "({{done}} of {{total}})",
@@ -4010,5 +4023,10 @@
       "ai_limit": "Today's AI answers are used up. Write \"Live support\" and a person will answer.",
       "ai_error": "The AI assistant is unavailable right now. Press \"Live support\" and a person will answer."
     }
+  },
+  "countdown": {
+    "hm": "{{h}} h {{m}} min",
+    "m": "{{m}} min",
+    "soon": "a few minutes"
   }
 }

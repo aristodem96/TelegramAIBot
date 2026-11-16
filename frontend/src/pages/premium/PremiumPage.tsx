@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
+import { Countdown } from '@/components/Countdown'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,20 @@ const VARIANT: Record<OrderStatus, 'default' | 'muted' | 'success' | 'warning' |
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const EMPTY: CardData = { number: '', expiry: '', cvc: '' }
 
+/** Why an account waits before Premium can be bought, and for how long (ADR-055). The day of Telegram is mentioned
+ * only when the wait is long: an old session gets its backup within minutes. */
+function WaitBackup({ until }: { until: string | null | undefined }) {
+  const { t } = useTranslation()
+  const long = !!until && new Date(until).getTime() - Date.now() > 10 * 60_000
+  return (
+    <>
+      {t('premiumBuy.waitBackup')}{' '}
+      {t('premiumBuy.waitBackupIn')} {until ? <Countdown until={until} /> : t('countdown.soon')}.
+      {long && <> {t('premiumBuy.waitBackupWhy')}</>}
+    </>
+  )
+}
+
 function Orders({ orders }: { orders: PremiumOrder[] }) {
   const { t, i18n } = useTranslation()
   const check = useOrderAction('check')
@@ -67,24 +82,28 @@ function Orders({ orders }: { orders: PremiumOrder[] }) {
           )}
           {o.status === 'verification' && (
             <div className="flex flex-col gap-2 rounded-md border p-3">
-              <p>{t('premiumBuy.verify')}</p>
+              <p>{o.error_code === 'PAY_ON_PAGE' ? t('premiumBuy.payOnPage') : t('premiumBuy.verify')}</p>
               {o.error_code === 'NOT_CONFIRMED_YET' && <p className="text-xs text-destructive">{t('premiumBuy.error.NOT_CONFIRMED_YET')}</p>}
               <div className="flex flex-wrap gap-2">
                 {o.verification_url && (
                   <Button asChild size="sm">
                     <a href={o.verification_url} target="_blank" rel="noreferrer noopener">
                       <ExternalLink />
-                      {t('premiumBuy.openBank')}
+                      {o.error_code === 'PAY_ON_PAGE' ? t('premiumBuy.payButton') : t('premiumBuy.openBank')}
                     </a>
                   </Button>
                 )}
                 <Button type="button" size="sm" variant="outline" disabled={check.isPending} onClick={() => check.mutate(o.id)}>
-                  {t('premiumBuy.confirmed')}
+                  {o.error_code === 'PAY_ON_PAGE' ? t('premiumBuy.paidCheck') : t('premiumBuy.confirmed')}
                 </Button>
               </div>
             </div>
           )}
-          {o.status === 'failed' && (
+          {o.status === 'failed' && o.error_code === 'PAYMENT_SESSION_NOT_READY' ? (
+            <p className="text-xs text-muted-foreground">
+              <WaitBackup until={o.error_text} />
+            </p>
+          ) : o.status === 'failed' && (
             <p className="text-xs text-destructive">
               {t(`premiumBuy.error.${o.error_code}`, { defaultValue: o.error_text ?? o.error_code ?? '' })}
               {o.error_code === 'UNSUPPORTED_PROVIDER' && o.error_text ? ` (${o.error_text})` : ''}
@@ -218,9 +237,10 @@ export function PremiumPage() {
             <ul className="max-h-80 divide-y overflow-y-auto rounded-md border">
               {accounts.map((a) => {
                 const busy = list.some((o) => o.account_id === a.id && OPEN.includes(o.status))
-                const off = a.is_premium || busy
+                const waits = a.pays_via_backup && !a.payment_ready // ADR-055: its backup session is not made yet
+                const off = a.is_premium || busy || waits
                 return (
-                  <li key={a.id} className="flex items-center gap-2 p-2 text-sm">
+                  <li key={a.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
                     <Checkbox
                       aria-label={accountTitle(a)}
                       disabled={off || (!picked.has(a.id) && picked.size >= MAX_ACCOUNTS)}
@@ -234,6 +254,11 @@ export function PremiumPage() {
                       </Badge>
                     )}
                     {busy && <Badge variant="warning">{t('premiumBuy.inProgress')}</Badge>}
+                    {waits && !a.is_premium && (
+                      <p className="w-full pl-6 text-xs text-muted-foreground">
+                        <WaitBackup until={a.backup_ready_at} />
+                      </p>
+                    )}
                   </li>
                 )
               })}

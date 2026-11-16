@@ -84,6 +84,7 @@ def new_client(monkeypatch):
     """`backup_session._client` hands out this fake; tests replace its settings."""
     holder = SimpleNamespace(client=FakeNew())
     monkeypatch.setattr(bs, "_client", lambda account, session: holder.client)
+    monkeypatch.setattr(bs, "_our_client", lambda account, session: holder.client)  # ADR-055: new backups are ours
     return holder
 
 
@@ -342,3 +343,51 @@ async def test_a_dead_account_can_take_its_backup_at_once_by_the_owners_request(
     await w.db.commit()
     again = await act(w, "backup_failover", [w.backed.id])
     assert again.json()["skipped"] == [{"id": w.backed.id, "code": "ACCOUNT_NOT_DEAD"}]
+
+
+# ---- ADR-055: every account keeps a backup made with our api_id ----
+
+
+async def test_a_new_backup_is_ours_and_clears_its_due_time(db, new_client) -> None:
+    acc = await account(db, api_id=8, backup_due_at=NOW)
+    await bs.create_backup(db, FakeMain(), acc)
+    assert acc.backup_api_id == bs.get_settings().tg_default_api_id and acc.backup_due_at is None
+
+
+async def test_the_accounts_due_for_a_backup(db) -> None:
+    now = datetime.now(UTC)
+    fresh = await account(db, n=1)  # none yet: due at once
+    later = await account(db, n=2, tg_user_id=2, backup_due_at=now + timedelta(hours=3))  # the main one is young
+    iphone_old = await account(db, n=3, tg_user_id=3, api_id=8, backup_session_enc=crypto.encrypt("B"))
+    android_old = await account(db, n=4, tg_user_id=4, api_id=6, backup_session_enc=crypto.encrypt("B"))
+    ours = await account(db, n=5, tg_user_id=5, api_id=8, backup_session_enc=crypto.encrypt("B"), backup_api_id=1)
+    refused = await account(db, n=6, tg_user_id=6, backup_session_enc=crypto.encrypt("B"), pay_via_backup=True)
+    off = await account(db, n=7, tg_user_id=7, status=AccountStatus.PAUSED, last_error="ADMIN_DISABLED")
+    due = set(await bs.due_creations(db, now, limit=50))
+    assert due == {fresh.id, iphone_old.id, refused.id}  # an old copy of an iPhone app cannot pay: replaced
+    assert not {later.id, android_old.id, ours.id, off.id} & due
+    assert bs.is_ios(iphone_old) and bs.is_ios(
+        await account(db, n=8, tg_user_id=8, device={"device_model": "iPad Air"})
+    )
+
+
+async def test_after_a_failover_the_account_speaks_as_our_app_and_a_new_backup_is_planned(db, new_client) -> None:
+    iphone = {"device_model": "iPhone 13 Pro", "lang_code": "es"}
+    saved = crypto.encrypt("BACKUP")
+    acc = await account(db, status=AccountStatus.DEAD, api_id=8, device=iphone, backup_api_id=12345,
+                        backup_session_enc=saved, backup_confirmed=True, pay_via_backup=True)  # fmt: skip
+    assert await bs.failover(db, acc) is True
+    assert acc.api_id == 12345 and acc.device["device_model"] == "Telebot" and acc.device["lang_code"] == "es"
+    assert not acc.pay_via_backup and acc.backup_due_at is not None and acc.backup_api_id is None
+
+
+async def test_a_lost_backup_is_made_again_at_once_or_in_a_day(db) -> None:
+    long_ago = await account(
+        db, n=1, backup_session_enc=crypto.encrypt("B"), backup_created_at=NOW - timedelta(days=10)
+    )
+    bs.lost(db, long_ago, "AuthKeyUnregisteredError")
+    assert long_ago.backup_due_at <= datetime.now(UTC)
+    just_now = await account(db, n=2, tg_user_id=2, backup_session_enc=crypto.encrypt("B"),
+                             backup_created_at=datetime.now(UTC))  # fmt: skip
+    bs.lost(db, just_now, "AuthKeyUnregisteredError")  # Telegram keeps ending it: no daily "new login" spam
+    assert just_now.backup_due_at > datetime.now(UTC) + timedelta(hours=23)

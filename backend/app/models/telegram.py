@@ -58,6 +58,12 @@ class TgAccount(TimestampMixin, Base):
     backup_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     backup_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     backup_error: Mapped[str | None] = mapped_column(String(64))  # why the last attempt failed / the backup was lost
+    # ADR-055: the api_id the backup was made with (ours; None = an older backup that copies the main session's app),
+    # when the service makes the next attempt (the main session turns a day old / after a failure), and whether this
+    # account pays for Premium through the backup (Telegram refused payments to its main session).
+    backup_api_id: Mapped[int | None] = mapped_column(Integer)
+    backup_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pay_via_backup: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Privacy as last read from Telegram (None = not read yet): who may see the phone number, who may call.
     phone_hidden: Mapped[bool | None] = mapped_column(Boolean)
     calls_blocked: Mapped[bool | None] = mapped_column(Boolean)

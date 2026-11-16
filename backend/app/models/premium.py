@@ -3,7 +3,7 @@ gives it to the payment provider and the service only holds the one-time token f
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -29,5 +29,7 @@ class PremiumOrder(TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # looks for Premium after the payment
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_text: Mapped[str | None] = mapped_column(Text)
+    # Talked to Telegram through the account's backup session (ADR-055: Telegram refuses payments to an iPhone app).
+    via_backup: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

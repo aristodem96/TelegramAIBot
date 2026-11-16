@@ -468,3 +468,47 @@ async def test_telegram_refusing_payments_comes_with_its_own_explanation(monkeyp
     with pytest.raises(premium_buy.PremiumBuyError) as error:
         await premium_buy.fetch_offer(RefusedQuietly([]))  # type: ignore[arg-type]
     assert error.value.code == "PAYMENT_UNSUPPORTED" and str(error.value) == "Payments are unavailable."
+
+
+async def test_an_iphone_account_buys_through_its_backup_or_waits_for_it(worker, monkeypatch):
+    """ADR-055: Telegram refuses payments to an iPhone app; the backup (our api_id) gets the invoice."""
+    w = worker
+    w.a1.api_id = 8  # the main session is Telegram iOS
+    await w.db.commit()
+    waiting = await order(w, w.a1, Status.QUOTING)
+    assert await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, waiting.id) == "waiting for the backup"
+    await w.db.refresh(waiting)
+    assert waiting.error_code == "PAYMENT_SESSION_NOT_READY" and datetime.fromisoformat(waiting.error_text)
+
+    w.a1.backup_session_enc, w.a1.backup_confirmed, w.a1.backup_api_id = crypto.encrypt("B"), True, 1
+    await w.db.commit()
+    used = []
+
+    @contextlib.asynccontextmanager
+    async def backup_client(account):
+        used.append(account.id)
+        yield object()
+
+    async def page_only(client):  # no card form of ours: the provider's page
+        return Offer(700, 2600, "CLP", None, None, None, web_url="https://payment.example/apm/tokenize/x")
+
+    monkeypatch.setattr(tg_worker.backup, "payment_client", backup_client)
+    monkeypatch.setattr(tg_worker.premium_buy, "fetch_offer", page_only)
+    via = await order(w, w.a1, Status.QUOTING)
+    assert await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, via.id) == "verification"
+    await w.db.refresh(via)
+    assert used == [w.a1.id] and via.via_backup and via.error_code == "PAY_ON_PAGE"
+    assert via.verification_url == "https://payment.example/apm/tokenize/x"
+
+
+async def test_a_refused_main_session_switches_the_account_to_its_backup(worker, monkeypatch):
+    w = worker
+
+    async def refused(client):
+        raise premium_buy.PremiumBuyError("PAYMENT_UNSUPPORTED", "not in your app version")
+
+    monkeypatch.setattr(tg_worker.premium_buy, "fetch_offer", refused)
+    first = await order(w, w.a2, Status.QUOTING)
+    assert await tg_worker.premium_quote({"pool": FakePool(), "redis": w.redis}, first.id) == "waiting for the backup"
+    await w.db.refresh(w.a2)
+    assert w.a2.pay_via_backup  # from now on it pays through the backup, which the service makes

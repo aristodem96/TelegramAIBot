@@ -4568,6 +4568,18 @@ export interface components {
             backup_checked_at?: string | null;
             /** Backup Error */
             backup_error?: string | null;
+            /** Backup Ready At */
+            backup_ready_at?: string | null;
+            /**
+             * Pays Via Backup
+             * @default false
+             */
+            pays_via_backup: boolean;
+            /**
+             * Payment Ready
+             * @default false
+             */
+            payment_ready: boolean;
             /** Phone Hidden */
             phone_hidden?: boolean | null;
             /** Calls Blocked */
@@ -4728,6 +4740,18 @@ export interface components {
             backup_checked_at?: string | null;
             /** Backup Error */
             backup_error?: string | null;
+            /** Backup Ready At */
+            backup_ready_at?: string | null;
+            /**
+             * Pays Via Backup
+             * @default false
+             */
+            pays_via_backup: boolean;
+            /**
+             * Payment Ready
+             * @default false
+             */
+            payment_ready: boolean;
             /** Phone Hidden */
             phone_hidden?: boolean | null;
             /** Calls Blocked */

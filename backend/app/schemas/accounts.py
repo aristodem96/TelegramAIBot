@@ -45,6 +45,11 @@ class AccountOut(ApiModel):
     backup_confirmed: bool = False  # Telegram's confirmation of the new session (needs a main session older than 24 h)
     backup_checked_at: datetime | None = None
     backup_error: str | None = None  # why the last attempt failed, or why the backup was lost
+    # ADR-055: the service keeps a backup for every account. When it should be there (null = it is), and whether
+    # Premium for this account is paid through it (an iPhone app, or Telegram refused the main session).
+    backup_ready_at: datetime | None = None
+    pays_via_backup: bool = False
+    payment_ready: bool = False
 
     # Privacy as last read from Telegram; null = not read yet.
     phone_hidden: bool | None = None  # nobody sees the phone number

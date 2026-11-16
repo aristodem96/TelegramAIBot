@@ -34,6 +34,7 @@ import os
 import random
 import socket
 import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -265,6 +266,8 @@ async def _premium_error(ctx: dict[str, Any], db: Any, order: PremiumOrder, acco
     order = await db.get(PremiumOrder, order.id)  # type: ignore[assignment]
     if isinstance(exc, premium_buy.PremiumBuyError):
         code, text = exc.code, str(exc)
+    elif isinstance(exc, backup.BackupError):  # the backup a purchase needs is not there (ADR-055)
+        code, text = exc.code, backup.ready_at(account).isoformat()
     elif isinstance(exc, DEAD_SESSION_ERRORS):
         code, text = "ACCOUNT_DEAD", type(exc).__name__
         await ctx["pool"].forget(account.id)
@@ -276,18 +279,55 @@ async def _premium_error(ctx: dict[str, Any], db: Any, order: PremiumOrder, acco
     return f"failed {code}"
 
 
+@contextlib.asynccontextmanager
+async def _premium_client(pool: ClientPool, account: TgAccount, via_backup: bool) -> AsyncIterator[Any]:
+    """The session a purchase talks through: the backup for an account Telegram refuses payments to (ADR-055)."""
+    if via_backup:
+        async with backup.payment_client(account) as client:
+            yield client
+    else:
+        async with pool.client(account, urgent=True) as client:
+            yield client
+
+
+def _not_ready(order: PremiumOrder, account: TgAccount) -> None:
+    """The backup this purchase needs is not made yet: the order says when it will be (an ISO time for the panel)."""
+    premium_service.fail(order, "PAYMENT_SESSION_NOT_READY", backup.ready_at(account).isoformat())
+
+
 async def premium_quote(ctx: dict[str, Any], order_id: int) -> str:
-    """Ask @PremiumBot for the monthly invoice and read its payment form: the price and who takes the card."""
+    """Ask @PremiumBot for the monthly invoice and read its payment form: the price and who takes the card. An iPhone
+    account asks through its backup session; another one switches to it when Telegram refuses (ADR-055)."""
     pool: ClientPool = ctx["pool"]
     async with SessionFactory() as db:
         found = await _premium_order(db, order_id, PremiumOrderStatus.QUOTING)
         if found is None:
             return "noop"
         order, account = found
+        via_backup = backup.pays_via_backup(account)
+        if via_backup and not backup.payment_ready(account):
+            _not_ready(order, account)
+            await db.commit()
+            return "waiting for the backup"
         await db.commit()
         try:
-            async with pool.client(account, urgent=True) as client:
-                offer = await premium_buy.fetch_offer(client)
+            try:
+                async with _premium_client(pool, account, via_backup) as client:
+                    offer = await premium_buy.fetch_offer(client)
+            except premium_buy.PremiumBuyError as exc:
+                if via_backup or exc.code != "PAYMENT_UNSUPPORTED":
+                    raise
+                account = await db.get(TgAccount, account.id)  # type: ignore[assignment]
+                account.pay_via_backup = True  # Telegram refuses payments to the main session: from now on, the backup
+                if not backup.payment_ready(account):
+                    order = await db.get(PremiumOrder, order_id)  # type: ignore[assignment]
+                    _not_ready(order, account)
+                    await db.commit()
+                    return "waiting for the backup"
+                await db.commit()
+                via_backup = True
+                async with _premium_client(pool, account, via_backup) as client:
+                    offer = await premium_buy.fetch_offer(client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         except Exception as exc:  # noqa: BLE001 - recorded for the panel
@@ -299,8 +339,15 @@ async def premium_quote(ctx: dict[str, Any], order_id: int) -> str:
             offer.public_token,
             offer.msg_id,
         )
+        order.via_backup = via_backup
         if offer.supported:
             order.status = PremiumOrderStatus.READY
+        elif offer.web_url:  # no card form of ours: the provider's own page, then "I paid - check" (ADR-055)
+            order.status, order.verification_url, order.error_code = (
+                PremiumOrderStatus.VERIFICATION,
+                offer.web_url,
+                "PAY_ON_PAGE",
+            )
         else:  # a provider the card form is not built for: say so instead of failing at the payment
             premium_service.fail(order, "UNSUPPORTED_PROVIDER", offer.provider)
         await db.commit()
@@ -318,7 +365,7 @@ async def premium_pay(ctx: dict[str, Any], order_id: int) -> str:
         invoice_msg_id = order.invoice_msg_id
         await db.commit()
         try:
-            async with pool.client(account, urgent=True) as client:
+            async with _premium_client(pool, account, order.via_backup) as client:
                 token = await ctx["redis"].getdel(premium_service.token_key(order_id))
                 if token is None or invoice_msg_id is None:
                     raise premium_buy.PremiumBuyError("TOKEN_EXPIRED", "The card token expired, start again")
@@ -352,7 +399,7 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
         order, account = found
         await db.commit()
         try:
-            async with pool.client(account, urgent=True) as client:
+            async with _premium_client(pool, account, order.via_backup) as client:
                 has, until = await premium_buy.premium_until(client)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
@@ -957,7 +1004,7 @@ async def backup_session_create(ctx: dict[str, Any], account_id: int, replace: b
         account = await db.get(TgAccount, account_id)
         if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
             return "noop"
-        if backup.has_backup(account) and not replace:
+        if not replace and not backup.needs_new_backup(account):
             return "exists"
         try:
             async with pool.client(account) as client:
@@ -966,16 +1013,15 @@ async def backup_session_create(ctx: dict[str, Any], account_id: int, replace: b
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         except tg_errors.FloodWaitError as exc:
             account.backup_error = "FLOOD_WAIT"
+            account.backup_due_at = _now() + timedelta(seconds=(wait_seconds(exc) or 60) + 60)
             await db.commit()
-            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+            return "flood wait"
         except backup.BackupError as exc:
             account.backup_error = exc.code
+            # MAIN_TOO_YOUNG: Telegram lets only a day-old session confirm the new one - `tick` comes back then.
+            wait = timedelta(seconds=exc.retry_after) if exc.retry_after else backup.RETRY_AFTER_FAILURE
+            account.backup_due_at = _now() + wait
             await db.commit()
-            if exc.retry_after:  # MAIN_TOO_YOUNG: Telegram lets only a day-old session confirm the new one
-                job_id = f"backup_create:{account_id}:young"
-                await ctx["redis"].enqueue_job(
-                    "backup_session_create", account_id, replace, _defer_by=exc.retry_after, _job_id=job_id
-                )
             return f"failed {exc.code}"
         except DEAD_SESSION_ERRORS as exc:  # the main session is gone: the failover step takes it from here
             account.backup_error = "ACCOUNT_DEAD"
@@ -987,6 +1033,7 @@ async def backup_session_create(ctx: dict[str, Any], account_id: int, replace: b
             account = await db.get(TgAccount, account_id)
             if account is not None:
                 account.backup_error = "UNEXPECTED"
+                account.backup_due_at = _now() + backup.RETRY_AFTER_FAILURE
                 await db.commit()
             return f"failed {type(exc).__name__}"
         return f"created confirmed={confirmed}"
@@ -1008,14 +1055,7 @@ async def backup_session_check(ctx: dict[str, Any], account_id: int) -> str:
             return "flood"
         except DEAD_SESSION_ERRORS:  # the main one is gone: the failover step decides
             return "main dead"
-        if alive:
-            return "alive"
-        if backup.may_recreate(account):
-            await ctx["redis"].enqueue_job(
-                "backup_session_create", account_id, _job_id=f"backup_create:{account_id}:auto"
-            )
-            return "lost, making a new one"
-        return "lost"
+        return "alive" if alive else "lost, a new one is planned"  # `lost` set when; `tick` makes it (ADR-055)
 
 
 async def session_failover(ctx: dict[str, Any], account_id: int) -> str:
@@ -1032,8 +1072,6 @@ async def session_failover(ctx: dict[str, Any], account_id: int) -> str:
         await pool.forget(account_id)  # the pool may still hold the dead connection
         if not ok:
             return "backup lost"
-        job_id = f"backup_create:{account_id}:after"
-        await ctx["redis"].enqueue_job("backup_session_create", account_id, _defer_by=180, _job_id=job_id)
         log.warning("Account %s: the backup session took over", account_id)
         return "failed over"
 
@@ -1312,6 +1350,9 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
         for account_id in await backup.due_checks(db, now):  # a backup nobody looked at for a day
             job_id = f"backup_check:{account_id}:{now:%Y%m%d}"
             await ctx["redis"].enqueue_job("backup_session_check", account_id, _job_id=job_id)
+        for account_id in await backup.due_creations(db, now):  # every account keeps a backup (ADR-055)
+            job_id = f"backup_create:{account_id}:{now:%Y%m%d%H}"
+            await ctx["redis"].enqueue_job("backup_session_create", account_id, _job_id=job_id)
 
         await _owner_tasks_tick(ctx, db, now)
 

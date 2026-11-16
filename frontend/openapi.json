@@ -24401,6 +24401,28 @@
             ],
             "title": "Backup Error"
           },
+          "backup_ready_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Ready At"
+          },
+          "pays_via_backup": {
+            "type": "boolean",
+            "title": "Pays Via Backup",
+            "default": false
+          },
+          "payment_ready": {
+            "type": "boolean",
+            "title": "Payment Ready",
+            "default": false
+          },
           "phone_hidden": {
             "anyOf": [
               {
@@ -25136,6 +25158,28 @@
               }
             ],
             "title": "Backup Error"
+          },
+          "backup_ready_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Ready At"
+          },
+          "pays_via_backup": {
+            "type": "boolean",
+            "title": "Pays Via Backup",
+            "default": false
+          },
+          "payment_ready": {
+            "type": "boolean",
+            "title": "Payment Ready",
+            "default": false
           },
           "phone_hidden": {
             "anyOf": [

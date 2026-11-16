@@ -1,4 +1,4 @@
-import { Ban, CirclePlay, FileUp, Gauge, LifeBuoy, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Ban, CirclePlay, FileUp, Gauge, Loader2, Phone, PlayCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -132,8 +132,6 @@ export function AccountsPage() {
     { kind: 'sync', icon: RefreshCw },
     { kind: 'spamcheck', icon: ShieldCheck },
     { kind: 'refresh', icon: Users },
-    { kind: 'backup_create', icon: LifeBuoy },
-    { kind: 'backup_check', icon: LifeBuoy },
     { kind: 'deactivate', icon: Ban },
     { kind: 'reactivate', icon: CirclePlay },
     { kind: 'resume', icon: PlayCircle },

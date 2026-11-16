@@ -52,6 +52,7 @@ class Offer:
     provider: str | None
     tokenize_url: str | None
     public_token: str | None
+    web_url: str | None = None  # the provider's own payment page, when there is no card form of ours (ADR-055)
 
     @property
     def supported(self) -> bool:
@@ -130,6 +131,7 @@ def _offer(form, invoice_msg: int, media: MessageMediaInvoice) -> Offer:
         provider=getattr(form, "native_provider", None),
         tokenize_url=params.get("tokenize_url"),
         public_token=params.get("public_token"),
+        web_url=getattr(form, "url", None) or None,
     )
 
 
