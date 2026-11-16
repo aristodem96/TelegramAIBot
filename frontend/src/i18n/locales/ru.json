@@ -471,7 +471,7 @@
     "username": "Логин",
     "password": "Пароль",
     "paste": "Вставьте ссылку или строку прокси",
-    "pasteHint": "Подойдёт ссылка tg://proxy…, t.me/proxy…, tg://socks… или строка host:port:логин:пароль: поля заполнятся сами.",
+    "pasteHint": "Подойдёт ссылка tg://proxy…, t.me/proxy…, tg://socks…, socks5://логин:пароль@host:port, строка логин:пароль@host:port или host:port:логин:пароль: поля заполнятся сами.",
     "mtprotoHint": "MTProto: поддерживаются secret в hex (16 байт), с префиксом dd или ee (fake-TLS, с доменом) и base64. Проверьте прокси кнопкой ниже, прежде чем подключать аккаунты.",
     "check": {
       "button": "Проверить прокси",

@@ -471,7 +471,7 @@
     "username": "Username",
     "password": "Password",
     "paste": "Paste a proxy link or line",
-    "pasteHint": "A tg://proxy…, t.me/proxy…, tg://socks… link or a host:port:login:password line fills the fields for you.",
+    "pasteHint": "A tg://proxy…, t.me/proxy…, tg://socks… link, socks5://login:password@host:port, a login:password@host:port or host:port:login:password line fills the fields for you.",
     "mtprotoHint": "MTProto: secrets in hex (16 bytes), with a dd or ee (fake TLS, with a domain) prefix and base64 are supported. Try the proxy with the button below before connecting accounts.",
     "check": {
       "button": "Check the proxy",

@@ -33,6 +33,18 @@ describe('reading what a proxy seller gives', () => {
     expect(parseProxy('203.0.113.9:1080')).toMatchObject({ host: '203.0.113.9', port: '1080', username: '' })
     for (const not of ['', 'hello', 'tg://proxy?server=203.0.113.4&port=443', 'https://example.com/a:b', '203.0.113.9:abc']) expect(parseProxy(not)).toBeNull()
   })
+
+  it('reads proxy URLs and the login:password@host:port forms sellers give', () => {
+    const india = { proxyOn: true, proxyType: 'socks5', host: '103.171.76.219', port: '50101', username: 'buyer1', password: 'Pa55word', secret: '' }
+    expect(parseProxy('socks5://buyer1:Pa55word@103.171.76.219:50101')).toEqual(india)
+    expect(parseProxy('socks5h://buyer1:Pa55word@103.171.76.219:50101/')).toEqual(india)
+    expect(parseProxy('buyer1:Pa55word@103.171.76.219:50101')).toEqual(india)
+    expect(parseProxy('103.171.76.219:50101@buyer1:Pa55word')).toEqual(india)
+    expect(parseProxy('103.171.76.219:50101@buyer1:12345')).toMatchObject({ host: '103.171.76.219', port: '50101', password: '12345' })
+    expect(parseProxy('http://u%40x:p%3Aw@proxy.example.com:8080')).toMatchObject({ proxyType: 'http', username: 'u@x', password: 'p:w', host: 'proxy.example.com' })
+    expect(parseProxy('socks5://203.0.113.9:1080')).toMatchObject({ host: '203.0.113.9', port: '1080', username: '' })
+    for (const not of ['socks5://host', 'ftp://u:p@203.0.113.9:21', 'user@host']) expect(parseProxy(not)).toBeNull()
+  })
 })
 
 function Harness({ accountId }: { accountId?: number }) {
