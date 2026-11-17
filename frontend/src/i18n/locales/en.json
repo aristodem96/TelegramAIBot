@@ -357,7 +357,9 @@
     "CODE_EXPIRED": "The code is invalid or expired. Send a new letter.",
     "EMAIL_ALREADY_VERIFIED": "The e-mail is already confirmed. Log in with your password.",
     "EMAIL_TOO_SOON": "You can send a new letter in {{seconds}} s.",
-    "EMAIL_SEND_FAILED": "The letter could not be sent. Try again in a few minutes."
+    "EMAIL_SEND_FAILED": "The letter could not be sent. Try again in a few minutes.",
+    "PAYMENT_METHOD_NOT_AVAILABLE": "This plan cannot be paid this way. Choose another one.",
+    "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2259,11 +2261,13 @@
     },
     "paying": {
       "title": "Payment",
-      "for": "{{plan}} plan, {{amount}} {{currency}}",
+      "for": "Plan {{plan}}, {{amount}}",
       "waiting": "Waiting for the payment in @CryptoBot. You can keep this page open — the plan turns on by itself.",
       "open": "Open @CryptoBot",
       "paid": "Paid. The subscription is valid until {{date}}.",
-      "expired": "The invoice expired. Press “Pay” to create a new one."
+      "expired": "The invoice expired. Press “Pay” to create a new one.",
+      "waitingCard": "Waiting for the transfer to be confirmed. The check can take a few minutes — you can keep this page open, the plan switches on by itself.",
+      "openCard": "Open the payment page"
     },
     "history": {
       "title": "Payment history",
@@ -2287,7 +2291,30 @@
       "action": "Choose a plan"
     },
     "catalog": "Catalog of groups and folders",
-    "catalogNo": "No"
+    "catalogNo": "No",
+    "orCard": "or by card: {{prices}}",
+    "methodTitle": "How to pay for {{plan}}?",
+    "methodHint": "The payment page opens in a new tab; the plan switches on by itself once the payment is confirmed.",
+    "method": {
+      "cryptobot": "Crypto (USDT) via @CryptoBot",
+      "Insi_MoneyUAH": "Ukrainian bank card",
+      "MoneyUAH_PAd": "Ukrainian bank card (P2P)",
+      "card_ru_rand_card": "Russian bank card",
+      "card_ru_rand_tg": "Russian card via a CIS bank transfer",
+      "card_ru_rand_sbp": "SBP",
+      "MoneyRUB_prm_qr": "NSPK QR code"
+    },
+    "cardRules": {
+      "exact": "Transfer the exact amount in one payment, otherwise crediting is not guaranteed.",
+      "timer": "Pay before the timer on the payment page runs out.",
+      "fresh": "The details are new every time — do not reuse old ones.",
+      "receipt": "If the page asks for a receipt: date and time, amount, sender and recipient bank, status “Successful”, not blurred.",
+      "refund": "Payments are not refunded once the subscription is activated."
+    },
+    "returned": {
+      "success": "Thank you! The plan switches on as soon as the payment is confirmed — usually within a few minutes.",
+      "failed": "The payment did not go through. Try again or choose another way."
+    }
   },
   "admin": {
     "title": "Admin",
@@ -2458,7 +2485,11 @@
         "auto_reply_max_per_day": "Replies per account per day"
       },
       "limitDefault": "default: {{value}}",
-      "limitsNote": "An account’s limits count all its groups together. Raise them carefully: frequent private messages make Telegram give PeerFlood sooner, especially to new accounts without Premium. 0 — off (except “Dialogs at once”)."
+      "limitsNote": "An account’s limits count all its groups together. Raise them carefully: frequent private messages make Telegram give PeerFlood sooner, especially to new accounts without Premium. 0 — off (except “Dialogs at once”).",
+      "priceUah": "Card price, UAH (fee included)",
+      "priceRub": "Card price, RUB (fee included)",
+      "cardOff": "not sold",
+      "cardHint": "Card payments through Payou. Include Payou’s fee (15–19%) in the price. Empty — the plan is not sold in that currency; a way is shown only when the price is within Payou’s limits (UAH 500–29,999, RUB from 1,000, SBP from 5,000, NSPK from 4,000)."
     },
     "moderation": {
       "stop-words": "Stop words",

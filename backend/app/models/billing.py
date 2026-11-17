@@ -18,6 +18,9 @@ class Plan(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(32), unique=True)  # start / pro / business
     name: Mapped[str] = mapped_column(String(64))
     price_usdt: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Card prices through Payou (ADR-057), Payou's fee included; empty = not sold in that currency.
+    price_uah: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    price_rub: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     period_days: Mapped[int] = mapped_column(Integer, default=30)
     max_accounts: Mapped[int | None] = mapped_column(Integer)
     max_chats_per_account: Mapped[int | None] = mapped_column(Integer)
@@ -48,16 +51,26 @@ class Subscription(TimestampMixin, Base):
 
 
 class Payment(TimestampMixin, Base):
-    """One CryptoBot invoice for a plan. Paid exactly once: the row is locked while the subscription is extended."""
+    """One invoice for a plan: a CryptoBot invoice (USDT) or a Payou order (UAH / RUB by card, ADR-057). Paid exactly
+    once: the row is locked while the subscription is extended."""
 
     __tablename__ = "payments"
-    __table_args__ = (Index("ix_payments_user_created", "user_id", "created_at"), Index("ix_payments_status", "status"))
+    __table_args__ = (
+        Index("ix_payments_user_created", "user_id", "created_at"),
+        Index("ix_payments_status", "status"),
+        Index("ix_payments_provider_status", "provider", "status"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # the plan price at the moment of the invoice
     currency: Mapped[str] = mapped_column(String(8), default="USDT")
+    # The plan's USDT price at the moment of the invoice: revenue in the admin area is counted in it.
+    amount_usdt: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    provider: Mapped[str] = mapped_column(String(16), default="cryptobot", server_default="cryptobot")
+    method: Mapped[str | None] = mapped_column(String(32))  # Payou payment system code
+    external_id: Mapped[str | None] = mapped_column(String(64))  # Payou `intid`
     status: Mapped[PaymentStatus] = mapped_column(str_enum(PaymentStatus), default=PaymentStatus.PENDING)
     invoice_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)  # Crypto Pay invoice
     pay_url: Mapped[str | None] = mapped_column(Text)

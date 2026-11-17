@@ -4,8 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Payment, Plan
 from app.models.enums import LimitKind
-from app.schemas.billing import LimitUsageOut, PaymentOut, PlanOut, SubscriptionOut
+from app.schemas.billing import LimitUsageOut, PaymentOut, PayMethodOut, PlanOut, SubscriptionOut
 from app.services.billing.limits import enforced
+from app.services.billing.payments import payou_methods_for, plan_price
 from app.services.billing.subscription import get_entitlement
 from app.services.billing.usage import get_usage
 
@@ -30,6 +31,15 @@ async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
     )
 
 
+def plan_out(plan: Plan) -> PlanOut:
+    """A plan with the ways to pay it by card that are offered now."""
+    methods = [
+        PayMethodOut(code=m.code, currency=m.currency, amount=float(plan_price(plan, m.currency) or 0))
+        for m in payou_methods_for(plan)
+    ]
+    return PlanOut.model_validate(plan).model_copy(update={"card_methods": methods})
+
+
 async def payment_out(db: AsyncSession, payment: Payment) -> PaymentOut:
     plan = await db.get(Plan, payment.plan_id)
     assert plan is not None
@@ -39,6 +49,8 @@ async def payment_out(db: AsyncSession, payment: Payment) -> PaymentOut:
         plan_name=plan.name,
         amount=float(payment.amount),
         currency=payment.currency,
+        provider=payment.provider,
+        method=payment.method,
         status=payment.status,
         pay_url=payment.pay_url,
         expires_at=payment.expires_at,

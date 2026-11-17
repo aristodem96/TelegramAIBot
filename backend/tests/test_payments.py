@@ -334,6 +334,7 @@ async def test_checkout_needs_a_token_and_login(api, db, monkeypatch):
     await db.commit()
     assert (await api.post("/api/v1/billing/checkout", json={"plan_code": "pro"})).status_code == 401
     del api.app.dependency_overrides[get_cryptopay]
+    del api.app.dependency_overrides[get_cryptopay_optional]
     monkeypatch.setattr(get_settings(), "cryptobot_token", None)
     r = await api.post("/api/v1/billing/checkout", json={"plan_code": "pro"}, headers=auth(user))
     assert r.status_code == 409 and r.json()["code"] == "PAYMENTS_UNAVAILABLE"

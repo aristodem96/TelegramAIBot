@@ -169,7 +169,8 @@ async def funnels(
     """Registrations → confirmed e-mail → connected an account → started a campaign → paid (+ the sum of paid
     invoices, USDT) of the users matching `where`, grouped by `keys`."""
     revenue = (
-        select(Payment.user_id, func.sum(Payment.amount).label("total"))
+        # USDT: a card payment counts as the plan's USDT price (ADR-057)
+        select(Payment.user_id, func.sum(func.coalesce(Payment.amount_usdt, Payment.amount)).label("total"))
         .where(Payment.status == PaymentStatus.PAID)
         .group_by(Payment.user_id)
         .subquery()

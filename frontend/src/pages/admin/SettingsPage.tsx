@@ -237,11 +237,13 @@ const LIMIT_LABEL = {
   max_search_results: 'search_results',
 } as const
 
-type Draft = { name: string; price: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
+type Draft = { name: string; price: string; priceUah: string; priceRub: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
 
 const draftOf = (p: AdminPlan): Draft => ({
   name: p.name,
   price: String(p.price_usdt),
+  priceUah: p.price_uah == null ? '' : String(p.price_uah),
+  priceRub: p.price_rub == null ? '' : String(p.price_rub),
   period: String(p.period_days),
   analytics: p.analytics,
   catalog: p.catalog,
@@ -268,6 +270,8 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
     const body: Record<string, unknown> = {
       name: draft.name.trim(),
       price_usdt: Number(draft.price),
+      price_uah: draft.priceUah.trim() === '' ? null : Number(draft.priceUah),
+      price_rub: draft.priceRub.trim() === '' ? null : Number(draft.priceRub),
       period_days: Number(draft.period),
       analytics: draft.analytics,
       catalog: draft.catalog,
@@ -312,6 +316,24 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
               ))}
             </Select>
           </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['priceUah', 'priceRub'] as const).map((field) => (
+            <div key={field} className="flex flex-col gap-1">
+              <Label htmlFor={`${field}-${plan.code}`}>{t(`admin.settings.${field}`)}</Label>
+              <Input
+                id={`${field}-${plan.code}`}
+                type="number"
+                min={1}
+                step="1"
+                disabled={!canEdit}
+                placeholder={t('admin.settings.cardOff')}
+                value={draft[field]}
+                onChange={(e) => set({ [field]: e.target.value })}
+              />
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground sm:col-span-2">{t('admin.settings.cardHint')}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {LIMITS.map((field) => (

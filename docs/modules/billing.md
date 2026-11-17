@@ -1,5 +1,7 @@
 # Модуль: Білінг (CryptoBot)
 
+Оплата: USDT через @CryptoBot або карткою в гривнях і рублях через Payou (ADR-057, розділ «Реалізація»).
+
 ## Інтеграція — Crypto Pay API (@CryptoBot)
 - `createInvoice` (сума, валюта/фіат, `payload` = id нашого платежу, `expires_in`) → посилання на оплату.
 - Webhook `invoice_paid` → перевірка підпису: HMAC-SHA256 тіла запиту, ключ = SHA256(api token),
@@ -73,6 +75,18 @@
   інакше тариф не активується (лог помилки). Платіж у статусі `pending` старший за час життя інвойсу стає `expired`.
   Без `CRYPTOBOT_TOKEN` оплата недоступна (409 `PAYMENTS_UNAVAILABLE`). Вебхук треба вказати в @CryptoBot → Crypto Pay → My Apps → Webhooks
   (потрібен публічний HTTPS-URL; на проді — Фаза 8). Тестова мережа — `CRYPTOBOT_TESTNET=true`.
+- **Оплата карткою через Payou** (ADR-057, `services/billing/payou.py`): гривні й рублі, сторінка Payou (SCI `https://payou.pro/sci/v1/`).
+  Ціна карткою — поля тарифу `price_uah` / `price_rub` (з комісією Payou; порожнє — не продається), задає власник в адмінці. `GET /billing/plans`
+  віддає `card_methods` — способи, увімкнені в `PAYOU_METHODS`, для яких ціна тарифу в межах Payou. `POST /billing/checkout {plan_code, method}`
+  (`method` — код Payou; без нього / `cryptobot` — USDT) створює платіж (`provider = payou`, `amount` у валюті, `amount_usdt` — USDT-ціна тарифу),
+  `order_id = TB{id}` і підписане посилання (`md5(id:summ:password:sistems:order_id)`); у Payou — наш id користувача й `u{id}@домен` замість пошти.
+  Відкрита заявка того ж тарифу й способу повертається знову, інша закриває попередню (`expired`); нових заявок — не більше 3 на годину
+  (422 `TOO_MANY_PAYMENT_ORDERS`; Payou блокує IP після 3 неоплачених поспіль). Підтвердження: вебхук `POST /api/v1/billing/webhook/payou`
+  (форма `AMOUNT, status, intid, SIGN, MERCHANT_ORDER_ID`, підпис `md5(merchant_id:AMOUNT:secret:status:intid:order)`, відповідь
+  `{order}|success` / `{order}|error`) і опитування `api/status2` (cron `billing_sync`, `GET /billing/payments/{id}`). Зараховується лише
+  `success` з точною сумою; також заявка, що в нас уже `expired` (гроші переказано). Скасована в Payou — `expired`; на перевірці чека
+  (`processing`) — чекає до 2 діб. Виручка в адмінці й ROI джерел рахуються в `amount_usdt`.
+  Повернення з Payou — `/billing?payment=success|failed`: панель показує повідомлення й стежить за відкритою заявкою.
 - **Активація** (`apply_payment`): той самий платний тариф — +30 днів до кінця; інший платний, що ще діє, — стартує одразу, залишок старого
   переводиться за ціною в дні нового (`credited_days` у платежі); тріал, закінчена чи відсутня підписка — 30 днів від моменту оплати.
 - **Проблеми й сповіщення** (6.4): `services/billing/alerts.py` разом зі звіркою (кожні 5 хв) відкриває `subscription_expiring` / `subscription_expired`

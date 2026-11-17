@@ -190,6 +190,8 @@ class AdminPlanOut(ApiModel):
     code: str
     name: str
     price_usdt: float
+    price_uah: float | None = None  # card price through Payou, fee included (ADR-057); None = not sold in UAH
+    price_rub: float | None = None
     period_days: int
     max_accounts: int | None
     max_chats_per_account: int | None
@@ -211,6 +213,8 @@ class PlanUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=64)
     price_usdt: float | None = Field(default=None, gt=0, le=100_000)
+    price_uah: float | None = Field(default=None, gt=0, le=10_000_000)  # null = not sold by card in UAH
+    price_rub: float | None = Field(default=None, gt=0, le=10_000_000)
     period_days: int | None = Field(default=None, ge=1, le=3650)
     max_accounts: int | None = Field(default=None, ge=0, le=1_000_000)
     max_chats_per_account: int | None = Field(default=None, ge=0, le=1_000_000)

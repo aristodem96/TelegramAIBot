@@ -1,12 +1,14 @@
-import { CheckCircle2, ExternalLink, Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { Bitcoin, CheckCircle2, CreditCard, ExternalLink, Loader2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '@/api/errors'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatDateTime, formatNumber } from '@/lib/format'
 
 import {
@@ -17,9 +19,18 @@ import {
   usePlans,
   useSubscription,
   type LimitKind,
+  type PayMethod,
   type Plan,
   type Subscription,
 } from './queries'
+
+const CURRENCY_SIGN: Record<string, string> = { UAH: '₴', RUB: '₽' }
+
+/** «1 899 ₴» for card prices, «39 USDT» for the rest. */
+export function money(amount: number, currency: string) {
+  const sign = CURRENCY_SIGN[currency]
+  return sign ? `${formatNumber(amount)} ${sign}` : `${amount} ${currency}`
+}
 
 const STATE_BADGE = { trial: 'default', active: 'success', grace: 'warning', expired: 'danger' } as const
 const PLAN_LIMITS: [keyof Plan, LimitKind | 'search_results'][] = [
@@ -116,7 +127,7 @@ function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
       <CardHeader>
         <CardTitle>{t('billing.paying.title')}</CardTitle>
         <CardDescription>
-          {p ? t('billing.paying.for', { plan: p.plan_name, amount: p.amount, currency: p.currency }) : t('common.loading')}
+          {p ? t('billing.paying.for', { plan: p.plan_name, amount: money(p.amount, p.currency) }) : t('common.loading')}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -124,15 +135,16 @@ function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
         {p?.status === 'pending' && (
           <>
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" aria-hidden /> {t('billing.paying.waiting')}
+              <Loader2 className="size-4 animate-spin" aria-hidden /> {t(p.provider === 'payou' ? 'billing.paying.waitingCard' : 'billing.paying.waiting')}
             </p>
             {p.pay_url && (
               <Button asChild className="w-fit">
                 <a href={p.pay_url} target="_blank" rel="noreferrer">
-                  <ExternalLink /> {t('billing.paying.open')}
+                  <ExternalLink /> {t(p.provider === 'payou' ? 'billing.paying.openCard' : 'billing.paying.open')}
                 </a>
               </Button>
             )}
+            {p.provider === 'payou' && <CardRules />}
           </>
         )}
         {p?.status === 'paid' && (
@@ -151,6 +163,57 @@ function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
   )
 }
 
+/** The rules Payou asks payers to follow, and the no-refund term (ADR-057). */
+function CardRules() {
+  const { t } = useTranslation()
+  return (
+    <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+      {(['exact', 'timer', 'fresh', 'receipt', 'refund'] as const).map((k) => (
+        <li key={k}>{t(`billing.cardRules.${k}`)}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** «1 899 ₴ · 3 890 ₽»: one price per currency the plan is sold in by card. */
+function cardPrices(plan: Plan) {
+  const seen = new Map<string, number>()
+  for (const m of plan.card_methods ?? []) if (!seen.has(m.currency)) seen.set(m.currency, m.amount)
+  return [...seen].map(([currency, amount]) => money(amount, currency)).join(' · ')
+}
+
+/** How to pay a plan: USDT in @CryptoBot or a card through Payou. */
+function MethodDialog({ plan, busy, error, onPay, onClose }: { plan: Plan; busy: boolean; error: unknown; onPay: (method: string) => void; onClose: () => void }) {
+  const { t } = useTranslation()
+  const option = (key: string, method: string, label: string, amount: string, icon: ReactNode) => (
+    <Button key={key} variant="outline" className="h-auto justify-between gap-3 py-3 text-left" disabled={busy} onClick={() => onPay(method)}>
+      <span className="flex items-center gap-2">
+        {icon}
+        <span className="whitespace-normal">{label}</span>
+      </span>
+      <span className="tabular-nums whitespace-nowrap">{amount}</span>
+    </Button>
+  )
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('billing.methodTitle', { plan: plan.name })}</DialogTitle>
+          <DialogDescription>{t('billing.methodHint')}</DialogDescription>
+        </DialogHeader>
+        {error != null && <Alert>{errorMessage(t, error)}</Alert>}
+        <div className="flex flex-col gap-2">
+          {option('cryptobot', 'cryptobot', t('billing.method.cryptobot'), `${plan.price_usdt} USDT`, <Bitcoin className="size-4" aria-hidden />)}
+          {(plan.card_methods ?? []).map((m: PayMethod) =>
+            option(m.code, m.code, t(`billing.method.${m.code}`, { defaultValue: m.code }), money(m.amount, m.currency), <CreditCard className="size-4" aria-hidden />),
+          )}
+        </div>
+        <CardRules />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; busy: boolean; onPay: () => void }) {
   const { t } = useTranslation()
   const value = useLimitValue()
@@ -164,7 +227,10 @@ function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; b
           <CardTitle>{plan.name}</CardTitle>
           {current && <Badge>{t('billing.yourPlan')}</Badge>}
         </div>
-        <CardDescription>{t('billing.price', { price: plan.price_usdt, days: plan.period_days })}</CardDescription>
+        <CardDescription>
+          {t('billing.price', { price: plan.price_usdt, days: plan.period_days })}
+          {cardPrices(plan) && <span className="block">{t('billing.orCard', { prices: cardPrices(plan) })}</span>}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ul className="flex flex-col gap-1 text-sm">
@@ -224,7 +290,7 @@ function HistoryCard() {
                     <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(p.created_at)}</td>
                     <td className="py-2 pr-3">{p.plan_name}</td>
                     <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
-                      {p.amount} {p.currency}
+                      {money(p.amount, p.currency)}
                     </td>
                     <td className="py-2 pr-3">
                       <Badge variant={p.status === 'paid' ? 'success' : p.status === 'expired' ? 'muted' : 'warning'}>
@@ -248,23 +314,48 @@ export function BillingPage() {
   const subscription = useSubscription()
   const plans = usePlans()
   const checkout = useCheckout()
+  const payments = usePayments()
   const [paying, setPaying] = useState<number | null>(null)
+  const [choosing, setChoosing] = useState<Plan | null>(null)
+  const [params] = useSearchParams()
+  const returned = params.get('payment') // back from the Payou page: success / failed
   const sub = subscription.data
 
-  function pay(code: string) {
-    checkout.mutate(code, {
-      onSuccess: (payment) => {
-        setPaying(payment.id)
-        if (payment.pay_url) window.open(payment.pay_url, '_blank', 'noopener')
+  // Back from the Payou page: follow the newest unpaid card payment until it is confirmed.
+  const waitingCard = payments.data?.find((p) => p.provider === 'payou' && p.status === 'pending')
+  useEffect(() => {
+    if (returned && waitingCard && paying === null) setPaying(waitingCard.id)
+  }, [returned, waitingCard, paying])
+
+  function pay(code: string, method = 'cryptobot') {
+    checkout.mutate(
+      { plan_code: code, method },
+      {
+        onSuccess: (payment) => {
+          setChoosing(null)
+          setPaying(payment.id)
+          if (payment.pay_url) window.open(payment.pay_url, '_blank', 'noopener')
+        },
       },
-    })
+    )
+  }
+
+  function choose(plan: Plan) {
+    checkout.reset()
+    if ((plan.card_methods ?? []).length === 0) pay(plan.code)
+    else setChoosing(plan)
   }
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{t('billing.title')}</h1>
       {subscription.error && <Alert>{errorMessage(t, subscription.error)}</Alert>}
+      {returned === 'success' && <Alert variant="info">{t('billing.returned.success')}</Alert>}
+      {returned === 'failed' && <Alert>{t('billing.returned.failed')}</Alert>}
       {checkout.error && <Alert>{errorMessage(t, checkout.error)}</Alert>}
+      {choosing && (
+        <MethodDialog plan={choosing} busy={checkout.isPending} error={checkout.error} onPay={(method) => pay(choosing.code, method)} onClose={() => setChoosing(null)} />
+      )}
       {subscription.isPending && <Loader2 className="size-4 animate-spin" aria-label={t('common.loading')} />}
       {sub && <StatusCard sub={sub} />}
       {paying !== null && <PayingCard id={paying} onClose={() => setPaying(null)} />}
@@ -274,7 +365,7 @@ export function BillingPage() {
           {sub.state === 'active' && <p className="text-sm text-muted-foreground">{t('billing.switchHint')}</p>}
           <div className="grid gap-4 md:grid-cols-3">
             {(plans.data ?? []).map((plan) => (
-              <PlanCard key={plan.code} plan={plan} sub={sub} busy={checkout.isPending} onPay={() => pay(plan.code)} />
+              <PlanCard key={plan.code} plan={plan} sub={sub} busy={checkout.isPending} onPay={() => choose(plan)} />
             ))}
           </div>
         </section>

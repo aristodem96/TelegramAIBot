@@ -7,12 +7,23 @@ from app.models.enums import LimitKind, PaymentStatus, SubscriptionState
 from app.schemas.common import ApiModel
 
 
+class PayMethodOut(ApiModel):
+    """A way to pay for a plan by card through Payou (ADR-057): the Payou system and the price in its currency."""
+
+    code: str  # Payou system, e.g. Insi_MoneyUAH / card_ru_rand_card
+    currency: str  # UAH / RUB
+    amount: float
+
+
 class PlanOut(ApiModel):
-    """A tariff; `None` in a limit means unlimited."""
+    """A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered)."""
 
     code: str
     name: str
     price_usdt: float
+    price_uah: float | None = None
+    price_rub: float | None = None
+    card_methods: list[PayMethodOut] = []
     period_days: int
     max_accounts: int | None
     max_chats_per_account: int | None
@@ -49,16 +60,25 @@ class SubscriptionOut(ApiModel):
 
 class CheckoutIn(BaseModel):
     plan_code: str = Field(min_length=1, max_length=32, description="start / pro / business")
+    method: str = Field(
+        default="cryptobot",
+        min_length=1,
+        max_length=32,
+        description="`cryptobot` (USDT) or a Payou system from the plan's `card_methods`",
+    )
 
 
 class PaymentOut(ApiModel):
-    """An invoice. Open `pay_url` to pay in @CryptoBot; the status changes to `paid` once the payment is confirmed."""
+    """An invoice. Open `pay_url` to pay (@CryptoBot or the Payou page); the status changes to `paid` once the
+    payment is confirmed."""
 
     id: int
     plan_code: str
     plan_name: str
     amount: float
     currency: str
+    provider: str = "cryptobot"  # cryptobot / payou
+    method: str | None = None  # Payou system
     status: PaymentStatus
     pay_url: str | None
     expires_at: datetime | None

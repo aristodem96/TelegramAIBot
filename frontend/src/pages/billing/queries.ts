@@ -8,6 +8,7 @@ export type Subscription = components['schemas']['SubscriptionOut']
 export type Plan = components['schemas']['PlanOut']
 export type Payment = components['schemas']['PaymentOut']
 export type LimitKind = components['schemas']['LimitKind']
+export type PayMethod = components['schemas']['PayMethodOut']
 
 const KEY = ['billing'] as const
 
@@ -37,11 +38,13 @@ export function usePayments() {
   })
 }
 
-/** An invoice for the plan; the panel opens `pay_url` and then follows the payment with `usePayment`. */
+/** An invoice for the plan (`cryptobot` or a Payou system, ADR-057); the panel opens `pay_url` and then follows the
+ * payment with `usePayment`. */
 export function useCheckout() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async (plan_code: string) => unwrap(await api.POST('/api/v1/billing/checkout', { body: { plan_code } })),
+    mutationFn: async ({ plan_code, method = 'cryptobot' }: { plan_code: string; method?: string }) =>
+      unwrap(await api.POST('/api/v1/billing/checkout', { body: { plan_code, method } })),
     onSuccess: () => client.invalidateQueries({ queryKey: [...KEY, 'payments'] }),
   })
 }

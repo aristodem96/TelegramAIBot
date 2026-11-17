@@ -31,6 +31,7 @@ from app.services.settings import (
 
 router = APIRouter(tags=["admin"])
 
+MONEY_FIELDS = ("price_usdt", "price_uah", "price_rub")
 NOT_CLEARABLE = ("name", "price_usdt", "period_days", "analytics", "catalog", "sort_order", "is_active")
 LIMIT_FIELDS = (
     "max_accounts",
@@ -126,6 +127,8 @@ async def _plans(db) -> list[AdminPlanOut]:
             code=p.code,
             name=p.name,
             price_usdt=float(p.price_usdt),
+            price_uah=float(p.price_uah) if p.price_uah is not None else None,
+            price_rub=float(p.price_rub) if p.price_rub is not None else None,
             period_days=p.period_days,
             max_accounts=p.max_accounts,
             max_chats_per_account=p.max_chats_per_account,
@@ -169,11 +172,12 @@ async def update_plan(code: str, body: PlanUpdate, owner: Owner, db: Db, request
         ):
             continue  # these cannot be cleared
         current = getattr(plan, field)
-        value = Decimal(str(value)) if field == "price_usdt" else value
+        money = field in MONEY_FIELDS
+        value = Decimal(str(value)) if money and value is not None else value
         if current != value:
             old[field], new[field] = (
-                (float(current) if field == "price_usdt" else current),
-                (float(value) if field == "price_usdt" else value),
+                (float(current) if money and current is not None else current),
+                (float(value) if money and value is not None else value),
             )
             setattr(plan, field, value)
     if new:

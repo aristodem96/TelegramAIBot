@@ -90,9 +90,52 @@ describe('billing page', () => {
     await userEvent.click(within(pro).getByRole('button', { name: 'Pay' }))
     expect(await screen.findByText(/Waiting for the payment in @CryptoBot/)).toBeTruthy()
     const checkout = calls.find((c) => c.url.endsWith('/billing/checkout'))
-    expect(await checkout?.json()).toEqual({ plan_code: 'pro' })
+    expect(await checkout?.json()).toEqual({ plan_code: 'pro', method: 'cryptobot' }) // no card prices: no choice
     expect(open).toHaveBeenCalledWith('https://t.me/CryptoBot?start=IV7', '_blank', 'noopener')
     expect(screen.getByRole('link', { name: /Open @CryptoBot/ }).getAttribute('href')).toBe('https://t.me/CryptoBot?start=IV7')
+  })
+
+  it('offers card payment through Payou and follows the order after coming back', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const card = { provider: 'payou', method: 'Insi_MoneyUAH', amount: 1899, currency: 'UAH', pay_url: 'https://payou.pro/sci/v1/?order_id=TB9' }
+    const withCard = PLANS.map((p) =>
+      p.code === 'pro'
+        ? { ...p, card_methods: [{ code: 'Insi_MoneyUAH', currency: 'UAH', amount: 1899 }, { code: 'card_ru_rand_card', currency: 'RUB', amount: 3890 }] }
+        : p,
+    )
+    const calls = mockApi({
+      'GET /api/v1/billing/subscription': () => json(200, sub({ state: 'trial' })),
+      'GET /api/v1/billing/plans': () => json(200, withCard),
+      'GET /api/v1/billing/payments': () => json(200, []),
+      'POST /api/v1/billing/checkout': () => json(201, payment({ id: 9, ...card })),
+      'GET /api/v1/billing/payments/9': () => json(200, payment({ id: 9, ...card })),
+    })
+    renderApp(<BillingPage />)
+    expect(await screen.findByText(/or by card: 1.899 ₴ · 3.890 ₽/)).toBeTruthy()
+    const pro = (await screen.findByText('Pro')).closest('div[class*="rounded-xl"]') as HTMLElement
+    await userEvent.click(within(pro).getByRole('button', { name: 'Pay' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Payments are not refunded once the subscription is activated.')).toBeTruthy()
+    await userEvent.click(within(dialog).getByRole('button', { name: /Ukrainian bank card/ }))
+    expect(await screen.findByText(/Waiting for the transfer to be confirmed/)).toBeTruthy()
+    const checkout = calls.find((c) => c.url.endsWith('/billing/checkout'))
+    expect(await checkout?.json()).toEqual({ plan_code: 'pro', method: 'Insi_MoneyUAH' })
+    expect(open).toHaveBeenCalledWith(card.pay_url, '_blank', 'noopener')
+    expect(screen.getByRole('link', { name: /Open the payment page/ }).getAttribute('href')).toBe(card.pay_url)
+  })
+
+  it('coming back from Payou shows the open card order', async () => {
+    const card = { provider: 'payou', method: 'Insi_MoneyUAH', amount: 1899, currency: 'UAH', pay_url: 'https://payou.pro/sci/v1/?order_id=TB9' }
+    mockApi({
+      'GET /api/v1/billing/subscription': () => json(200, sub()),
+      'GET /api/v1/billing/plans': () => json(200, PLANS),
+      'GET /api/v1/billing/payments': () => json(200, [payment({ id: 9, ...card })]),
+      'GET /api/v1/billing/payments/9': () => json(200, payment({ id: 9, ...card, status: 'paid', applied_until: inDays(30) })),
+    })
+    renderApp(<BillingPage />, '/?payment=success')
+    expect(await screen.findByText(/The plan switches on as soon as the payment is confirmed/)).toBeTruthy()
+    expect(await screen.findByText(/Paid\. The subscription is valid until/)).toBeTruthy()
   })
 
   it('shows a paid payment and an expired invoice', async () => {

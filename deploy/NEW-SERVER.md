@@ -172,6 +172,13 @@ AI_MODEL=claude-haiku-5-5
 # CryptoBot (@CryptoBot -> Crypto Pay -> Create App). testnet first, then false with the mainnet token.
 CRYPTOBOT_TOKEN=
 CRYPTOBOT_TESTNET=true
+# Payou (ADR-057): card payments in UAH / RUB. Payou cabinet: merchant ID, password (signs payment links and status
+# requests) and secret word (signs the webhook). Handler URL in the cabinet: https://<domain>/api/v1/billing/webhook/payou,
+# success / fail: https://<domain>/billing?payment=success / ?payment=failed. Card prices are set per plan in the admin area.
+PAYOU_MERCHANT_ID=
+PAYOU_PASSWORD=
+PAYOU_SECRET=
+# PAYOU_METHODS=Insi_MoneyUAH,card_ru_rand_card,card_ru_rand_tg,card_ru_rand_sbp,MoneyRUB_prm_qr
 
 BILLING_ENFORCE=true
 
@@ -237,6 +244,7 @@ nano .env
 | `TG_DEFAULT_API_ID`, `TG_DEFAULT_API_HASH` | дані застосунку Telegram; **без них акаунти не підключаються** | https://my.telegram.org → увійти номером телефону → API development tools → `App api_id` і `App api_hash` |
 | `ANTHROPIC_API_KEY` | ключ для генерації постів через AI | https://console.anthropic.com/settings/keys → Create Key → `sk-ant-…` |
 | `CRYPTOBOT_TOKEN` | прийом оплат криптою | тест: @CryptoTestnetBot → Crypto Pay → Create App → API Token, і `CRYPTOBOT_TESTNET=true`. Справжні гроші: @CryptoBot, і `CRYPTOBOT_TESTNET=false` |
+| `PAYOU_MERCHANT_ID`, `PAYOU_PASSWORD`, `PAYOU_SECRET` | оплата карткою в гривнях і рублях (ADR-057) | кабінет Payou: ID мерчанта, пароль мерчанта і секретне слово (у FAQ Payou — «Де взяти пароль мерчанта»). Без усіх трьох оплата карткою просто не показується. Ціни карткою — в Адмінка → Налаштування → тарифи |
 | `TELEGRAM_LOGIN_BOT_TOKEN` | бот для входу на сайт через Telegram | @BotFather → `/mybots` → ваш бот → API Token (новий бот: `/newbot`) |
 | `TELEGRAM_LOGIN_BOT_USERNAME` | ім'я цього бота | без `@`, як у @BotFather → `/mybots` |
 | `ALERT_BOT_TOKEN` | бот, який шле вам сповіщення про збої | можна той самий токен, що вище |
@@ -334,6 +342,8 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user pl
   Без цього кнопка «Увійти через Telegram» не працює.
 - **Оплата.** У тому боті, де брали `CRYPTOBOT_TOKEN` (@CryptoTestnetBot або @CryptoBot): Crypto Pay → My Apps → ваш застосунок →
   Webhooks → `https://telebot.my/api/v1/billing/webhook/cryptobot`. Без цього оплати не зараховуються.
+- **Оплата карткою (Payou).** У кабінеті Payou: URL обробника `https://telebot.my/api/v1/billing/webhook/payou`, успішна оплата
+  `https://telebot.my/billing?payment=success`, неуспішна `https://telebot.my/billing?payment=failed`.
 
 ---
 

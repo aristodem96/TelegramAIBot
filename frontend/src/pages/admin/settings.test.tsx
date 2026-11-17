@@ -59,11 +59,12 @@ describe('admin settings', () => {
     await userEvent.clear(price)
     await userEvent.type(price, '45')
     await userEvent.clear(screen.getByLabelText('Active campaigns'))
+    await userEvent.type(screen.getByLabelText('Card price, UAH (fee included)'), '1899')
     await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLElement)
     expect(await screen.findByText('Plan saved.')).toBeTruthy()
     const put = calls.find((c) => c.method === 'PUT')
     expect(await put?.json()).toEqual({
-      name: 'Pro', price_usdt: 45, period_days: 30, analytics: 'full', is_active: true, max_accounts: 15,
+      name: 'Pro', price_usdt: 45, price_uah: 1899, price_rub: null, period_days: 30, analytics: 'full', is_active: true, max_accounts: 15,
       max_chats_per_account: 200, max_publications_per_day: 2000, max_ai_generations: 1000, max_active_campaigns: null,
       max_searches_per_day: 20, max_search_results: 100, max_direct_per_day: 150,
     }) // fmt: skip

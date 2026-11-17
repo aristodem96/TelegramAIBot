@@ -83,9 +83,10 @@ from app.services.ai.generator import AiError, record_usage
 from app.services.analytics.problems import reconcile as reconcile_problems
 from app.services.auto_reply import runner as auto_reply
 from app.services.auto_reply.inbox import Inbox
+from app.services.billing import payou
 from app.services.billing.cryptobot import CryptoPayClient, CryptoPayError
 from app.services.billing.expiry import pause_expired
-from app.services.billing.payments import pending_payments, sync_invoices
+from app.services.billing.payments import pending_payments, sync_invoices, sync_payou
 from app.services.events import account_event
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
@@ -1288,18 +1289,24 @@ async def billing_expiry(ctx: dict[str, Any]) -> dict[str, int]:
 
 
 async def billing_sync(ctx: dict[str, Any]) -> dict[str, int]:
-    """Ask Crypto Pay about unpaid invoices: the safety net for missed webhooks and for setups without a public URL."""
+    """Ask Crypto Pay and Payou about unpaid invoices: the safety net for missed webhooks and for setups without a
+    public URL."""
+    paid = 0
     token = get_settings().cryptobot_token
-    if token is None or not token.get_secret_value():
-        return {"paid": 0}
-    async with SessionFactory() as db:
-        waiting = await pending_payments(db)
-        try:
-            paid = await sync_invoices(db, CryptoPayClient.from_settings(), waiting)
-        except CryptoPayError as exc:
-            log.warning("Payment sync failed: %s", exc)
-            return {"paid": 0}
-        await db.commit()
+    if token is not None and token.get_secret_value():
+        async with SessionFactory() as db:
+            waiting = await pending_payments(db)
+            try:
+                paid += await sync_invoices(db, CryptoPayClient.from_settings(), waiting)
+                await db.commit()
+            except CryptoPayError as exc:
+                log.warning("Payment sync failed: %s", exc)
+    if payou.configured():
+        async with SessionFactory() as db:
+            waiting = await pending_payments(db, provider=payou.PROVIDER)
+            if waiting:
+                paid += await sync_payou(db, payou.PayouClient.from_settings(), waiting)
+                await db.commit()
     return {"paid": paid}
 
 

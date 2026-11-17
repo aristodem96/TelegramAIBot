@@ -2695,8 +2695,10 @@ export interface paths {
         put?: never;
         /**
          * Checkout
-         * @description An invoice in @CryptoBot (USDT) for the plan: open `pay_url`, then poll `GET /billing/payments/{id}`. The
-         *     subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND`; 409 `PAYMENTS_UNAVAILABLE`.
+         * @description An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the
+         *     Payou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll
+         *     `GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /
+         *     `PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS`; 409 `PAYMENTS_UNAVAILABLE`.
          */
         post: operations["checkout"];
         delete?: never;
@@ -2734,8 +2736,8 @@ export interface paths {
         };
         /**
          * Get Payment
-         * @description One payment. An unpaid one is checked with Crypto Pay first, so the panel sees the payment even if the webhook
-         *     has not arrived.
+         * @description One payment. An unpaid one is checked with the provider first, so the panel sees the payment even if the
+         *     webhook has not arrived.
          */
         get: operations["get_payment"];
         put?: never;
@@ -5415,6 +5417,10 @@ export interface components {
             name: string;
             /** Price Usdt */
             price_usdt: number;
+            /** Price Uah */
+            price_uah?: number | null;
+            /** Price Rub */
+            price_rub?: number | null;
             /** Period Days */
             period_days: number;
             /** Max Accounts */
@@ -7185,6 +7191,12 @@ export interface components {
              * @description start / pro / business
              */
             plan_code: string;
+            /**
+             * Method
+             * @description `cryptobot` (USDT) or a Payou system from the plan's `card_methods`
+             * @default cryptobot
+             */
+            method: string;
         };
         /** CollectionChatOut */
         CollectionChatOut: {
@@ -9343,8 +9355,21 @@ export interface components {
             hours: number;
         };
         /**
+         * PayMethodOut
+         * @description A way to pay for a plan by card through Payou (ADR-057): the Payou system and the price in its currency.
+         */
+        PayMethodOut: {
+            /** Code */
+            code: string;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: number;
+        };
+        /**
          * PaymentOut
-         * @description An invoice. Open `pay_url` to pay in @CryptoBot; the status changes to `paid` once the payment is confirmed.
+         * @description An invoice. Open `pay_url` to pay (@CryptoBot or the Payou page); the status changes to `paid` once the
+         *     payment is confirmed.
          */
         PaymentOut: {
             /** Id */
@@ -9357,6 +9382,13 @@ export interface components {
             amount: number;
             /** Currency */
             currency: string;
+            /**
+             * Provider
+             * @default cryptobot
+             */
+            provider: string;
+            /** Method */
+            method?: string | null;
             status: components["schemas"]["PaymentStatus"];
             /** Pay Url */
             pay_url: string | null;
@@ -9471,7 +9503,7 @@ export interface components {
         };
         /**
          * PlanOut
-         * @description A tariff; `None` in a limit means unlimited.
+         * @description A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered).
          */
         PlanOut: {
             /** Code */
@@ -9480,6 +9512,15 @@ export interface components {
             name: string;
             /** Price Usdt */
             price_usdt: number;
+            /** Price Uah */
+            price_uah?: number | null;
+            /** Price Rub */
+            price_rub?: number | null;
+            /**
+             * Card Methods
+             * @default []
+             */
+            card_methods: components["schemas"]["PayMethodOut"][];
             /** Period Days */
             period_days: number;
             /** Max Accounts */
@@ -9526,6 +9567,10 @@ export interface components {
             name?: string | null;
             /** Price Usdt */
             price_usdt?: number | null;
+            /** Price Uah */
+            price_uah?: number | null;
+            /** Price Rub */
+            price_rub?: number | null;
             /** Period Days */
             period_days?: number | null;
             /** Max Accounts */

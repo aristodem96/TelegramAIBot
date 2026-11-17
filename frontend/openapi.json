@@ -14279,7 +14279,7 @@
           "billing"
         ],
         "summary": "Checkout",
-        "description": "An invoice in @CryptoBot (USDT) for the plan: open `pay_url`, then poll `GET /billing/payments/{id}`. The\nsubscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND`; 409 `PAYMENTS_UNAVAILABLE`.",
+        "description": "An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the\nPayou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll\n`GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /\n`PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS`; 409 `PAYMENTS_UNAVAILABLE`.",
         "operationId": "checkout",
         "requestBody": {
           "content": {
@@ -14452,7 +14452,7 @@
           "billing"
         ],
         "summary": "Get Payment",
-        "description": "One payment. An unpaid one is checked with Crypto Pay first, so the panel sees the payment even if the webhook\nhas not arrived.",
+        "description": "One payment. An unpaid one is checked with the provider first, so the panel sees the payment even if the\nwebhook has not arrived.",
         "operationId": "get_payment",
         "security": [
           {
@@ -27340,6 +27340,28 @@
             "type": "number",
             "title": "Price Usdt"
           },
+          "price_uah": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Uah"
+          },
+          "price_rub": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Rub"
+          },
           "period_days": {
             "type": "integer",
             "title": "Period Days"
@@ -33228,6 +33250,14 @@
             "minLength": 1,
             "title": "Plan Code",
             "description": "start / pro / business"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Method",
+            "description": "`cryptobot` (USDT) or a Payou system from the plan's `card_methods`",
+            "default": "cryptobot"
           }
         },
         "type": "object",
@@ -39619,6 +39649,30 @@
         ],
         "title": "PauseIn"
       },
+      "PayMethodOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "currency",
+          "amount"
+        ],
+        "title": "PayMethodOut",
+        "description": "A way to pay for a plan by card through Payou (ADR-057): the Payou system and the price in its currency."
+      },
       "PaymentOut": {
         "properties": {
           "id": {
@@ -39640,6 +39694,22 @@
           "currency": {
             "type": "string",
             "title": "Currency"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "default": "cryptobot"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
           },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
@@ -39724,7 +39794,7 @@
           "created_at"
         ],
         "title": "PaymentOut",
-        "description": "An invoice. Open `pay_url` to pay in @CryptoBot; the status changes to `paid` once the payment is confirmed."
+        "description": "An invoice. Open `pay_url` to pay (@CryptoBot or the Payou page); the status changes to `paid` once the\npayment is confirmed."
       },
       "PaymentRow": {
         "properties": {
@@ -40022,6 +40092,36 @@
             "type": "number",
             "title": "Price Usdt"
           },
+          "price_uah": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Uah"
+          },
+          "price_rub": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Rub"
+          },
+          "card_methods": {
+            "items": {
+              "$ref": "#/components/schemas/PayMethodOut"
+            },
+            "type": "array",
+            "title": "Card Methods",
+            "default": []
+          },
           "period_days": {
             "type": "integer",
             "title": "Period Days"
@@ -40138,7 +40238,7 @@
           "analytics"
         ],
         "title": "PlanOut",
-        "description": "A tariff; `None` in a limit means unlimited."
+        "description": "A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered)."
       },
       "PlanShare": {
         "properties": {
@@ -40195,6 +40295,32 @@
               }
             ],
             "title": "Price Usdt"
+          },
+          "price_uah": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Uah"
+          },
+          "price_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Rub"
           },
           "period_days": {
             "anyOf": [

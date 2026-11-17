@@ -75,6 +75,10 @@ ARQ_QUEUE = "arq:queue"  # arq's default queue name; its worker also writes `<qu
 OWNER_LOCK_PATTERN = "tg:account_owner:*"  # one per account a worker holds a connection for
 
 
+# Revenue is counted in USDT: a card payment (UAH / RUB, ADR-057) counts as the plan's USDT price it was made for.
+_USDT = func.coalesce(Payment.amount_usdt, Payment.amount)
+
+
 def period_of(days: int, now: datetime | None = None) -> StatsPeriod:
     now = now or datetime.now(UTC)
     return StatsPeriod(start=now - timedelta(days=days), end=now, days=days)
@@ -156,7 +160,7 @@ async def finance_stats(db: AsyncSession, period: StatsPeriod) -> FinanceStats:
         Payment.user_id.in_(ordinary),
     )
     paid_count, paid_total = (
-        await db.execute(select(func.count(), func.coalesce(func.sum(Payment.amount), 0)).where(paid_in_period))
+        await db.execute(select(func.count(), func.coalesce(func.sum(_USDT), 0)).where(paid_in_period))
     ).one()
 
     first_paid = (
@@ -216,7 +220,7 @@ async def finance_stats(db: AsyncSession, period: StatsPeriod) -> FinanceStats:
         pid: float(total)
         for pid, total in (
             await db.execute(
-                select(Payment.plan_id, func.sum(Payment.amount)).where(paid_in_period).group_by(literal_column("1"))
+                select(Payment.plan_id, func.sum(_USDT)).where(paid_in_period).group_by(literal_column("1"))
             )
         ).all()
     }
@@ -225,9 +229,7 @@ async def finance_stats(db: AsyncSession, period: StatsPeriod) -> FinanceStats:
         d: float(total)
         for d, total in (
             await db.execute(
-                select(_day(Payment.paid_at), func.sum(Payment.amount))
-                .where(paid_in_period)
-                .group_by(literal_column("1"))
+                select(_day(Payment.paid_at), func.sum(_USDT)).where(paid_in_period).group_by(literal_column("1"))
             )
         ).all()
     }

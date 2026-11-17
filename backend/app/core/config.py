@@ -51,6 +51,15 @@ class Settings(BaseSettings):
     cryptobot_testnet: bool = True
     # How long a CryptoBot invoice can be paid, minutes (ADR-026).
     cryptobot_invoice_minutes: int = Field(default=60, ge=5, le=1440)
+    # Payou (ADR-057): card payments in UAH / RUB through the Payou page. Off until the three keys are set.
+    payou_merchant_id: str | None = None
+    payou_password: SecretStr | None = None  # signs payment links and status requests
+    payou_secret: SecretStr | None = None  # signs the webhook
+    payou_base_url: str = "https://payou.pro"
+    # Payment systems offered (Payou codes, see services/billing/payou.py METHODS), comma-separated.
+    payou_methods: str = "Insi_MoneyUAH,card_ru_rand_card,card_ru_rand_tg,card_ru_rand_sbp,MoneyRUB_prm_qr"
+    # How long a Payou order is offered again instead of a new one, minutes (Payou's own timer is on its page).
+    payou_order_minutes: int = Field(default=30, ge=5, le=1440)
     # Subscription (ADR-026): free trial for a new user (Start limits) and the grace period after a subscription ends.
     billing_trial_days: int = Field(default=3, ge=0)
     billing_grace_days: int = Field(default=3, ge=0)
