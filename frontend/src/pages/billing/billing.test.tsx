@@ -95,8 +95,8 @@ describe('billing page', () => {
     expect(screen.getByRole('link', { name: /Open @CryptoBot/ }).getAttribute('href')).toBe('https://t.me/CryptoBot?start=IV7')
   })
 
-  it('offers card payment through Payou and follows the order after coming back', async () => {
-    const open = vi.fn()
+  it('offers card payment through Payou and opens its page only once', async () => {
+    const open = vi.fn(() => ({}) as Window)
     vi.stubGlobal('open', open)
     const card = { provider: 'payou', method: 'Insi_MoneyUAH', amount: 1899, currency: 'UAH', pay_url: 'https://payou.pro/sci/v1/?order_id=TB9' }
     const withCard = PLANS.map((p) =>
@@ -121,8 +121,32 @@ describe('billing page', () => {
     expect(await screen.findByText(/Waiting for the transfer to be confirmed/)).toBeTruthy()
     const checkout = calls.find((c) => c.url.endsWith('/billing/checkout'))
     expect(await checkout?.json()).toEqual({ plan_code: 'pro', method: 'Insi_MoneyUAH' })
-    expect(open).toHaveBeenCalledWith(card.pay_url, '_blank', 'noopener')
-    expect(screen.getByRole('link', { name: /Open the payment page/ }).getAttribute('href')).toBe(card.pay_url)
+    expect(open).toHaveBeenCalledWith(card.pay_url, '_blank')
+    // every opening is a new Payou order: the opened page is not offered again
+    expect(screen.queryByRole('link', { name: /Open the payment page/ })).toBeNull()
+    expect(screen.getByText(/Do not open it again/)).toBeTruthy()
+  })
+
+  it('offers the Payou link once when the pop-up was blocked', async () => {
+    vi.stubGlobal('open', vi.fn(() => null))
+    const card = { provider: 'payou', method: 'Insi_MoneyUAH', amount: 1899, currency: 'UAH', pay_url: 'https://payou.pro/sci/v1/?order_id=TB9' }
+    const withCard = PLANS.map((p) => (p.code === 'pro' ? { ...p, card_methods: [{ code: 'Insi_MoneyUAH', currency: 'UAH', amount: 1899 }] } : p))
+    mockApi({
+      'GET /api/v1/billing/subscription': () => json(200, sub({ state: 'trial' })),
+      'GET /api/v1/billing/plans': () => json(200, withCard),
+      'GET /api/v1/billing/payments': () => json(200, []),
+      'POST /api/v1/billing/checkout': () => json(201, payment({ id: 9, ...card })),
+      'GET /api/v1/billing/payments/9': () => json(200, payment({ id: 9, ...card })),
+    })
+    renderApp(<BillingPage />)
+    const pro = (await screen.findByText('Pro')).closest('div[class*="rounded-xl"]') as HTMLElement
+    await userEvent.click(within(pro).getByRole('button', { name: 'Pay' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Ukrainian bank card/ }))
+    const link = await screen.findByRole('link', { name: /Open the payment page/ })
+    expect(link.getAttribute('href')).toBe(card.pay_url)
+    await userEvent.click(link)
+    expect(screen.queryByRole('link', { name: /Open the payment page/ })).toBeNull()
+    expect(screen.getByText(/Do not open it again/)).toBeTruthy()
   })
 
   it('coming back from Payou shows the open card order', async () => {

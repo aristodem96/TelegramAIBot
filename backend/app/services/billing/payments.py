@@ -197,8 +197,10 @@ def payou_methods_for(plan: Plan) -> list[payou.Method]:
 async def create_payou_payment(
     db: AsyncSession, user_id: int, plan_code: str, method_code: str, now: datetime | None = None
 ) -> Payment:
-    """A Payou order and the link to its page. The user keeps one open order: the same plan and system give the same
-    order back, another one closes the previous order here (Payou blocks after 3 unpaid orders)."""
+    """A Payou order and the link to its page. Every opening of a Payou link is a new transaction there (even with the
+    same order number, seen live 2026-11-18), so an order is never handed out twice: each "Pay" makes a new one with its
+    own number and closes the user's previous open order here. Payou blocks after 3 unpaid orders, hence the hourly
+    limit."""
     now = now or _now()
     cfg = payou.config()
     await ensure_default_plans(db)
@@ -218,13 +220,9 @@ async def create_payou_payment(
                 Payment.user_id == user_id,
                 Payment.provider == payou.PROVIDER,
                 Payment.status == PaymentStatus.PENDING,
-                Payment.expires_at > now,
             )
         )
     )
-    for order in open_orders:
-        if order.plan_id == plan.id and order.method == method.code and order.amount == amount and order.pay_url:
-            return order
     recent = await db.scalar(
         select(func.count()).where(
             Payment.user_id == user_id,

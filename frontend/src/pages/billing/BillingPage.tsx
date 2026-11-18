@@ -118,7 +118,9 @@ function LimitsCard({ sub }: { sub: Subscription }) {
   )
 }
 
-function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
+/** One payment being paid. A Payou link is opened only once: every opening is a new transaction at Payou (ADR-057), so
+ * once the page is open (by the panel or by the button) the card only says how to start again. */
+function PayingCard({ id, opened, onOpened, onClose }: { id: number; opened: boolean; onOpened: () => void; onClose: () => void }) {
   const { t } = useTranslation()
   const payment = usePayment(id)
   const p = payment.data
@@ -137,13 +139,14 @@ function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> {t(p.provider === 'payou' ? 'billing.paying.waitingCard' : 'billing.paying.waiting')}
             </p>
-            {p.pay_url && (
+            {p.pay_url && (p.provider !== 'payou' || !opened) && (
               <Button asChild className="w-fit">
-                <a href={p.pay_url} target="_blank" rel="noreferrer">
+                <a href={p.pay_url} target="_blank" rel="noreferrer" onClick={onOpened}>
                   <ExternalLink /> {t(p.provider === 'payou' ? 'billing.paying.openCard' : 'billing.paying.open')}
                 </a>
               </Button>
             )}
+            {p.provider === 'payou' && opened && <p className="text-sm">{t('billing.paying.openedCard')}</p>}
             {p.provider === 'payou' && <CardRules />}
           </>
         )}
@@ -316,6 +319,7 @@ export function BillingPage() {
   const checkout = useCheckout()
   const payments = usePayments()
   const [paying, setPaying] = useState<number | null>(null)
+  const [opened, setOpened] = useState(false) // the Payou page of `paying` is already open: not offered again
   const [choosing, setChoosing] = useState<Plan | null>(null)
   const [params] = useSearchParams()
   const returned = params.get('payment') // back from the Payou page: success / failed
@@ -324,7 +328,10 @@ export function BillingPage() {
   // Back from the Payou page: follow the newest unpaid card payment until it is confirmed.
   const waitingCard = payments.data?.find((p) => p.provider === 'payou' && p.status === 'pending')
   useEffect(() => {
-    if (returned && waitingCard && paying === null) setPaying(waitingCard.id)
+    if (returned && waitingCard && paying === null) {
+      setOpened(true) // the user comes back from that page
+      setPaying(waitingCard.id)
+    }
   }, [returned, waitingCard, paying])
 
   function pay(code: string, method = 'cryptobot') {
@@ -334,7 +341,14 @@ export function BillingPage() {
         onSuccess: (payment) => {
           setChoosing(null)
           setPaying(payment.id)
-          if (payment.pay_url) window.open(payment.pay_url, '_blank', 'noopener')
+          if (!payment.pay_url) return
+          if (payment.provider === 'payou') {
+            // without 'noopener' window.open says whether the tab opened (a blocked pop-up gives null): then the card
+            // offers the link once
+            const tab = window.open(payment.pay_url, '_blank')
+            if (tab) tab.opener = null
+            setOpened(tab != null)
+          } else window.open(payment.pay_url, '_blank', 'noopener')
         },
       },
     )
@@ -358,7 +372,7 @@ export function BillingPage() {
       )}
       {subscription.isPending && <Loader2 className="size-4 animate-spin" aria-label={t('common.loading')} />}
       {sub && <StatusCard sub={sub} />}
-      {paying !== null && <PayingCard id={paying} onClose={() => setPaying(null)} />}
+      {paying !== null && <PayingCard id={paying} opened={opened} onOpened={() => setOpened(true)} onClose={() => setPaying(null)} />}
       {sub && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{t('billing.plansTitle')}</h2>

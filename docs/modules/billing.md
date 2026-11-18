@@ -80,7 +80,8 @@
   віддає `card_methods` — способи, увімкнені в `PAYOU_METHODS`, для яких ціна тарифу в межах Payou. `POST /billing/checkout {plan_code, method}`
   (`method` — код Payou; без нього / `cryptobot` — USDT) створює платіж (`provider = payou`, `amount` у валюті, `amount_usdt` — USDT-ціна тарифу),
   `order_id = TB{id}` і підписане посилання (`md5(id:summ:password:sistems:order_id)`); у Payou — наш id користувача й `u{id}@домен` замість пошти.
-  Відкрита заявка того ж тарифу й способу повертається знову, інша закриває попередню (`expired`); нових заявок — не більше 3 на годину
+  Кожне відкриття посилання — нова транзакція в Payou, тож посилання не видається двічі: кожне «Оплатити» — нова заявка, попередня
+  відкрита закривається (`expired`), панель відкриває сторінку один раз; нових заявок — не більше 3 на годину
   (422 `TOO_MANY_PAYMENT_ORDERS`; Payou блокує IP після 3 неоплачених поспіль). Підтвердження: вебхук `POST /api/v1/billing/webhook/payou`
   (форма `AMOUNT, status, intid, SIGN, MERCHANT_ORDER_ID`, підпис `md5(merchant_id:AMOUNT:secret:status:intid:order)`, відповідь
   `{order}|success` / `{order}|error`) і опитування `api/status2` (cron `billing_sync`, `GET /billing/payments/{id}`). Зараховується лише

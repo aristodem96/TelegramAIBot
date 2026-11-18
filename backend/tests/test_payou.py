@@ -154,7 +154,7 @@ async def test_methods_follow_prices_and_payou_limits(db):
 # ---- orders ----
 
 
-async def test_order_is_reused_replaced_and_limited(db):
+async def test_every_pay_is_a_new_order_one_open_and_limited(db):
     now = datetime.now(UTC)  # created_at is set by the database clock, the hour window counts from it
     user = await make_user(db)
     await priced(db)
@@ -163,11 +163,11 @@ async def test_order_is_reused_replaced_and_limited(db):
         "payou", "Insi_MoneyUAH", "UAH", Decimal("1899"), Decimal("39"),
     )  # fmt: skip
     assert "order_id=TB" in first.pay_url
-    assert (await create_payou_payment(db, user.id, "pro", "Insi_MoneyUAH", now)).id == first.id  # same order again
+    again = await create_payou_payment(db, user.id, "pro", "Insi_MoneyUAH", now)  # opening a link is a new transaction
+    assert again.id != first.id and first.status == PaymentStatus.EXPIRED  # so never the same order twice
     second = await create_payou_payment(db, user.id, "pro", "card_ru_rand_card", now)
-    assert second.id != first.id and (second.currency, second.amount) == ("RUB", Decimal("3890"))
-    assert first.status == PaymentStatus.EXPIRED  # one open order at a time
-    await create_payou_payment(db, user.id, "pro", "Insi_MoneyUAH", now)
+    assert (second.currency, second.amount) == ("RUB", Decimal("3890"))
+    assert again.status == PaymentStatus.EXPIRED  # one open order at a time
     with pytest.raises(PaymentError) as err:
         await create_payou_payment(db, user.id, "pro", "card_ru_rand_card", now)
     assert err.value.code == "TOO_MANY_PAYMENT_ORDERS"

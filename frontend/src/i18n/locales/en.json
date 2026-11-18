@@ -2267,7 +2267,8 @@
       "paid": "Paid. The subscription is valid until {{date}}.",
       "expired": "The invoice expired. Press “Pay” to create a new one.",
       "waitingCard": "Waiting for the transfer to be confirmed. The check can take a few minutes — you can keep this page open, the plan switches on by itself.",
-      "openCard": "Open the payment page"
+      "openCard": "Open the payment page",
+      "openedCard": "The payment page is open in a new tab — pay there. Do not open it again: every opening makes a new order at Payou. Closed the tab? Press “Pay” again (at most 3 times an hour)."
     },
     "history": {
       "title": "Payment history",
