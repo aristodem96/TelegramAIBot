@@ -92,8 +92,10 @@ def test_the_verdict_names_what_says_it_is_time_to_expand(monkeypatch) -> None:
         for r in stats.assess(snap(disk_used=95 * GB, mem_available=int(0.4 * GB), load=(3, 3, 5)), None)
     }
     assert levels == {"disk": "critical", "memory": "critical", "load": "critical"}
-    levels = {r.metric: r.level for r in stats.assess(snap(swap_used=1 * GB), None)}
-    assert levels == {"swap": "warn"}  # 50% of the swap in use: the memory is already short
+    # swap left full after a peak, while the memory is free (25% in use): not a reason (prod alert 2026-11-18)
+    assert stats.assess(snap(swap_used=int(1.5 * GB)), None) == []
+    levels = {r.metric: r.level for r in stats.assess(snap(swap_used=1 * GB, mem_available=int(1.4 * GB)), None)}
+    assert levels == {"memory": "warn", "swap": "warn"}  # the memory is short and the swap is filling
     soon = stats.Forecast(1 * GB, 20)
     assert {r.metric: r.level for r in stats.assess(snap(), soon)} == {"forecast": "warn"}
     assert {r.metric: r.level for r in stats.assess(snap(), stats.Forecast(1 * GB, 4))} == {"forecast": "critical"}

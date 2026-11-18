@@ -253,7 +253,10 @@ def assess(snap: Snapshot, forecast: Forecast | None) -> list[Reason]:
 
     check("disk", snap.disk_percent, s.monitor_disk_warn_percent, s.monitor_disk_max_percent)
     check("memory", snap.mem_percent, s.monitor_memory_warn_percent, s.monitor_memory_max_percent)
-    check("swap", snap.swap_percent, 30.0, 70.0)  # swapping means the memory is already short
+    # A full swap alone says little: Linux moves idle pages there after a peak (a nightly backup, a deploy) and leaves
+    # them even when the memory is free again. It counts only while the memory itself is short.
+    if snap.mem_percent is not None and snap.mem_percent >= s.monitor_memory_warn_percent:
+        check("swap", snap.swap_percent, 30.0, 70.0)
     check("load", snap.load_per_cpu, s.monitor_load_warn, s.monitor_load_max)
     if forecast is not None and forecast.days_left is not None:
         if forecast.days_left <= s.monitor_forecast_max_days:
