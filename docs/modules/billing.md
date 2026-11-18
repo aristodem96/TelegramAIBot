@@ -84,8 +84,8 @@
   (422 `TOO_MANY_PAYMENT_ORDERS`; Payou блокує IP після 3 неоплачених поспіль). Підтвердження: вебхук `POST /api/v1/billing/webhook/payou`
   (форма `AMOUNT, status, intid, SIGN, MERCHANT_ORDER_ID`, підпис `md5(merchant_id:AMOUNT:secret:status:intid:order)`, відповідь
   `{order}|success` / `{order}|error`) і опитування `api/status2` (cron `billing_sync`, `GET /billing/payments/{id}`). Зараховується лише
-  `success` з точною сумою; також заявка, що в нас уже `expired` (гроші переказано). Скасована в Payou — `expired`; на перевірці чека
-  (`processing`) — чекає до 2 діб. Виручка в адмінці й ROI джерел рахуються в `amount_usdt`.
+  оплачена (`success` у вебхуку, `2` у `api/status2`) з точною сумою; також заявка, що в нас уже `expired` (гроші переказано). Скасована в Payou (`3`) — `expired`; створена й не оплачена (`0`)
+  чи на перевірці чека — чекає, доки Payou її не закриє (до 2 діб). Виручка в адмінці й ROI джерел рахуються в `amount_usdt`.
   Повернення з Payou — `/billing?payment=success|failed`: панель показує повідомлення й стежить за відкритою заявкою.
 - **Активація** (`apply_payment`): той самий платний тариф — +30 днів до кінця; інший платний, що ще діє, — стартує одразу, залишок старого
   переводиться за ціною в дні нового (`credited_days` у платежі); тріал, закінчена чи відсутня підписка — 30 днів від моменту оплати.

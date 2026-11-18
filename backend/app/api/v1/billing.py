@@ -160,7 +160,7 @@ async def payou_webhook(request: Request, db: Db) -> PlainTextResponse:
         return PlainTextResponse(f"{order}|error")
     status = form.get("status", "").lower()
     raw = {k: v for k, v in form.items() if k != "SIGN"}
-    if status == payment_service.PAYOU_PAID:
+    if status in payment_service.PAYOU_PAID:
         payment = await payment_service.payou_paid(db, order, form.get("AMOUNT"), form.get("intid"), raw)
         await db.commit()
         return PlainTextResponse(f"{order}|{'success' if payment is not None else 'error'}")

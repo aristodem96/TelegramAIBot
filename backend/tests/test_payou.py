@@ -215,18 +215,18 @@ async def test_status_poll_pays_ends_and_keeps_checked_orders(db):
     await priced(db)
     fake = FakePayou()
     paid = await create_payou_payment(db, user.id, "pro", "Insi_MoneyUAH", NOW)
-    fake.set(paid, "success")
+    fake.set(paid, "2")  # status2 answers with numbers: 0 created, 2 paid, 3 cancelled
     assert await sync_payou(db, fake.client(), [paid], NOW) == 1 and paid.status == PaymentStatus.PAID
 
     other = await make_user(db, "b@x.io")
     cancelled = await create_payou_payment(db, other.id, "pro", "Insi_MoneyUAH", NOW)
-    fake.set(cancelled, "cancelled")
+    fake.set(cancelled, "3")
     await sync_payou(db, fake.client(), [cancelled], NOW)
     assert cancelled.status == PaymentStatus.EXPIRED
 
     third = await make_user(db, "c@x.io")
     checked = await create_payou_payment(db, third.id, "pro", "Insi_MoneyUAH", NOW)
-    fake.set(checked, "processing")  # a receipt under review: stays open after our timer
+    fake.set(checked, "0")  # created, waiting for the card: stays open after our timer until Payou ends it
     await sync_payou(db, fake.client(), [checked], NOW + timedelta(hours=3))
     assert checked.status == PaymentStatus.PENDING
 
@@ -347,7 +347,7 @@ async def test_polling_a_payou_payment_activates_it(api, db):
     await db.commit()
     r = await api.get(f"/api/v1/billing/payments/{payment.id}", headers=auth(user))
     assert r.json()["status"] == "pending"
-    api.fake.set(payment, "success")
+    api.fake.set(payment, "2")
     r = await api.get(f"/api/v1/billing/payments/{payment.id}", headers=auth(user))
     assert r.json()["status"] == "paid" and r.json()["applied_until"]
 

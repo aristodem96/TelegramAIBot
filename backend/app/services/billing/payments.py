@@ -24,10 +24,13 @@ POLL_WINDOW = timedelta(days=2)  # unpaid invoices older than this are not asked
 CRYPTOBOT = "cryptobot"
 # Payou blocks the payer's IP after 3 unpaid orders in a row (ADR-057): at most this many new orders an hour.
 PAYOU_ORDERS_PER_HOUR = 3
-PAYOU_PAID = "success"
+# Payou statuses: words in the webhook docs, numbers in api/status2 (Payou support, 2026-11-18): 0 created, waiting for
+# the card, 2 paid, 3 cancelled / declined / timed out.
+PAYOU_PAID = frozenset({"2", "success"})
 PAYOU_ENDED = frozenset(
-    {"cancelled", "canceled", "cancel", "expired", "error", "fail", "failed", "declined", "rejected"}
+    {"3", "cancelled", "canceled", "cancel", "expired", "error", "fail", "failed", "declined", "rejected"}
 )
+PAYOU_WAITING = frozenset({"0", "processing", "pending", "wait", "check"})
 
 
 class PaymentError(ServiceError):
@@ -321,9 +324,9 @@ async def sync_payou(
                 payment.status = PaymentStatus.EXPIRED
             continue
         status = str(answer.get("status", "")).lower()
-        if status == PAYOU_PAID:
+        if status in PAYOU_PAID:
             paid += await payou_paid(db, order, answer.get("summ"), answer.get("id"), answer, now) is not None
-        elif status in PAYOU_ENDED or (overdue and status not in ("processing", "pending", "wait", "check")):
+        elif status in PAYOU_ENDED or (overdue and status not in PAYOU_WAITING):
             payment.status = PaymentStatus.EXPIRED
             payment.raw = answer
         elif payment.created_at is not None and payment.created_at < now - POLL_WINDOW:
