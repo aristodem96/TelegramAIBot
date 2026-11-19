@@ -37,7 +37,13 @@ describe('landing page', () => {
     expect(within(document.getElementById('pricing')!).getAllByText('Catalog of groups and folders')).toHaveLength(1) // only Business
     expect(screen.getByText('Popular')).toBeTruthy() // the Pro plan is highlighted
     expect(screen.getAllByRole('link', { name: /Try it free/ }).length).toBeGreaterThanOrEqual(1)
-    expect(document.querySelectorAll('details')).toHaveLength(10)
+    expect(document.querySelectorAll('details')).toHaveLength(13)
+    // the cloud is the main difference from desktop software: its own section with the comparison, and the first questions
+    const cloud = document.getElementById('cloud')!
+    expect(within(cloud).getByText('Runs in the cloud — manage it from any device')).toBeTruthy()
+    expect(within(cloud).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(cloud).getByText('Everything keeps working')).toBeTruthy()
+    expect(document.querySelector('details summary')!.textContent).toMatch(/install anything or keep my computer on/)
     expect(document.getElementById('premium')).toBeTruthy() // Telegram Premium from the panel
     expect(screen.getByText('We never see or store the card')).toBeTruthy()
     expect(document.getElementById('why')!.querySelectorAll('h3')).toHaveLength(8) // the advantages

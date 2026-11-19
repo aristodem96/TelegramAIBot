@@ -3277,13 +3277,21 @@
       "q14": {
         "q": "Why a backup session for an account?",
         "a": "On the account page you can make a second, backup session by QR login. If the main one drops (it was ended, the key was used from two IPs), the service switches to the backup by itself and makes a new one. The backup can be confirmed once the main session is more than a day old. If the account itself is banned or deleted the backup does not help."
+      },
+      "q15": {
+        "q": "Do I need to keep the tab open or the computer on?",
+        "a": "No. Everything runs on the server 24/7: campaigns, auto-replies, group search, joining and account activity go on when the tab is closed and the device is off. The panel is only for setting things up and seeing the results."
+      },
+      "q16": {
+        "q": "How do I use it from my phone?",
+        "a": "Open the site in your phone’s browser and sign in — the menu hides behind the button at the top left. To open the panel like an app: in Safari, Share → Add to Home Screen; in Chrome, menu ⋮ → Add to Home screen."
       }
     }
   },
   "landing": {
     "meta": {
-      "title": "Telebot — an AI ecosystem for managing Telegram accounts",
-      "description": "Telegram accounts in one ecosystem: control and backup sessions, groups and folders, AI group search, posts and campaigns, private messages, auto-replies, “living” accounts, buying Telegram Premium from the panel, analytics. Free trial."
+      "title": "Telebot — a cloud ecosystem for Telegram accounts with AI",
+      "description": "A cloud service for Telegram accounts: runs 24/7 on our servers, managed from your phone or laptop with nothing to install. AI group search, posts and campaigns, direct messages, auto-replies, “alive” accounts, backup sessions, Premium from the panel, analytics. Free trial."
     },
     "nav": {
       "features": "Features",
@@ -3291,23 +3299,24 @@
       "pricing": "Pricing",
       "faq": "FAQ",
       "login": "Log in",
-      "register": "Get started"
+      "register": "Get started",
+      "cloud": "Cloud"
     },
     "hero": {
-      "badge": "AI-powered Telegram account management",
+      "badge": "Cloud service · runs 24/7 · from any device",
       "title": "All your Telegram accounts —",
-      "accent": "one ecosystem",
-      "subtitle": "Connect accounts, fill them with groups and folders, post, message people and reply on their behalf, buy Telegram Premium right from the panel and keep accounts “alive” — with AI helping at every step. One panel, every action checked, Telegram limits under control.",
+      "accent": "in the cloud, at hand on your phone",
+      "subtitle": "Nothing to install and no computer to keep on: Telebot runs on our servers around the clock. The AI finds groups and writes posts, campaigns go out, the auto-reply answers and accounts stay “alive” — even while you are offline. Manage everything from your phone, tablet or laptop.",
       "cta": "Try it free",
       "secondary": "How it works",
-      "note": "3 days free with Pro limits. Runs in the cloud 24/7 — no computer needed."
+      "note": "3 days free with Pro limits · nothing to install · no payment to start"
     },
     "trust": {
       "tg": "Your Telegram accounts",
       "ai": "Posts by Claude AI",
       "crypto": "Pay in crypto or by card",
       "lang": "Українська · English · Русский",
-      "cloud": "Cloud 24/7, no PC"
+      "cloud": "Cloud 24/7 — from any device"
     },
     "mock": {
       "window": "Campaign · control panel",
@@ -3376,8 +3385,8 @@
       "title": "From accounts to results in four steps",
       "subtitle": "Your first campaign takes a few minutes.",
       "s1": {
-        "t": "Connect accounts",
-        "d": "Add your Telegram accounts — sessions are stored encrypted."
+        "t": "Connect your accounts",
+        "d": "Right in the browser, from any device — nothing to install. Sessions are stored encrypted."
       },
       "s2": {
         "t": "Fill them with groups",
@@ -3388,8 +3397,8 @@
         "d": "Paste the text or describe the task for AI, and review it before sending."
       },
       "s4": {
-        "t": "Launch and follow the results",
-        "d": "Pick a schedule in the wizard or describe the campaign to the AI chat — the service does the rest and shows what was sent and where errors happened."
+        "t": "Launch it and get on with your day",
+        "d": "Pick a schedule in the wizard or describe the campaign to the AI chat — the service works on its own, 24/7, and you see the results and errors from any device."
       }
     },
     "safety": {
@@ -3486,11 +3495,23 @@
       "q10": {
         "q": "What if an account's session drops?",
         "a": "You can add a backup session to an account: if the main one stops working the service switches to the backup by itself and makes a new one. It saves you from losing only the main key; it does not help if Telegram banned or deleted the account itself."
+      },
+      "qc1": {
+        "q": "Do I need to install anything or keep my computer on?",
+        "a": "No. Telebot is a cloud service: everything runs on our servers around the clock. You set up campaigns in the browser, and sending, auto-replies, group search and account activity go on even after you close the tab, shut the laptop or lose the internet."
+      },
+      "qc2": {
+        "q": "Can I manage it from my phone?",
+        "a": "Yes. The panel works in any modern browser — on iPhone, Android, a tablet, Mac, Windows or Linux — and fits small screens. You can add the site to your phone’s home screen and open it like an app. It is not tied to a device: sign in from wherever suits you."
+      },
+      "qc3": {
+        "q": "Why is it better than desktop software?",
+        "a": "Desktop software has to be installed and updated, works only while that one computer is on, and keeps account sessions on your disk. With Telebot nothing is installed, updates arrive by themselves, accounts work 24/7 regardless of your computer, and sessions are stored encrypted on the server with backups and a backup session for every account."
       }
     },
     "cta": {
       "title": "Bring all your accounts into one workspace",
-      "subtitle": "A free trial with no payment: connect the accounts and see how it all works together.",
+      "subtitle": "Nothing to install: sign up, connect your accounts and manage them from any device. The trial needs no payment.",
       "button": "Try it free",
       "login": "I already have an account"
     },
@@ -3591,6 +3612,58 @@
       "w8": {
         "t": "In your language",
         "d": "The interface is in Ukrainian, English and Russian, and errors and tips are explained in words, not codes."
+      },
+      "w9": {
+        "t": "Cloud, not desktop software",
+        "d": "Manage from your phone or laptop while the accounts work on the server 24/7 — no installs, no manual updates."
+      }
+    },
+    "cloud": {
+      "title": "Runs in the cloud — manage it from any device",
+      "subtitle": "Most Telegram tools are Windows or Mac programs: you install them, and they work only while your computer is on. Telebot is different: everything runs on our servers 24/7, and all you need is a browser.",
+      "c1": {
+        "t": "From your phone, tablet or laptop",
+        "d": "iPhone, Android, Mac, Windows, Linux — all it takes is a browser. The panel fits small screens, and you can add the site to your home screen and open it like an app."
+      },
+      "c2": {
+        "t": "Works while you sleep",
+        "d": "Campaigns, the auto-reply, group search and “alive” accounts run on the server around the clock. Closed the tab, shut the laptop, lost the internet — nothing stops."
+      },
+      "c3": {
+        "t": "Nothing to install",
+        "d": "No installers, activation keys or manual updates. New features and fixes appear in the panel by themselves — for everyone, at once."
+      },
+      "c4": {
+        "t": "Accounts do not depend on your PC",
+        "d": "Sessions are stored encrypted on the server with daily backups, and every account has a backup session. A broken, infected or stolen laptop will not take your accounts with it."
+      },
+      "compare": "What we compare",
+      "desktop": "Desktop software",
+      "ours": "Telebot in the cloud",
+      "r1": {
+        "label": "Where it runs",
+        "desktop": "On your computer",
+        "ours": "On our servers, 24/7"
+      },
+      "r2": {
+        "label": "Computer off or no internet",
+        "desktop": "Sending and replies stop",
+        "ours": "Everything keeps working"
+      },
+      "r3": {
+        "label": "Devices",
+        "desktop": "The one computer it is installed on",
+        "ours": "Any device with a browser, phones included"
+      },
+      "r4": {
+        "label": "Install and updates",
+        "desktop": "An installer, manual updates",
+        "ours": "Nothing to install, updates arrive by themselves"
+      },
+      "r5": {
+        "label": "Account sessions",
+        "desktop": "Files on your disk",
+        "ours": "Encrypted on the server, backups and a backup session"
       }
     }
   },

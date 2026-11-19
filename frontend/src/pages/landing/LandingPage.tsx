@@ -3,6 +3,8 @@ import {
   BarChart3,
   Bot,
   CalendarClock,
+  Cloud,
+  DatabaseBackup,
   ChevronDown,
   Check,
   Compass,
@@ -13,11 +15,16 @@ import {
   LifeBuoy,
   MessageCircle,
   MessagesSquare,
+  Monitor,
+  MonitorSmartphone,
+  MoonStar,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
   Users,
   Wallet,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { type MouseEvent } from 'react'
@@ -60,11 +67,20 @@ const PILLARS: { key: string; icon: LucideIcon }[] = [
 ]
 const STEPS = ['s1', 's2', 's3', 's4'] as const
 const SAFETY = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'] as const
-const QUESTIONS = ['q7', 'q1', 'q2', 'q3', 'q4', 'q8', 'q5', 'q6', 'q9', 'q10'] as const
+const QUESTIONS = ['qc1', 'qc2', 'q7', 'qc3', 'q1', 'q2', 'q3', 'q4', 'q8', 'q5', 'q6', 'q9', 'q10'] as const
 const PREMIUM_STEPS = ['s1', 's2', 's3', 's4'] as const
 const PREMIUM_POINTS = ['b1', 'b2'] as const
-const WHY = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'] as const
+const WHY = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w8'] as const
 const TRUST = ['tg', 'cloud', 'ai', 'crypto', 'lang'] as const
+
+// The cloud is the main difference from the usual desktop software for Telegram (owner, 2026-11-19).
+const CLOUD: { key: string; icon: LucideIcon }[] = [
+  { key: 'c1', icon: MonitorSmartphone },
+  { key: 'c2', icon: MoonStar },
+  { key: 'c3', icon: RefreshCw },
+  { key: 'c4', icon: DatabaseBackup },
+]
+const CLOUD_ROWS = ['r1', 'r2', 'r3', 'r4', 'r5'] as const
 
 /** Moves the glow of a card to the pointer. */
 function track(e: MouseEvent<HTMLElement>) {
@@ -98,7 +114,7 @@ export function LandingPage() {
             <span className="hidden sm:inline">{t('common.appName')}</span>
           </Link>
           <nav className="ml-6 hidden items-center gap-6 text-sm text-muted-foreground md:flex">
-            {(['features', 'how', 'pricing', 'faq'] as const).map((id) => (
+            {(['cloud', 'features', 'how', 'pricing', 'faq'] as const).map((id) => (
               <a key={id} href={`#${id}`} className="transition-colors hover:text-foreground">
                 {t(`landing.nav.${id}`)}
               </a>
@@ -173,6 +189,61 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section id="cloud" className="scroll-mt-20 px-4 pb-20 sm:pb-28">
+          <div className="mx-auto max-w-6xl">
+            <Reveal className="mx-auto max-w-3xl text-center">
+              <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-primary-foreground shadow-md shadow-primary/25">
+                <Cloud className="size-6" />
+              </span>
+              <h2 className="mt-5 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{t('landing.cloud.title')}</h2>
+              <p className="mt-3 text-pretty text-muted-foreground">{t('landing.cloud.subtitle')}</p>
+            </Reveal>
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {CLOUD.map(({ key, icon: Icon }, index) => (
+                <Reveal key={key} delay={index * 100} className="h-full">
+                  <div onMouseMove={track} className="lp-spot h-full rounded-2xl border bg-card p-6">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Icon className="size-5" />
+                    </span>
+                    <h3 className="mt-4 text-lg font-semibold">{t(`landing.cloud.${key}.t`)}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t(`landing.cloud.${key}.d`)}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+            <Reveal className="mt-8">
+              <div className="overflow-hidden rounded-2xl border bg-card">
+                <div className="grid grid-cols-2 border-b bg-muted/50 text-sm font-semibold sm:grid-cols-[1fr_1.2fr_1.2fr]">
+                  <span className="hidden px-5 py-3 text-muted-foreground sm:block">{t('landing.cloud.compare')}</span>
+                  <span className="flex items-center gap-2 px-5 py-3 text-muted-foreground">
+                    <Monitor className="size-4" aria-hidden />
+                    {t('landing.cloud.desktop')}
+                  </span>
+                  <span className="flex items-center gap-2 px-5 py-3 text-primary">
+                    <Cloud className="size-4" aria-hidden />
+                    {t('landing.cloud.ours')}
+                  </span>
+                </div>
+                <ul className="divide-y">
+                  {CLOUD_ROWS.map((key) => (
+                    <li key={key} className="grid grid-cols-2 text-sm sm:grid-cols-[1fr_1.2fr_1.2fr]">
+                      <span className="col-span-2 px-5 pt-3 font-medium sm:col-span-1 sm:py-3">{t(`landing.cloud.${key}.label`)}</span>
+                      <span className="flex items-start gap-2 px-5 py-3 text-muted-foreground">
+                        <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                        {t(`landing.cloud.${key}.desktop`)}
+                      </span>
+                      <span className="flex items-start gap-2 px-5 py-3">
+                        <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                        {t(`landing.cloud.${key}.ours`)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          </div>
         </section>
 
         <section id="value" className="scroll-mt-20 px-4 pb-4 sm:pb-8">
