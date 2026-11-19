@@ -2314,7 +2314,8 @@
     },
     "returned": {
       "success": "Thank you! The plan switches on as soon as the payment is confirmed — usually within a few minutes.",
-      "failed": "The payment did not go through. Try again or choose another way."
+      "failed": "The payment did not go through. Try again or choose another way.",
+      "retrying": "Payou is still picking the payment details — opening the payment page again…"
     }
   },
   "admin": {

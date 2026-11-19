@@ -162,6 +162,27 @@ describe('billing page', () => {
     expect(await screen.findByText(/Paid\. The subscription is valid until/)).toBeTruthy()
   })
 
+  it('back from Payou with "failed" opens a fresh order again by itself, a limited number of times', async () => {
+    sessionStorage.clear()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const card = { provider: 'payou', method: 'Insi_MoneyUAH', amount: 1899, currency: 'UAH', pay_url: 'https://payou.pro/sci/v1/?order_id=TB15' }
+    mockApi({
+      'GET /api/v1/billing/subscription': () => json(200, sub()),
+      'GET /api/v1/billing/plans': () => json(200, PLANS),
+      'GET /api/v1/billing/payments': () => json(200, [payment({ id: 15, ...card })]),
+      'GET /api/v1/billing/payments/15': () => json(200, payment({ id: 15, ...card })),
+    })
+    const first = renderApp(<BillingPage />, '/?payment=failed')
+    expect(await screen.findByText(/opening the payment page again/)).toBeTruthy()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(card.pay_url), { timeout: 4000 })
+    first.unmount()
+    sessionStorage.setItem('payou-retry:15', '2') // both retries used: the failure is shown
+    renderApp(<BillingPage />, '/?payment=failed')
+    expect(await screen.findByText('The payment did not go through. Try again or choose another way.')).toBeTruthy()
+    sessionStorage.clear()
+  })
+
   it('shows a paid payment and an expired invoice', async () => {
     mockApi({
       'GET /api/v1/billing/subscription': () => json(200, sub()),

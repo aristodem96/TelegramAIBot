@@ -26,6 +26,27 @@ import {
 
 const CURRENCY_SIGN: Record<string, string> = { UAH: '₴', RUB: '₽' }
 
+// Payou often sends the first opening of a fresh order straight to the fail URL: it has not picked the card details yet,
+// and the next opening of the same order gets them (seen live 2026-11-19; its API docs say "retry in 2–5 s"). So the
+// panel opens the order again by itself, a few times and only for a fresh order.
+const PAYOU_RETRY_DELAY_MS = 3000
+const PAYOU_RETRIES = 2
+const PAYOU_RETRY_WINDOW_MS = 10 * 60_000
+
+/** Count one more automatic retry of this order in this tab; false when it is used up or there is no storage (then no
+ * retry at all, so a page that keeps failing never loops). */
+function takePayouRetry(paymentId: number): boolean {
+  const key = `payou-retry:${paymentId}`
+  try {
+    const done = Number(sessionStorage.getItem(key) ?? 0)
+    if (done >= PAYOU_RETRIES) return false
+    sessionStorage.setItem(key, String(done + 1))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** «1 899 ₴» for card prices, «39 USDT» for the rest. */
 export function money(amount: number, currency: string) {
   const sign = CURRENCY_SIGN[currency]
@@ -320,6 +341,7 @@ export function BillingPage() {
   const payments = usePayments()
   const [paying, setPaying] = useState<number | null>(null)
   const [opened, setOpened] = useState(false) // the Payou page of `paying` is already open: not offered again
+  const [retrying, setRetrying] = useState(false) // Payou failed a fresh order: opening it again in a moment
   const [choosing, setChoosing] = useState<Plan | null>(null)
   const [params] = useSearchParams()
   const returned = params.get('payment') // back from the Payou page: success / failed
@@ -333,6 +355,16 @@ export function BillingPage() {
       setPaying(waitingCard.id)
     }
   }, [returned, waitingCard, paying])
+
+  useEffect(() => {
+    const url = waitingCard?.pay_url
+    if (returned !== 'failed' || !waitingCard || !url) return
+    if (Date.now() - new Date(waitingCard.created_at).getTime() > PAYOU_RETRY_WINDOW_MS) return
+    if (!takePayouRetry(waitingCard.id)) return
+    setRetrying(true)
+    const timer = setTimeout(() => window.location.assign(url), PAYOU_RETRY_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [returned, waitingCard])
 
   function pay(code: string, method = 'cryptobot') {
     checkout.mutate(
@@ -365,7 +397,14 @@ export function BillingPage() {
       <h1 className="text-2xl font-semibold">{t('billing.title')}</h1>
       {subscription.error && <Alert>{errorMessage(t, subscription.error)}</Alert>}
       {returned === 'success' && <Alert variant="info">{t('billing.returned.success')}</Alert>}
-      {returned === 'failed' && <Alert>{t('billing.returned.failed')}</Alert>}
+      {returned === 'failed' && retrying && (
+        <Alert variant="info">
+          <span className="flex items-center gap-2">
+            <Loader2 className="size-4 animate-spin" aria-hidden /> {t('billing.returned.retrying')}
+          </span>
+        </Alert>
+      )}
+      {returned === 'failed' && !retrying && <Alert>{t('billing.returned.failed')}</Alert>}
       {checkout.error && <Alert>{errorMessage(t, checkout.error)}</Alert>}
       {choosing && (
         <MethodDialog plan={choosing} busy={checkout.isPending} error={checkout.error} onPay={(method) => pay(choosing.code, method)} onClose={() => setChoosing(null)} />
