@@ -64,7 +64,7 @@ const QUESTIONS = ['q7', 'q1', 'q2', 'q3', 'q4', 'q8', 'q5', 'q6', 'q9', 'q10'] 
 const PREMIUM_STEPS = ['s1', 's2', 's3', 's4'] as const
 const PREMIUM_POINTS = ['b1', 'b2'] as const
 const WHY = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'] as const
-const TRUST = ['tg', 'ai', 'crypto', 'lang'] as const
+const TRUST = ['tg', 'cloud', 'ai', 'crypto', 'lang'] as const
 
 /** Moves the glow of a card to the pointer. */
 function track(e: MouseEvent<HTMLElement>) {

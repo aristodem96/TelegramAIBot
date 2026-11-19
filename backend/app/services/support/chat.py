@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.models import Plan, SupportChat, SupportMessage, User
 from app.models.enums import UserRole
 from app.services.ai.generator import AiError
-from app.services.billing.plans import TRIAL_PLAN_CODE, list_plans
+from app.services.billing.plans import TRIAL_PLAN_CODE, Term, list_plans, plan_terms
 from app.services.billing.subscription import get_entitlement
 from app.services.support.bot import SupportBot
 from app.services.support.knowledge import load as load_knowledge
@@ -192,13 +192,14 @@ async def admin_reply(
 # ---- the AI ----
 
 
-def _plans_text(plans: list[Plan]) -> str:
+def _plans_text(plans: list[Plan], terms: dict[int, list[Term]] | None = None) -> str:
     def limit(value: int | None) -> str:
         return "unlimited" if value is None else str(value)
 
     lines = []
     for p in plans:
-        price = "free" if Decimal(p.price_usdt) == 0 else f"{p.price_usdt} USDT"
+        price = "free" if Decimal(p.price_usdt) == 0 else f"{p.price_usdt} USD"
+        others = [t for t in (terms or {}).get(p.id, []) if t.days != p.period_days]
         limits = {
             "accounts": p.max_accounts,
             "chats per account": p.max_chats_per_account,
@@ -211,7 +212,9 @@ def _plans_text(plans: list[Plan]) -> str:
         described = ", ".join(f"{name} {limit(value)}" for name, value in limits.items())
         catalog = "yes" if p.catalog else "no"
         lines.append(
-            f"- {p.name} ({p.code}): {price} / {p.period_days} days; {described}, "
+            f"- {p.name} ({p.code}): {price} / {p.period_days} days"
+            + "".join(f", {t.price_usdt} USD / {t.days} days" for t in others)
+            + f"; {described}, "
             f"analytics {p.analytics}, catalog {catalog}"
         )
     settings = get_settings()
@@ -252,10 +255,11 @@ async def ai_answer(client: anthropic.AsyncAnthropic, db: AsyncSession, chat: Su
     if not history or history[-1]["role"] != "user":
         raise AiError("AI_BAD_REQUEST", "Nothing to answer")
     visitor = await describe_visitor(db, chat)
+    plans = await list_plans(db)
     context = (
         f"<visitor>{visitor}; interface language: {chat.language}; page: {chat.page or '-'}; "
         f"logged in: {'yes' if chat.user_id else 'no'}</visitor>\n"
-        f"<plans>\n{_plans_text(await list_plans(db))}\n</plans>\n"
+        f"<plans>\n{_plans_text(plans, {p.id: await plan_terms(db, p) for p in plans})}\n</plans>\n"
         "The knowledge is in Ukrainian, but answer in the language of the visitor's last message: English to English, "
         "Russian to Russian, Ukrainian to Ukrainian."
     )

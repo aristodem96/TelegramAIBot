@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.models import AuditLog, Chat
 from app.models.enums import PublicationStatus
 from app.services.analytics.export import cell, to_csv
-from app.services.billing.plans import ensure_default_plans
+from app.services.billing.plans import ensure_default_plans, list_plans
 from app.services.billing.subscription import grant_plan
 
 from tests.test_analytics import FROM, TO, auth, get, world  # isort: skip  # noqa: F401
@@ -24,8 +24,14 @@ def enforce(monkeypatch):
     monkeypatch.setattr(get_settings(), "billing_enforce", True)
 
 
+LEVELS = {"start": "basic", "pro": "full", "business": "full_export"}
+
+
 async def plan(w, code, user=None):
+    """Every plan has all features by default (ADR-058); the owner can still limit them, which is what is checked."""
     await ensure_default_plans(w.db)  # tests create tables without the migration's seed
+    for p in await list_plans(w.db, only_active=False):
+        p.analytics = LEVELS.get(p.code, p.analytics)
     await grant_plan(w.db, (user or w.a).id, code, 30)
     await w.db.commit()
 

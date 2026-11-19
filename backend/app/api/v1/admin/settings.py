@@ -1,11 +1,11 @@
 from decimal import Decimal
 
 from fastapi import APIRouter, Request
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.api.deps import Admin, Db, Owner, client_ip
 from app.api.errors import ApiError, NotFound
-from app.models import Plan, Subscription
+from app.models import Plan, PlanTerm, Subscription
 from app.schemas.admin import (
     AccountLimits,
     AccountLimitsOut,
@@ -15,9 +15,11 @@ from app.schemas.admin import (
     LocalizedText,
     MaintenanceIn,
     MaintenanceOut,
+    PlanTermIn,
     PlanUpdate,
     SettingsOut,
 )
+from app.services.billing.plans import plan_terms
 from app.services.events import audit
 from app.services.settings import (
     ACCOUNT_LIMITS,
@@ -32,6 +34,12 @@ from app.services.settings import (
 router = APIRouter(tags=["admin"])
 
 MONEY_FIELDS = ("price_usdt", "price_uah", "price_rub")
+
+
+def _float(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
+
+
 NOT_CLEARABLE = ("name", "price_usdt", "period_days", "analytics", "catalog", "sort_order", "is_active")
 LIMIT_FIELDS = (
     "max_accounts",
@@ -121,7 +129,7 @@ async def set_account_limits(body: AccountLimits, owner: Owner, db: Db, request:
 
 async def _plans(db) -> list[AdminPlanOut]:
     counts = dict((await db.execute(select(Subscription.plan_id, func.count()).group_by(Subscription.plan_id))).all())
-    plans = await db.scalars(select(Plan).order_by(Plan.sort_order, Plan.id))
+    plans = list(await db.scalars(select(Plan).order_by(Plan.sort_order, Plan.id)))
     return [
         AdminPlanOut(
             code=p.code,
@@ -143,6 +151,16 @@ async def _plans(db) -> list[AdminPlanOut]:
             sort_order=p.sort_order,
             is_active=p.is_active,
             users=int(counts.get(p.id, 0)),
+            terms=[
+                PlanTermIn(
+                    days=t.days,
+                    price_usdt=float(t.price_usdt),
+                    price_uah=float(t.price_uah) if t.price_uah is not None else None,
+                    price_rub=float(t.price_rub) if t.price_rub is not None else None,
+                )
+                for t in await plan_terms(db, p)
+                if t.days != p.period_days
+            ],
         )  # fmt: skip
         for p in plans
     ]
@@ -164,7 +182,29 @@ async def update_plan(code: str, body: PlanUpdate, owner: Owner, db: Db, request
     sent = body.model_fields_set
     old: dict[str, object] = {}
     new: dict[str, object] = {}
-    for field in sent:
+    if "terms" in sent and body.terms is not None:
+        old_terms = {
+            t.days: [float(t.price_usdt), _float(t.price_uah), _float(t.price_rub)]
+            for t in await db.scalars(select(PlanTerm).where(PlanTerm.plan_id == plan.id))
+        }
+        await db.execute(delete(PlanTerm).where(PlanTerm.plan_id == plan.id))
+        new_terms: dict[int, list[float | None]] = {}
+        for term in body.terms:
+            if term.days == plan.period_days or term.days in new_terms:
+                continue  # the base period is the plan's own price; a repeated term is taken once
+            db.add(
+                PlanTerm(
+                    plan_id=plan.id,
+                    days=term.days,
+                    price_usdt=Decimal(str(term.price_usdt)),
+                    price_uah=Decimal(str(term.price_uah)) if term.price_uah is not None else None,
+                    price_rub=Decimal(str(term.price_rub)) if term.price_rub is not None else None,
+                )
+            )
+            new_terms[term.days] = [term.price_usdt, term.price_uah, term.price_rub]
+        if old_terms != new_terms:
+            old["terms"], new["terms"] = old_terms, new_terms
+    for field in sent - {"terms"}:
         value = getattr(body, field)
         if (
             field in ("name", "price_usdt", "period_days", "analytics", "catalog", "sort_order", "is_active")

@@ -58,7 +58,7 @@ MaybePayou = Annotated[payou.PayouClient | None, Depends(get_payou_optional)]
 @router.get("/plans")
 async def plans(db: Db) -> list[PlanOut]:
     """Tariffs the user can choose from, the cheapest first. Public: the landing page shows the prices (ADR-032)."""
-    return [plan_out(p) for p in await list_plans(db)]
+    return [await plan_out(db, p) for p in await list_plans(db)]
 
 
 @router.get("/subscription")
@@ -74,15 +74,16 @@ async def checkout(
     """An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the
     Payou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll
     `GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /
-    `PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS`; 409 `PAYMENTS_UNAVAILABLE`."""
+    `PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS` / `TERM_NOT_FOUND`; 409 `PAYMENTS_UNAVAILABLE`.
+    `days` — the term (7 / 30 / 365, ADR-058); empty = the plan's base period."""
     key = f"throttle:checkout:{user.id}"
     await throttle.check(key, CHECKOUTS_PER_HOUR)
     if body.method == "cryptobot":
         if pay is None:
             raise PaymentsUnavailable("Payments are not configured")
-        payment = await payment_service.create_payment(db, pay, user.id, body.plan_code)
+        payment = await payment_service.create_payment(db, pay, user.id, body.plan_code, days=body.days)
     else:
-        payment = await payment_service.create_payou_payment(db, user.id, body.plan_code, body.method)
+        payment = await payment_service.create_payou_payment(db, user.id, body.plan_code, body.method, days=body.days)
     await throttle.hit(key, 3600)
     await db.commit()
     return await payment_out(db, payment)

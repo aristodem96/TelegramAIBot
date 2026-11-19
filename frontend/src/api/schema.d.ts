@@ -2698,7 +2698,8 @@ export interface paths {
          * @description An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the
          *     Payou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll
          *     `GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /
-         *     `PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS`; 409 `PAYMENTS_UNAVAILABLE`.
+         *     `PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS` / `TERM_NOT_FOUND`; 409 `PAYMENTS_UNAVAILABLE`.
+         *     `days` — the term (7 / 30 / 365, ADR-058); empty = the plan's base period.
          */
         post: operations["checkout"];
         delete?: never;
@@ -5452,6 +5453,11 @@ export interface components {
             is_active: boolean;
             /** Users */
             users: number;
+            /**
+             * Terms
+             * @default []
+             */
+            terms: components["schemas"]["PlanTermIn"][];
         };
         /** AdminPostCampaign */
         AdminPostCampaign: {
@@ -7191,6 +7197,11 @@ export interface components {
              * @description start / pro / business
              */
             plan_code: string;
+            /**
+             * Days
+             * @description the term; empty = the plan's base period
+             */
+            days?: number | null;
             /**
              * Method
              * @description `cryptobot` (USDT) or a Payou system from the plan's `card_methods`
@@ -9389,6 +9400,8 @@ export interface components {
             provider: string;
             /** Method */
             method?: string | null;
+            /** Days */
+            days?: number | null;
             status: components["schemas"]["PaymentStatus"];
             /** Pay Url */
             pay_url: string | null;
@@ -9503,7 +9516,8 @@ export interface components {
         };
         /**
          * PlanOut
-         * @description A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered).
+         * @description A tariff; `None` in a limit means unlimited. The top prices and `card_methods` are its base period (30 days);
+         *     `terms` — every term it is sold for, the base one included, the shortest first (ADR-058).
          */
         PlanOut: {
             /** Code */
@@ -9521,6 +9535,11 @@ export interface components {
              * @default []
              */
             card_methods: components["schemas"]["PayMethodOut"][];
+            /**
+             * Terms
+             * @default []
+             */
+            terms: components["schemas"]["TermOut"][];
             /** Period Days */
             period_days: number;
             /** Max Accounts */
@@ -9557,6 +9576,20 @@ export interface components {
             subscribers: number;
             /** Revenue */
             revenue: number;
+        };
+        /**
+         * PlanTermIn
+         * @description Another term of a plan (ADR-058): days and prices; card prices empty = not sold by card for this term.
+         */
+        PlanTermIn: {
+            /** Days */
+            days: number;
+            /** Price Usdt */
+            price_usdt: number;
+            /** Price Uah */
+            price_uah?: number | null;
+            /** Price Rub */
+            price_rub?: number | null;
         };
         /**
          * PlanUpdate
@@ -9597,6 +9630,8 @@ export interface components {
             sort_order?: number | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Terms */
+            terms?: components["schemas"]["PlanTermIn"][] | null;
         };
         /** PostCreate */
         PostCreate: {
@@ -11347,6 +11382,25 @@ export interface components {
             with_media?: boolean | null;
             /** Premium Emoji */
             premium_emoji?: boolean | null;
+        };
+        /**
+         * TermOut
+         * @description A term the plan is sold for (ADR-058): days, prices and the ways to pay it by card.
+         */
+        TermOut: {
+            /** Days */
+            days: number;
+            /** Price Usdt */
+            price_usdt: number;
+            /** Price Uah */
+            price_uah?: number | null;
+            /** Price Rub */
+            price_rub?: number | null;
+            /**
+             * Card Methods
+             * @default []
+             */
+            card_methods: components["schemas"]["PayMethodOut"][];
         };
         /** Thresholds */
         Thresholds: {

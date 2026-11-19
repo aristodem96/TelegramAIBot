@@ -148,7 +148,7 @@ async def test_owner_changes_prices_and_limits(world):
         None,
         "Pro+",
     )
-    assert pro["max_publications_per_day"] == 2000 and pro["analytics"] == "full"  # left out: unchanged
+    assert pro["max_publications_per_day"] == 2000 and pro["analytics"] == "full_export"  # left out: unchanged
     plan = await get_plan(w.db, "pro")
     await w.db.refresh(plan)
     assert float(plan.price_usdt) == 45.0

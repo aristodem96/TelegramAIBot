@@ -66,7 +66,7 @@ describe('admin settings', () => {
     expect(await put?.json()).toEqual({
       name: 'Pro', price_usdt: 45, price_uah: 1899, price_rub: null, period_days: 30, analytics: 'full', is_active: true, max_accounts: 15,
       max_chats_per_account: 200, max_publications_per_day: 2000, max_ai_generations: 1000, max_active_campaigns: null,
-      max_searches_per_day: 20, max_search_results: 100, max_direct_per_day: 150,
+      max_searches_per_day: 20, max_search_results: 100, max_direct_per_day: 150, terms: [],
     }) // fmt: skip
   })
 

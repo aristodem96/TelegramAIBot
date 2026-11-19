@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.models import Plan, Subscription, User
 from app.models.enums import LimitKind, SubscriptionState
-from app.services.billing.plans import TRIAL_PLAN_CODE, ensure_default_plans, get_plan
+from app.services.billing.plans import TRIAL_PLAN_CODE, Term, base_term, ensure_default_plans, get_plan
 
 
 class BillingError(Exception):
@@ -93,7 +93,7 @@ async def get_entitlement(db: AsyncSession, user_id: int, now: datetime | None =
 
 
 async def grant_trial(db: AsyncSession, user_id: int, now: datetime | None = None) -> Subscription | None:
-    """The one-time trial (Start limits). Does nothing when the user already has a subscription row, so the trial
+    """The one-time trial (Pro limits, ADR-058). Does nothing when the user already has a subscription row, so the trial
     cannot be repeated."""
     if await db.scalar(select(Subscription.id).where(Subscription.user_id == user_id)):
         return None
@@ -129,21 +129,42 @@ async def grant_plan(
     else:
         sub.plan_id, sub.is_trial = plan.id, False
         sub.started_at, sub.active_until = now, now + timedelta(days=days)
+        sub.day_value_usdt = None  # a granted plan: its rest is worth the plan's base price
     await db.flush()
     return sub
 
 
-def apply_payment(sub: Subscription | None, old_plan: Plan | None, plan: Plan, now: datetime) -> tuple[datetime, float]:
-    """The subscription end after paying `plan` once, and the days added on top of its period (ADR-026).
+def _day_value(sub: Subscription, plan: Plan) -> float:
+    """What a day left of `sub` is worth, USDT: what was paid for it, or the plan's base price per day."""
+    if sub.day_value_usdt is not None:
+        return float(sub.day_value_usdt)
+    return float(plan.price_usdt) / plan.period_days
+
+
+def apply_payment(
+    sub: Subscription | None, old_plan: Plan | None, plan: Plan, now: datetime, term: Term | None = None
+) -> tuple[datetime, float]:
+    """The subscription end after paying `plan` for `term` (its base period when None), and the days added on top
+    (ADR-026, ADR-058).
 
     The same running paid plan is extended from its end. Another running paid plan starts now and the unused rest of the
-    old one is converted by price into days of the new one. A trial, an ended subscription or none start now."""
-    period = float(plan.period_days)
+    old one is converted by price — a day of it is worth what was paid for it — into days of the new one at the price of
+    the bought term. A trial, an ended subscription or none start now."""
+    term = term or base_term(plan)
+    period = float(term.days)
     if sub is None or old_plan is None or sub.is_trial or sub.active_until <= now:
         return now + timedelta(days=period), 0.0
     if sub.plan_id == plan.id:
         return sub.active_until + timedelta(days=period), 0.0
     left_days = (sub.active_until - now).total_seconds() / 86400
-    value = left_days / old_plan.period_days * float(old_plan.price_usdt)
-    extra = value / float(plan.price_usdt) * plan.period_days
+    extra = left_days * _day_value(sub, old_plan) / term.day_value
     return now + timedelta(days=period + extra), round(extra, 2)
+
+
+def paid_day_value(sub: Subscription | None, plan: Plan, term: Term, now: datetime) -> float:
+    """A day's worth after paying `plan` for `term`: the term's own price per day, or — when the same running paid plan
+    is extended — the average over what was left and the new term."""
+    if sub is None or sub.is_trial or sub.active_until <= now or sub.plan_id != plan.id:
+        return term.day_value
+    left = (sub.active_until - now).total_seconds() / 86400
+    return (left * _day_value(sub, plan) + float(term.price_usdt)) / (left + term.days)

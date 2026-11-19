@@ -15,8 +15,19 @@ class PayMethodOut(ApiModel):
     amount: float
 
 
+class TermOut(ApiModel):
+    """A term the plan is sold for (ADR-058): days, prices and the ways to pay it by card."""
+
+    days: int
+    price_usdt: float
+    price_uah: float | None = None
+    price_rub: float | None = None
+    card_methods: list[PayMethodOut] = []
+
+
 class PlanOut(ApiModel):
-    """A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered)."""
+    """A tariff; `None` in a limit means unlimited. The top prices and `card_methods` are its base period (30 days);
+    `terms` — every term it is sold for, the base one included, the shortest first (ADR-058)."""
 
     code: str
     name: str
@@ -24,6 +35,7 @@ class PlanOut(ApiModel):
     price_uah: float | None = None
     price_rub: float | None = None
     card_methods: list[PayMethodOut] = []
+    terms: list[TermOut] = []
     period_days: int
     max_accounts: int | None
     max_chats_per_account: int | None
@@ -60,6 +72,7 @@ class SubscriptionOut(ApiModel):
 
 class CheckoutIn(BaseModel):
     plan_code: str = Field(min_length=1, max_length=32, description="start / pro / business")
+    days: int | None = Field(default=None, ge=1, le=3650, description="the term; empty = the plan's base period")
     method: str = Field(
         default="cryptobot",
         min_length=1,
@@ -79,6 +92,7 @@ class PaymentOut(ApiModel):
     currency: str
     provider: str = "cryptobot"  # cryptobot / payou
     method: str | None = None  # Payou system
+    days: int | None = None  # the term bought (ADR-058)
     status: PaymentStatus
     pay_url: str | None
     expires_at: datetime | None

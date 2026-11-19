@@ -97,8 +97,8 @@ async def test_trial_is_given_once(db):
     assert first and first.is_trial and first.active_until == NOW + timedelta(days=3)
     assert await grant_trial(db, user.id, NOW + timedelta(days=30)) is None  # no second trial
     ent = await get_entitlement(db, user.id, NOW + timedelta(hours=1))
-    assert (ent.state, ent.plan.code, ent.is_running) == (T.TRIAL, "start", True)
-    assert ent.limit(LimitKind.ACCOUNTS) == 3
+    assert (ent.state, ent.plan.code, ent.is_running) == (T.TRIAL, "pro", True)  # the trial shows Pro (ADR-058)
+    assert ent.limit(LimitKind.ACCOUNTS) == 15
 
 
 async def test_trial_days_zero_gives_nothing(db, monkeypatch):
@@ -112,7 +112,7 @@ async def test_trial_days_zero_gives_nothing(db, monkeypatch):
 async def test_user_without_subscription_is_expired(db):
     user = await new_user(db)
     ent = await get_entitlement(db, user.id, NOW)
-    assert (ent.state, ent.plan.code, ent.is_running) == (T.EXPIRED, "start", False)
+    assert (ent.state, ent.plan.code, ent.is_running) == (T.EXPIRED, "pro", False)
     assert ent.active_until is None
 
 
@@ -236,7 +236,7 @@ async def test_register_gives_the_trial(api, db):
     s = await db.scalar(select(Subscription).where(Subscription.user_id == user.id))
     assert s and s.is_trial
     plan = await db.get(Plan, s.plan_id)
-    assert plan.code == "start"
+    assert plan.code == "pro"
     assert abs((s.active_until - s.started_at) - timedelta(days=3)) < timedelta(seconds=1)
 
 
@@ -255,7 +255,8 @@ async def test_plans_api(api, db):
 
 async def test_subscription_api_shows_usage_and_overage(api, db):
     user = await new_user(db)
-    await grant_trial(db, user.id)
+    await ensure_default_plans(db)
+    await grant_plan(db, user.id, "start", 30)
     accounts = [
         TgAccount(user_id=user.id, tg_user_id=i, session_enc=crypto.encrypt("S")) for i in range(1, 5)
     ]  # 4 accounts on the Start plan (limit 3): allowed to stay, flagged as over
@@ -264,7 +265,7 @@ async def test_subscription_api_shows_usage_and_overage(api, db):
     r = await api.get("/api/v1/billing/subscription", headers=auth(user))
     assert r.status_code == 200
     body = r.json()
-    assert body["state"] == "trial" and body["plan"]["code"] == "start"
+    assert body["state"] == "active" and body["plan"]["code"] == "start"
     assert body["grace_until"] > body["active_until"]
     limits = {x["kind"]: x for x in body["limits"]}
     assert set(limits) == {k.value for k in LimitKind}

@@ -1,12 +1,15 @@
 """Response builders shared by the user's billing API and the admin area."""
 
+from decimal import Decimal
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Payment, Plan
 from app.models.enums import LimitKind
-from app.schemas.billing import LimitUsageOut, PaymentOut, PayMethodOut, PlanOut, SubscriptionOut
+from app.schemas.billing import LimitUsageOut, PaymentOut, PayMethodOut, PlanOut, SubscriptionOut, TermOut
 from app.services.billing.limits import enforced
 from app.services.billing.payments import payou_methods_for, plan_price
+from app.services.billing.plans import Term, plan_terms
 from app.services.billing.subscription import get_entitlement
 from app.services.billing.usage import get_usage
 
@@ -20,7 +23,7 @@ async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
         limit, used = ent.limit(kind), usage[kind]
         limits.append(LimitUsageOut(kind=kind, limit=limit, used=used, over=limit is not None and used > limit))
     return SubscriptionOut(
-        plan=PlanOut.model_validate(ent.plan),
+        plan=await plan_out(db, ent.plan),
         state=ent.state,
         started_at=ent.started_at,
         active_until=ent.active_until,
@@ -31,13 +34,30 @@ async def subscription_out(db: AsyncSession, user_id: int) -> SubscriptionOut:
     )
 
 
-def plan_out(plan: Plan) -> PlanOut:
-    """A plan with the ways to pay it by card that are offered now."""
-    methods = [
-        PayMethodOut(code=m.code, currency=m.currency, amount=float(plan_price(plan, m.currency) or 0))
-        for m in payou_methods_for(plan)
+def _methods(priced: Plan | Term) -> list[PayMethodOut]:
+    return [
+        PayMethodOut(code=m.code, currency=m.currency, amount=float(plan_price(priced, m.currency) or 0))
+        for m in payou_methods_for(priced)
     ]
-    return PlanOut.model_validate(plan).model_copy(update={"card_methods": methods})
+
+
+def _money(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
+
+
+async def plan_out(db: AsyncSession, plan: Plan) -> PlanOut:
+    """A plan with its terms and the ways to pay each by card that are offered now (ADR-057, ADR-058)."""
+    terms = [
+        TermOut(
+            days=t.days,
+            price_usdt=float(t.price_usdt),
+            price_uah=_money(t.price_uah),
+            price_rub=_money(t.price_rub),
+            card_methods=_methods(t),
+        )
+        for t in await plan_terms(db, plan)
+    ]
+    return PlanOut.model_validate(plan).model_copy(update={"card_methods": _methods(plan), "terms": terms})
 
 
 async def payment_out(db: AsyncSession, payment: Payment) -> PaymentOut:
@@ -51,6 +71,7 @@ async def payment_out(db: AsyncSession, payment: Payment) -> PaymentOut:
         currency=payment.currency,
         provider=payment.provider,
         method=payment.method,
+        days=payment.days or plan.period_days,
         status=payment.status,
         pay_url=payment.pay_url,
         expires_at=payment.expires_at,

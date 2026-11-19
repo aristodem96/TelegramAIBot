@@ -1,7 +1,7 @@
 from app.models.ai import AiChat, AiTemplate, AiUsage
 from app.models.audit import AuditLog
 from app.models.auto_reply import AutoReply, AutoReplyTemplate
-from app.models.billing import Payment, Plan, Subscription
+from app.models.billing import Payment, Plan, PlanTerm, Subscription
 from app.models.campaign import (
     Campaign,
     CampaignAccount,
@@ -68,6 +68,7 @@ __all__ = [
     "OwnerTaskRun",
     "Payment",
     "Plan",
+    "PlanTerm",
     "Post",
     "Problem",
     "ProfileBatch",

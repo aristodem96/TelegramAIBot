@@ -19,6 +19,8 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
   const { t } = useTranslation()
   const to = usePublicPath()
   const featured = plan.code === FEATURED
+  const year = plan.terms?.find((term) => term.days === 365) // other terms (ADR-058)
+  const week = plan.terms?.find((term) => term.days === 7)
   const lines = [
     limit(t, 'accounts', plan.max_accounts),
     limit(t, 'chats', plan.max_chats_per_account),
@@ -49,6 +51,12 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
           <span className="text-4xl font-bold tracking-tight">${plan.price_usdt}</span>
           <span className="text-sm text-muted-foreground">{t('landing.pricing.period', { days: plan.period_days })}</span>
         </p>
+        {year && (
+          <p className="mt-1 text-sm font-medium text-primary">
+            {t('landing.pricing.year', { price: year.price_usdt, month: Math.round((year.price_usdt / 12) * 100) / 100 })}
+          </p>
+        )}
+        {week && <p className="text-sm text-muted-foreground">{t('landing.pricing.week', { price: week.price_usdt })}</p>}
         <ul className="my-6 flex flex-1 flex-col gap-2.5 text-sm">
           {lines.map((line) => (
             <li key={line} className="flex items-start gap-2">

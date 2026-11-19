@@ -237,9 +237,20 @@ const LIMIT_LABEL = {
   max_search_results: 'search_results',
 } as const
 
-type Draft = { name: string; price: string; priceUah: string; priceRub: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
+const TERM_DAYS = [7, 365] as const // the terms besides the base period (ADR-058)
+type TermDraft = { usdt: string; uah: string; rub: string }
+const str = (v: number | null | undefined) => (v == null ? '' : String(v))
+const num = (v: string) => (v.trim() === '' ? null : Number(v))
+
+type Draft = { terms: Record<number, TermDraft>; name: string; price: string; priceUah: string; priceRub: string; period: string; analytics: AdminPlan['analytics']; catalog: boolean; active: boolean } & Record<(typeof LIMITS)[number], string>
 
 const draftOf = (p: AdminPlan): Draft => ({
+  terms: Object.fromEntries(
+    TERM_DAYS.map((d) => {
+      const term = (p.terms ?? []).find((x) => x.days === d)
+      return [d, { usdt: str(term?.price_usdt), uah: str(term?.price_uah), rub: str(term?.price_rub) }]
+    }),
+  ),
   name: p.name,
   price: String(p.price_usdt),
   priceUah: p.price_uah == null ? '' : String(p.price_uah),
@@ -278,6 +289,12 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
       is_active: draft.active,
     }
     for (const field of LIMITS) body[field] = draft[field].trim() === '' ? null : Math.max(0, Math.floor(Number(draft[field])))
+    body.terms = TERM_DAYS.filter((d) => draft.terms[d].usdt.trim() !== '').map((d) => ({
+      days: d,
+      price_usdt: Number(draft.terms[d].usdt),
+      price_uah: num(draft.terms[d].uah),
+      price_rub: num(draft.terms[d].rub),
+    }))
     save.mutate({ code: plan.code, body }, { onSuccess: () => setSaved(true) })
   }
 
@@ -334,6 +351,30 @@ function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean }) {
             </div>
           ))}
           <p className="text-xs text-muted-foreground sm:col-span-2">{t('admin.settings.cardHint')}</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">{t('admin.settings.termsTitle')}</p>
+          {TERM_DAYS.map((d) => (
+            <div key={d} className="grid items-end gap-3 sm:grid-cols-4">
+              <p className="text-sm sm:pb-2">{t(`billing.termFor.${d}`)}</p>
+              {(['usdt', 'uah', 'rub'] as const).map((cur) => (
+                <div key={cur} className="flex flex-col gap-1">
+                  <Label htmlFor={`term-${d}-${cur}-${plan.code}`}>{t(`admin.settings.termPrice.${cur}`)}</Label>
+                  <Input
+                    id={`term-${d}-${cur}-${plan.code}`}
+                    type="number"
+                    min={cur === 'usdt' ? 0.01 : 1}
+                    step={cur === 'usdt' ? '0.01' : '1'}
+                    disabled={!canEdit}
+                    placeholder={t('admin.settings.cardOff')}
+                    value={draft.terms[d][cur]}
+                    onChange={(e) => set({ terms: { ...draft.terms, [d]: { ...draft.terms[d], [cur]: e.target.value } } })}
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">{t('admin.settings.termsHint')}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {LIMITS.map((field) => (

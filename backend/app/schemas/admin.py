@@ -184,6 +184,15 @@ class ServiceStatusOut(BaseModel):
     maintenance: MaintenanceIn | None
 
 
+class PlanTermIn(BaseModel):
+    """Another term of a plan (ADR-058): days and prices; card prices empty = not sold by card for this term."""
+
+    days: int = Field(ge=1, le=3650)
+    price_usdt: float = Field(gt=0, le=100_000)
+    price_uah: float | None = Field(default=None, gt=0, le=10_000_000)
+    price_rub: float | None = Field(default=None, gt=0, le=10_000_000)
+
+
 class AdminPlanOut(ApiModel):
     """A plan with what the owner can change; `users` is how many users have it now."""
 
@@ -206,6 +215,7 @@ class AdminPlanOut(ApiModel):
     catalog: bool
     is_active: bool
     users: int
+    terms: list[PlanTermIn] = []  # other terms besides the base period, the shortest first (ADR-058)
 
 
 class PlanUpdate(BaseModel):
@@ -228,6 +238,8 @@ class PlanUpdate(BaseModel):
     catalog: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)
     is_active: bool | None = None
+    # Other terms (ADR-058): the sent list replaces them all (one left out is not sold any more); null — unchanged.
+    terms: list[PlanTermIn] | None = Field(default=None, max_length=10)
 
 
 # ---- stop words (7.4) ----

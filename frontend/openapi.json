@@ -14279,7 +14279,7 @@
           "billing"
         ],
         "summary": "Checkout",
-        "description": "An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the\nPayou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll\n`GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /\n`PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS`; 409 `PAYMENTS_UNAVAILABLE`.",
+        "description": "An invoice for the plan: in @CryptoBot (USDT, `method` = `cryptobot`) or a Payou order paid by card on the\nPayou page (`method` = a system from the plan's `card_methods`, ADR-057). Open `pay_url`, then poll\n`GET /billing/payments/{id}`; the subscription changes when the payment is confirmed. 422 `PLAN_NOT_FOUND` /\n`PAYMENT_METHOD_NOT_AVAILABLE` / `TOO_MANY_PAYMENT_ORDERS` / `TERM_NOT_FOUND`; 409 `PAYMENTS_UNAVAILABLE`.\n`days` — the term (7 / 30 / 365, ADR-058); empty = the plan's base period.",
         "operationId": "checkout",
         "requestBody": {
           "content": {
@@ -27478,6 +27478,14 @@
           "users": {
             "type": "integer",
             "title": "Users"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTermIn"
+            },
+            "type": "array",
+            "title": "Terms",
+            "default": []
           }
         },
         "type": "object",
@@ -33250,6 +33258,20 @@
             "minLength": 1,
             "title": "Plan Code",
             "description": "start / pro / business"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days",
+            "description": "the term; empty = the plan's base period"
           },
           "method": {
             "type": "string",
@@ -39711,6 +39733,17 @@
             ],
             "title": "Method"
           },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
           },
@@ -40122,6 +40155,14 @@
             "title": "Card Methods",
             "default": []
           },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/TermOut"
+            },
+            "type": "array",
+            "title": "Terms",
+            "default": []
+          },
           "period_days": {
             "type": "integer",
             "title": "Period Days"
@@ -40238,7 +40279,7 @@
           "analytics"
         ],
         "title": "PlanOut",
-        "description": "A tariff; `None` in a limit means unlimited. `card_methods` — ways to pay by card (empty when not offered)."
+        "description": "A tariff; `None` in a limit means unlimited. The top prices and `card_methods` are its base period (30 days);\n`terms` — every term it is sold for, the base one included, the shortest first (ADR-058)."
       },
       "PlanShare": {
         "properties": {
@@ -40267,6 +40308,55 @@
           "revenue"
         ],
         "title": "PlanShare"
+      },
+      "PlanTermIn": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Days"
+          },
+          "price_usdt": {
+            "type": "number",
+            "maximum": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Price Usdt"
+          },
+          "price_uah": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Uah"
+          },
+          "price_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Rub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "price_usdt"
+        ],
+        "title": "PlanTermIn",
+        "description": "Another term of a plan (ADR-058): days and prices; card prices empty = not sold by card for this term."
       },
       "PlanUpdate": {
         "properties": {
@@ -40489,6 +40579,21 @@
               }
             ],
             "title": "Is Active"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlanTermIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
           }
         },
         "type": "object",
@@ -45638,6 +45743,55 @@
         "type": "object",
         "title": "TemplateUpdate",
         "description": "Only the fields that are sent change; `brand: null` clears the brand description."
+      },
+      "TermOut": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "price_usdt": {
+            "type": "number",
+            "title": "Price Usdt"
+          },
+          "price_uah": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Uah"
+          },
+          "price_rub": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Rub"
+          },
+          "card_methods": {
+            "items": {
+              "$ref": "#/components/schemas/PayMethodOut"
+            },
+            "type": "array",
+            "title": "Card Methods",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "price_usdt"
+        ],
+        "title": "TermOut",
+        "description": "A term the plan is sold for (ADR-058): days, prices and the ways to pay it by card."
       },
       "Thresholds": {
         "properties": {

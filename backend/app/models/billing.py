@@ -2,7 +2,19 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -36,6 +48,20 @@ class Plan(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 
+class PlanTerm(TimestampMixin, Base):
+    """Another term the plan is sold for besides its base period (ADR-058): 7 days, a year. Prices as in `Plan`."""
+
+    __tablename__ = "plan_terms"
+    __table_args__ = (UniqueConstraint("plan_id", "days", name="uq_plan_terms_plan_days"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
+    days: Mapped[int] = mapped_column(Integer)
+    price_usdt: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    price_uah: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    price_rub: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+
+
 class Subscription(TimestampMixin, Base):
     """The user's current plan and when it ends; one row per user. The state (trial / active / grace / expired) is
     derived from `active_until` (services/billing/subscription.py)."""
@@ -48,6 +74,9 @@ class Subscription(TimestampMixin, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     active_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+    # What a day of the paid period cost, USDT (ADR-058): the rest of the period is converted by it on a plan change.
+    # None (a granted plan, the trial) = the plan's base price per day.
+    day_value_usdt: Mapped[float | None] = mapped_column(Numeric(10, 4))
 
 
 class Payment(TimestampMixin, Base):
@@ -70,6 +99,7 @@ class Payment(TimestampMixin, Base):
     amount_usdt: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     provider: Mapped[str] = mapped_column(String(16), default="cryptobot", server_default="cryptobot")
     method: Mapped[str | None] = mapped_column(String(32))  # Payou payment system code
+    days: Mapped[int | None] = mapped_column(Integer)  # the term bought (ADR-058); None (older rows) = the plan period
     external_id: Mapped[str | None] = mapped_column(String(64))  # Payou `intid`
     status: Mapped[PaymentStatus] = mapped_column(str_enum(PaymentStatus), default=PaymentStatus.PENDING)
     invoice_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)  # Crypto Pay invoice

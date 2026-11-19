@@ -359,7 +359,8 @@
     "EMAIL_TOO_SOON": "You can send a new letter in {{seconds}} s.",
     "EMAIL_SEND_FAILED": "The letter could not be sent. Try again in a few minutes.",
     "PAYMENT_METHOD_NOT_AVAILABLE": "This plan cannot be paid this way. Choose another one.",
-    "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour."
+    "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour.",
+    "TERM_NOT_FOUND": "This plan is not sold for the chosen term."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -2248,7 +2249,7 @@
     "unlimited": "unlimited",
     "plansTitle": "Plans",
     "switchHint": "Another plan starts at once; the unused rest of the current one is converted into days of the new one.",
-    "price": "{{price}} USDT / {{days}} days",
+    "price": "${{price}} / {{days}} days",
     "yourPlan": "Your plan",
     "pay": "Pay",
     "extend": "Extend",
@@ -2268,7 +2269,7 @@
       "expired": "The invoice expired. Press “Pay” to create a new one.",
       "waitingCard": "Waiting for the transfer to be confirmed. The check can take a few minutes — you can keep this page open, the plan switches on by itself.",
       "openCard": "Open the payment page",
-      "openedCard": "The payment page is open in a new tab — pay there. Do not open it again: every opening makes a new order at Payou. Closed the tab? Press “Pay” again (at most 3 times an hour)."
+      "openedCard": "The payment page opened in a new tab. If not, press the button above, but only once: every opening makes a new order at Payou."
     },
     "history": {
       "title": "Payment history",
@@ -2314,9 +2315,23 @@
     },
     "returned": {
       "success": "Thank you! The plan switches on as soon as the payment is confirmed — usually within a few minutes.",
-      "failed": "The payment did not go through. Try again or choose another way.",
-      "retrying": "Payou is still picking the payment details — opening the payment page again…"
-    }
+      "failed": "The payment did not go through. Try again or choose another way."
+    },
+    "termLabel": "Term",
+    "term": {
+      "7": "7 days",
+      "30": "Month",
+      "365": "Year"
+    },
+    "termYearHint": "best value",
+    "termFor": {
+      "7": "7 days",
+      "30": "a month",
+      "365": "a year"
+    },
+    "perMonth": "≈ ${{price}} a month",
+    "termNotSold": "Not sold for {{term}}.",
+    "daysShort": "{{count}} days"
   },
   "admin": {
     "title": "Admin",
@@ -2491,7 +2506,14 @@
       "priceUah": "Card price, UAH (fee included)",
       "priceRub": "Card price, RUB (fee included)",
       "cardOff": "not sold",
-      "cardHint": "Card payments through Payou. Include Payou’s fee (15–19%) in the price. Empty — the plan is not sold in that currency; a way is shown only when the price is within Payou’s limits (UAH 500–29,999, RUB from 1,000, SBP from 5,000, NSPK from 4,000)."
+      "cardHint": "Card payments through Payou. Include Payou’s fee (15–19%) in the price. Empty — the plan is not sold in that currency; a way is shown only when the price is within Payou’s limits (UAH 500–29,999, RUB from 1,000, SBP from 5,000, NSPK from 4,000).",
+      "termsTitle": "Other terms",
+      "termsHint": "Prices for 7 days and a year. Empty USD price — the plan is not sold for that term; empty UAH / RUB — no card in that currency. A week cheaper than ~500 UAH / 1,000 RUB cannot be paid by card.",
+      "termPrice": {
+        "usdt": "Price, USD",
+        "uah": "By card, UAH",
+        "rub": "By card, RUB"
+      }
     },
     "moderation": {
       "stop-words": "Stop words",
@@ -3156,15 +3178,15 @@
       "accounts": "Your Telegram accounts. Connect them with a .session file or by logging in with a phone number. You see the status (working, paused, dead session), Premium and its term, spam block, country and each account’s limits. The account page shows Telegram login codes and active sessions (a foreign one can be ended). Everything in the service is done on behalf of these accounts. For reliability you can add a backup session to an account: if the main one drops, the service switches to the backup by itself.",
       "chats": "Groups and channels your accounts are in (after a sync), and a separate “Folders” tab: accounts can leave a folder or a group. These are the places you write to: a group gets a regular message, a channel with comments gets a comment under a post.",
       "joining": "Joining groups with invite links or @username, with pauses between joins. Invite links are more reliable: searching by username has a strict Telegram limit.",
-      "catalog": "Ready groups and folders from the administration (Business plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
+      "catalog": "Ready groups and folders from the administration (on every plan): tick the ones you need, pick accounts, and they join as in an ordinary join task.",
       "posts": "The post editor: text, formatting, links, Premium emoji and media, checked against a specific account and chat. The media library keeps the files you use in posts.",
       "ai": "AI writes posts from your task and brand description. Templates let you repeat a task that worked, and the counter shows the cost. What it writes can be edited and saved as a post.",
       "campaigns": "The main section: a campaign combines posts, chats, accounts and a schedule. Create campaigns here (with the wizard or with “Create with AI” — describe the campaign in a chat), start, pause and stop mailings. A campaign can also write in private messages to the people on a pasted list (each once, at a safe pace, within the limits).",
       "history": "Every send: what went where and from whom, what failed and why. Failed sends can be retried.",
       "profiles": "Change the name, bio, username and avatar of several accounts at once: from a template or with AI, with a preview and a rollback.",
       "interaction": "A group of accounts that message each other, react and browse chats and channels. AI writes the replies according to each account’s persona. It makes accounts look alive.",
-      "analytics": "How much was sent, and where and why it failed: by account, chat and campaign. The level of detail and CSV export depend on your plan.",
-      "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment in crypto through CryptoBot. The trial period is shown here too.",
+      "analytics": "How much was sent, and where and why it failed: by account, chat and campaign, with details and CSV export on every plan.",
+      "billing": "Your plan, limits (how many accounts, campaigns and so on) and payment: for 7 days, a month or a year, in crypto (USDT) or by card. The trial period is shown here too.",
       "settings": "Password, time zone (schedules are read in it), interface language and theme, and linking Telegram for one-click login.",
       "autoReplies": "Auto-reply templates for private messages: a ready text (your post) or AI by instruction. Pick a template in a campaign — its accounts answer each person once while the campaign runs. The “Incoming” tab shows who wrote and what they got.",
       "discovery": "Find groups by topic: the AI chooses the queries, the service shows public groups with a “liveness” rating (how much is written, any ads) and how well they fit the topic. Two modes: “Precise” (quick, on topic) and “Broad” (more groups). The account joins the chosen groups and builds a folder (the AI names it), and the other accounts join by the folder link.",
@@ -3218,7 +3240,7 @@
       },
       "q5": {
         "q": "What happens when the subscription ends?",
-        "a": "Campaigns stop. While there is a trial or paid days left, a banner tells you how many. Choose a plan in Subscription and pay in crypto through CryptoBot."
+        "a": "Campaigns stop. While there is a trial or paid days left, a banner tells you how many. Choose a plan and a term in Subscription and pay in crypto or by card."
       },
       "q6": {
         "q": "Is it safe to hand over account sessions?",
@@ -3278,13 +3300,14 @@
       "subtitle": "Connect accounts, fill them with groups and folders, post, message people and reply on their behalf, buy Telegram Premium right from the panel and keep accounts “alive” — with AI helping at every step. One panel, every action checked, Telegram limits under control.",
       "cta": "Try it free",
       "secondary": "How it works",
-      "note": "A trial period with no payment. Pay with crypto through CryptoBot."
+      "note": "3 days free with Pro limits. Runs in the cloud 24/7 — no computer needed."
     },
     "trust": {
       "tg": "Your Telegram accounts",
       "ai": "Posts by Claude AI",
-      "crypto": "Pay with CryptoBot",
-      "lang": "Українська · English · Русский"
+      "crypto": "Pay in crypto or by card",
+      "lang": "Українська · English · Русский",
+      "cloud": "Cloud 24/7, no PC"
     },
     "mock": {
       "window": "Campaign · control panel",
@@ -3322,7 +3345,7 @@
       },
       "f6": {
         "t": "Analytics",
-        "d": "How much was sent, where and why it failed — per account, chat and campaign. CSV export on the Business plan."
+        "d": "How much was sent, where and why it failed — per account, chat and campaign, with CSV export."
       },
       "f7": {
         "t": "Campaigns from an AI chat",
@@ -3330,7 +3353,7 @@
       },
       "f8": {
         "t": "Catalog of groups and folders",
-        "d": "Groups and folders picked and checked by us, on the Business plan: choose a topic, tick what you need — and your accounts join on their own."
+        "d": "Groups and folders picked and checked by us, on every plan: choose a topic, tick what you need — and your accounts join on their own."
       },
       "f9": {
         "t": "Account control",
@@ -3399,7 +3422,7 @@
     },
     "pricing": {
       "title": "Simple pricing",
-      "subtitle": "Pay in USDT through CryptoBot. Change your plan at any time.",
+      "subtitle": "Every feature on every plan — they differ only in the number of accounts and volumes. Runs in the cloud 24/7, no computer needed. Pay in crypto (USDT) or by card.",
       "popular": "Popular",
       "period": "/ {{days}} days",
       "choose": "Choose plan",
@@ -3417,7 +3440,9 @@
       "catalog": "Catalog of groups and folders",
       "searches": "Group search by topic: {{value}} a day",
       "results": "Groups in a search result: {{value}}",
-      "direct": "Private messages per day: {{value}}"
+      "direct": "Private messages per day: {{value}}",
+      "year": "or ${{price}} a year (≈ ${{month}} / mo)",
+      "week": "a week — ${{price}}"
     },
     "faq": {
       "title": "Frequently asked questions",
@@ -3436,7 +3461,7 @@
       },
       "q4": {
         "q": "How do I pay?",
-        "a": "The service subscription is paid in USDT through CryptoBot: the panel creates an invoice and the subscription renews once the payment is confirmed. Telegram Premium for your accounts is paid separately, by card, in the “Premium” section."
+        "a": "A plan is paid for 7 days, a month or a year — in crypto (USDT through CryptoBot) or by bank card on the payment partner’s page; the subscription switches on by itself once the payment is confirmed. Payments are not refunded after activation. Telegram Premium for your accounts is paid separately, by card, in the “Premium” section."
       },
       "q5": {
         "q": "What happens when the subscription ends?",
@@ -3444,7 +3469,7 @@
       },
       "q6": {
         "q": "Where do I get groups to work with?",
-        "a": "In “Find groups”: enter a topic and the AI finds public groups and shows how alive they are and how well they fit the topic — on every plan (how many searches a day depends on the plan). You can also join by links, and the Business plan adds a catalog of ready groups and folders."
+        "a": "In “Find groups”: enter a topic and the AI finds public groups and shows how alive they are and how well they fit the topic — on every plan (how many searches a day depends on the plan). You can also join by links and pick from the catalog of ready groups and folders."
       },
       "q7": {
         "q": "How is Telebot different from ordinary auto-posting?",
@@ -3499,7 +3524,7 @@
       },
       "v6": {
         "t": "Analytics and plans",
-        "d": "What was sent, where and why errors happen, problems in one list; clear plans paid in crypto, and a UA / EN / RU interface."
+        "d": "What was sent, where and why errors happen, problems in one list; clear plans paid in crypto or by card, and a UA / EN / RU interface."
       }
     },
     "premium": {
@@ -3557,7 +3582,7 @@
       },
       "w6": {
         "t": "Data and money protected",
-        "d": "Sessions are encrypted, we never see the card for Premium, the service subscription is paid in crypto through CryptoBot."
+        "d": "Sessions are encrypted, and we never see your card — neither for Premium nor for the subscription (you enter it on the payment partner’s page)."
       },
       "w7": {
         "t": "From one account to dozens",

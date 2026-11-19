@@ -22,30 +22,10 @@ import {
   type PayMethod,
   type Plan,
   type Subscription,
+  type Term,
 } from './queries'
 
 const CURRENCY_SIGN: Record<string, string> = { UAH: '₴', RUB: '₽' }
-
-// Payou often sends the first opening of a fresh order straight to the fail URL: it has not picked the card details yet,
-// and the next opening of the same order gets them (seen live 2026-11-19; its API docs say "retry in 2–5 s"). So the
-// panel opens the order again by itself, a few times and only for a fresh order.
-const PAYOU_RETRY_DELAY_MS = 3000
-const PAYOU_RETRIES = 2
-const PAYOU_RETRY_WINDOW_MS = 10 * 60_000
-
-/** Count one more automatic retry of this order in this tab; false when it is used up or there is no storage (then no
- * retry at all, so a page that keeps failing never loops). */
-function takePayouRetry(paymentId: number): boolean {
-  const key = `payou-retry:${paymentId}`
-  try {
-    const done = Number(sessionStorage.getItem(key) ?? 0)
-    if (done >= PAYOU_RETRIES) return false
-    sessionStorage.setItem(key, String(done + 1))
-    return true
-  } catch {
-    return false
-  }
-}
 
 /** «1 899 ₴» for card prices, «39 USDT» for the rest. */
 export function money(amount: number, currency: string) {
@@ -139,9 +119,9 @@ function LimitsCard({ sub }: { sub: Subscription }) {
   )
 }
 
-/** One payment being paid. A Payou link is opened only once: every opening is a new transaction at Payou (ADR-057), so
- * once the page is open (by the panel or by the button) the card only says how to start again. */
-function PayingCard({ id, opened, onOpened, onClose }: { id: number; opened: boolean; onOpened: () => void; onClose: () => void }) {
+/** One payment being paid. The Payou page is opened by the panel at once; the button is there in case the browser blocked
+ * that tab (every opening is a new transaction at Payou, ADR-057, so the card asks not to open it more than needed). */
+function PayingCard({ id, onClose }: { id: number; onClose: () => void }) {
   const { t } = useTranslation()
   const payment = usePayment(id)
   const p = payment.data
@@ -160,14 +140,14 @@ function PayingCard({ id, opened, onOpened, onClose }: { id: number; opened: boo
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> {t(p.provider === 'payou' ? 'billing.paying.waitingCard' : 'billing.paying.waiting')}
             </p>
-            {p.pay_url && (p.provider !== 'payou' || !opened) && (
+            {p.pay_url && (
               <Button asChild className="w-fit">
-                <a href={p.pay_url} target="_blank" rel="noreferrer" onClick={onOpened}>
+                <a href={p.pay_url} target="_blank" rel="noreferrer">
                   <ExternalLink /> {t(p.provider === 'payou' ? 'billing.paying.openCard' : 'billing.paying.open')}
                 </a>
               </Button>
             )}
-            {p.provider === 'payou' && opened && <p className="text-sm">{t('billing.paying.openedCard')}</p>}
+            {p.provider === 'payou' && <p className="text-sm">{t('billing.paying.openedCard')}</p>}
             {p.provider === 'payou' && <CardRules />}
           </>
         )}
@@ -200,14 +180,55 @@ function CardRules() {
 }
 
 /** «1 899 ₴ · 3 890 ₽»: one price per currency the plan is sold in by card. */
-function cardPrices(plan: Plan) {
+function cardPrices(term: Term) {
   const seen = new Map<string, number>()
-  for (const m of plan.card_methods ?? []) if (!seen.has(m.currency)) seen.set(m.currency, m.amount)
+  for (const m of term.card_methods ?? []) if (!seen.has(m.currency)) seen.set(m.currency, m.amount)
   return [...seen].map(([currency, amount]) => money(amount, currency)).join(' · ')
 }
 
+/** The plan's term of `days` (ADR-058); older API answers without terms have only the base period. */
+export function termOf(plan: Plan, days: number): Term | undefined {
+  const terms = plan.terms?.length
+    ? plan.terms
+    : [{ days: plan.period_days, price_usdt: plan.price_usdt, price_uah: plan.price_uah, price_rub: plan.price_rub, card_methods: plan.card_methods }]
+  return terms.find((t) => t.days === days)
+}
+
+export const TERMS = [7, 30, 365] as const
+
+/** 7 days / a month / a year for every plan card at once; a term no plan is sold for is not shown. */
+function TermPicker({ plans, days, onChange }: { plans: Plan[]; days: number; onChange: (days: number) => void }) {
+  const { t } = useTranslation()
+  const offered = TERMS.filter((d) => plans.some((p) => termOf(p, d)))
+  if (offered.length < 2) return null
+  return (
+    <div role="radiogroup" aria-label={t('billing.termLabel')} className="inline-flex w-fit flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
+      {offered.map((d) => (
+        <Button key={d} role="radio" aria-checked={days === d} size="sm" variant={days === d ? 'default' : 'ghost'} onClick={() => onChange(d)}>
+          {t(`billing.term.${d}`)}
+          {d === 365 && <span className="ml-1 text-xs opacity-80">{t('billing.termYearHint')}</span>}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
 /** How to pay a plan: USDT in @CryptoBot or a card through Payou. */
-function MethodDialog({ plan, busy, error, onPay, onClose }: { plan: Plan; busy: boolean; error: unknown; onPay: (method: string) => void; onClose: () => void }) {
+function MethodDialog({
+  plan,
+  term,
+  busy,
+  error,
+  onPay,
+  onClose,
+}: {
+  plan: Plan
+  term: Term
+  busy: boolean
+  error: unknown
+  onPay: (method: string) => void
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const option = (key: string, method: string, label: string, amount: string, icon: ReactNode) => (
     <Button key={key} variant="outline" className="h-auto justify-between gap-3 py-3 text-left" disabled={busy} onClick={() => onPay(method)}>
@@ -222,13 +243,13 @@ function MethodDialog({ plan, busy, error, onPay, onClose }: { plan: Plan; busy:
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t('billing.methodTitle', { plan: plan.name })}</DialogTitle>
+          <DialogTitle>{t('billing.methodTitle', { plan: `${plan.name}, ${t(`billing.termFor.${term.days}`, { defaultValue: `${term.days}` })}` })}</DialogTitle>
           <DialogDescription>{t('billing.methodHint')}</DialogDescription>
         </DialogHeader>
         {error != null && <Alert>{errorMessage(t, error)}</Alert>}
         <div className="flex flex-col gap-2">
-          {option('cryptobot', 'cryptobot', t('billing.method.cryptobot'), `${plan.price_usdt} USDT`, <Bitcoin className="size-4" aria-hidden />)}
-          {(plan.card_methods ?? []).map((m: PayMethod) =>
+          {option('cryptobot', 'cryptobot', t('billing.method.cryptobot'), `${term.price_usdt} USDT`, <Bitcoin className="size-4" aria-hidden />)}
+          {(term.card_methods ?? []).map((m: PayMethod) =>
             option(m.code, m.code, t(`billing.method.${m.code}`, { defaultValue: m.code }), money(m.amount, m.currency), <CreditCard className="size-4" aria-hidden />),
           )}
         </div>
@@ -238,9 +259,10 @@ function MethodDialog({ plan, busy, error, onPay, onClose }: { plan: Plan; busy:
   )
 }
 
-function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; busy: boolean; onPay: () => void }) {
+function PlanCard({ plan, days, sub, busy, onPay }: { plan: Plan; days: number; sub: Subscription; busy: boolean; onPay: () => void }) {
   const { t } = useTranslation()
   const value = useLimitValue()
+  const term = termOf(plan, days)
   const running = sub.state === 'active'
   const current = sub.plan.code === plan.code
   const label = current && running ? t('billing.extend') : running ? t('billing.switch') : t('billing.pay')
@@ -252,8 +274,15 @@ function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; b
           {current && <Badge>{t('billing.yourPlan')}</Badge>}
         </div>
         <CardDescription>
-          {t('billing.price', { price: plan.price_usdt, days: plan.period_days })}
-          {cardPrices(plan) && <span className="block">{t('billing.orCard', { prices: cardPrices(plan) })}</span>}
+          {term ? (
+            <>
+              {t('billing.price', { price: term.price_usdt, days: term.days })}
+              {term.days === 365 && <span className="block">{t('billing.perMonth', { price: Math.round((term.price_usdt / 12) * 100) / 100 })}</span>}
+              {cardPrices(term) && <span className="block">{t('billing.orCard', { prices: cardPrices(term) })}</span>}
+            </>
+          ) : (
+            t('billing.termNotSold', { term: t(`billing.termFor.${days}`, { defaultValue: `${days}` }) })
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -273,7 +302,7 @@ function PlanCard({ plan, sub, busy, onPay }: { plan: Plan; sub: Subscription; b
             <span>{plan.catalog ? t('common.yes') : t('billing.catalogNo')}</span>
           </li>
         </ul>
-        <Button onClick={onPay} disabled={busy}>
+        <Button onClick={onPay} disabled={busy || !term}>
           {label}
         </Button>
       </CardContent>
@@ -312,7 +341,10 @@ function HistoryCard() {
                 {rows.map((p) => (
                   <tr key={p.id}>
                     <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(p.created_at)}</td>
-                    <td className="py-2 pr-3">{p.plan_name}</td>
+                    <td className="py-2 pr-3">
+                      {p.plan_name}
+                      {p.days ? <span className="text-muted-foreground"> · {t('billing.daysShort', { count: p.days })}</span> : null}
+                    </td>
                     <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
                       {money(p.amount, p.currency)}
                     </td>
@@ -340,9 +372,8 @@ export function BillingPage() {
   const checkout = useCheckout()
   const payments = usePayments()
   const [paying, setPaying] = useState<number | null>(null)
-  const [opened, setOpened] = useState(false) // the Payou page of `paying` is already open: not offered again
-  const [retrying, setRetrying] = useState(false) // Payou failed a fresh order: opening it again in a moment
-  const [choosing, setChoosing] = useState<Plan | null>(null)
+  const [choosing, setChoosing] = useState<{ plan: Plan; term: Term } | null>(null)
+  const [days, setDays] = useState(30) // the term chosen for every plan card (ADR-058)
   const [params] = useSearchParams()
   const returned = params.get('payment') // back from the Payou page: success / failed
   const sub = subscription.data
@@ -351,36 +382,22 @@ export function BillingPage() {
   const waitingCard = payments.data?.find((p) => p.provider === 'payou' && p.status === 'pending')
   useEffect(() => {
     if (returned && waitingCard && paying === null) {
-      setOpened(true) // the user comes back from that page
       setPaying(waitingCard.id)
     }
   }, [returned, waitingCard, paying])
 
-  useEffect(() => {
-    const url = waitingCard?.pay_url
-    if (returned !== 'failed' || !waitingCard || !url) return
-    if (Date.now() - new Date(waitingCard.created_at).getTime() > PAYOU_RETRY_WINDOW_MS) return
-    if (!takePayouRetry(waitingCard.id)) return
-    setRetrying(true)
-    const timer = setTimeout(() => window.location.assign(url), PAYOU_RETRY_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [returned, waitingCard])
-
-  function pay(code: string, method = 'cryptobot') {
+  function pay(code: string, termDays: number, method = 'cryptobot') {
     checkout.mutate(
-      { plan_code: code, method },
+      { plan_code: code, method, days: termDays },
       {
         onSuccess: (payment) => {
           setChoosing(null)
           setPaying(payment.id)
           if (!payment.pay_url) return
-          if (payment.provider === 'payou') {
-            // without 'noopener' window.open says whether the tab opened (a blocked pop-up gives null): then the card
-            // offers the link once
-            const tab = window.open(payment.pay_url, '_blank')
-            if (tab) tab.opener = null
-            setOpened(tab != null)
-          } else window.open(payment.pay_url, '_blank', 'noopener')
+          // Payou turns a request away when the browser tells it the page came from our site (Referer): opened from a
+          // `window.open` the first try always went to the fail URL, from a `rel="noreferrer"` link it worked
+          // (live, 2026-11-19). So nothing tells Payou where the user came from.
+          window.open(payment.pay_url, '_blank', payment.provider === 'payou' ? 'noopener,noreferrer' : 'noopener')
         },
       },
     )
@@ -388,8 +405,10 @@ export function BillingPage() {
 
   function choose(plan: Plan) {
     checkout.reset()
-    if ((plan.card_methods ?? []).length === 0) pay(plan.code)
-    else setChoosing(plan)
+    const term = termOf(plan, days)
+    if (!term) return
+    if ((term.card_methods ?? []).length === 0) pay(plan.code, term.days)
+    else setChoosing({ plan, term })
   }
 
   return (
@@ -397,28 +416,29 @@ export function BillingPage() {
       <h1 className="text-2xl font-semibold">{t('billing.title')}</h1>
       {subscription.error && <Alert>{errorMessage(t, subscription.error)}</Alert>}
       {returned === 'success' && <Alert variant="info">{t('billing.returned.success')}</Alert>}
-      {returned === 'failed' && retrying && (
-        <Alert variant="info">
-          <span className="flex items-center gap-2">
-            <Loader2 className="size-4 animate-spin" aria-hidden /> {t('billing.returned.retrying')}
-          </span>
-        </Alert>
-      )}
-      {returned === 'failed' && !retrying && <Alert>{t('billing.returned.failed')}</Alert>}
+      {returned === 'failed' && <Alert>{t('billing.returned.failed')}</Alert>}
       {checkout.error && <Alert>{errorMessage(t, checkout.error)}</Alert>}
       {choosing && (
-        <MethodDialog plan={choosing} busy={checkout.isPending} error={checkout.error} onPay={(method) => pay(choosing.code, method)} onClose={() => setChoosing(null)} />
+        <MethodDialog
+          plan={choosing.plan}
+          term={choosing.term}
+          busy={checkout.isPending}
+          error={checkout.error}
+          onPay={(method) => pay(choosing.plan.code, choosing.term.days, method)}
+          onClose={() => setChoosing(null)}
+        />
       )}
       {subscription.isPending && <Loader2 className="size-4 animate-spin" aria-label={t('common.loading')} />}
       {sub && <StatusCard sub={sub} />}
-      {paying !== null && <PayingCard id={paying} opened={opened} onOpened={() => setOpened(true)} onClose={() => setPaying(null)} />}
+      {paying !== null && <PayingCard id={paying} onClose={() => setPaying(null)} />}
       {sub && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{t('billing.plansTitle')}</h2>
           {sub.state === 'active' && <p className="text-sm text-muted-foreground">{t('billing.switchHint')}</p>}
+          <TermPicker plans={plans.data ?? []} days={days} onChange={setDays} />
           <div className="grid gap-4 md:grid-cols-3">
             {(plans.data ?? []).map((plan) => (
-              <PlanCard key={plan.code} plan={plan} sub={sub} busy={checkout.isPending} onPay={() => choose(plan)} />
+              <PlanCard key={plan.code} plan={plan} days={days} sub={sub} busy={checkout.isPending} onPay={() => choose(plan)} />
             ))}
           </div>
         </section>

@@ -13,8 +13,8 @@ from app.models import Payment, Plan, Subscription
 from app.models.enums import PaymentStatus
 from app.services.billing import payou
 from app.services.billing.cryptobot import ASSET, CryptoPayClient, invoice_url
-from app.services.billing.plans import ensure_default_plans, get_plan
-from app.services.billing.subscription import apply_payment
+from app.services.billing.plans import Term, ensure_default_plans, get_plan, get_term
+from app.services.billing.subscription import apply_payment, paid_day_value
 from app.services.errors import ServiceError
 from app.services.events import audit
 
@@ -41,15 +41,29 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-async def create_payment(
-    db: AsyncSession, client: CryptoPayClient, user_id: int, plan_code: str, now: datetime | None = None
-) -> Payment:
-    """An invoice for the plan. A still valid unpaid invoice for the same plan is returned instead of a new one."""
-    now = now or _now()
+async def _plan_and_term(db: AsyncSession, plan_code: str, days: int | None) -> tuple[Plan, Term]:
     await ensure_default_plans(db)
     plan = await get_plan(db, plan_code)
     if plan is None or not plan.is_active:
         raise PaymentError("This plan is not available", code="PLAN_NOT_FOUND", params={"plan": plan_code})
+    term = await get_term(db, plan, days)
+    if term is None:
+        raise PaymentError("The plan is not sold for this term", code="TERM_NOT_FOUND", params={"days": days})
+    return plan, term
+
+
+async def create_payment(
+    db: AsyncSession,
+    client: CryptoPayClient,
+    user_id: int,
+    plan_code: str,
+    now: datetime | None = None,
+    days: int | None = None,
+) -> Payment:
+    """An invoice for the plan and term (its base period when `days` is None, ADR-058). A still valid unpaid invoice for
+    the same plan and term is returned instead of a new one."""
+    now = now or _now()
+    plan, term = await _plan_and_term(db, plan_code, days)
     open_payment = await db.scalar(
         select(Payment).where(
             Payment.user_id == user_id,
@@ -60,25 +74,33 @@ async def create_payment(
             Payment.provider == CRYPTOBOT,
         )
     )
-    if open_payment is not None and open_payment.amount == plan.price_usdt:
+    if open_payment is not None and open_payment.amount == term.price_usdt and _days(open_payment, plan) == term.days:
         return open_payment
     payment = Payment(
-        user_id=user_id, plan_id=plan.id, amount=plan.price_usdt, amount_usdt=plan.price_usdt, currency=ASSET
+        user_id=user_id,
+        plan_id=plan.id,
+        amount=term.price_usdt,
+        amount_usdt=term.price_usdt,
+        currency=ASSET,
+        days=term.days,
     )
     db.add(payment)
     await db.flush()  # the id goes into the invoice payload
     minutes = get_settings().cryptobot_invoice_minutes
     invoice = await client.create_invoice(
-        plan.price_usdt,
+        term.price_usdt,
         payload=str(payment.id),
-        description=f"{plan.name}, {plan.period_days} days",
+        description=f"{plan.name}, {term.days} days",
         expires_in=minutes * 60,
     )
     payment.invoice_id = int(invoice["invoice_id"])
     payment.pay_url = invoice_url(invoice)
     payment.expires_at = now + timedelta(minutes=minutes)
     payment.raw = invoice
-    audit(db, user_id, "payment.create", "payment", payment.id, plan=plan.code, amount=str(plan.price_usdt))
+    audit(
+        db, user_id, "payment.create", "payment", payment.id,
+        plan=plan.code, amount=str(term.price_usdt), days=term.days,
+    )  # fmt: skip
     return payment
 
 
@@ -116,13 +138,21 @@ async def mark_paid(db: AsyncSession, invoice: dict[str, Any], now: datetime | N
     return await _activate(db, payment, invoice, now)
 
 
+def _days(payment: Payment, plan: Plan) -> int:
+    return payment.days or plan.period_days  # rows from before ADR-058 bought the base period
+
+
 async def _activate(db: AsyncSession, payment: Payment, raw: dict[str, Any], now: datetime) -> Payment:
-    """Extend the subscription by the paid plan (ADR-026). The payment row is locked by the caller."""
+    """Extend the subscription by the paid plan and term (ADR-026, ADR-058). The payment row is locked by the caller.
+    The term is valued at what was paid for it, not at today's price."""
     plan = await db.get(Plan, payment.plan_id)
     assert plan is not None
+    paid = payment.amount_usdt if payment.amount_usdt is not None else payment.amount
+    term = Term(_days(payment, plan), paid, None, None)
     sub = await _locked_subscription(db, payment.user_id)
     old_plan = await db.get(Plan, sub.plan_id) if sub else None
-    until, credited = apply_payment(sub, old_plan, plan, now)
+    until, credited = apply_payment(sub, old_plan, plan, now, term)
+    day_value = paid_day_value(sub, plan, term, now)
     if sub is None:
         sub = Subscription(user_id=payment.user_id, plan_id=plan.id, started_at=now, active_until=until)
         db.add(sub)
@@ -130,6 +160,7 @@ async def _activate(db: AsyncSession, payment: Payment, raw: dict[str, Any], now
         if sub.is_trial or sub.plan_id != plan.id or sub.active_until <= now:
             sub.started_at = now
         sub.plan_id, sub.is_trial, sub.active_until = plan.id, False, until
+    sub.day_value_usdt = round(day_value, 4)
     payment.status = PaymentStatus.PAID
     payment.paid_at = now
     payment.applied_until = until
@@ -183,19 +214,26 @@ async def pending_payments(
 # ---- Payou: card payments in UAH / RUB (ADR-057) ----
 
 
-def plan_price(plan: Plan, currency: str) -> Decimal | None:
-    return {"UAH": plan.price_uah, "RUB": plan.price_rub}.get(currency)
+def plan_price(priced: Plan | Term, currency: str) -> Decimal | None:
+    """The card price of a plan's base period or of a term in `currency`."""
+    return {"UAH": priced.price_uah, "RUB": priced.price_rub}.get(currency)
 
 
-def payou_methods_for(plan: Plan) -> list[payou.Method]:
-    """Payou systems this plan can be paid with: switched on, priced in that currency and within Payou's limits."""
+def payou_methods_for(priced: Plan | Term) -> list[payou.Method]:
+    """Payou systems a plan (its base period) or a term can be paid with: switched on, priced in that currency and
+    within Payou's limits."""
     if not payou.configured():
         return []
-    return [m for m in payou.enabled_methods() if payou.fits(m, plan_price(plan, m.currency))]
+    return [m for m in payou.enabled_methods() if payou.fits(m, plan_price(priced, m.currency))]
 
 
 async def create_payou_payment(
-    db: AsyncSession, user_id: int, plan_code: str, method_code: str, now: datetime | None = None
+    db: AsyncSession,
+    user_id: int,
+    plan_code: str,
+    method_code: str,
+    now: datetime | None = None,
+    days: int | None = None,
 ) -> Payment:
     """A Payou order and the link to its page. Every opening of a Payou link is a new transaction there (even with the
     same order number, seen live 2026-11-18), so an order is never handed out twice: each "Pay" makes a new one with its
@@ -203,16 +241,13 @@ async def create_payou_payment(
     limit."""
     now = now or _now()
     cfg = payou.config()
-    await ensure_default_plans(db)
-    plan = await get_plan(db, plan_code)
-    if plan is None or not plan.is_active:
-        raise PaymentError("This plan is not available", code="PLAN_NOT_FOUND", params={"plan": plan_code})
-    method = next((m for m in payou_methods_for(plan) if m.code == method_code), None)
+    plan, term = await _plan_and_term(db, plan_code, days)
+    method = next((m for m in payou_methods_for(term) if m.code == method_code), None)
     if method is None:
         raise PaymentError(
             "This plan cannot be paid this way", code="PAYMENT_METHOD_NOT_AVAILABLE", params={"method": method_code}
         )
-    amount = plan_price(plan, method.currency)
+    amount = plan_price(term, method.currency)
     assert amount is not None
     open_orders = list(
         await db.scalars(
@@ -242,7 +277,8 @@ async def create_payou_payment(
         user_id=user_id,
         plan_id=plan.id,
         amount=amount,
-        amount_usdt=plan.price_usdt,
+        amount_usdt=term.price_usdt,
+        days=term.days,
         currency=method.currency,
         provider=payou.PROVIDER,
         method=method.code,
@@ -256,11 +292,12 @@ async def create_payou_payment(
         amount=amount,
         order=payou.order_id(payment.id),
         user_id=user_id,
-        comment=f"Telebot {plan.name}, {plan.period_days} days",
+        comment=f"Telebot {plan.name}, {term.days} days",
     )
     audit(
         db, user_id, "payment.create", "payment", payment.id,
         plan=plan.code, amount=str(amount), currency=method.currency, provider=payou.PROVIDER, method=method.code,
+        days=term.days,
     )  # fmt: skip
     return payment
 

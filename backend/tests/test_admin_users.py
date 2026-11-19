@@ -137,7 +137,7 @@ async def test_list_shows_plan_state_and_activity(world):
     assert page["total"] == 1
     anna = page["items"][0]
     assert (anna["plan_code"], anna["plan_state"], anna["accounts"], anna["active_campaigns"]) == (
-        "start",
+        "pro",  # the trial has Pro limits (ADR-058)
         "trial",
         2,
         1,
@@ -159,7 +159,8 @@ async def test_list_filters(world):
     assert await ids(w, q="100%") == []  # wildcards are not interpreted
     assert set(await ids(w, role="admin")) == {w.admin.id}
     assert await ids(w, status="blocked") == [w.carl.id]
-    assert await ids(w, plan="pro") == [w.bob.id]
+    assert set(await ids(w, plan="pro")) == {w.bob.id, w.anna.id}  # anna's trial is on Pro (ADR-058)
+    assert await ids(w, plan="start") == [w.carl.id]
     assert await ids(w, plan_state="trial") == [w.anna.id]
     assert await ids(w, plan_state="active") == [w.bob.id]
     assert set(await ids(w, plan_state="expired")) == {w.carl.id, w.owner.id, w.admin.id}  # no subscription = expired
@@ -192,7 +193,7 @@ async def test_card_has_everything_an_admin_needs(world):
     assert r.status_code == 200
     card = r.json()
     assert card["admin_note"] == "asked for a refund" and card["has_note"] is True and card["timezone"] == "UTC"
-    assert card["subscription"]["state"] == "trial" and card["subscription"]["plan"]["code"] == "start"
+    assert card["subscription"]["state"] == "trial" and card["subscription"]["plan"]["code"] == "pro"
     assert card["counts"] == {
         "accounts": 2,
         "posts": 1,
@@ -271,7 +272,7 @@ async def test_own_limits_replace_the_plans_and_can_be_unlimited(world):
     assert card["limit_overrides"] == {"accounts": 10, "active_campaigns": None} and card["restricted"] is True
     limits = {x["kind"]: x["limit"] for x in card["subscription"]["limits"]}
     assert (
-        limits["accounts"] == 10 and limits["active_campaigns"] is None and limits["ai_generations"] == 100
+        limits["accounts"] == 10 and limits["active_campaigns"] is None and limits["ai_generations"] == 1000
     )  # the rest: plan
     ent = await get_entitlement(w.db, w.anna.id)
     assert ent.limit(LimitKind.ACCOUNTS) == 10 and ent.limit(LimitKind.ACTIVE_CAMPAIGNS) is None

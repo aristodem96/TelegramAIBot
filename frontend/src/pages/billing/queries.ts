@@ -9,6 +9,7 @@ export type Plan = components['schemas']['PlanOut']
 export type Payment = components['schemas']['PaymentOut']
 export type LimitKind = components['schemas']['LimitKind']
 export type PayMethod = components['schemas']['PayMethodOut']
+export type Term = components['schemas']['TermOut']
 
 const KEY = ['billing'] as const
 
@@ -43,8 +44,8 @@ export function usePayments() {
 export function useCheckout() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ plan_code, method = 'cryptobot' }: { plan_code: string; method?: string }) =>
-      unwrap(await api.POST('/api/v1/billing/checkout', { body: { plan_code, method } })),
+    mutationFn: async ({ plan_code, method = 'cryptobot', days }: { plan_code: string; method?: string; days?: number }) =>
+      unwrap(await api.POST('/api/v1/billing/checkout', { body: { plan_code, method, ...(days ? { days } : {}) } })),
     onSuccess: () => client.invalidateQueries({ queryKey: [...KEY, 'payments'] }),
   })
 }

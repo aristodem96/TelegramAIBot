@@ -18,7 +18,7 @@ from app.models import AccountChat, AuditLog, CatalogEntry, Chat, JoinItem, Join
 from app.models.enums import AccountStatus, CatalogKind, ChatType, JoinItemStatus, UserRole
 from app.services import catalog
 from app.services.auth import Throttle
-from app.services.billing.plans import ensure_default_plans
+from app.services.billing.plans import ensure_default_plans, get_plan
 from app.services.billing.subscription import grant_plan
 from app.services.telegram.join_links import parse_link
 from app.services.telegram.joiner import ChatPreview, LinkPreview, run_join_item
@@ -46,6 +46,8 @@ async def world(db, monkeypatch):
     await ensure_default_plans(db)
     await grant_plan(db, biz.id, "business", 30)
     await grant_plan(db, pro.id, "pro", 30)
+    # every plan has the catalog by default (ADR-058); the owner may still close it, which is what is checked
+    (await get_plan(db, "pro")).catalog = False
     accounts = [TgAccount(user_id=biz.id, tg_user_id=500 + i, session_enc=crypto.encrypt("S")) for i in range(3)]
     group_chat = Chat(tg_chat_id=-1001234, type=ChatType.SUPERGROUP, title="Coffee lovers")
     db.add_all([*accounts, group_chat])

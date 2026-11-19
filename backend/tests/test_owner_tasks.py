@@ -166,7 +166,7 @@ async def test_executor_filters(world) -> None:
     preview = await service.preview_executors(db, {"mode": "filter", "premium": True, "countries": ["ua"]})
     assert preview == {"accounts": 2, "users": 1, "skipped": 0}
     pro = await service.preview_executors(db, {"mode": "filter", "plan_codes": ["pro"]})
-    assert pro["users"] == 1 and pro["accounts"] == 3  # bob is on Pro
+    assert pro["users"] == 2  # bob and anna (a trial has Pro limits, ADR-058) — the users of Pro with accounts
     picked = await service.preview_executors(db, {"mode": "accounts", "account_ids": [accounts[0].id]})
     assert picked["accounts"] == 1
     assert (await service.preview_executors(db, {"mode": "all"}))["accounts"] == 5
