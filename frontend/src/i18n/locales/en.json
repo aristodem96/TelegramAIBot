@@ -3882,7 +3882,8 @@
       "rating": "The AI rates how well the groups fit",
       "measure": "Checking how alive the groups are",
       "similar": "Looking at similar channels",
-      "more": "Widening the search with new queries"
+      "more": "Widening the search with new queries",
+      "mentions": "Looking up the chats the found groups mention"
     },
     "progress": "{{done}} of {{total}}",
     "failed": "The search failed",
@@ -3993,7 +3994,7 @@
       "label": "Search mode",
       "precise": {
         "title": "Precise",
-        "hint": "Quick (1–2 min): queries with your own words, only groups that fit the topic well. For a clear-cut topic."
+        "hint": "Quick (2–4 min): queries with your own words and the niche’s slang, only groups that fit the topic well (by title and messages). For a clear-cut topic."
       },
       "broad": {
         "title": "Broad",
@@ -4003,7 +4004,18 @@
     "fewFoundPrecise": "Groups found (precise search): {{count}}. Only the ones that fit the topic well.",
     "widen": "Broad search",
     "clearResults": "Clear results",
-    "unselect": "Unselect"
+    "unselect": "Unselect",
+    "dropped": {
+      "title": "Not shown:",
+      "off_topic": "off the topic — {{count}}",
+      "over_limit": "over the plan’s limit — {{count}}",
+      "join_request": "join by request — {{count}}",
+      "write_banned": "writing forbidden — {{count}}",
+      "small": "fewer members than set — {{count}}",
+      "restricted": "restricted by Telegram — {{count}}",
+      "show": "Show off-topic groups",
+      "badge": "Off the topic"
+    }
   },
   "direct": {
     "listLabel": "List of people",

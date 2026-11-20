@@ -32108,6 +32108,17 @@
             "type": "number",
             "title": "Link Share"
           },
+          "hidden_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden Reason"
+          },
           "accounts_in": {
             "type": "integer",
             "title": "Accounts In",
@@ -43921,6 +43932,25 @@
           "found_total": {
             "type": "integer",
             "title": "Found Total"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected"
+          },
+          "over_limit": {
+            "type": "integer",
+            "title": "Over Limit",
+            "default": 0
           },
           "results_limit": {
             "anyOf": [

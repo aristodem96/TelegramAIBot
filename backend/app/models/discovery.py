@@ -30,6 +30,10 @@ class DiscoverySearch(TimestampMixin, Base):
     language: Mapped[str | None] = mapped_column(String(16))  # language of the topic, as the AI named it
     queries: Mapped[list[str]] = mapped_column(JSON, default=list)
     found_total: Mapped[int] = mapped_column(Integer, default=0)  # public groups found before the plan's cut
+    # Not shown (ADR-060): public supergroups that cannot be offered {reason: count} (join_request, write_banned, small,
+    # restricted), and groups that fit but did not fit into the plan's number of results.
+    rejected: Mapped[dict[str, int] | None] = mapped_column(JSON)
+    over_limit: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_text: Mapped[str | None] = mapped_column(Text)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -60,6 +64,8 @@ class DiscoveryCandidate(Base):
     authors: Mapped[int] = mapped_column(Integer, default=0)  # different people in the sample
     bot_share: Mapped[float] = mapped_column(Float, default=0.0)
     link_share: Mapped[float] = mapped_column(Float, default=0.0)
+    # Set: not in the list by default, shown on request ("off_topic": fits the topic worse than the mode asks).
+    hidden_reason: Mapped[str | None] = mapped_column(String(16))
 
 
 class GroupCollection(TimestampMixin, Base):

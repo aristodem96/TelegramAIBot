@@ -11,7 +11,7 @@ from app.services.ai.generator import AiError, Usage, ask_json, make_client
 
 KIND = "discovery"
 MAX_QUERIES = 30  # broad
-MAX_PRECISE_QUERIES = 12
+MAX_PRECISE_QUERIES = 20
 MAX_MORE_QUERIES = 20
 
 QUERIES_SYSTEM = """You help find public Telegram group chats about a topic. The Telegram search matches the words in a
@@ -34,6 +34,8 @@ group titles and usernames and returns about ten results per query. You get the 
 well and the queries already tried. Return NEW short queries (1-2 words) that would find OTHER groups like these:
 - distinctive words from the titles and usernames (names of places, audiences, slang, abbreviations),
 - synonyms, neighbouring subjects, other cities or districts, English and Latin-letter spellings.
+Every query must still be about the topic: never a generic word alone (тест, отчеты, агентство, работа) and never a
+word that names only the audience or the subject of one example group (риелторы for "рассылка для риелторов").
 Do not repeat or merely reorder the queries already tried. No hashtags, no quotes, no duplicates."""
 
 MORE_SCHEMA = {
@@ -48,6 +50,9 @@ titles and usernames. The search returns about ten results per query. Return a S
 that stay close to the topic:
 - always keep what makes the topic specific (a city, an audience, a niche): never drop it to get more results;
 - the topic's own words and their direct synonyms and common spellings (including the short form of a place name);
+- the slang, jargon and short forms people of this niche put in chat titles (for example тг / tg / телега for
+  Telegram, инвайт for adding members, крипта for cryptocurrency), in the topic's language and in Latin letters;
+  not a word that mostly names something else (a bare "спам" finds junk chats made for spamming, not the niche);
 - most queries with a chat word (чат, chat, общение, group) next to the topic word, so the results are chats and not
   channels; a few without it.
 No hashtags, no quotes, no duplicates, no unrelated words.
@@ -69,6 +74,9 @@ the username and, when known, the last messages (cut short). Score 0-100:
 - 50-79: partly about the topic or a broad chat where the topic is a regular subject.
 - 20-49: only loosely related.
 - 0-19: unrelated, or an advertising / spam / exchange board where the topic is only a pretext.
+When the topic itself is about advertising, promotion, mailing, spam, traffic, PR or selling such services (for example
+"рассылка", "реклама", "пиар", "трафик", "продвижение"), a board where people offer and look for these services IS
+about the topic: score it by the topic like any other chat, do not push it down for being full of ads.
 Judge by what is written, in any language. Return a score for every number given."""
 
 RELEVANCE_SCHEMA = {

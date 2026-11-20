@@ -43,6 +43,7 @@ class CandidateOut(ApiModel):
     authors: int
     bot_share: float
     link_share: float
+    hidden_reason: str | None = None  # set: dropped (off_topic), shown only on request
     accounts_in: int = 0  # accounts of the user that are in the group already
     accounts_total: int = 0
 
@@ -59,6 +60,8 @@ class SearchOut(ApiModel):
     progress_total: int
     language: str | None
     found_total: int
+    rejected: dict[str, int] | None = None  # public groups not offered, by reason (join_request, write_banned ...)
+    over_limit: int = 0  # groups that fit but are over the plan's number of results
     results_limit: int | None
     error_code: str | None
     error_text: str | None

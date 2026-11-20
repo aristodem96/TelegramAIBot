@@ -6823,6 +6823,8 @@ export interface components {
             bot_share: number;
             /** Link Share */
             link_share: number;
+            /** Hidden Reason */
+            hidden_reason?: string | null;
             /**
              * Accounts In
              * @default 0
@@ -10728,6 +10730,15 @@ export interface components {
             language: string | null;
             /** Found Total */
             found_total: number;
+            /** Rejected */
+            rejected?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Over Limit
+             * @default 0
+             */
+            over_limit: number;
             /** Results Limit */
             results_limit: number | null;
             /** Error Code */

@@ -44,7 +44,7 @@ function remember(key: string, id: number | null) {
   }
 }
 
-const STAGES = ['queued', 'keywords', 'search', 'rating', 'more', 'similar', 'measure'] as const
+const STAGES = ['queued', 'keywords', 'search', 'rating', 'more', 'similar', 'measure', 'mentions'] as const
 
 function Liveness({ c, aliveFrom, minMembers }: { c: Candidate; aliveFrom: number; minMembers: number }) {
   const { t } = useTranslation()
@@ -124,6 +124,7 @@ export function DiscoveryPage() {
     remember(storeKey, id)
   }
   const [showDead, setShowDead] = useState(false)
+  const [showDropped, setShowDropped] = useState(false)
   const [fresh, setFresh] = useState(false)
   const [mode, setMode] = useState<'precise' | 'broad'>('precise')
   const [kind, setKind] = useState<'all' | 'chats' | 'comments'>('all')
@@ -173,12 +174,21 @@ export function DiscoveryPage() {
   }
 
   const all = data?.candidates ?? []
+  const offered = all.filter((c) => !c.hidden_reason)
+  const dropped = all.length - offered.length
+  // Why groups are not in the list (ADR-060): off the topic (shown on request), over the plan's limit, and public
+  // groups that cannot be offered at all.
+  const notShown = [
+    ...(dropped > 0 ? [['off_topic', dropped] as const] : []),
+    ...(data?.over_limit ? [['over_limit', data.over_limit] as const] : []),
+    ...Object.entries(data?.rejected ?? {}).filter(([, n]) => n > 0),
+  ]
   const isDead = (c: Candidate) =>
     activityView(
       { messages_24h: c.messages_24h, members_count: c.members_count, activity_checked_at: c.measured ? 'm' : null },
       thresholds,
     ).key === 'dead'
-  const ofKind = all.filter((c) => (kind === 'all' ? true : kind === 'comments' ? c.channel_title != null : c.channel_title == null))
+  const ofKind = (showDropped ? all : offered).filter((c) => (kind === 'all' ? true : kind === 'comments' ? c.channel_title != null : c.channel_title == null))
   const shown = showDead ? ofKind : ofKind.filter((c) => !isDead(c))
   const hidden = ofKind.length - shown.length
   const allPicked = shown.length > 0 && shown.every((c) => picked.has(c.id))
@@ -296,7 +306,7 @@ export function DiscoveryPage() {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm font-medium">
-                {t('discovery.found', { found: data.found_total, shown: all.length })}
+                {t('discovery.found', { found: data.found_total, shown: offered.length })}
               </span>
               <Select
                 className="h-9 w-auto"
@@ -316,9 +326,27 @@ export function DiscoveryPage() {
               <Button size="sm" variant="outline" className={picked.size === 0 ? 'ml-auto' : undefined} onClick={clearResults}>
                 {t('discovery.clearResults')}
               </Button>
-              {all.length < (data.results_limit ?? 300) && (
+              {notShown.length > 0 && (
+                <span className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span>{t('discovery.dropped.title')}</span>
+                  {notShown.map(([reason, count]) => (
+                    <span key={reason}>{t(`discovery.dropped.${reason}`, { count, defaultValue: `${reason}: ${count}` })}</span>
+                  ))}
+                  {dropped > 0 && (
+                    <label className="flex items-center gap-1.5 text-foreground">
+                      <Checkbox
+                        checked={showDropped}
+                        onChange={(e) => setShowDropped(e.target.checked)}
+                        aria-label={t('discovery.dropped.show')}
+                      />
+                      {t('discovery.dropped.show')}
+                    </label>
+                  )}
+                </span>
+              )}
+              {offered.length < (data.results_limit ?? 300) && (
                 <span className="basis-full text-xs text-muted-foreground">
-                  {t(data.mode === 'precise' ? 'discovery.fewFoundPrecise' : 'discovery.fewFound', { count: all.length })}
+                  {t(data.mode === 'precise' ? 'discovery.fewFoundPrecise' : 'discovery.fewFound', { count: offered.length })}
                   {data.mode === 'precise' && (
                     <Button className="ml-2" size="sm" variant="secondary" disabled={start.isPending || running} onClick={() => begin('broad')}>
                       <SearchIcon />
@@ -365,12 +393,20 @@ export function DiscoveryPage() {
                 </thead>
                 <tbody className="divide-y">
                   {shown.map((c) => (
-                    <tr key={c.id} className={picked.has(c.id) ? 'bg-accent/50' : undefined}>
+                    <tr
+                      key={c.id}
+                      className={picked.has(c.id) ? 'bg-accent/50' : c.hidden_reason ? 'opacity-70' : undefined}
+                    >
                       <td className="p-3 align-top">
                         <Checkbox aria-label={c.title} checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
                       </td>
                       <td className="max-w-72 p-3 align-top">
                         <p className="truncate font-medium">{c.title}</p>
+                        {c.hidden_reason && (
+                          <p className="text-xs">
+                            <Badge variant="warning">{t('discovery.dropped.badge')}</Badge>
+                          </p>
+                        )}
                         {c.channel_title && (
                           <p className="truncate text-xs">
                             <Badge variant="muted">

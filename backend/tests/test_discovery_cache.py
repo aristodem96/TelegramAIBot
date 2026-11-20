@@ -483,8 +483,8 @@ async def test_precise_mode_is_quick_and_strict(db) -> None:
     assert (
         more_calls == [] and client.asked(GetChannelRecommendationsRequest) == []
     )  # no second wave, no similar channels
-    names = {r.username for r in await db.scalars(select(DiscoveryCandidate))}
-    assert names == {"alpha"}  # 40 fits the topic less than a precise search wants (50)
+    rows = {r.username: r.hidden_reason for r in await db.scalars(select(DiscoveryCandidate))}
+    assert rows == {"alpha": None, "newsdiscuss": "off_topic"}  # 40 fits less than a precise search wants (50)
 
 
 async def test_broad_mode_goes_wide_and_keeps_the_weaker_matches(db) -> None:

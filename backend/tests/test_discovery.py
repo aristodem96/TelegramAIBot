@@ -215,7 +215,10 @@ async def test_search_ranks_by_topic_and_liveness_and_applies_the_plan_cut(db) -
     assert search.status == DiscoveryStatus.DONE and search.stage == "done" and search.language == "en"
     assert search.found_total == 4 and search.queries == ["crypto chat"]
     rows = list(await db.scalars(select(DiscoveryCandidate).order_by(DiscoveryCandidate.score.desc())))
-    assert [r.username for r in rows] == ["hot", "meh"]  # cut to 2; "offtopic" was never measured, "dead" ranks last
+    shown = [r.username for r in rows if r.hidden_reason is None]
+    assert shown == ["hot", "meh"]  # cut to 2; "dead" ranks last and is over the plan's limit
+    assert search.over_limit == 1
+    assert [r.username for r in rows if r.hidden_reason == "off_topic"] == ["offtopic"]  # kept, shown on request
     assert rows[0].measured and rows[0].messages_24h > 100 and rows[0].authors == 20
     assert not any(isinstance(r, GetHistoryRequest) and r.peer.channel_id == 3 for r in client.requests)
     usage = list(await db.scalars(select(AiUsage.kind)))
@@ -268,3 +271,100 @@ async def test_search_dead_session_fails_it(db) -> None:
         await d.run_search(db, Dead(found={"crypto chat": [chan(1, "a")]}), search, tools=tools(), sleep=no_sleep,
                            now=lambda: NOW)  # fmt: skip
     assert err.value.code == "ACCOUNT_DEAD"
+
+
+# ---- ADR-060: judged by messages, mentions, what was not shown ----
+
+
+def test_mentions_collects_linked_and_forwarded_chats() -> None:
+    news = chan(50, "NewsChannel", megagroup=False)
+    messages = [
+        msg(1, 1, uid=1, text="join @SpamChat and https://t.me/rassylka_tg, see t.me/joinchat/abc"),
+        msg(2, 1, uid=2, text="ask @helper_bot or @me_here_group"),
+        tl.Message(
+            id=3,
+            peer_id=tl.PeerChannel(1),
+            date=NOW,
+            message="",
+            fwd_from=tl.MessageFwdHeader(date=NOW, from_id=tl.PeerChannel(50)),
+        ),  # fmt: skip
+        msg(4, 1, uid=3, text="again @spamchat"),
+    ]
+    admin = tl.User(id=9, username="Rassylka_TG")  # a person who wrote in the group
+    names = d.mentions(messages, {50: news}, own="me_here_group", users={9: admin})
+    assert names[0] == "spamchat"  # the most mentioned first, in lower case
+    # No bots, invite paths, the group itself or known people; a forward source is marked as a sure channel.
+    assert set(names) == {"spamchat", "^newschannel"}
+
+
+def by_messages_tools(title_scores: dict[str, int], message_scores: dict[str, int]):
+    async def expand(topic, **_):
+        return ["crypto chat"], "ru", Usage(1, 1), "m"
+
+    async def score(topic, groups, **_):
+        table = message_scores if any(g["snippets"] for g in groups) else title_scores
+        return {g["id"]: table.get(g["username"], 5) for g in groups}, Usage(1, 1), "m"
+
+    return fake_tools(expand, score)
+
+
+async def test_a_vague_title_is_judged_by_the_messages(db) -> None:
+    search = await make_search(db, mode="precise")
+    client = FakeTg(found={"crypto chat": [chan(1, "smm_chat"), chan(2, "cats")]}, history={1: lively(1), 2: lively(2)})
+    await d.run_search(db, client, search, tools=by_messages_tools({"smm_chat": 30, "cats": 3}, {"smm_chat": 85}),
+                       sleep=no_sleep, now=lambda: NOW)  # fmt: skip
+    rows = {r.username: r for r in await db.scalars(select(DiscoveryCandidate))}
+    assert rows["smm_chat"].hidden_reason is None and rows["smm_chat"].relevance == 85  # 30 by title alone
+    assert rows["cats"].hidden_reason == "off_topic" and not rows["cats"].measured  # clearly off: not even read
+
+
+async def test_groups_mentioned_in_good_groups_are_added(db) -> None:
+    search = await make_search(db, mode="precise")
+    talk = [msg(n, n * 0.1, uid=100 + n % 20, text="best mailing chat @rassylka_tg") for n in range(100)]
+    lonely = [msg(n, n * 0.1, uid=100 + n % 20, text="write to @some_person") for n in range(100)]
+    channel = chan(30, "promo_news", megagroup=False, has_link=True)
+    forward = tl.Message(id=300, peer_id=tl.PeerChannel(1), date=NOW, message="",
+                         fwd_from=tl.MessageFwdHeader(date=NOW, from_id=tl.PeerChannel(30)))  # fmt: skip
+
+    class History(FakeTg):
+        async def __call__(self, request):
+            result = await super().__call__(request)
+            if isinstance(request, GetHistoryRequest) and request.peer.channel_id == 1:
+                result.chats = [channel]  # the forward's source comes with the history
+            return result
+
+    client = History(
+        found={
+            "crypto chat": [chan(1, "main_chat"), chan(3, "second_chat"), chan(4, "third_chat")],
+            "rassylka_tg": [chan(2, "rassylka_tg")],
+            "promo_news": [channel],
+        },
+        history={1: (talk + [forward], []), 3: (talk, []), 4: (lonely, []), 2: lively(2), 31: lively(31)},
+        full={30: (31, [chan(31, "promo_talk")])},
+    )
+    titles = {"main_chat": 80, "second_chat": 80, "third_chat": 80, "rassylka_tg": 70, "promo_talk": 60}
+    await d.run_search(db, client, search, tools=by_messages_tools(titles, titles), sleep=no_sleep, now=lambda: NOW)
+    rows = {r.username: r for r in await db.scalars(select(DiscoveryCandidate))}
+    assert {"main_chat", "rassylka_tg", "promo_talk"} <= set(rows)
+    assert rows["rassylka_tg"].measured and rows["promo_talk"].channel_title == "T30"  # comments of the channel
+    assert search.found_total == 5  # 3 by the queries, 2 mentioned (twice, and forwarded from)
+    looked_up = [r.q for r in client.requests if isinstance(r, SearchRequest)]
+    assert "some_person" not in looked_up  # one mention in one group: most likely a person, no request
+
+
+async def test_groups_that_cannot_be_offered_are_counted(db) -> None:
+    search = await make_search(db, min_members=100)
+    client = FakeTg(
+        found={
+            "crypto chat": [
+                chan(1, "ok_chat"),
+                chan(2, "asks", join_request=True),
+                chan(3, "readonly", default_banned_rights=tl.ChatBannedRights(until_date=None, send_messages=True)),
+                chan(4, "tiny", members=10),
+            ]
+        },
+        history={1: lively(1)},
+    )
+    await d.run_search(db, client, search, tools=tools(), sleep=no_sleep, now=lambda: NOW)
+    assert search.found_total == 1
+    assert search.rejected == {"join_request": 1, "write_banned": 1, "small": 1}
