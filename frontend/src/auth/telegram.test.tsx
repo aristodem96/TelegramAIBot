@@ -78,10 +78,15 @@ describe('log in with Telegram', () => {
       'POST /api/v1/auth/telegram': () => json(200, { access_token: 'T', token_type: 'bearer', expires_in: 900, user: user({ email: null, email_login: false, telegram_linked: true }) }),
     })
     renderApp(<RegisterPage />)
-    expect(await screen.findByText('To register with Telegram, accept the terms above.')).toBeTruthy()
-    expect(screen.queryByTestId('telegram-login')).toBeNull()
-    await userEvent.click(screen.getByRole('checkbox'))
+    // The button is visible from the start; before the terms a click only points to the checkbox.
     await screen.findByTestId('telegram-login')
+    const hint = 'To sign up with Google or Telegram, first tick the terms box above.'
+    expect(screen.getByText(hint)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: hint }))
+    expect(calls.some((c) => c.url.endsWith('/auth/telegram') && c.method === 'POST')).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('checkbox'))
+    await userEvent.click(screen.getByRole('checkbox'))
+    expect(screen.queryByRole('button', { name: hint })).toBeNull()
     await pressTelegram()
     await waitFor(() => expect(authStore.getSnapshot().status).toBe('authenticated'))
     const post = calls.find((c) => c.url.endsWith('/auth/telegram') && c.method === 'POST')

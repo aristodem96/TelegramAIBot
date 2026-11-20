@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 import { usePublicPath } from "@/lib/usePublicPath";
 
 import { errorMessage } from "@/api/errors";
-import { loginWithTelegram, register } from "@/auth/store";
+import { loginWithGoogle, loginWithTelegram, register } from "@/auth/store";
+import { GoogleLoginButton, useGoogleConfig } from "@/auth/google";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Alert } from "@/components/ui/alert";
@@ -29,6 +30,12 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
+  const [termsNudge, setTermsNudge] = useState(false);
+  const termsBox = useRef<HTMLInputElement>(null);
+  const pointToTerms = () => {
+    setTermsNudge(true);
+    termsBox.current?.focus();
+  };
   const navigate = useNavigate();
   // With e-mail confirmation (ADR-053) the next step is the code from the letter; otherwise the session starts.
   const mutation = useMutation({
@@ -42,6 +49,13 @@ export function RegisterPage() {
     mutationFn: (auth: Record<string, string | number>) =>
       loginWithTelegram(auth, true),
   });
+  const google = useGoogleConfig().data;
+  const viaGoogle = useMutation({
+    mutationFn: (credential: string) => loginWithGoogle(credential, true),
+  });
+  const withGoogle = Boolean(google?.enabled && google.client_id);
+  const withTelegram = Boolean(telegram?.enabled && telegram.bot_id);
+  const error = mutation.error ?? viaTelegram.error ?? viaGoogle.error;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -57,11 +71,7 @@ export function RegisterPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
-            {(mutation.error || viaTelegram.error) && (
-              <Alert>
-                {errorMessage(t, mutation.error ?? viaTelegram.error)}
-              </Alert>
-            )}
+            {error && <Alert>{errorMessage(t, error)}</Alert>}
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">{t("auth.email")}</Label>
               <Input
@@ -90,6 +100,7 @@ export function RegisterPage() {
             </div>
             <label className="flex items-start gap-2 text-sm">
               <input
+                ref={termsBox}
                 type="checkbox"
                 required
                 checked={terms}
@@ -109,19 +120,44 @@ export function RegisterPage() {
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitRegister")}
             </Button>
-            {telegram?.enabled && telegram.bot_id && (
+            {(withGoogle || withTelegram) && (
               <>
                 <p className="text-center text-xs text-muted-foreground">
                   {t("auth.or")}
                 </p>
-                {terms ? (
-                  <TelegramLoginButton
-                    botId={telegram.bot_id}
-                    onAuth={(data) => viaTelegram.mutate(data)}
-                  />
-                ) : (
-                  <p className="text-center text-xs text-muted-foreground">
-                    {t("auth.telegramNeedsTerms")}
+                {withGoogle && google?.client_id && (
+                  <AfterTerms
+                    accepted={terms}
+                    label={t("auth.socialNeedsTerms")}
+                    onBlocked={pointToTerms}
+                  >
+                    <GoogleLoginButton
+                      clientId={google.client_id}
+                      onCredential={(credential) => viaGoogle.mutate(credential)}
+                    />
+                  </AfterTerms>
+                )}
+                {withTelegram && telegram?.bot_id && (
+                  <AfterTerms
+                    accepted={terms}
+                    label={t("auth.socialNeedsTerms")}
+                    onBlocked={pointToTerms}
+                  >
+                    <TelegramLoginButton
+                      botId={telegram.bot_id}
+                      onAuth={(data) => viaTelegram.mutate(data)}
+                    />
+                  </AfterTerms>
+                )}
+                {!terms && (
+                  <p
+                    className={
+                      termsNudge
+                        ? "text-center text-xs font-medium text-destructive"
+                        : "text-center text-xs text-muted-foreground"
+                    }
+                  >
+                    {t("auth.socialNeedsTerms")}
                   </p>
                 )}
               </>
@@ -139,5 +175,35 @@ export function RegisterPage() {
         </CardContent>
       </Card>
     </AuthLayout>
+  );
+}
+
+/** The Google / Telegram button is always visible; until the terms are accepted it is dimmed and a click on it only
+ * points to the checkbox (Google's button is an iframe: its clicks cannot be stopped from inside). */
+function AfterTerms({
+  accepted,
+  label,
+  onBlocked,
+  children,
+}: {
+  accepted: boolean;
+  label: string;
+  onBlocked: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative">
+      <div className={accepted ? undefined : "pointer-events-none opacity-50"} aria-hidden={!accepted}>
+        {children}
+      </div>
+      {!accepted && (
+        <button
+          type="button"
+          aria-label={label}
+          className="absolute inset-0 cursor-pointer"
+          onClick={onBlocked}
+        />
+      )}
+    </div>
   );
 }

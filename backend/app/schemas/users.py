@@ -11,6 +11,7 @@ class UserOut(ApiModel):
     email: str | None
     username: str | None
     telegram_linked: bool  # a Telegram account is linked: "Log in with Telegram" works
+    google_linked: bool  # a Google account is linked: "Continue with Google" works (ADR-059)
     email_login: bool  # false for a user who registered through Telegram: Telegram is their only way in
     role: UserRole
     timezone: str

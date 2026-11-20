@@ -36,9 +36,17 @@ def _codes(path: str) -> set[str]:
 
 
 def test_error_codes_are_translated_in_every_language():
-    files = ["app/services/auth.py", "app/api/deps.py", "app/api/v1/accounts.py", "app/services/telegram/imports.py"]
+    files = [
+        "app/services/auth.py",
+        "app/services/google_login.py",
+        "app/api/deps.py",
+        "app/api/v1/accounts.py",
+        "app/services/telegram/imports.py",
+    ]
     codes = set().union(*(_codes(f) for f in files))
     codes |= {"VALIDATION_ERROR", "NOT_FOUND", "INTERNAL_ERROR", "ACCOUNT_ERROR", "PASSWORD_REQUIRED"}
+    codes |= {"GOOGLE_LOGIN_DISABLED", "GOOGLE_LOGIN_EXPIRED", "GOOGLE_UNAVAILABLE", "GOOGLE_LOGIN_INVALID"}
+    codes |= {"GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_NOT_REGISTERED", "GOOGLE_ALREADY_LINKED"}  # _fail in google_login
     codes |= {"INVALID_SESSION_FILE", "INVALID_JSON_FILE"}  # chosen by a conditional expression in imports.py
     # Raised by the AI services (generate / edit / templates); api/v1/ai.py hands them to the panel as they are.
     codes |= {

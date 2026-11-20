@@ -137,6 +137,17 @@ export async function loginWithTelegram(auth: Record<string, string | number>, a
   )
 }
 
+/** The ID token of the Google button (ADR-059); `acceptTerms` registers an unknown Google account. */
+export async function loginWithGoogle(credential: string, acceptTerms = false) {
+  applySession(
+    unwrap(
+      await api.POST('/api/v1/auth/google', {
+        body: { credential, accept_terms: acceptTerms, source: currentSource() },
+      }),
+    ),
+  )
+}
+
 /** Returns the e-mail to confirm when the server sent a code (ADR-053), or null when the session started at once. */
 export async function register(email: string, password: string, acceptTerms: boolean): Promise<string | null> {
   const result = unwrap(

@@ -10,7 +10,7 @@ export interface LegalText {
 }
 
 export const CONTACT_EMAIL = 'telebot.my@gmail.com'
-export const UPDATED = '2026-11-17'
+export const UPDATED = '2026-11-20'
 
 export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
   uk: {
@@ -28,7 +28,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Кабінет',
           p: [
-            'Для роботи потрібен кабінет: реєстрація за email і паролем або через офіційний віджет входу Telegram.',
+            'Для роботи потрібен кабінет: реєстрація за email і паролем, через Google-акаунт або через офіційний віджет входу Telegram.',
             'Вам має бути щонайменше 18 років.',
             'Ви відповідаєте за збереження пароля і за дії у своєму кабінеті. Якщо підозрюєте чужий доступ — змініть пароль і напишіть нам.',
           ],
@@ -106,7 +106,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Які дані ми збираємо',
           p: [
-            'Кабінет: email, пароль у вигляді незворотного хешу (сам пароль ми не зберігаємо), дата прийняття умов. Якщо ви входите через Telegram — ваш Telegram ID, ім’я, username і фото, які передає офіційний віджет входу Telegram.',
+            'Кабінет: email, пароль у вигляді незворотного хешу (сам пароль ми не зберігаємо), дата прийняття умов. Якщо ви входите через Telegram — ваш Telegram ID, ім’я, username і фото, які передає офіційний віджет входу Telegram. Якщо ви входите через Google — email, ім’я та ідентифікатор Google-акаунта, які передає Google; пароль від Google ми не бачимо.',
             'Підключені акаунти Telegram: номер телефону, ім’я, username, статус Premium, країна, список чатів і папок, а також сесія Telegram, яка зберігається тільки в зашифрованому вигляді.',
             'Ваш контент: пости, медіафайли, шаблони, кампанії, історія й результати публікацій, переписка з AI-помічником.',
             'Автовідповіді: коли людина пише вашому акаунту в особисті, а в кампанії ввімкнено автовідповідач, ми зберігаємо її ім’я, username, Telegram id, текст її останніх повідомлень і нашу відповідь — щоб відповісти один раз і показати вам це у «Вхідних».',
@@ -183,7 +183,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Your workspace',
           p: [
-            'You need a workspace: sign up with an e-mail and password or with the official Telegram Login Widget.',
+            'You need a workspace: sign up with an e-mail and password, with a Google account or with the official Telegram Login Widget.',
             'You must be at least 18 years old.',
             'You are responsible for keeping your password safe and for the actions in your workspace. If you suspect someone else has access, change the password and contact us.',
           ],
@@ -261,7 +261,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Data we collect',
           p: [
-            'Workspace: e-mail, the password as an irreversible hash (we do not store the password itself), the date you accepted the terms. If you sign in with Telegram — your Telegram ID, name, username and photo passed by the official Telegram Login Widget.',
+            'Workspace: e-mail, the password as an irreversible hash (we do not store the password itself), the date you accepted the terms. If you sign in with Telegram — your Telegram ID, name, username and photo passed by the official Telegram Login Widget. If you sign in with Google — the e-mail, name and Google account ID that Google passes; we never see your Google password.',
             'Connected Telegram accounts: phone number, name, username, Premium status, country, the list of chats and folders, and the Telegram session, which is stored only encrypted.',
             'Your content: posts, media files, templates, campaigns, the history and results of publications, conversations with the AI assistant.',
             'Auto-replies: when someone messages your account privately and the campaign has an auto-reply, we keep their name, username, Telegram id, the text of their latest messages and our reply — to answer them once and show it to you in “Incoming”.',
@@ -338,7 +338,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Кабинет',
           p: [
-            'Для работы нужен кабинет: регистрация по email и паролю или через официальный виджет входа Telegram.',
+            'Для работы нужен кабинет: регистрация по email и паролю, через Google-аккаунт или через официальный виджет входа Telegram.',
             'Вам должно быть не меньше 18 лет.',
             'Вы отвечаете за сохранность пароля и за действия в своём кабинете. Если подозреваете чужой доступ — смените пароль и напишите нам.',
           ],
@@ -416,7 +416,7 @@ export const LEGAL: Record<LegalLang, Record<LegalDoc, LegalText>> = {
         {
           h: '2. Какие данные мы собираем',
           p: [
-            'Кабинет: email, пароль в виде необратимого хеша (сам пароль мы не храним), дата принятия условий. Если вы входите через Telegram — ваш Telegram ID, имя, username и фото, которые передаёт официальный виджет входа Telegram.',
+            'Кабинет: email, пароль в виде необратимого хеша (сам пароль мы не храним), дата принятия условий. Если вы входите через Telegram — ваш Telegram ID, имя, username и фото, которые передаёт официальный виджет входа Telegram. Если вы входите через Google — email, имя и идентификатор Google-аккаунта, которые передаёт Google; пароль от Google мы не видим.',
             'Подключённые аккаунты Telegram: номер телефона, имя, username, статус Premium, страна, список чатов и папок, а также сессия Telegram, которая хранится только в зашифрованном виде.',
             'Ваш контент: посты, медиафайлы, шаблоны, кампании, история и результаты публикаций, переписка с AI-помощником.',
             'Автоответы: когда человек пишет вашему аккаунту в личные, а в кампании включён автоответчик, мы храним его имя, username, Telegram id, текст его последних сообщений и наш ответ — чтобы ответить один раз и показать вам это во «Входящих».',

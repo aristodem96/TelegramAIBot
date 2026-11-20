@@ -1,4 +1,4 @@
-# Email: підтвердження реєстрації й відновлення пароля (ADR-053)
+# Вхід: підтвердження email, відновлення пароля (ADR-053), вхід через Google (ADR-059)
 
 ## Реєстрація
 1. Користувач заповнює форму → сервер створює користувача **без сесії й без пробного періоду** і шле лист: 6-значний код + кнопка.
@@ -37,6 +37,14 @@
 
 **Пароль застосунку Google:** увійти в `telebot.my@gmail.com` → увімкнути двоетапну перевірку (https://myaccount.google.com/signinoptions/two-step-verification) → https://myaccount.google.com/apppasswords → назва «Telebot» → «Створити» → скопіювати 16 символів (без пробілів) у `SMTP_PASSWORD`.
 
+## Вхід через Google (ADR-059)
+Кнопка «Продовжити з Google» (Google Identity Services) на `/login` і `/register` (на реєстрації видно завжди, натискається після галочки умов; так само кнопка Telegram) і картка «Google» у налаштуваннях. Кнопка є, лише коли задано `GOOGLE_CLIENT_ID`.
+- Google-акаунт уже привʼязаний — вхід. Ні, але є кабінет з тим самим email — Google привʼязується до нього й вхід; непідтверджена реєстрація з цим email підтверджується, а її пароль скидається.
+- Новий — реєстрація без пароля, email підтверджений, пробний період. Пароль можна задати через «Забули пароль?».
+- Відвʼязати Google (і Telegram) можна, лише коли лишається інший спосіб входу.
+- Налаштування Client ID у Google Cloud Console — `deploy/NEW-SERVER.md`, крок 8.
+
 ## API
 `POST /auth/register` → `TokenResponse` або `{verification_required, email}`; `POST /auth/email/verify` {email, code | token}; `POST /auth/email/resend` {email, language}; `POST /auth/password/forgot` {email, language}; `POST /auth/password/reset` {email, code | token, password}. Коди помилок: `EMAIL_NOT_VERIFIED`, `EMAIL_DISPOSABLE`, `CODE_INVALID`, `CODE_EXPIRED`, `EMAIL_ALREADY_VERIFIED`, `EMAIL_TOO_SOON` {seconds}, `EMAIL_SEND_FAILED`.
 Міграція `d6a8c0e2f4b6` (`users.email_verified_at`, старим — дата реєстрації).
+Google: `GET /auth/google/config` → {enabled, client_id}; `POST /auth/google` {credential, accept_terms, source}; `POST|DELETE /auth/google/link` {credential}. Коди: `GOOGLE_LOGIN_DISABLED`, `GOOGLE_LOGIN_INVALID`, `GOOGLE_LOGIN_EXPIRED`, `GOOGLE_UNAVAILABLE` (503), `GOOGLE_EMAIL_NOT_VERIFIED`, `GOOGLE_NOT_REGISTERED`, `GOOGLE_ALREADY_LINKED`, `GOOGLE_ONLY_LOGIN`. Міграція `d2a4c6e8f0b3` (`users.google_sub`).

@@ -56,6 +56,7 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user cr
   тому журнал дій і ліміти спроб бачать справжню адресу.
 - У проді `/docs` і `/openapi.json` вимкнені, cookie оновлення — `Secure`, `Content-Security-Policy` забороняє чужі скрипти. `connect-src` дозволяє, крім свого домену, лише Telegram OAuth і `tgpb.smart-glocal.com` (токенізація картки для покупки Premium, ADR-045).
 - Telegram Login (віджет з telegram.org) потребує дозволу в CSP (`script-src`, `frame-src`) — додається разом з увімкненням входу.
+- Кнопка Google (ADR-059) — `accounts.google.com/gsi/` у `script-src`, `style-src`, `frame-src`, `connect-src` (уже в `nginx/security_headers.conf`).
 
 ## Бекапи
 Сервіс `backup` щодоби о `BACKUP_HOUR` (UTC, 3) робить `pg_dump` (формат custom) і архів медіа у volume `backups`, зберігає `BACKUP_KEEP_DAYS` (14) днів.

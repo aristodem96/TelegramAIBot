@@ -6,7 +6,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { usePublicPath } from "@/lib/usePublicPath";
 
 import { ApiError, errorMessage } from "@/api/errors";
-import { loginWithTelegram, login } from "@/auth/store";
+import { loginWithGoogle, loginWithTelegram, login } from "@/auth/store";
+import { GoogleLoginButton, useGoogleConfig } from "@/auth/google";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Alert } from "@/components/ui/alert";
@@ -42,6 +43,12 @@ export function LoginPage() {
     mutationFn: (auth: Record<string, string | number>) =>
       loginWithTelegram(auth),
   });
+  const google = useGoogleConfig().data;
+  const viaGoogle = useMutation({
+    mutationFn: (credential: string) => loginWithGoogle(credential),
+  });
+  const viaButton = (google?.enabled && google.client_id) || (telegram?.enabled && telegram.bot_id);
+  const error = mutation.error ?? viaTelegram.error ?? viaGoogle.error;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -57,11 +64,7 @@ export function LoginPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
-            {(mutation.error || viaTelegram.error) && (
-              <Alert>
-                {errorMessage(t, mutation.error ?? viaTelegram.error)}
-              </Alert>
-            )}
+            {error && <Alert>{errorMessage(t, error)}</Alert>}
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">{t("auth.email")}</Label>
               <Input
@@ -90,16 +93,22 @@ export function LoginPage() {
             <Button type="submit" disabled={mutation.isPending}>
               {t("auth.submitLogin")}
             </Button>
+            {viaButton && (
+              <p className="text-center text-xs text-muted-foreground">
+                {t("auth.or")}
+              </p>
+            )}
+            {google?.enabled && google.client_id && (
+              <GoogleLoginButton
+                clientId={google.client_id}
+                onCredential={(credential) => viaGoogle.mutate(credential)}
+              />
+            )}
             {telegram?.enabled && telegram.bot_id && (
-              <>
-                <p className="text-center text-xs text-muted-foreground">
-                  {t("auth.or")}
-                </p>
-                <TelegramLoginButton
-                  botId={telegram.bot_id}
-                  onAuth={(data) => viaTelegram.mutate(data)}
-                />
-              </>
+              <TelegramLoginButton
+                botId={telegram.bot_id}
+                onAuth={(data) => viaTelegram.mutate(data)}
+              />
             )}
             <p className="text-center text-sm text-muted-foreground">
               {t("auth.noAccount")}{" "}

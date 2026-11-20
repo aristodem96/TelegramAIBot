@@ -23,6 +23,8 @@ PUBLIC_PATHS = {
     "/api/v1/auth/logout",
     "/api/v1/auth/telegram",  # signed by Telegram, not by a token
     "/api/v1/auth/telegram/config",
+    "/api/v1/auth/google",  # signed by Google, not by a token (ADR-059)
+    "/api/v1/auth/google/config",
     "/api/v1/auth/email/verify",  # e-mail confirmation and password reset by the code from a letter (ADR-053)
     "/api/v1/auth/email/resend",
     "/api/v1/auth/password/forgot",

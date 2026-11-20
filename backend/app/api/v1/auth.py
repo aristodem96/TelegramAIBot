@@ -18,6 +18,8 @@ from app.schemas.auth import (
     Credentials,
     EmailCodeIn,
     EmailIn,
+    GoogleConfigOut,
+    GoogleLoginRequest,
     PasswordResetIn,
     RegisterRequest,
     TelegramConfigOut,
@@ -27,7 +29,7 @@ from app.schemas.auth import (
 )
 from app.schemas.links import SourceIn
 from app.schemas.users import UserOut
-from app.services import auth, links, telegram_login
+from app.services import auth, google_login, links, telegram_login
 from app.services.auth import AuthError, Throttle
 from app.services.events import audit
 from app.services.mail import mailer
@@ -177,16 +179,21 @@ async def auth_email_resend(body: EmailIn, db: Db, codes: Codes) -> None:
         await _send_code(codes, "verify", email, body.language)
 
 
+def _can_reset(user: User) -> bool:
+    return bool(user.password_hash or user.email_verified_at)
+
+
 @router.post("/password/forgot", status_code=204)
 async def auth_password_forgot(body: EmailIn, db: Db, codes: Codes) -> None:
     """A letter with a code for a new password. The answer is the same for any address (nobody learns who is
-    registered); a letter goes out only to a user with a password."""
+    registered); a letter goes out only to a user with a password or a confirmed e-mail (registered through Google:
+    this is how they set a password, ADR-059)."""
     try:
         email = auth.normalize_email(body.email)
     except AuthError:
         return
     user = await db.scalar(select(User).where(User.email == email))
-    if user is not None and user.password_hash:
+    if user is not None and _can_reset(user):
         await _send_code(codes, "reset", email, body.language, quiet=True)
 
 
@@ -199,7 +206,7 @@ async def auth_password_reset(
     auth.check_password_strength(body.password)
     await _check_code(codes, throttle, request, "reset", body)
     user = await db.scalar(select(User).where(User.email == auth.normalize_email(body.email)))
-    if user is None or not user.password_hash:
+    if user is None or not _can_reset(user):
         raise AuthError("The code has expired, ask for a new one", code="CODE_EXPIRED")
     if user.status == UserStatus.BLOCKED:
         raise AuthError("The account is blocked", code="USER_BLOCKED", kind="forbidden")
@@ -321,5 +328,59 @@ async def telegram_link(body: TelegramLoginRequest, user: CurrentUser, db: Db) -
 async def telegram_unlink(user: CurrentUser, db: Db) -> UserOut:
     """Unlink Telegram; refused (409 `TELEGRAM_ONLY_LOGIN`) when the user has no e-mail and password to log in with."""
     await telegram_login.unlink(db, user)
+    await db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.get("/google/config")
+async def google_config() -> GoogleConfigOut:
+    """Whether to show the "Continue with Google" button (ADR-059) and with which OAuth client id."""
+    on = google_login.enabled()
+    return GoogleConfigOut(enabled=on, client_id=get_settings().google_client_id if on else None)
+
+
+async def _google_identity(credential: str) -> google_login.GoogleIdentity:
+    try:
+        return await google_login.verify(credential)
+    except AuthError as exc:
+        if exc.code == "GOOGLE_UNAVAILABLE":
+            raise ApiError(503, exc.code, str(exc)) from None
+        raise
+
+
+@router.post("/google")
+async def google_login_endpoint(
+    body: GoogleLoginRequest, request: Request, response: Response, db: Db, throttle: Thr
+) -> TokenResponse:
+    """Log in with the ID token of the Google button (ADR-059). A linked Google account logs in; one with the e-mail of
+    an existing user is linked to them; an unknown one registers only with `accept_terms`, otherwise 404
+    `GOOGLE_NOT_REGISTERED`. 422 `GOOGLE_EMAIL_NOT_VERIFIED` when Google has not confirmed the address."""
+    _, ip = _client(request)
+    key = _key("login-ip", ip or "unknown")
+    await throttle.check(key, auth.LOGIN_ATTEMPTS * 3)
+    try:
+        who = await _google_identity(body.credential)
+    except AuthError as exc:
+        if exc.code in ("GOOGLE_LOGIN_INVALID", "GOOGLE_LOGIN_EXPIRED"):
+            await throttle.hit(key, auth.LOGIN_WINDOW)
+        raise
+    user, created = await google_login.login_or_register(db, who, accept_terms=body.accept_terms)
+    if created:
+        await _attribute(db, request, user, body.source)
+    return await _start_session(db, request, response, user, "google_login")
+
+
+@router.post("/google/link")
+async def google_link(body: GoogleLoginRequest, user: CurrentUser, db: Db) -> UserOut:
+    """Link the Google account of the ID token to the logged-in user. 409 `GOOGLE_ALREADY_LINKED`."""
+    await google_login.link(db, user, await _google_identity(body.credential))
+    await db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.delete("/google/link")
+async def google_unlink(user: CurrentUser, db: Db) -> UserOut:
+    """Unlink Google; refused (409 `GOOGLE_ONLY_LOGIN`) when the user would have no other way to log in."""
+    await google_login.unlink(db, user)
     await db.commit()
     return UserOut.model_validate(user)

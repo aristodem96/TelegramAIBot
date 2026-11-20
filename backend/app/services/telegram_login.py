@@ -106,6 +106,6 @@ async def unlink(db: AsyncSession, user: User) -> None:
     """Unlinking is refused when it would leave no way to log in."""
     if user.tg_user_id is None:
         return
-    if not user.email or not user.password_hash:
+    if not (user.email and user.password_hash) and user.google_sub is None:
         raise TelegramLinkError("Set an e-mail and a password before unlinking Telegram", code="TELEGRAM_ONLY_LOGIN")
     user.tg_user_id = None

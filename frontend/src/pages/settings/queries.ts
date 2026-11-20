@@ -24,3 +24,18 @@ export function useUnlinkTelegram() {
     onSuccess: (user) => updateUser(user),
   })
 }
+
+export function useLinkGoogle() {
+  return useMutation({
+    mutationFn: async (credential: string) =>
+      unwrap(await api.POST('/api/v1/auth/google/link', { body: { credential, accept_terms: false } })),
+    onSuccess: (user) => updateUser(user),
+  })
+}
+
+export function useUnlinkGoogle() {
+  return useMutation({
+    mutationFn: async () => unwrap(await api.DELETE('/api/v1/auth/google/link')),
+    onSuccess: (user) => updateUser(user),
+  })
+}

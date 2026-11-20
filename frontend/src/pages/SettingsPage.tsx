@@ -20,6 +20,7 @@ import {
   InterfaceCard,
   ProfileCard,
   SafetyCard,
+  GoogleCard,
   TelegramCard,
   TimezoneCard,
 } from "./settings/cards";
@@ -52,6 +53,7 @@ export function SettingsPage() {
         <InterfaceCard />
         <TimezoneCard />
         <SafetyCard />
+        <GoogleCard />
         <TelegramCard />
       </div>
       {user?.email_login !== false && (

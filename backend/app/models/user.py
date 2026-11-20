@@ -15,6 +15,7 @@ class User(TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
     tg_user_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)  # Telegram Login Widget
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)  # Google account id (ADR-059)
     username: Mapped[str | None] = mapped_column(String(64))
 
     role: Mapped[UserRole] = mapped_column(str_enum(UserRole), default=UserRole.USER)
@@ -44,6 +45,10 @@ class User(TimestampMixin, Base):
     @property
     def telegram_linked(self) -> bool:
         return self.tg_user_id is not None
+
+    @property
+    def google_linked(self) -> bool:
+        return self.google_sub is not None
 
     @property
     def email_login(self) -> bool:

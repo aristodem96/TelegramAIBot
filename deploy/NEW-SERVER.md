@@ -202,6 +202,9 @@ PUBLIC_URL=https://telebot.my
 TELEGRAM_LOGIN_BOT_TOKEN=
 TELEGRAM_LOGIN_BOT_USERNAME=
 
+# --- log in with Google (ADR-059): OAuth client id from Google Cloud Console (no secret); empty = no Google button ---
+GOOGLE_CLIENT_ID=
+
 # --- monitoring: alerts to the owner in Telegram ---
 # Create a bot in @BotFather, press Start in it, then get your chat id from https://api.telegram.org/bot<token>/getUpdates
 ALERT_BOT_TOKEN=
@@ -247,6 +250,7 @@ nano .env
 | `PAYOU_MERCHANT_ID`, `PAYOU_PASSWORD`, `PAYOU_SECRET` | оплата карткою в гривнях і рублях (ADR-057) | кабінет Payou: ID мерчанта, пароль мерчанта і секретне слово (у FAQ Payou — «Де взяти пароль мерчанта»). Без усіх трьох оплата карткою просто не показується. Ціни карткою — в Адмінка → Налаштування → тарифи |
 | `TELEGRAM_LOGIN_BOT_TOKEN` | бот для входу на сайт через Telegram | @BotFather → `/mybots` → ваш бот → API Token (новий бот: `/newbot`) |
 | `TELEGRAM_LOGIN_BOT_USERNAME` | ім'я цього бота | без `@`, як у @BotFather → `/mybots` |
+| `GOOGLE_CLIENT_ID` | кнопка «Продовжити з Google» на вході й реєстрації (ADR-059); порожньо — кнопки немає | https://console.cloud.google.com/auth/clients → Create client → Web application; Authorized JavaScript origins: `https://telebot.my`. Значення виду `123…-abc.apps.googleusercontent.com`. Client secret не потрібен. Покроково — крок 8 |
 | `ALERT_BOT_TOKEN` | бот, який шле вам сповіщення про збої | можна той самий токен, що вище |
 | `ALERT_CHAT_ID` | ваш чат з цим ботом | натисніть Start у боті, відкрийте у браузері `https://api.telegram.org/bot<ТОКЕН>/getUpdates`, візьміть число з `"chat":{"id":…}` |
 | `BACKUP_RCLONE_DEST` і `RCLONE_*` | копія бекапів поза сервером (Backblaze B2, Hetzner Storage тощо) | порожньо = бекапи лише на сервері; налаштування — `deploy/README.md` |
@@ -340,6 +344,19 @@ docker compose -f docker-compose.prod.yml run --rm api python -m app.cli user pl
 
 - **Вхід через Telegram.** @BotFather → `/setdomain` → ваш бот (з `TELEGRAM_LOGIN_BOT_USERNAME`) → `telebot.my`.
   Без цього кнопка «Увійти через Telegram» не працює.
+- **Вхід через Google** (ADR-059), один раз, ~10 хвилин, потрібен лише Google-акаунт власника:
+  1. https://console.cloud.google.com → угорі «Select a project» → **New project** (назва, напр. `Telebot`) → Create.
+  2. https://console.cloud.google.com/auth/overview → **Get started**: назва застосунку `Telebot`, пошта підтримки — ваша;
+     Audience — **External**; контактна пошта — ваша → Create.
+  3. https://console.cloud.google.com/auth/branding → Authorized domains: `telebot.my`; посилання на головну
+     `https://telebot.my`, на політику конфіденційності `https://telebot.my/privacy`, на умови `https://telebot.my/terms` → Save.
+  4. https://console.cloud.google.com/auth/audience → **Publish app** (In production). Перевірка Google не потрібна:
+     ми просимо лише ім'я й email (`openid email profile`).
+  5. https://console.cloud.google.com/auth/clients → **Create client** → Application type **Web application**,
+     Authorized JavaScript origins: `https://telebot.my` (для перевірки локально ще `http://localhost:5173` і `http://localhost`).
+     Redirect URIs не потрібні → Create.
+  6. Скопіюйте **Client ID** (`…apps.googleusercontent.com`) у `.env` як `GOOGLE_CLIENT_ID=`, потім
+     `docker compose -f docker-compose.prod.yml up -d api`. Client secret не потрібен і нікуди не вписується.
 - **Оплата.** У тому боті, де брали `CRYPTOBOT_TOKEN` (@CryptoTestnetBot або @CryptoBot): Crypto Pay → My Apps → ваш застосунок →
   Webhooks → `https://telebot.my/api/v1/billing/webhook/cryptobot`. Без цього оплати не зараховуються.
 - **Оплата карткою (Payou).** У кабінеті Payou: URL обробника `https://telebot.my/api/v1/billing/webhook/payou`, успішна оплата

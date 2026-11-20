@@ -70,3 +70,18 @@ class TelegramLoginRequest(BaseModel):
     auth: dict[str, str | int] = Field(description="The widget's data as received", max_length=16)
     accept_terms: bool = False
     source: SourceIn | None = None  # where the visitor came from, for a new registration (ADR-054)
+
+
+class GoogleConfigOut(BaseModel):
+    """Whether to show the "Continue with Google" button (ADR-059) and the OAuth client id it needs (public)."""
+
+    enabled: bool
+    client_id: str | None
+
+
+class GoogleLoginRequest(BaseModel):
+    """The ID token the Google button gives (`credential`). `accept_terms` is needed only to register."""
+
+    credential: str = Field(min_length=20, max_length=4096)
+    accept_terms: bool = False
+    source: SourceIn | None = None  # where the visitor came from, for a new registration (ADR-054)

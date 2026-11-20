@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     telegram_login_bot_username: str | None = None
     telegram_login_max_age_seconds: int = Field(default=86400, ge=60)  # how old the widget's `auth_date` may be
 
+    # Google login (ADR-059): the OAuth client id from Google Cloud Console (public, no secret is needed: the browser
+    # gets a signed ID token and the server checks it with Google's public keys). Off while empty.
+    google_client_id: str | None = None
+
     # Monitor (ADR-029): alerts to the owner in Telegram. Without a token and a chat id it only writes to the log.
     # E-mail (ADR-053): confirmation of new registrations and password reset. Gmail: smtp.gmail.com:587, the address as
     # the user and an app password (myaccount.google.com/apppasswords). Without SMTP_HOST in prod confirmation is off.

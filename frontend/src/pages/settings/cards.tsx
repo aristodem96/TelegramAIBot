@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorMessage } from "@/api/errors";
 import { useAuth } from "@/auth/store";
+import { GoogleLoginButton, useGoogleConfig } from "@/auth/google";
 import { TelegramLoginButton, useTelegramConfig } from "@/auth/telegram";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,13 @@ import { timeZones } from "@/pages/campaigns/state";
 import { useAutoLeave } from "@/pages/chats/queries";
 import { knownTimeZone } from "@/pages/interaction/state";
 
-import { useLinkTelegram, useSetTimezone, useUnlinkTelegram } from "./queries";
+import {
+  useLinkGoogle,
+  useLinkTelegram,
+  useSetTimezone,
+  useUnlinkGoogle,
+  useUnlinkTelegram,
+} from "./queries";
 
 function Row({
   label,
@@ -269,7 +276,7 @@ export function TelegramCard() {
             >
               {t("settings.telegramUnlink")}
             </Button>
-            {!user.email_login && (
+            {!user.email_login && !user.google_linked && (
               <span className="text-xs text-muted-foreground">
                 {t("settings.telegramOnly")}
               </span>
@@ -282,6 +289,51 @@ export function TelegramCard() {
               onAuth={(data) => link.mutate(data)}
             />
           )
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Link a Google account to log in with it (ADR-059); shown only when the server has a Google client id. */
+export function GoogleCard() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const config = useGoogleConfig().data;
+  const link = useLinkGoogle();
+  const unlink = useUnlinkGoogle();
+  if (!user || !config?.enabled || !config.client_id) return null;
+  const error = link.error ?? unlink.error;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.googleTitle")}</CardTitle>
+        <CardDescription>{t("settings.googleDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {error != null && <Alert>{errorMessage(t, error)}</Alert>}
+        {user.google_linked ? (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Badge variant="success">{t("settings.googleLinked")}</Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={unlink.isPending}
+              onClick={() => unlink.mutate()}
+            >
+              {t("settings.telegramUnlink")}
+            </Button>
+            {!user.email_login && !user.telegram_linked && (
+              <span className="text-xs text-muted-foreground">
+                {t("settings.googleOnly")}
+              </span>
+            )}
+          </div>
+        ) : (
+          <GoogleLoginButton
+            clientId={config.client_id}
+            onCredential={(credential) => link.mutate(credential)}
+          />
         )}
       </CardContent>
     </Card>
