@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
@@ -32,9 +32,25 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
   const [step, setStep] = useState<Step | null>(null)
   const [skipped, setSkipped] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  // A change asked for while another one is being applied waits here and goes right after it: both boxes can be
+  // ticked one after the other without waiting (one change at a time keeps the account's requests in order).
+  const [pending, setPendingState] = useState<Wanted>({})
+  const pendingRef = useRef<Wanted>({})
+  const setPending = (next: Wanted) => {
+    pendingRef.current = next
+    setPendingState(next)
+  }
   // When it is over the data is read again first, and only then the row stops showing "what was asked for".
   const jobs = useJobs(() => {
-    void client.invalidateQueries({ queryKey: ['accounts'] }).then(() => setWanted({}))
+    void client.invalidateQueries({ queryKey: ['accounts'] }).then(() => {
+      const next = pendingRef.current
+      if (Object.keys(next).length > 0) {
+        setPending({})
+        send(next, Object.keys(next)[0] as Step)
+      } else {
+        setWanted({})
+      }
+    })
   })
   const usable = account.status !== 'dead' && account.status !== 'disconnected'
   const working = privacy.isPending || photos.isPending || jobs.running
@@ -49,12 +65,23 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
     }
   }
 
-  function change(body: Wanted, which: Step) {
+  function giveUp() {
+    setWanted({})
+    setPending({})
+    setStep(null)
+  }
+
+  function send(body: Wanted, which: Step) {
     setSkipped(null)
     jobs.reset()
     setStep(which)
-    setWanted(body) // shown at once, as asked
-    privacy.mutate({ ids: [account.id], ...body }, { onSuccess: (r) => started(r, () => setWanted({})), onError: () => (setWanted({}), setStep(null)) })
+    privacy.mutate({ ids: [account.id], ...body }, { onSuccess: (r) => started(r, giveUp), onError: giveUp })
+  }
+
+  function change(body: Wanted, which: Step) {
+    setWanted((w) => ({ ...w, ...body })) // shown at once, as asked
+    if (working) setPending({ ...pendingRef.current, ...body })
+    else send(body, which)
   }
 
   const rows = [
@@ -76,14 +103,14 @@ export function PrivacyCard({ account }: { account: AccountDetail }) {
       <CardContent className="flex flex-col gap-4">
         <ul className="flex flex-col gap-3">
           {rows.map((row) => {
-            const applying = working && step === row.key
+            const applying = (working && step === row.key) || row.key in pending
             const checked = wanted[row.key] ?? row.value === true
             return (
               <li key={row.key}>
                 <label className="flex items-start gap-3 text-sm">
                   <Checkbox
                     className="mt-0.5"
-                    disabled={!usable || working}
+                    disabled={!usable}
                     checked={checked}
                     aria-label={t(`account.privacy.${row.key}`)}
                     aria-busy={applying}

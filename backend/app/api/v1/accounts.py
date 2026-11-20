@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import json
 import re
 import time
@@ -418,7 +419,9 @@ async def _profile_step(db: Db, user: Any, ids: list[int], queue: Queue, job: st
     ids = list(dict.fromkeys(ids))
     accounts = await _owned_accounts(db, user, ids)
     result = ActionResult(done=[], skipped=[])
-    minute = int(time.time() // 60)
+    # The job id keeps a double click from doing the same change twice, but two different changes (hide the number,
+    # then forbid calls a second later) are two jobs: an id of "account + minute" dropped the second one.
+    stamp = f"{int(time.time())}:{hashlib.sha1(repr(args).encode()).hexdigest()[:8]}"
     for account_id in ids:
         account = accounts.get(account_id)
         if account is None:
@@ -430,7 +433,7 @@ async def _profile_step(db: Db, user: Any, ids: list[int], queue: Queue, job: st
                 job,
                 account_id,
                 *args,
-                job_id=f"{job}:{account_id}:{minute}",
+                job_id=f"{job}:{account_id}:{stamp}",
                 defer_by=len(result.done) * PROFILE_STEP_STAGGER_SECONDS or None,
             )
             await queue.track(user.id, job_id)

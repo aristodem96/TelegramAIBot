@@ -89,6 +89,10 @@ async def test_an_action_hands_back_the_ids_of_its_jobs_and_remembers_whose_they
         "/api/v1/accounts/privacy", json={"ids": [w.acc.id], "hide_phone": True}, headers=auth(w.a)
     )
     assert privacy.json()["jobs"][0]["job_id"].startswith(f"account_privacy:{w.acc.id}:")
+    calls = await w.c.post(
+        "/api/v1/accounts/privacy", json={"ids": [w.acc.id], "block_calls": True}, headers=auth(w.a)
+    )  # a second change a moment later is its own job, not a duplicate of the first
+    assert calls.json()["jobs"][0]["job_id"] not in ("", privacy.json()["jobs"][0]["job_id"])
 
 
 async def test_the_state_of_a_job_is_told_in_words_the_panel_can_show(world):

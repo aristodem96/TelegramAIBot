@@ -34,11 +34,19 @@ describe('photos and privacy of an account', () => {
     expect(calls_.checked).toBe(true) // shown at once, as asked: no dead tick
     expect(calls_.getAttribute('aria-busy')).toBe('true') // and the row says it is being applied
     expect(await screen.findByRole('progressbar', { name: 'Applying in Telegram…' })).toBeTruthy()
-    expect((screen.getByLabelText('Hide the phone number') as HTMLInputElement).disabled).toBe(true) // one change at a time
     expect(await calls[0].json()).toEqual({ ids: [1], block_calls: true }) // only what was changed
+    // The other box can be changed right away: it is shown at once and goes to Telegram after the first change.
+    const phone = screen.getByLabelText('Hide the phone number') as HTMLInputElement
+    expect(phone.disabled).toBe(false)
+    await userEvent.click(phone)
+    expect(phone.checked).toBe(false)
+    expect(phone.getAttribute('aria-busy')).toBe('true')
+    expect(calls.filter((c) => c.url.endsWith('/accounts/privacy'))).toHaveLength(1) // one change at a time
     state = 'done'
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/accounts/privacy'))).toHaveLength(2), { timeout: 4000 })
+    const second = calls.filter((c) => c.url.endsWith('/accounts/privacy'))[1]
+    expect(await second.json()).toEqual({ ids: [1], hide_phone: false })
     expect(await screen.findByText('Settings applied.', {}, { timeout: 4000 })).toBeTruthy() // confirmed by itself
-    expect((screen.getByLabelText('Hide the phone number') as HTMLInputElement).disabled).toBe(false)
   })
 
   it('takes a change back and says why when Telegram could not do it', async () => {
