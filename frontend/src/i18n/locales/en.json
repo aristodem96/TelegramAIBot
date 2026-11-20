@@ -378,7 +378,7 @@
   "accounts": {
     "loginByPhone": "Log in by phone",
     "importFiles": "Upload sessions",
-    "search": "Search by name, @username, phone",
+    "search": "Search by name, @username, phone, note",
     "status": "Status",
     "anyStatus": "Any status",
     "premium": "Premium",
@@ -675,6 +675,13 @@
       "notRead": "The profile has not been read from Telegram yet — press “Refresh profile”.",
       "read": "Read {{time}}",
       "refresh": "Refresh profile"
+    },
+    "note": {
+      "title": "Note",
+      "hint": "Your own label for the account: what it is for, what was done on it. Only you see it; it shows in the accounts list and the search finds it.",
+      "placeholder": "For example: warmed up, for crypto groups; Premium until March",
+      "save": "Save",
+      "saved": "Saved."
     }
   },
   "events": {

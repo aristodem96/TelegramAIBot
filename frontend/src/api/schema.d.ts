@@ -2043,7 +2043,8 @@ export interface paths {
         head?: never;
         /**
          * Update Account
-         * @description Own api_id / api_hash and proxy. A running connection picks the change up when it reconnects (within hours).
+         * @description Own api_id / api_hash, proxy and the user's note. A running connection picks the api / proxy change up when it
+         *     reconnects (within hours).
          */
         patch: operations["update_account"];
         trace?: never;
@@ -4608,6 +4609,8 @@ export interface components {
             first_name: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Note */
+            note?: string | null;
             /** Bio */
             bio?: string | null;
             /** Photo Count */
@@ -4780,6 +4783,8 @@ export interface components {
             first_name: string | null;
             /** Last Name */
             last_name?: string | null;
+            /** Note */
+            note?: string | null;
             /** Bio */
             bio?: string | null;
             /** Photo Count */
@@ -4943,6 +4948,11 @@ export interface components {
             /** Api Hash */
             api_hash?: string | null;
             proxy?: components["schemas"]["ProxyIn"] | null;
+            /**
+             * Note
+             * @description The user's own note; empty or null clears it
+             */
+            note?: string | null;
         };
         /** AccountsBlock */
         AccountsBlock: {
@@ -17939,7 +17949,7 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["AccountStatus"] | null;
                 premium?: boolean | null;
-                /** @description Search in name, username and phone */
+                /** @description Search in name, username, phone and the note */
                 q?: string | null;
                 /** @description ISO code or `none` */
                 country?: string | null;

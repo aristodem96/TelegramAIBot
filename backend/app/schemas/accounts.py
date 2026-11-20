@@ -17,6 +17,7 @@ class AccountOut(ApiModel):
     username: str | None
     first_name: str | None
     last_name: str | None = None
+    note: str | None = None  # the user's own note (ADR-061)
     bio: str | None = None  # as last read from Telegram; with `profile_read_at` null = not read yet
     photo_count: int | None = None
     profile_read_at: datetime | None = None
@@ -130,6 +131,7 @@ class AccountUpdate(BaseModel):
     api_id: int | None = Field(default=None, ge=1)
     api_hash: str | None = Field(default=None, min_length=8, max_length=64)
     proxy: ProxyIn | None = None
+    note: str | None = Field(default=None, max_length=500, description="The user's own note; empty or null clears it")
 
 
 class LimitsUpdate(BaseModel):

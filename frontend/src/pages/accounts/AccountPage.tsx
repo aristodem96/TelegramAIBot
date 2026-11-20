@@ -27,6 +27,7 @@ import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind 
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, canResume, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
+import { NoteCard } from './NoteCard'
 import { PrivacyCard } from './PrivacyCard'
 import { ProfileSummaryCard } from './ProfileSummaryCard'
 import { TelegramAccessCard } from './TelegramAccessCard'
@@ -336,6 +337,8 @@ export function AccountPage() {
         )}
         {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
       </div>
+
+      <NoteCard account={a} />
 
       <ProfileSummaryCard
         account={a}

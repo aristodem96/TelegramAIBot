@@ -9006,10 +9006,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Search in name, username and phone",
+              "description": "Search in name, username, phone and the note",
               "title": "Q"
             },
-            "description": "Search in name, username and phone"
+            "description": "Search in name, username, phone and the note"
           },
           {
             "name": "country",
@@ -10051,7 +10051,7 @@
           "accounts"
         ],
         "summary": "Update Account",
-        "description": "Own api_id / api_hash and proxy. A running connection picks the change up when it reconnects (within hours).",
+        "description": "Own api_id / api_hash, proxy and the user's note. A running connection picks the api / proxy change up when it\nreconnects (within hours).",
         "operationId": "update_account",
         "security": [
           {
@@ -24535,6 +24535,17 @@
             ],
             "title": "Last Name"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "bio": {
             "anyOf": [
               {
@@ -25293,6 +25304,17 @@
             ],
             "title": "Last Name"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "bio": {
             "anyOf": [
               {
@@ -25990,6 +26012,19 @@
                 "type": "null"
               }
             ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "The user's own note; empty or null clears it"
           }
         },
         "type": "object",

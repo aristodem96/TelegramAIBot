@@ -31,6 +31,7 @@ class TgAccount(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     username: Mapped[str | None] = mapped_column(String(64))
     first_name: Mapped[str | None] = mapped_column(String(128))
+    note: Mapped[str | None] = mapped_column(String(500))  # the user's own note about the account (ADR-061)
 
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     premium_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

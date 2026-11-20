@@ -153,7 +153,7 @@ describe('accounts list', () => {
     renderApp(<AccountsPage />)
     await screen.findAllByText(/(^|· )Alice$/)
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'dead')
-    await userEvent.type(screen.getByLabelText('Search by name, @username, phone'), 'ali')
+    await userEvent.type(screen.getByLabelText('Search by name, @username, phone, note'), 'ali')
     await waitFor(() => {
       const last = new URL(calls[calls.length - 1].url).searchParams
       expect(last.get('status')).toBe('dead')

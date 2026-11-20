@@ -151,6 +151,17 @@ async def test_details_show_proxy_without_secrets(world):
 # --- connection settings ---
 
 
+async def test_own_note_is_kept_found_and_cleared(world):
+    w = world
+    url = f"/api/v1/accounts/{w.a1.id}"
+    r = await w.c.patch(url, json={"note": "  for crypto groups, warmed up  "}, headers=auth(w.a))
+    assert r.status_code == 200 and r.json()["note"] == "for crypto groups, warmed up"
+    found = await w.c.get("/api/v1/accounts", params={"q": "CRYPTO"}, headers=auth(w.a))
+    assert [(x["id"], x["note"]) for x in found.json()["items"]] == [(w.a1.id, "for crypto groups, warmed up")]
+    assert (await w.c.patch(url, json={"note": "x" * 501}, headers=auth(w.a))).status_code == 422
+    assert (await w.c.patch(url, json={"note": "  "}, headers=auth(w.a))).json()["note"] is None  # empty clears
+
+
 async def test_set_and_clear_own_api(world):
     w = world
     url = f"/api/v1/accounts/{w.a1.id}"

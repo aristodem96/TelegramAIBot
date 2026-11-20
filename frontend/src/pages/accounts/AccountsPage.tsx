@@ -48,8 +48,13 @@ function AccountName({ account, working }: { account: Account; working?: boolean
         <BackupMark account={account} />
       </Link>
       <p className="truncate text-xs text-muted-foreground">
-        {[account.username && `@${account.username}`, account.phone].filter(Boolean).join(' · ') || `#${account.id}`}
+        {account.phone && !accountTitle(account).includes(account.phone) ? account.phone : `#${account.id}`}
       </p>
+      {account.note && (
+        <p className="truncate text-xs italic text-muted-foreground" title={account.note}>
+          {account.note}
+        </p>
+      )}
     </div>
   )
 }

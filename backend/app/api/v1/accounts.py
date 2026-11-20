@@ -194,7 +194,7 @@ async def list_accounts(
     paging: Paging,
     status: Annotated[AccountStatus | None, Query()] = None,
     premium: Annotated[bool | None, Query()] = None,
-    q: Annotated[str | None, Query(max_length=64, description="Search in name, username and phone")] = None,
+    q: Annotated[str | None, Query(max_length=64, description="Search in name, username, phone and the note")] = None,
     country: CountryParam = None,
     premium_expiring: Annotated[bool, Query(description="Premium ends within a few days (the given end)")] = False,
 ) -> Page[AccountOut]:
@@ -214,7 +214,7 @@ async def list_accounts(
             or_(
                 *(
                     func.lower(col).contains(needle, autoescape=True)
-                    for col in (TgAccount.username, TgAccount.first_name, TgAccount.phone)
+                    for col in (TgAccount.username, TgAccount.first_name, TgAccount.phone, TgAccount.note)
                 )
             )
         )
@@ -587,13 +587,16 @@ async def get_account(account_id: int, user: CurrentUser, db: Db) -> AccountDeta
 
 @router.patch("/{account_id}")
 async def update_account(account_id: int, body: AccountUpdate, user: CurrentUser, db: Db) -> AccountDetailOut:
-    """Own api_id / api_hash and proxy. A running connection picks the change up when it reconnects (within hours)."""
+    """Own api_id / api_hash, proxy and the user's note. A running connection picks the api / proxy change up when it
+    reconnects (within hours)."""
     account = await get_owned_or_404(db, TgAccount, account_id, user.id)
     fields = body.model_fields_set
     if fields & {"api_id", "api_hash"}:
         _check_own_api(body.api_id, body.api_hash)
         account.api_id = body.api_id
         account.api_hash_enc = crypto.encrypt(body.api_hash) if body.api_hash else None
+    if "note" in fields:
+        account.note = (body.note or "").strip() or None
     if "proxy" in fields:
         account.proxy_enc = encrypt_proxy(
             _proxy_config(body.proxy, decrypt_proxy(account.proxy_enc)) if body.proxy else None
