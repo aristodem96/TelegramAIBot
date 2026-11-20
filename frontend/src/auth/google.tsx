@@ -106,7 +106,9 @@ export function GoogleLoginButton({
 
   return (
     <div className="flex flex-col items-center gap-1" data-testid="google-login">
-      <div ref={box} className="flex min-h-10 w-full justify-center" />
+      {/* Google's iframe is light: under the site's dark `color-scheme` the browser paints the whole iframe white
+          (wider than the button). The same scheme as the iframe keeps it transparent. */}
+      <div ref={box} className="flex min-h-10 w-full justify-center [color-scheme:light]" />
       {failed && (
         <p role="alert" className="text-xs text-destructive">
           {t("auth.googleUnavailable")}
