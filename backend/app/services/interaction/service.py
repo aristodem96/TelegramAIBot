@@ -605,6 +605,7 @@ async def dialog_step(
             text=line.text,
             tg_message_id=message.id,
             ai_tokens=line.usage.total,
+            created_at=now,  # the service's clock, like the pair's: the daily / hourly limits count by it
         )
     )
     if pair.messages_count == 0:
