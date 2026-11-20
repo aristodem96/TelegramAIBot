@@ -3939,9 +3939,10 @@
       },
       "existingFolder": "A folder of {{account}}",
       "pickFolder": "Choose a folder",
-      "noFolders": "This account has no folders yet. Refresh the account in “Chats and groups” or make a new folder.",
+      "noFolders": "This account has no folders in Telegram. Make a new folder.",
       "room": "Room in the folder: {{free}}, groups chosen: {{chosen}}. Those already in the folder do not count.",
-      "existingHint": "The other chosen accounts join the new groups one by one and do not get them in this folder; the folder's share links are updated so their members are offered the new chats."
+      "existingHint": "The other chosen accounts join the new groups one by one and do not get them in this folder; the folder's share links are updated so their members are offered the new chats.",
+      "refreshingFolders": "Refreshing the folder list from Telegram…"
     },
     "collections": {
       "title": "Collections",

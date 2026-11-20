@@ -964,6 +964,11 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
             log.exception("Collection %s: folders not built", collection_id)
             await db.rollback()
             return await fail("UNEXPECTED", f"{type(exc).__name__}: {exc}")
+        # The folder list in the service is refreshed by the chats sync: without it the folder just made (or filled)
+        # is missing from "Add to an existing folder" until the periodic sync, 12-24 h later.
+        await ctx["redis"].enqueue_job(
+            "sync_chats", account.id, _job_id=f"sync_chats:{account.id}:collection:{collection_id}", _defer_by=5
+        )
         others = collection.account_ids[1:]
         if built.note:
             collection.error_code = built.note  # a note, not a failure: some folders / links are missing

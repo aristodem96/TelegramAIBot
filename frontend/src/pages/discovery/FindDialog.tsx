@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/api/errors'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { useAction } from '@/pages/accounts/queries'
 import { useFolders } from '@/pages/chats/queries'
 import { accountTitle, type Account } from '@/pages/accounts/state'
 
@@ -45,7 +46,21 @@ export function FindDialog({ searchId, candidateIds, accounts, defaultAccountId,
   const [folderId, setFolderId] = useState('')
   const lead = accounts.find((a) => a.id === order[0])
   const limits = useDiscoveryLimits().data
-  const folders = useFolders(target === 'existing' && order[0] ? [order[0]] : [])
+  // Our list of folders is refreshed by the periodic sync (every 12-24 h): a folder made a moment ago (by an earlier
+  // search or in the Telegram app) is not in it yet. Choosing "existing" re-syncs the lead account once and polls.
+  const sync = useAction()
+  const [synced, setSynced] = useState<Set<number>>(new Set())
+  const [refreshing, setRefreshing] = useState<number | null>(null)
+  const leadId = order[0]
+  useEffect(() => {
+    if (target !== 'existing' || !leadId || synced.has(leadId)) return
+    setSynced((prev) => new Set(prev).add(leadId))
+    setRefreshing(leadId)
+    sync.mutate({ action: 'sync', ids: [leadId], log_out: false, replace: false }, { onError: () => setRefreshing(null) })
+    const stop = window.setTimeout(() => setRefreshing((r) => (r === leadId ? null : r)), 45_000)
+    return () => window.clearTimeout(stop)
+  }, [target, leadId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const folders = useFolders(target === 'existing' && leadId ? [leadId] : [], refreshing === leadId ? 3000 : false)
   const capacity = lead?.is_premium ? (limits?.folder_chats_premium ?? 200) : (limits?.folder_chats ?? 100)
   const list = target === 'existing' ? (folders.data ?? []).filter((x) => x.account_id === order[0]) : []
   const chosen = list.find((x) => String(x.id) === folderId)
@@ -134,7 +149,15 @@ export function FindDialog({ searchId, candidateIds, accounts, defaultAccountId,
                 </option>
               ))}
             </Select>
-            {!folders.isPending && list.length === 0 && <span className="text-xs text-muted-foreground">{t('discovery.dialog.noFolders')}</span>}
+            {refreshing === leadId && (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" />
+                {t('discovery.dialog.refreshingFolders')}
+              </span>
+            )}
+            {!folders.isPending && refreshing !== leadId && list.length === 0 && (
+              <span className="text-xs text-muted-foreground">{t('discovery.dialog.noFolders')}</span>
+            )}
             {free !== null && (
               <span className={`text-xs ${candidateIds.length > free ? 'text-destructive' : 'text-muted-foreground'}`}>
                 {t('discovery.dialog.room', { free, chosen: candidateIds.length })}
