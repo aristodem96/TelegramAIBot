@@ -63,8 +63,8 @@ describe('buying Premium from the panel', () => {
     )
     renderApp(<PremiumPage />)
     expect(await screen.findByText(/This is a subscription/)).toBeTruthy() // said before anything else
-    expect(((await screen.findByLabelText('Bob')) as HTMLInputElement).disabled).toBe(true) // already has Premium
-    await userEvent.click(await screen.findByLabelText('Alice'))
+    expect(((await screen.findByLabelText(/(^|· )Bob$/)) as HTMLInputElement).disabled).toBe(true) // already has Premium
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice$/))
     await userEvent.click(screen.getByRole('button', { name: 'Get the price (1)' }))
     expect(await screen.findByText('Pay by card (1)')).toBeTruthy()
     expect(screen.getAllByText(/189[.,]99/).length).toBeGreaterThan(0)
@@ -147,7 +147,7 @@ describe('buying Premium from the panel', () => {
       () => new Response('{}'),
     )
     renderApp(<PremiumPage />)
-    await userEvent.click(await screen.findByLabelText('Alice'))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice$/))
     await userEvent.click(screen.getByRole('button', { name: 'Get the price (1)' }))
     expect(await screen.findByText(/Up to 10 accounts at a time/)).toBeTruthy()
   })

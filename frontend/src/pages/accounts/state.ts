@@ -48,6 +48,9 @@ export function spamView(a: Pick<Account, 'spam_status'>): SpamView {
   }
 }
 
+/** The @username first (it tells accounts apart), then the name: "@bobby · Bob"; without a username the name, else the
+ *  phone, else the id. The same rule as the server's `account_name`. */
 export function accountTitle(a: Pick<Account, 'first_name' | 'username' | 'phone' | 'id'>): string {
-  return a.first_name || (a.username ? `@${a.username}` : a.phone) || `#${a.id}`
+  if (a.username) return a.first_name ? `@${a.username} · ${a.first_name}` : `@${a.username}`
+  return a.first_name || a.phone || `#${a.id}`
 }

@@ -261,7 +261,7 @@ describe('discovery page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Join and make a folder' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('lead')).toBeTruthy() // the account of the search leads by default
-    await userEvent.click(within(dialog).getByLabelText('Bob'))
+    await userEvent.click(within(dialog).getByLabelText(/(^|· )Bob$/))
     await userEvent.type(within(dialog).getByLabelText('Folder name'), 'Crypto')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }))
     expect(await screen.findByText(/the account is joining the groups/)).toBeTruthy()

@@ -75,7 +75,7 @@ describe('accounts list', () => {
         ]),
     })
     renderApp(<AccountsPage />)
-    expect(await screen.findAllByText('Alice')).not.toHaveLength(0)
+    expect(await screen.findAllByText(/(^|· )Alice$/)).not.toHaveLength(0)
     expect(screen.getAllByText('Dead session').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Limited').length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText('Premium').length).toBeGreaterThan(0)
@@ -91,7 +91,7 @@ describe('accounts list', () => {
       'GET /api/v1/accounts/countries': () => json(200, [{ code: 'UA', accounts: 2 }, { code: null, accounts: 1 }]),
     })
     renderApp(<AccountsPage />)
-    await screen.findAllByText('Alice')
+    await screen.findAllByText(/(^|· )Alice$/)
     const table = screen.getAllByRole('table')[0]
     expect(within(table).getAllByText(/Ukraine/)).toHaveLength(2)
     expect(within(table).getAllByLabelText(/The login country \(Germany\) differs/)).toHaveLength(1) // only Alice
@@ -119,7 +119,7 @@ describe('accounts list', () => {
     })
     let jobState = 'running'
     renderApp(<AccountsPage />)
-    await screen.findAllByText('Alice')
+    await screen.findAllByText(/(^|· )Alice$/)
     const table = screen.getAllByRole('table')[0]
     await userEvent.click(within(table).getByLabelText('Select all on the page'))
     expect(screen.getByText('Selected: 2')).toBeTruthy()
@@ -139,7 +139,7 @@ describe('accounts list', () => {
       'POST /api/v1/accounts/actions': () => json(200, { done: [1], skipped: [{ id: 2, code: 'NOT_PAUSED' }], jobs: [] }),
     })
     renderApp(<AccountsPage />)
-    await screen.findAllByText('Alice')
+    await screen.findAllByText(/(^|· )Alice$/)
     await userEvent.click(within(screen.getAllByRole('table')[0]).getByLabelText('Select all on the page'))
     await userEvent.click(screen.getByRole('button', { name: 'End pause' }))
     const status = await screen.findByRole('status')
@@ -151,7 +151,7 @@ describe('accounts list', () => {
   it('sends the search text and filters to the API', async () => {
     const calls = mockApi({ 'GET /api/v1/accounts': () => page([account()]) })
     renderApp(<AccountsPage />)
-    await screen.findAllByText('Alice')
+    await screen.findAllByText(/(^|· )Alice$/)
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'dead')
     await userEvent.type(screen.getByLabelText('Search by name, @username, phone'), 'ali')
     await waitFor(() => {

@@ -60,7 +60,7 @@ describe('accounts list', () => {
         page([account({ id: 1, has_backup_session: true, backup_confirmed: true }), account({ id: 2, first_name: 'Bob' })]),
     })
     renderApp(<AccountsPage />)
-    await screen.findAllByText('Alice')
+    await screen.findAllByText(/(^|· )Alice$/)
     expect(screen.getAllByLabelText('Backup session').length).toBeGreaterThan(0)
     await userEvent.click(within(screen.getAllByRole('table')[0]).getByLabelText('Select all on the page'))
     expect(screen.queryByRole('button', { name: 'Create backup sessions' })).toBeNull()

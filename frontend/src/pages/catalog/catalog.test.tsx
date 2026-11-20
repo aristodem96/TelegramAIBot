@@ -68,7 +68,7 @@ describe('catalog for users', () => {
     })
     await userEvent.click(screen.getByRole('button', { name: 'Groups' }))
     await userEvent.click(await screen.findByLabelText('Coffee lovers'))
-    await userEvent.click(screen.getByLabelText('Bob'))
+    await userEvent.click(screen.getByLabelText(/(^|· )Bob$/))
     await userEvent.click(screen.getByRole('button', { name: /Join \(1 × 1\)/ }))
     expect(await screen.findByText('joining page')).toBeTruthy()
     const post = calls.find((c) => c.method === 'POST')!

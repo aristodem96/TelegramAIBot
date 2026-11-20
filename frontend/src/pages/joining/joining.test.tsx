@@ -122,7 +122,7 @@ describe('joining page', () => {
     renderApp(<JoiningPage />)
     await userEvent.type(screen.getByLabelText('Links'), '@news_channel @gone_group')
     expect(screen.getByText('Links found: 2')).toBeTruthy()
-    await userEvent.click(await screen.findByLabelText('Alice'))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice$/))
     await userEvent.click(screen.getByRole('button', { name: 'Check links' }))
 
     expect(await screen.findByText('News')).toBeTruthy()
@@ -179,8 +179,8 @@ describe('joining page', () => {
     )
     renderApp(<JoiningPage />)
     await userEvent.type(screen.getByLabelText('Links'), 't.me/addlist/abc12345')
-    await userEvent.click(await screen.findByLabelText('Alice'))
-    await userEvent.click(screen.getByLabelText('Bob'))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice$/))
+    await userEvent.click(screen.getByLabelText(/(^|· )Bob$/))
     await userEvent.type(screen.getByLabelText('Pause between joins of one account, s'), '90')
     await userEvent.click(screen.getByRole('button', { name: 'Check links' }))
     await screen.findByText('Crypto folder')
@@ -202,7 +202,7 @@ describe('joining page', () => {
     mockApi(base({ 'POST /api/v1/joining/tasks': () => failure(400, 'JOIN_TASK_ERROR') }))
     renderApp(<JoiningPage />)
     await userEvent.type(screen.getByLabelText('Links'), 'nope!')
-    await userEvent.click(await screen.findByLabelText('Alice'))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice$/))
     await userEvent.click(screen.getByRole('button', { name: 'Start joining' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Could not create the task')
   })
@@ -210,7 +210,7 @@ describe('joining page', () => {
   it('does not offer to start without links or accounts', async () => {
     mockApi(base())
     renderApp(<JoiningPage />)
-    await screen.findByLabelText('Alice')
+    await screen.findByLabelText(/(^|· )Alice$/)
     expect((screen.getByRole('button', { name: 'Start joining' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Check links' }) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -244,7 +244,7 @@ describe('joining page', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
     // the newest active task is open: its items are visible
     expect(await screen.findByText('The account is in too many chats. Leave unused ones or use Premium.')).toBeTruthy()
-    expect(screen.getAllByText('Bob').length).toBeGreaterThan(1) // the account list and the failed item
+    expect(screen.getAllByText(/(^|· )Bob$/).length).toBeGreaterThan(1) // the account list and the failed item
     expect(screen.getAllByText('Joined').length).toBeGreaterThan(0)
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))

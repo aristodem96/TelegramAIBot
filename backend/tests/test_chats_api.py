@@ -120,7 +120,7 @@ async def test_item_fields(world):
     by_title = {i["title"]: i for i in items}
     crypto_chat, silent, news = by_title["Crypto Chat"], by_title["Silent"], by_title["News"]
     assert crypto_chat["is_problem"] is True and crypto_chat["write_forbidden_errors"] == 2
-    assert crypto_chat["account_name"] == "Alice" and crypto_chat["can_write"] is True
+    assert crypto_chat["account_name"] == "@alice · Alice" and crypto_chat["can_write"] is True
     assert silent["can_write"] is False and silent["is_excluded"] and silent["excluded_reason"] == "muted"
     assert silent["is_problem"] is False and silent["slowmode_seconds"] == 30
     assert news["has_comments"] is True and news["can_write"] is None
@@ -232,7 +232,7 @@ async def test_timezone_setting(world):
 async def test_folders_list_has_chats_and_membership(world):
     w = world
     (work,) = (await w.c.get("/api/v1/chats/folders", headers=auth(w.a))).json()
-    assert work["account_name"] == "Alice" and work["members_count"] == 2
+    assert work["account_name"] == "@alice · Alice" and work["members_count"] == 2
     assert [(c["title"], c["is_member"]) for c in work["chats"]] == [("Crypto Chat", True), ("News", True)]
 
 

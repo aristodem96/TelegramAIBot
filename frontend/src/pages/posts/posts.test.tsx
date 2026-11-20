@@ -398,7 +398,7 @@ describe('import from Saved Messages', () => {
         <Route path="/posts/:id" element={<div>opened post</div>} />
       </Routes>,
     )
-    await screen.findByRole('option', { name: 'Alice' })
+    await screen.findByRole('option', { name: '@alice · Alice' })
     await userEvent.selectOptions(screen.getByLabelText('Account'), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Show posts' }))
     await userEvent.click(await screen.findByRole('button', { name: /Spring sale/ }))
@@ -414,7 +414,7 @@ describe('import from Saved Messages', () => {
       'GET /api/v1/saved/lists/L1': () => json(200, { id: 'L1', status: 'failed', items: [], error_code: 'SESSION_DEAD', error_text: 'x' }),
     })
     renderApp(<SavedImportDialog open onOpenChange={() => {}} />)
-    await screen.findByRole('option', { name: 'Alice' })
+    await screen.findByRole('option', { name: '@alice · Alice' })
     await userEvent.selectOptions(screen.getByLabelText('Account'), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Show posts' }))
     expect((await screen.findByRole('alert')).textContent).toContain('no longer valid')

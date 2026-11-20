@@ -81,7 +81,7 @@ async def test_create_uses_the_users_time_zone_and_starts_paused(world):
     assert (g["status"], g["intensity"], g["timezone"], g["language"]) == ("paused", "high", "Europe/Kyiv", "uk")
     assert (g["active_from_hour"], g["active_to_hour"]) == (9, 23)
     assert (g["members_total"], g["members_active"], g["pair_actions"]) == (2, 2, True)
-    assert [m["account_name"] for m in g["members"]] == ["Alice", "Bob"]
+    assert [m["account_name"] for m in g["members"]] == ["@alice · Alice", "Bob"]
     assert all(m["status"] == "active" and m["next_action_at"] is None for m in g["members"])
 
 
@@ -197,7 +197,7 @@ async def test_add_and_remove_members(world):
     gid = (await create(w)).json()["id"]
     base = f"/api/v1/interaction/groups/{gid}"
     g = (await w.c.post(f"{base}/members", json={"account_ids": [w.a3.id, w.a1.id]}, headers=auth(w.a))).json()
-    assert [m["account_name"] for m in g["members"]] == ["Alice", "Bob", "Carol"]
+    assert [m["account_name"] for m in g["members"]] == ["@alice · Alice", "Bob", "Carol"]
     r = await w.c.post(f"{base}/members", json={"account_ids": [w.b1.id]}, headers=auth(w.a))
     assert (r.status_code, r.json()["code"]) == (404, "NOT_FOUND")
 
@@ -205,7 +205,7 @@ async def test_add_and_remove_members(world):
     w.db.add(pair)
     await w.db.commit()
     g = (await w.c.delete(f"{base}/members/{w.a3.id}", headers=auth(w.a))).json()
-    assert [m["account_name"] for m in g["members"]] == ["Alice", "Bob"]
+    assert [m["account_name"] for m in g["members"]] == ["@alice · Alice", "Bob"]
     assert (await w.db.get(InteractionPair, pair.id)).status == InteractionPairStatus.CLOSED
     r = await w.c.delete(f"{base}/members/{w.a3.id}", headers=auth(w.a))
     assert (r.status_code, r.json()["code"]) == (404, "NOT_FOUND")
@@ -233,7 +233,7 @@ async def test_member_rows_show_why_someone_is_not_taking_part(world):
     rows = {m["account_name"]: m for m in g["members"]}
     assert rows["Bob"]["paused_until"] and rows["Carol"]["left_reason"] == "ACCOUNT_DEAD"
     assert (g["members_total"], g["members_active"], g["pair_actions"]) == (3, 1, False)
-    assert (rows["Alice"]["sent_24h"], rows["Alice"]["active_dialogs"]) == (1, 1)
+    assert (rows["@alice · Alice"]["sent_24h"], rows["@alice · Alice"]["active_dialogs"]) == (1, 1)
 
 
 # --- personas ---
@@ -242,7 +242,12 @@ async def test_member_rows_show_why_someone_is_not_taking_part(world):
 async def test_persona_is_generated_edited_and_private(world):
     w = world
     r = await w.c.get(f"/api/v1/interaction/personas/{w.a1.id}", headers=auth(w.a))
-    assert r.json() == {"account_id": w.a1.id, "account_name": "Alice", "persona": None, "default_language": "uk"}
+    assert r.json() == {
+        "account_id": w.a1.id,
+        "account_name": "@alice · Alice",
+        "persona": None,
+        "default_language": "uk",
+    }
 
     r = await w.c.post(
         f"/api/v1/interaction/personas/{w.a1.id}/generate", json={"hint": " a calm book lover "}, headers=auth(w.a)
@@ -320,7 +325,10 @@ async def test_dialogs_and_their_lines(world):
     assert [d["topic"] for d in bobs["items"]] == ["weather"]
 
     r = (await w.c.get(f"/api/v1/interaction/dialogs/{old.id}", headers=auth(w.a))).json()
-    assert [(m["sender_name"], m["text"]) for m in r["messages"]] == [("Alice", "Hi!"), ("Bob", "Hello, how are you?")]
+    assert [(m["sender_name"], m["text"]) for m in r["messages"]] == [
+        ("@alice · Alice", "Hi!"),
+        ("Bob", "Hello, how are you?"),
+    ]
     assert r["dialog"]["language"] == "uk" and r["messages"][0]["ai_tokens"] == 20
     assert (await w.c.get(f"/api/v1/interaction/dialogs/{old.id}", headers=auth(w.b))).status_code == 404
     assert (await w.c.get("/api/v1/interaction/dialogs/99999", headers=auth(w.a))).status_code == 404

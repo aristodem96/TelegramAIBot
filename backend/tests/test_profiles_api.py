@@ -87,7 +87,7 @@ async def test_draft_from_templates_with_avatars(world):
     )
     first, second = body["items"]
     assert (first["first_name"], second["first_name"]) == ("Acme #1", "Acme #2")
-    assert first["account_name"] == "Alice" and first["bio_limit"] == 70 and second["bio_limit"] == 140
+    assert first["account_name"] == "@alice · Alice" and first["bio_limit"] == 70 and second["bio_limit"] == 140
     assert first["avatar_media_id"] == w.photo.id
     assert first["problems"] == [{"field": "bio", "code": "VARIABLE", "limit": None}]  # {city} was not given
     assert body["problems_count"] == 2

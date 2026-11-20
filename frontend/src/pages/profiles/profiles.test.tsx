@@ -108,7 +108,7 @@ describe('new change wizard', () => {
     )
     const next = screen.getByRole('button', { name: 'Next' })
     expect((next as HTMLButtonElement).disabled).toBe(true)
-    await userEvent.click(await screen.findByLabelText(/^Alice/))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice/))
     await userEvent.click(next)
 
     const create = screen.getByRole('button', { name: 'Create preview' }) as HTMLButtonElement
@@ -142,7 +142,7 @@ describe('new change wizard', () => {
       </Routes>,
       '/profiles/new',
     )
-    await userEvent.click(await screen.findByLabelText(/^Alice/))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice/))
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     await userEvent.click(screen.getByRole('radio', { name: /By AI/ }))
     await userEvent.type(screen.getByLabelText('Who the accounts are'), 'Coffee shop managers')
@@ -160,7 +160,7 @@ describe('new change wizard', () => {
       'POST /api/v1/profiles/batches': () => failure(400, 'AI_BAD_OUTPUT'),
     })
     renderApp(<NewProfilesPage />)
-    await userEvent.click(await screen.findByLabelText(/^Alice/))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice/))
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     await userEvent.click(screen.getByRole('radio', { name: /By AI/ }))
     await userEvent.type(screen.getByLabelText('Who the accounts are'), 'x')

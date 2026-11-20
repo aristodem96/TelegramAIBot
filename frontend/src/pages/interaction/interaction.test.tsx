@@ -154,8 +154,8 @@ describe('new group', () => {
     )
     const create = screen.getByRole('button', { name: 'Create group' }) as HTMLButtonElement
     expect(create.disabled).toBe(true)
-    await userEvent.click(await screen.findByLabelText(/^Alice/))
-    await userEvent.click(screen.getByLabelText(/^Bob/))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice/))
+    await userEvent.click(screen.getByLabelText(/(^|· )Bob/))
     expect(screen.queryByText(/At least 2 accounts/)).toBeNull()
     await userEvent.type(screen.getByLabelText('Name'), 'Friends')
     await userEvent.click(screen.getByRole('radio', { name: /High/ }))
@@ -176,7 +176,7 @@ describe('new group', () => {
   it('warns when a single account is chosen', async () => {
     mockApi({ 'GET /api/v1/accounts': () => page([account({ id: 1 })]) })
     renderApp(<NewGroupPage />)
-    await userEvent.click(await screen.findByLabelText(/^Alice/))
+    await userEvent.click(await screen.findByLabelText(/(^|· )Alice/))
     expect(screen.getByText(/At least 2 accounts are needed/)).toBeTruthy()
   })
 })
@@ -306,8 +306,8 @@ describe('group page', () => {
     open()
     await userEvent.click(await screen.findByRole('button', { name: 'Add accounts' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).queryByLabelText(/^Alice/)).toBeNull() // already in the group
-    await userEvent.click(await within(dialog).findByLabelText(/^Dave/))
+    expect(within(dialog).queryByLabelText(/(^|· )Alice/)).toBeNull() // already in the group
+    await userEvent.click(await within(dialog).findByLabelText(/(^|· )Dave/))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add (1)' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/members'))).toBe(true))
     expect(await calls.find((c) => c.url.endsWith('/members'))!.json()).toEqual({ account_ids: [3] })
