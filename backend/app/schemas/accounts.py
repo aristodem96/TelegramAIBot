@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -18,6 +18,8 @@ class AccountOut(ApiModel):
     first_name: str | None
     last_name: str | None = None
     note: str | None = None  # the user's own note (ADR-061)
+    health_rating: int | None = None  # 0-100, the health rating (ADR-063); none until the first snapshot
+    health_trend: int | None = None  # its change over the last 7 days
     bio: str | None = None  # as last read from Telegram; with `profile_read_at` null = not read yet
     photo_count: int | None = None
     profile_read_at: datetime | None = None
@@ -318,3 +320,34 @@ class PremiumTermIn(BaseModel):
 
     until: datetime | None = None
     months: int | None = Field(default=None, ge=1, le=12)
+
+
+class HealthReason(BaseModel):
+    factor: str  # young / recent_incident / sends_1d / joins_1d / ... (ADR-063); "dead" for a dead account
+    points: int  # < 0: costs the account this many rating points; > 0: helps
+
+
+class HealthPoint(BaseModel):
+    day: date
+    rating: int
+
+
+class HealthModelOut(BaseModel):
+    version: str
+    learned: bool  # false: the expert weights, the model is still learning
+    incidents_learned: int  # labelled snapshots with an incident, all accounts
+    incidents_needed: int  # before the first learned model
+    snapshots_labelled: int
+
+
+class AccountHealthOut(BaseModel):
+    """The health rating of an account (ADR-063): the risk of a serious incident within 7 days as 0-100."""
+
+    rating: int | None
+    trend: int | None
+    risk: float | None
+    zone: str | None  # healthy (>= 70) / risk (40-69) / critical (< 40)
+    reasons: list[HealthReason]
+    history: list[HealthPoint]  # the last 30 days
+    updated_at: datetime | None
+    model: HealthModelOut

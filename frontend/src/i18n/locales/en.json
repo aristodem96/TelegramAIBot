@@ -3007,7 +3007,8 @@
         "premium_check": "Premium: check after payment",
         "account_photos_clear": "Clearing profile photos",
         "account_privacy": "Account privacy",
-        "premium_stop_renewal": "Premium: switching auto-renewal off"
+        "premium_stop_renewal": "Premium: switching auto-renewal off",
+        "health_snapshot": "Account health rating"
       }
     },
     "links": {
@@ -4229,5 +4230,45 @@
     "hm": "{{h}} h {{m}} min",
     "m": "{{m}} min",
     "soon": "a few minutes"
+  },
+  "health": {
+    "title": "Health",
+    "column": "Health",
+    "hint": "How likely the account is to get through the next 7 days without a restriction, spam block or ban. Updated every 3 hours; the model learns from what really happens to the accounts.",
+    "none": "—",
+    "notYet": "The rating appears within a few hours after the account is connected.",
+    "risk": "Risk of an incident within 7 days: {{value}}%",
+    "history": "Rating over 30 days",
+    "hurting": "What lowers it",
+    "helping": "What helps",
+    "trend": "Over a week: {{value}}",
+    "updated": "updated {{time}}",
+    "sortHint": "Weakest first",
+    "learning": "The model is still learning: the rating follows rules. Learning starts after {{need}} real incidents (now {{have}}).",
+    "learned": "The model is learned from real data (version {{version}}).",
+    "zones": {
+      "healthy": "Healthy",
+      "risk": "At risk",
+      "critical": "Critical"
+    },
+    "factors": {
+      "young": "New to the service",
+      "service_age": "Long in the service",
+      "recent_incident": "A recent incident (restriction / spam block)",
+      "incidents_90d": "Incidents over 90 days",
+      "sends_1d": "Many sends in a day",
+      "sends_7d": "Many sends in a week",
+      "joins_1d": "Many joins in a day",
+      "joins_7d": "Many joins in a week",
+      "leaves_7d": "Leaving groups",
+      "flood_waits_7d": "FloodWait in a week",
+      "fail_rate_7d": "Share of failed sends",
+      "dialogs_7d": "Warm-up: dialogs between accounts",
+      "activity_7d": "Warm-up: reading and reactions",
+      "premium": "Telegram Premium",
+      "profile": "A full profile (username, photo, bio)",
+      "country_mismatch": "Login country differs from the number’s country",
+      "dead": "The account is dead"
+    }
   }
 }

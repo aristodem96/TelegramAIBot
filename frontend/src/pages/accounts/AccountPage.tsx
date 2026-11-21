@@ -27,6 +27,7 @@ import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind 
 import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, canResume, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
+import { HealthCard } from './Health'
 import { NoteCard } from './NoteCard'
 import { PrivacyCard } from './PrivacyCard'
 import { ProfileSummaryCard } from './ProfileSummaryCard'
@@ -337,6 +338,8 @@ export function AccountPage() {
         )}
         {action.error && <Alert>{errorMessage(t, action.error)}</Alert>}
       </div>
+
+      <HealthCard accountId={a.id} />
 
       <NoteCard account={a} />
 

@@ -32,6 +32,11 @@ class TgAccount(TimestampMixin, Base):
     username: Mapped[str | None] = mapped_column(String(64))
     first_name: Mapped[str | None] = mapped_column(String(128))
     note: Mapped[str | None] = mapped_column(String(500))  # the user's own note about the account (ADR-061)
+    # Health rating (ADR-063): the latest one, its change over a week and the biggest reasons (services/health).
+    health_rating: Mapped[int | None] = mapped_column(Integer)
+    health_trend: Mapped[int | None] = mapped_column(Integer)
+    health_reasons: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    health_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     premium_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

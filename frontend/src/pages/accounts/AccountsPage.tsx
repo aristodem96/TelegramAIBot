@@ -23,6 +23,7 @@ import { LoginDialog } from './LoginDialog'
 import { JobProgress } from '@/components/JobProgress'
 import { useJobs } from '@/lib/jobs'
 
+import { HealthBadge } from './Health'
 import { useAccountCountries, useAccounts, useAction, type ActionKind } from './queries'
 import { BackupMark, PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, canResume, type Account } from './state'
@@ -65,6 +66,7 @@ export function AccountsPage() {
   const [status, setStatus] = useState('')
   const [premium, setPremium] = useState('')
   const [country, setCountry] = useState('')
+  const [byHealth, setByHealth] = useState(false) // the weakest health rating first (ADR-063)
   const countries = useAccountCountries().data ?? []
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -82,10 +84,11 @@ export function AccountsPage() {
       premium_expiring: premium === 'expiring' || undefined,
       q: q || undefined,
       country: country || undefined,
+      sort: byHealth ? ('health' as const) : undefined,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }),
-    [status, premium, q, country, page],
+    [status, premium, q, country, page, byHealth],
   )
   const list = useAccounts(filters, false)
   // Rows get their new data as the accounts finish, not all at the end.
@@ -285,6 +288,21 @@ export function AccountsPage() {
                   <th className="p-3">{t('country.title')}</th>
                   <th className="p-3">{t('accounts.status')}</th>
                   <th className="p-3">{t('accounts.spamBot')}</th>
+                  <th className="p-3">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 uppercase hover:text-foreground"
+                      aria-pressed={byHealth}
+                      title={t('health.sortHint')}
+                      onClick={() => {
+                        setByHealth((v) => !v)
+                        setPage(0)
+                      }}
+                    >
+                      {t('health.column')}
+                      {byHealth && <span aria-hidden>↑</span>}
+                    </button>
+                  </th>
                   <th className="p-3 text-right">{t('accounts.chats')}</th>
                   <th className="p-3">{t('accounts.lastSync')}</th>
                 </tr>
@@ -310,6 +328,9 @@ export function AccountsPage() {
                     </td>
                     <td className="p-3">
                       <SpamBadge account={a} />
+                    </td>
+                    <td className="p-3">
+                      <HealthBadge rating={a.health_rating} trend={a.health_trend} />
                     </td>
                     <td className="p-3 text-right tabular-nums">{a.chats_count}</td>
                     <td className="p-3 text-xs text-muted-foreground">{formatRelative(a.chats_synced_at)}</td>

@@ -5,7 +5,7 @@ import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import ValidationError
@@ -21,6 +21,7 @@ from app.models import AccountChat, AccountImportBatch, TgAccount, User
 from app.models.enums import AccountEventType, AccountStatus, ImportItemStatus, LimitKind
 from app.schemas.accounts import (
     AccountDetailOut,
+    AccountHealthOut,
     AccountOut,
     AccountUpdate,
     ActionRequest,
@@ -47,6 +48,7 @@ from app.schemas.jobs import JobRef
 from app.services import events as event_service
 from app.services.auth import Throttle
 from app.services.billing.limits import check_limit
+from app.services.health import snapshots as health
 from app.services.telegram import accounts as acc
 from app.services.telegram import backup_session
 from app.services.telegram import imports as import_service
@@ -197,6 +199,7 @@ async def list_accounts(
     q: Annotated[str | None, Query(max_length=64, description="Search in name, username, phone and the note")] = None,
     country: CountryParam = None,
     premium_expiring: Annotated[bool, Query(description="Premium ends within a few days (the given end)")] = False,
+    sort: Annotated[Literal["id", "health"], Query(description="health: the weakest health rating first")] = "id",
 ) -> Page[AccountOut]:
     where = [TgAccount.user_id == user.id]
     if premium_expiring:
@@ -220,7 +223,14 @@ async def list_accounts(
         )
     total = await db.scalar(select(func.count()).select_from(TgAccount).where(*where)) or 0
     rows = await db.execute(
-        select(TgAccount, _chats_count()).where(*where).order_by(TgAccount.id).limit(paging.limit).offset(paging.offset)
+        select(TgAccount, _chats_count())
+        .where(*where)
+        .order_by(
+            *((TgAccount.health_rating.asc().nulls_last(),) if sort == "health" else ()),
+            TgAccount.id,
+        )
+        .limit(paging.limit)
+        .offset(paging.offset)
     )
     return Page[AccountOut](
         items=[_to_out(account, count) for account, count in rows],
@@ -607,6 +617,14 @@ async def update_account(account_id: int, body: AccountUpdate, user: CurrentUser
     )
     await db.refresh(account, ["avatar"])  # a deferred column: loaded only for the detail
     return _detail(account, count or 0)
+
+
+@router.get("/{account_id}/health")
+async def get_account_health(account_id: int, user: CurrentUser, db: Db) -> AccountHealthOut:
+    """The health rating of the account (ADR-063): the risk of a serious incident within 7 days, the reasons and the
+    last 30 days. Recomputed every 3 hours by the worker."""
+    account = await get_owned_or_404(db, TgAccount, account_id, user.id)
+    return AccountHealthOut.model_validate(await health.account_health(db, account))
 
 
 @router.get("/{account_id}/events")

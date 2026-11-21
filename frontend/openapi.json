@@ -9043,6 +9043,22 @@
             "description": "Premium ends within a few days (the given end)"
           },
           {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "id",
+                "health"
+              ],
+              "type": "string",
+              "description": "health: the weakest health rating first",
+              "default": "id",
+              "title": "Sort"
+            },
+            "description": "health: the weakest health rating first"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -10086,6 +10102,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AccountDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{account_id}/health": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Get Account Health",
+        "description": "The health rating of the account (ADR-063): the risk of a serious incident within 7 days, the reasons and the\nlast 30 days. Recomputed every 3 hours by the worker.",
+        "operationId": "get_account_health",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountHealthOut"
                 }
               }
             }
@@ -24546,6 +24640,28 @@
             ],
             "title": "Note"
           },
+          "health_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Rating"
+          },
+          "health_trend": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Trend"
+          },
           "bio": {
             "anyOf": [
               {
@@ -25041,6 +25157,96 @@
         ],
         "title": "AccountEventType"
       },
+      "AccountHealthOut": {
+        "properties": {
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "trend": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trend"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/HealthReason"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HealthPoint"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "model": {
+            "$ref": "#/components/schemas/HealthModelOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating",
+          "trend",
+          "risk",
+          "zone",
+          "reasons",
+          "history",
+          "updated_at",
+          "model"
+        ],
+        "title": "AccountHealthOut",
+        "description": "The health rating of an account (ADR-063): the risk of a serious incident within 7 days as 0-100."
+      },
       "AccountLimits": {
         "properties": {
           "tg_max_messages_per_hour": {
@@ -25314,6 +25520,28 @@
               }
             ],
             "title": "Note"
+          },
+          "health_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Rating"
+          },
+          "health_trend": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Trend"
           },
           "bio": {
             "anyOf": [
@@ -36241,6 +36469,76 @@
         "type": "object",
         "title": "GroupUpdate",
         "description": "Only the sent fields change. `language: null` = every account its own; `ends_at: null` = until stopped."
+      },
+      "HealthModelOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "learned": {
+            "type": "boolean",
+            "title": "Learned"
+          },
+          "incidents_learned": {
+            "type": "integer",
+            "title": "Incidents Learned"
+          },
+          "incidents_needed": {
+            "type": "integer",
+            "title": "Incidents Needed"
+          },
+          "snapshots_labelled": {
+            "type": "integer",
+            "title": "Snapshots Labelled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "learned",
+          "incidents_learned",
+          "incidents_needed",
+          "snapshots_labelled"
+        ],
+        "title": "HealthModelOut"
+      },
+      "HealthPoint": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "rating"
+        ],
+        "title": "HealthPoint"
+      },
+      "HealthReason": {
+        "properties": {
+          "factor": {
+            "type": "string",
+            "title": "Factor"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "factor",
+          "points"
+        ],
+        "title": "HealthReason"
       },
       "ImportBatchOut": {
         "properties": {

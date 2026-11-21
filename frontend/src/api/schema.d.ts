@@ -2049,6 +2049,27 @@ export interface paths {
         patch: operations["update_account"];
         trace?: never;
     };
+    "/api/v1/accounts/{account_id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Health
+         * @description The health rating of the account (ADR-063): the risk of a serious incident within 7 days, the reasons and the
+         *     last 30 days. Recomputed every 3 hours by the worker.
+         */
+        get: operations["get_account_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account_id}/events": {
         parameters: {
             query?: never;
@@ -4611,6 +4632,10 @@ export interface components {
             last_name?: string | null;
             /** Note */
             note?: string | null;
+            /** Health Rating */
+            health_rating?: number | null;
+            /** Health Trend */
+            health_trend?: number | null;
             /** Bio */
             bio?: string | null;
             /** Photo Count */
@@ -4718,6 +4743,27 @@ export interface components {
          */
         AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "photos_cleared" | "privacy_changed" | "error";
         /**
+         * AccountHealthOut
+         * @description The health rating of an account (ADR-063): the risk of a serious incident within 7 days as 0-100.
+         */
+        AccountHealthOut: {
+            /** Rating */
+            rating: number | null;
+            /** Trend */
+            trend: number | null;
+            /** Risk */
+            risk: number | null;
+            /** Zone */
+            zone: string | null;
+            /** Reasons */
+            reasons: components["schemas"]["HealthReason"][];
+            /** History */
+            history: components["schemas"]["HealthPoint"][];
+            /** Updated At */
+            updated_at: string | null;
+            model: components["schemas"]["HealthModelOut"];
+        };
+        /**
          * AccountLimits
          * @description Per-account limits of sending, interaction and auto-replies (owner decisions 2026-11-10, 2026-11-11); null =
          *     back to the default. Sending limits are the defaults: an account's own values (accounts page) win.
@@ -4785,6 +4831,10 @@ export interface components {
             last_name?: string | null;
             /** Note */
             note?: string | null;
+            /** Health Rating */
+            health_rating?: number | null;
+            /** Health Trend */
+            health_trend?: number | null;
             /** Bio */
             bio?: string | null;
             /** Photo Count */
@@ -8247,6 +8297,36 @@ export interface components {
              * @description null = by intensity
              */
             browse_reaction_chance?: number | null;
+        };
+        /** HealthModelOut */
+        HealthModelOut: {
+            /** Version */
+            version: string;
+            /** Learned */
+            learned: boolean;
+            /** Incidents Learned */
+            incidents_learned: number;
+            /** Incidents Needed */
+            incidents_needed: number;
+            /** Snapshots Labelled */
+            snapshots_labelled: number;
+        };
+        /** HealthPoint */
+        HealthPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Rating */
+            rating: number;
+        };
+        /** HealthReason */
+        HealthReason: {
+            /** Factor */
+            factor: string;
+            /** Points */
+            points: number;
         };
         /** ImportBatchOut */
         ImportBatchOut: {
@@ -17984,6 +18064,8 @@ export interface operations {
                 country?: string | null;
                 /** @description Premium ends within a few days (the given end) */
                 premium_expiring?: boolean;
+                /** @description health: the weakest health rating first */
+                sort?: "id" | "health";
                 limit?: number;
                 offset?: number;
             };
@@ -18772,6 +18854,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountDetailOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_account_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountHealthOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
