@@ -982,6 +982,8 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
                 if all_linked
                 else [f"@{c['username']}" for c in collection.chats]  # no share link: they join the groups one by one
             )
+            if all_linked:  # a folder link does not add a channel's discussion group: channels by @username too
+                links += [f"@{c['username']}" for c in collection.chats if c.get("channel")]
             try:
                 task = await create_join_task(db, collection.user_id, others, links)
             except JoinTaskError as exc:

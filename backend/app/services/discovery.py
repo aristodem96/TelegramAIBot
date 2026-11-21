@@ -87,6 +87,8 @@ async def start_search(
     min_members: int = 0,
     fresh: bool = False,
     mode: DiscoveryMode = DiscoveryMode.PRECISE,
+    *,
+    kind: str = "chats",
 ) -> DiscoverySearch:
     """Check the plan, the account and the cooldown; record the search (the caller queues the job and commits)."""
     topic = " ".join(topic.split())
@@ -118,6 +120,7 @@ async def start_search(
         min_members=max(min_members, 0),
         use_cache=not fresh,
         mode=mode,
+        kind=kind if kind in ("chats", "channels") else "chats",
         results_limit=results,
     )
     db.add(search)
@@ -173,6 +176,18 @@ async def _target_folder(
     return folder
 
 
+def _collection_entry(c: DiscoveryCandidate) -> dict[str, Any]:
+    """What the collection keeps of a chosen result. A channel, and the comments group of a public channel found by a
+    chat search, are kept as the channel (ADR-062): joining it by @username also joins its discussion group, and the
+    channel is the target of a campaign with comments under the posts."""
+    if c.is_channel:
+        return {"tg_chat_id": c.tg_chat_id, "username": c.username, "title": c.title, "channel": True}
+    if c.channel_username and c.channel_tg_id:
+        return {"tg_chat_id": c.channel_tg_id, "username": c.channel_username, "title": c.channel_title or c.title,
+                "channel": True}  # fmt: skip
+    return {"tg_chat_id": c.tg_chat_id, "username": c.username, "title": c.title}
+
+
 async def create_collection(
     db: AsyncSession,
     user_id: int,
@@ -220,7 +235,7 @@ async def create_collection(
         lead_account_id=lead,
         target_folder_id=folder.id if folder else None,
         account_ids=account_ids,
-        chats=[{"tg_chat_id": c.tg_chat_id, "username": c.username, "title": c.title} for c in chosen],
+        chats=list({e["tg_chat_id"]: e for e in map(_collection_entry, chosen)}.values()),  # a channel once
     )
     already = set(
         await db.scalars(
@@ -229,14 +244,15 @@ async def create_collection(
             .where(
                 AccountChat.account_id == lead,
                 AccountChat.is_member.is_(True),
-                Chat.tg_chat_id.in_([c.tg_chat_id for c in chosen]),
+                Chat.tg_chat_id.in_([e["tg_chat_id"] for e in collection.chats]),
             )
         )
     )
-    todo = [c for c in chosen if c.tg_chat_id not in already]
+    entries = collection.chats
+    todo = [e for e in entries if e["tg_chat_id"] not in already]
     if todo:
         try:
-            task = await create_join_task(db, user_id, [lead], [f"@{c.username}" for c in todo])
+            task = await create_join_task(db, user_id, [lead], [f"@{e['username']}" for e in todo])
         except JoinTaskError as exc:
             raise DiscoveryInputError(str(exc), code="JOIN_REJECTED") from exc
         collection.join_task_id = task.id

@@ -6836,6 +6836,23 @@ export interface components {
             /** Hidden Reason */
             hidden_reason?: string | null;
             /**
+             * Is Channel
+             * @default false
+             */
+            is_channel: boolean;
+            /** Channel Tg Id */
+            channel_tg_id?: number | null;
+            /**
+             * Avg Views
+             * @default 0
+             */
+            avg_views: number;
+            /**
+             * Avg Comments
+             * @default 0
+             */
+            avg_comments: number;
+            /**
              * Accounts In
              * @default 0
              */
@@ -10717,6 +10734,13 @@ export interface components {
              * @default false
              */
             fresh: boolean;
+            /**
+             * Kind
+             * @description chats: groups; channels: channels with comments under their posts (ADR-062)
+             * @default chats
+             * @enum {string}
+             */
+            kind: "chats" | "channels";
         };
         /** SearchOut */
         SearchOut: {
@@ -10729,6 +10753,11 @@ export interface components {
             /** Min Members */
             min_members: number;
             mode: components["schemas"]["DiscoveryMode"];
+            /**
+             * Kind
+             * @default chats
+             */
+            kind: string;
             status: components["schemas"]["DiscoveryStatus"];
             /** Stage */
             stage: string;

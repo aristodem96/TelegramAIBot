@@ -368,3 +368,65 @@ async def test_groups_that_cannot_be_offered_are_counted(db) -> None:
     await d.run_search(db, client, search, tools=tools(), sleep=no_sleep, now=lambda: NOW)
     assert search.found_total == 1
     assert search.rejected == {"join_request": 1, "write_banned": 1, "small": 1}
+
+
+# ---- channels with comments (ADR-062) ----
+
+
+def post(i, hours_ago, *, views=1000, comments=5, text="news of the day"):
+    replies = tl.MessageReplies(replies=comments, replies_pts=0, comments=True)
+    return tl.Message(id=i, peer_id=tl.PeerChannel(60), date=NOW - timedelta(hours=hours_ago), message=text,
+                      views=views, replies=replies)  # fmt: skip
+
+
+def test_a_channel_is_rated_by_its_posts() -> None:
+    s = d.analyze_channel([post(n, n * 6, views=2000, comments=8) for n in range(20)], NOW)
+    assert s.messages_24h in (4, 5) and s.avg_views == 2000 and s.avg_comments == 8 and s.comments_open
+    assert d.channel_liveness(s, NOW) > 60
+    silent = d.analyze_channel([post(n, 24 * 20 + n) for n in range(5)], NOW)
+    assert d.channel_liveness(silent, NOW) == 0  # no post for three weeks
+    closed = d.analyze_channel([tl.Message(id=1, peer_id=tl.PeerChannel(60), date=NOW, message="x", views=10)], NOW)
+    assert not closed.comments_open and d.channel_liveness(closed, NOW) == 0  # nothing to comment under
+
+
+async def test_a_channel_search_offers_channels_with_comments(db) -> None:
+    search = await make_search(db, kind="channels", mode="precise", min_members=0)
+    client = FakeTg(
+        found={
+            "crypto chat": [
+                chan(60, "crypto_news", megagroup=False, has_link=True, members=9000),
+                chan(61, "crypto_feed", megagroup=False, has_link=False, members=5000),  # comments off
+                chan(62, "crypto_talk"),  # a group: not what a channel search is for
+            ]
+        },
+        history={60: ([post(n, n * 6) for n in range(20)], [])},
+    )
+    modes = []
+
+    async def expand(topic, **kw):
+        modes.append(kw.get("kind"))
+        return ["crypto chat"], "en", Usage(1, 1), "m"
+
+    async def score(topic, groups, **kw):
+        modes.append(kw.get("kind"))
+        return {g["id"]: 80 for g in groups}, Usage(1, 1), "m"
+
+    await d.run_search(db, client, search, tools=fake_tools(expand, score), sleep=no_sleep, now=lambda: NOW)
+    rows = list(await db.scalars(select(DiscoveryCandidate)))
+    assert [(r.username, r.is_channel) for r in rows] == [("crypto_news", True)]
+    assert rows[0].avg_views == 1000 and rows[0].avg_comments == 5 and rows[0].members_count == 9000
+    assert search.rejected == {"no_comments": 1}
+    assert set(modes) == {"channels"}  # queries and ratings were asked for channels
+
+
+def test_a_collection_keeps_a_channel_and_the_channel_of_a_comments_group() -> None:
+    from app.services.discovery import _collection_entry
+
+    as_channel = DiscoveryCandidate(tg_chat_id=-1001, username="news", title="News", is_channel=True)
+    comments_group = DiscoveryCandidate(tg_chat_id=-1002, username="news_chat", title="News chat",
+                                        channel_title="News", channel_username="news", channel_tg_id=-1001)  # fmt: skip
+    plain = DiscoveryCandidate(tg_chat_id=-1003, username="talk", title="Talk")
+    assert _collection_entry(as_channel)["channel"] is True
+    assert _collection_entry(comments_group) == {"tg_chat_id": -1001, "username": "news", "title": "News",
+                                                 "channel": True}  # fmt: skip
+    assert "channel" not in _collection_entry(plain)

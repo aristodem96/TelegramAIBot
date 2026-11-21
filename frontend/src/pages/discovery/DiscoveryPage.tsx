@@ -46,8 +46,29 @@ function remember(key: string, id: number | null) {
 
 const STAGES = ['queued', 'keywords', 'search', 'rating', 'more', 'similar', 'measure', 'mentions'] as const
 
+/** A channel (ADR-062): how often it posts, how many read and comment. */
+function ChannelStats({ c }: { c: Candidate }) {
+  const { t } = useTranslation()
+  if (!c.measured) return <Badge variant="muted">{t('chats.activity.unchecked')}</Badge>
+  return (
+    <div className="flex flex-col items-start gap-0.5 text-xs">
+      <span>
+        {c.messages_24h > 0 || c.messages_7d === 0
+          ? t('discovery.channel.postsPerDay', { count: formatNumber(c.messages_24h) })
+          : t('discovery.channel.postsPerWeek', { count: formatNumber(c.messages_7d) })}
+      </span>
+      <span>{t('discovery.channel.views', { count: formatNumber(c.avg_views) })}</span>
+      <span>{t('discovery.channel.comments', { count: formatNumber(c.avg_comments) })}</span>
+      {c.last_message_at && (
+        <span className="text-muted-foreground">{t('discovery.channel.lastPost', { time: formatRelative(c.last_message_at) })}</span>
+      )}
+    </div>
+  )
+}
+
 function Liveness({ c, aliveFrom, minMembers }: { c: Candidate; aliveFrom: number; minMembers: number }) {
   const { t } = useTranslation()
+  if (c.is_channel) return <ChannelStats c={c} />
   const view = activityView(
     { messages_24h: c.messages_24h, members_count: c.members_count, activity_checked_at: c.measured ? 'measured' : null },
     { aliveFrom, minMembers },
@@ -127,6 +148,7 @@ export function DiscoveryPage() {
   const [showDropped, setShowDropped] = useState(false)
   const [fresh, setFresh] = useState(false)
   const [mode, setMode] = useState<'precise' | 'broad'>('precise')
+  const [what, setWhat] = useState<'chats' | 'channels'>('chats') // ADR-062: chats or channels with comments
   const [kind, setKind] = useState<'all' | 'chats' | 'comments'>('all')
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState(false)
@@ -149,6 +171,7 @@ export function DiscoveryPage() {
     setAccountId(String(data.account_id))
     setMinMembers(data.min_members > 0 ? String(data.min_members) : '')
     setMode(data.mode)
+    setWhat(data.kind === 'channels' ? 'channels' : 'chats')
   }, [data])
   useEffect(() => {
     // The remembered search is gone (deleted, or not this user's): forget it instead of showing nothing.
@@ -163,7 +186,7 @@ export function DiscoveryPage() {
     setPicked(new Set())
     setMode(chosen)
     start.mutate(
-      { topic: topic.trim(), account_id: Number(accountId), min_members: members, fresh, mode: chosen },
+      { topic: topic.trim(), account_id: Number(accountId), min_members: members, fresh, mode: chosen, kind: what },
       { onSuccess: (s) => setSearchId(s.id) },
     )
   }
@@ -184,11 +207,16 @@ export function DiscoveryPage() {
     ...Object.entries(data?.rejected ?? {}).filter(([, n]) => n > 0),
   ]
   const isDead = (c: Candidate) =>
-    activityView(
+    c.is_channel
+      ? c.measured && c.messages_7d === 0 // a channel that posted nothing for a week
+      : activityView(
       { messages_24h: c.messages_24h, members_count: c.members_count, activity_checked_at: c.measured ? 'm' : null },
       thresholds,
     ).key === 'dead'
-  const ofKind = (showDropped ? all : offered).filter((c) => (kind === 'all' ? true : kind === 'comments' ? c.channel_title != null : c.channel_title == null))
+  const byKind = data?.kind === 'channels' ? 'all' : kind // a channel search has no chats / comments filter
+  const ofKind = (showDropped ? all : offered).filter((c) =>
+    byKind === 'all' ? true : byKind === 'comments' ? c.channel_title != null : c.channel_title == null,
+  )
   const shown = showDead ? ofKind : ofKind.filter((c) => !isDead(c))
   const hidden = ofKind.length - shown.length
   const allPicked = shown.length > 0 && shown.every((c) => picked.has(c.id))
@@ -254,7 +282,27 @@ export function DiscoveryPage() {
             </Button>
           </div>
         </form>
-        <div role="radiogroup" aria-label={t('discovery.modes.label')} className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div role="radiogroup" aria-label={t('discovery.what.label')} className="mt-3 grid gap-2 sm:grid-cols-2">
+          {(['chats', 'channels'] as const).map((w) => (
+            <label
+              key={w}
+              className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm ${what === w ? 'border-primary bg-accent/40' : ''}`}
+            >
+              <input
+                type="radio"
+                name="discovery-what"
+                className="mt-0.5 accent-primary"
+                checked={what === w}
+                onChange={() => setWhat(w)}
+              />
+              <span>
+                <span className="font-medium">{t(`discovery.what.${w}`)}</span>
+                <span className="block text-xs text-muted-foreground">{t(`discovery.what.${w}Hint`)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div role="radiogroup" aria-label={t('discovery.modes.label')} className="mt-2 grid gap-2 sm:grid-cols-2">
           {(['precise', 'broad'] as const).map((m) => (
             <label
               key={m}
@@ -308,16 +356,19 @@ export function DiscoveryPage() {
               <span className="text-sm font-medium">
                 {t('discovery.found', { found: data.found_total, shown: offered.length })}
               </span>
-              <Select
-                className="h-9 w-auto"
-                value={kind}
-                aria-label={t('discovery.kind.label')}
-                onChange={(e) => setKind(e.target.value as typeof kind)}
-              >
-                <option value="all">{t('discovery.kind.all')}</option>
-                <option value="chats">{t('discovery.kind.chats')}</option>
-                <option value="comments">{t('discovery.kind.comments')}</option>
-              </Select>
+              {data.kind !== 'channels' && (
+                <Select
+                  className="h-9 w-auto"
+                  value={kind}
+                  aria-label={t('discovery.kind.label')}
+                  onChange={(e) => setKind(e.target.value as typeof kind)}
+                >
+                  <option value="all">{t('discovery.kind.all')}</option>
+                  <option value="chats">{t('discovery.kind.chats')}</option>
+                  <option value="comments">{t('discovery.kind.comments')}</option>
+                </Select>
+              )}
+              {data.kind === 'channels' && <span className="basis-full text-xs text-muted-foreground">{t('discovery.channel.hint')}</span>}
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={showDead} onChange={(e) => setShowDead(e.target.checked)} aria-label={t('discovery.showDead')} />
                 {t('discovery.showDead')}
@@ -407,18 +458,25 @@ export function DiscoveryPage() {
                             <Badge variant="warning">{t('discovery.dropped.badge')}</Badge>
                           </p>
                         )}
+                        {c.is_channel && (
+                          <p className="text-xs">
+                            <Badge variant="muted">{t('discovery.channel.badge')}</Badge>
+                          </p>
+                        )}
                         {c.channel_title && (
                           <p className="truncate text-xs">
                             <Badge variant="muted">
                               {t('discovery.commentsOf', { channel: c.channel_title })}
                             </Badge>
+                            {c.channel_tg_id != null && <span className="ml-1 text-muted-foreground">{t('discovery.commentsJoin')}</span>}
                           </p>
                         )}
                         <p className="truncate text-xs text-muted-foreground">
                           <a href={`https://t.me/${c.username}`} target="_blank" rel="noreferrer" className="hover:underline">
                             @{c.username}
                           </a>
-                          {c.members_count != null && ` · ${t('chats.members', { count: c.members_count })}`}
+                          {c.members_count != null &&
+                            ` · ${c.is_channel ? t('discovery.channel.subscribers', { count: formatNumber(c.members_count) }) : t('chats.members', { count: c.members_count })}`}
                           {c.slowmode && ` · ${t('discovery.slowmode')}`}
                         </p>
                       </td>

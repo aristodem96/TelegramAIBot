@@ -72,7 +72,7 @@ async def start_search(
     """Search groups by topic with the chosen account. The worker does it (minutes): poll `GET /searches/{id}`."""
     account = await get_owned_or_404(db, TgAccount, body.account_id, user.id)
     search = await service.start_search(
-        db, redis, user.id, account, body.topic, body.min_members, body.fresh, body.mode
+        db, redis, user.id, account, body.topic, body.min_members, body.fresh, body.mode, kind=body.kind
     )
     await db.commit()
     await queue.enqueue("discovery_search", search.id, job_id=f"discovery:{search.id}")

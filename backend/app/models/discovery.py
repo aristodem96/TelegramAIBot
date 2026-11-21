@@ -21,6 +21,8 @@ class DiscoverySearch(TimestampMixin, Base):
     topic: Mapped[str] = mapped_column(String(200))
     min_members: Mapped[int] = mapped_column(Integer, default=0)
     mode: Mapped[DiscoveryMode] = mapped_column(str_enum(DiscoveryMode), default=DiscoveryMode.BROAD)
+    # What is searched (ADR-062): "chats" (groups) or "channels" (channels with comments under their posts).
+    kind: Mapped[str] = mapped_column(String(16), default="chats", server_default="chats")
     use_cache: Mapped[bool] = mapped_column(Boolean, default=True)  # false = a fresh search: the cache is not read
     results_limit: Mapped[int | None] = mapped_column(Integer)  # groups shown at most (the plan's; None = unlimited)
     status: Mapped[DiscoveryStatus] = mapped_column(str_enum(DiscoveryStatus), default=DiscoveryStatus.QUEUED)
@@ -54,6 +56,12 @@ class DiscoveryCandidate(Base):
     slowmode: Mapped[bool] = mapped_column(Boolean, default=False)
     channel_title: Mapped[str | None] = mapped_column(String(255))  # comments group of this channel (else a chat)
     channel_username: Mapped[str | None] = mapped_column(String(64))
+    # A channel (ADR-062): the row is the channel itself, its numbers are of its posts. For a comments group found by a
+    # chat search: the channel's marked id, so joining goes to the channel too.
+    is_channel: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    channel_tg_id: Mapped[int | None] = mapped_column(BigInteger)
+    avg_views: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # of the recent posts
+    avg_comments: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # per recent post
     relevance: Mapped[int] = mapped_column(Integer, default=0)  # 0-100, how well it fits the topic (AI)
     score: Mapped[int] = mapped_column(Integer, default=0)  # relevance and liveness together, for the order
     measured: Mapped[bool] = mapped_column(Boolean, default=False)  # the history could be read

@@ -1,16 +1,17 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 from telethon import errors as tg_errors
 from telethon.tl import types as tl
-from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.tl.functions.channels import GetFullChannelRequest, JoinChannelRequest
 from telethon.tl.functions.chatlists import CheckChatlistInviteRequest, JoinChatlistInviteRequest
 from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
 
 from app.models import JoinItem, TgAccount, User
 from app.models.enums import AccountStatus, JoinItemStatus, JoinTaskStatus
-from app.services.telegram.join_links import parse_link
+from app.services.telegram.join_links import JoinLink, LinkKind, parse_link
 from app.services.telegram.joiner import (
     JoinTaskError,
     cancel_join_task,
@@ -267,3 +268,27 @@ async def test_a_job_that_waited_for_the_account_sees_the_pause_the_jobs_ahead_o
     assert run.result == "deferred"  # the pause holds: no request to Telegram, no new FloodWait
     assert client.requests == []  # nothing was asked of Telegram
     assert second.scheduled_at == NOW + timedelta(seconds=300)
+
+
+# ---- a channel is joined with its discussion group (ADR-062) ----
+
+
+async def test_a_channel_is_joined_with_its_discussion_group() -> None:
+    news = tl.Channel(id=40, title="News", photo=tl.ChatPhotoEmpty(), date=None, broadcast=True, left=True,
+                      access_hash=4)  # fmt: skip
+    talk = channel(41, "News chat")
+    full = SimpleNamespace(full_chat=SimpleNamespace(linked_chat_id=41), chats=[news, talk])
+    client = FakeClient({JoinChannelRequest: True, GetFullChannelRequest: full}, {"news": news})
+    outcome = await join_link(client, JoinLink(LinkKind.USERNAME, "news"))
+    assert outcome.status == JoinItemStatus.JOINED and outcome.joined_count == 2
+    assert [r.channel.id for r in client.sent(JoinChannelRequest)] == [40, 41]  # the channel, then its comments group
+
+    news.left, talk.left = False, True  # in the channel already, not in its comments group
+    client = FakeClient({JoinChannelRequest: True, GetFullChannelRequest: full}, {"news": news})
+    assert (await join_link(client, JoinLink(LinkKind.USERNAME, "news"))).status == JoinItemStatus.JOINED
+
+    refused = FakeClient(
+        {JoinChannelRequest: True, GetFullChannelRequest: tg_errors.ChannelPrivateError(None)}, {"news": news}
+    )
+    news.left = True
+    assert (await join_link(refused, JoinLink(LinkKind.USERNAME, "news"))).status == JoinItemStatus.JOINED  # no error

@@ -4025,8 +4025,28 @@
       "small": "fewer members than set — {{count}}",
       "restricted": "restricted by Telegram — {{count}}",
       "show": "Show off-topic groups",
-      "badge": "Off the topic"
-    }
+      "badge": "Off the topic",
+      "no_comments": "no comments — {{count}}"
+    },
+    "what": {
+      "label": "What to look for",
+      "chats": "Chats",
+      "chatsHint": "Groups where people talk: you write messages in the chat.",
+      "channels": "Channels with comments",
+      "channelsHint": "Channels whose posts can be commented on. The account joins the channel and its discussion group."
+    },
+    "channel": {
+      "badge": "Channel",
+      "subscribers": "{{count}} subscribers",
+      "postsPerDay": "{{count}} posts/day",
+      "views": "≈ {{count}} views",
+      "comments": "≈ {{count}} comments a post",
+      "lastPost": "last post {{time}}",
+      "noComments": "comments off",
+      "hint": "The accounts join the channel and its discussion group: the channel becomes a target of a campaign with comments.",
+      "postsPerWeek": "{{count}} posts/week"
+    },
+    "commentsJoin": "Joins the channel (for comments under posts)"
   },
   "direct": {
     "listLabel": "List of people",

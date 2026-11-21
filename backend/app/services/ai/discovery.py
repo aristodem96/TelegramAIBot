@@ -58,6 +58,19 @@ that stay close to the topic:
 No hashtags, no quotes, no duplicates, no unrelated words.
 "language": the language of the topic as an ISO 639-1 code (uk, ru, en ...)."""
 
+CHANNELS_NOTE = """
+These queries look for CHANNELS, not chats: never add a chat word (чат, chat, общение, group, группа) to a query —
+plain topic words are what finds channels."""
+
+CHANNEL_RELEVANCE_SYSTEM = """You judge how well Telegram channels fit a topic. For every channel you get a number, the
+title, the username and, when known, its last posts (cut short). Score 0-100:
+- 80-100: clearly a channel about the topic.
+- 50-79: partly about the topic, or a broad channel where the topic is a regular subject.
+- 20-49: only loosely related.
+- 0-19: unrelated, or a pure advertising / spam feed where the topic is only a pretext.
+When the topic itself is about advertising, promotion, mailing, traffic or PR, channels about such services DO fit.
+Judge by what is written, in any language. Return a score for every number given."""
+
 QUERIES_SCHEMA = {
     "type": "object",
     "properties": {
@@ -114,15 +127,22 @@ def _clean_query(raw: str) -> str:
 
 
 async def expand_queries(
-    topic: str, *, mode: str = "broad", limit: int | None = None, client: anthropic.AsyncAnthropic | None = None
+    topic: str,
+    *,
+    mode: str = "broad",
+    kind: str = "chats",
+    limit: int | None = None,
+    client: anthropic.AsyncAnthropic | None = None,
 ) -> tuple[list[str], str, Usage, str]:
     """Topic -> (search queries, language of the topic, usage, model). `mode` "precise": a few queries close to the
-    topic's own words; "broad": many different ones. AiError when the AI is unavailable."""
+    topic's own words; "broad": many different ones. `kind` "channels": queries that find channels (ADR-062).
+    AiError when the AI is unavailable."""
     precise = mode == "precise"
     limit = limit or (MAX_PRECISE_QUERIES if precise else MAX_QUERIES)
+    system = PRECISE_QUERIES_SYSTEM if precise else QUERIES_SYSTEM
     data, usage, model = await ask_json(
         client or make_client(),
-        system=PRECISE_QUERIES_SYSTEM if precise else QUERIES_SYSTEM,
+        system=system + (CHANNELS_NOTE if kind == "channels" else ""),
         user=f"Topic: {topic.strip()}\nGive up to {limit} queries.",
         schema=QUERIES_SCHEMA,
         max_tokens=2500,  # 24 short queries are ~300 tokens; the rest is room for a model that spreads the JSON out
@@ -172,20 +192,22 @@ async def more_queries(
 
 
 async def score_relevance(
-    topic: str, groups: list[dict[str, Any]], *, client: anthropic.AsyncAnthropic | None = None
+    topic: str, groups: list[dict[str, Any]], *, kind: str = "chats", client: anthropic.AsyncAnthropic | None = None
 ) -> tuple[dict[int, int], Usage, str]:
-    """`groups`: [{id, title, username, snippets?: [str]}] -> ({id: 0-100}, usage, model). Missing ids score 0."""
+    """`groups`: [{id, title, username, snippets?: [str]}] -> ({id: 0-100}, usage, model). Missing ids score 0.
+    `kind` "channels": the items are channels and the snippets their posts (ADR-062)."""
+    channels = kind == "channels"
     lines = []
     for g in groups:
         line = f"{g['id']}. {g['title']} (@{g['username']})"
         snippets = [str(s).replace("\n", " ")[:110] for s in (g.get("snippets") or [])[:6] if s]
         if snippets:
-            line += "\n   last messages: " + " | ".join(snippets)
+            line += ("\n   last posts: " if channels else "\n   last messages: ") + " | ".join(snippets)
         lines.append(line)
     data, usage, model = await ask_json(
         client or make_client(),
-        system=RELEVANCE_SYSTEM,
-        user=f"Topic: {topic.strip()}\n\nGroups:\n" + "\n".join(lines),
+        system=CHANNEL_RELEVANCE_SYSTEM if channels else RELEVANCE_SYSTEM,
+        user=f"Topic: {topic.strip()}\n\n{'Channels' if channels else 'Groups'}:\n" + "\n".join(lines),
         schema=RELEVANCE_SCHEMA,
         max_tokens=min(4000, 300 + 40 * len(groups)),  # a score is ~15 tokens; the model may spread the JSON out
     )

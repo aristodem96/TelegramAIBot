@@ -1,5 +1,6 @@
 """Joining groups, channels and chat folders; bulk join tasks executed by the worker (docs/modules/joining.md)."""
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
 from telethon.tl import types as tl
-from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.tl.functions.channels import GetFullChannelRequest, JoinChannelRequest
 from telethon.tl.functions.chatlists import CheckChatlistInviteRequest, JoinChatlistInviteRequest
 from telethon.tl.functions.messages import CheckChatInviteRequest, GetDialogFiltersRequest, ImportChatInviteRequest
 
@@ -28,6 +29,8 @@ from app.services.telegram import spam
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.errors import wait_seconds
 from app.services.telegram.join_links import JoinLink, LinkError, LinkKind, parse_link
+
+log = logging.getLogger(__name__)
 
 # Pause after PeerFlood / restriction is unknown; remaining joins of the account in the task are stopped instead.
 FLOOD_WAIT_MARGIN = 5  # seconds added to Telegram's FloodWait
@@ -226,11 +229,36 @@ async def _own_folder_title(client: TelegramClient, filter_id: int) -> str:
     return ""
 
 
+async def join_discussion(client: TelegramClient, channel: Any) -> bool:
+    """Join the discussion group of a channel, so the account can comment under its posts (ADR-062). True when it
+    joined now. Never fails the join of the channel itself: a refusal is only logged (FloodWait propagates)."""
+    try:
+        full = await client(GetFullChannelRequest(channel))
+        linked_id = getattr(full.full_chat, "linked_chat_id", None)
+        group = next((c for c in full.chats if getattr(c, "id", None) == linked_id), None) if linked_id else None
+        if group is None or not getattr(group, "left", True):
+            return False
+        await client(JoinChannelRequest(group))
+        return True
+    except tg_errors.FloodWaitError:
+        raise
+    except (tg_errors.InviteRequestSentError, tg_errors.UserAlreadyParticipantError):
+        return False
+    except tg_errors.RPCError as exc:
+        log.info("Discussion group of channel %s not joined: %s", getattr(channel, "id", "?"), exc)
+        return False
+
+
 async def join_link(client: TelegramClient, link: JoinLink, chat_filter: list[int] | None = None) -> JoinOutcome:
-    """Join one link. Telegram errors are raised (classified by the caller)."""
+    """Join one link. Telegram errors are raised (classified by the caller). A channel by @username is joined with
+    its discussion group (ADR-062): comments under its posts need it."""
     if link.kind == LinkKind.USERNAME:
         entity = await _resolve_chat(client, link.value)
+        channel = bool(getattr(entity, "broadcast", False))
         if not getattr(entity, "left", True):
+            extra = await join_discussion(client, entity) if channel else False
+            if extra:
+                return JoinOutcome(JoinItemStatus.JOINED, entity.title, joined_count=1)
             return JoinOutcome(JoinItemStatus.ALREADY, entity.title)
         try:
             await client(JoinChannelRequest(entity))
@@ -238,7 +266,8 @@ async def join_link(client: TelegramClient, link: JoinLink, chat_filter: list[in
             return JoinOutcome(JoinItemStatus.REQUESTED, entity.title)
         except tg_errors.UserAlreadyParticipantError:
             return JoinOutcome(JoinItemStatus.ALREADY, entity.title)
-        return JoinOutcome(JoinItemStatus.JOINED, entity.title, joined_count=1)
+        joined = 1 + (await join_discussion(client, entity) if channel else 0)
+        return JoinOutcome(JoinItemStatus.JOINED, entity.title, joined_count=joined)
 
     if link.kind == LinkKind.INVITE:
         r = await client(CheckChatInviteRequest(link.value))

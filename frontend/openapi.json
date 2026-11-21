@@ -32154,6 +32154,32 @@
             ],
             "title": "Hidden Reason"
           },
+          "is_channel": {
+            "type": "boolean",
+            "title": "Is Channel",
+            "default": false
+          },
+          "channel_tg_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Tg Id"
+          },
+          "avg_views": {
+            "type": "integer",
+            "title": "Avg Views",
+            "default": 0
+          },
+          "avg_comments": {
+            "type": "number",
+            "title": "Avg Comments",
+            "default": 0.0
+          },
           "accounts_in": {
             "type": "integer",
             "title": "Accounts In",
@@ -43908,6 +43934,16 @@
             "title": "Fresh",
             "description": "do not use the cache of earlier answers (slower, more requests)",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chats",
+              "channels"
+            ],
+            "title": "Kind",
+            "description": "chats: groups; channels: channels with comments under their posts (ADR-062)",
+            "default": "chats"
           }
         },
         "type": "object",
@@ -43937,6 +43973,11 @@
           },
           "mode": {
             "$ref": "#/components/schemas/DiscoveryMode"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "chats"
           },
           "status": {
             "$ref": "#/components/schemas/DiscoveryStatus"

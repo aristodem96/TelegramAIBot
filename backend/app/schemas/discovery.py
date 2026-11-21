@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,6 +15,9 @@ class SearchCreate(BaseModel):
         default=DiscoveryMode.PRECISE, description="precise: quick, close to the topic; broad: many queries, wider"
     )
     fresh: bool = Field(default=False, description="do not use the cache of earlier answers (slower, more requests)")
+    kind: Literal["chats", "channels"] = Field(
+        default="chats", description="chats: groups; channels: channels with comments under their posts (ADR-062)"
+    )
 
 
 class DiscoveryLimitsOut(ApiModel):
@@ -44,6 +48,10 @@ class CandidateOut(ApiModel):
     bot_share: float
     link_share: float
     hidden_reason: str | None = None  # set: dropped (off_topic), shown only on request
+    is_channel: bool = False  # a channel with comments (ADR-062): the numbers are of its posts
+    channel_tg_id: int | None = None
+    avg_views: int = 0  # of its recent posts (a channel)
+    avg_comments: float = 0.0  # per recent post (a channel)
     accounts_in: int = 0  # accounts of the user that are in the group already
     accounts_total: int = 0
 
@@ -54,6 +62,7 @@ class SearchOut(ApiModel):
     topic: str
     min_members: int
     mode: DiscoveryMode
+    kind: str = "chats"  # chats / channels (ADR-062)
     status: DiscoveryStatus
     stage: str  # queued / keywords / search / rating / measure / done / failed
     progress_done: int

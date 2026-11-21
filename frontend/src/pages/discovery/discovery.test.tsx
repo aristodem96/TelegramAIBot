@@ -97,7 +97,7 @@ describe('discovery page', () => {
     await userEvent.type(screen.getByLabelText('Min. members'), '500')
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     const post = calls.find((c) => c.method === 'POST')!
-    expect(await post.json()).toEqual({ topic: 'crypto', account_id: 2, min_members: 500, fresh: false, mode: 'precise' })
+    expect(await post.json()).toEqual({ topic: 'crypto', account_id: 2, min_members: 500, fresh: false, mode: 'precise', kind: 'chats' })
     expect(await screen.findByText('Searching Telegram')).toBeTruthy() // the progress of the running search
     expect(screen.getByText('3 of 25')).toBeTruthy()
   })

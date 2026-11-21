@@ -47,6 +47,8 @@ log = logging.getLogger(__name__)
 SEARCH_PAUSE = (2.0, 3.5)  # seconds between two searches of one account
 HISTORY_PAUSE = (1.5, 3.0)
 SAMPLE = 100  # messages read per group
+CHANNEL_SAMPLE = 30  # posts read per channel (ADR-062)
+CHANNEL_SILENT_DAYS = 14  # a channel without a post this long is dead
 MAX_CHANNEL_LOOKUPS = 15  # channels whose discussion group is looked up
 MAX_MEASURED = 120  # groups whose history is read in one search
 TITLE_RELEVANCE_MIN = 25  # broad mode: a group fits the topic at least this well to be shown
@@ -84,6 +86,8 @@ class Found:
     channel_title: str | None = None  # found as the comments group of this channel
     channel_username: str | None = None
     channel_peer: tuple[int, int] | None = None  # (id, access_hash) of that channel, for its similar channels
+    channel_tg_id: int | None = None  # the marked id of that channel (joining goes to the channel too, ADR-062)
+    is_channel: bool = False  # the result is a channel with comments itself (a channel search, ADR-062)
     relevance: int = 0
     # measured
     measured: bool = False
@@ -173,6 +177,40 @@ def as_candidate(c: Any, min_members: int = 0) -> Found | None:
     )
 
 
+def channel_reject_reason(b: Brief, min_members: int = 0) -> str | None:
+    """Why a public channel is not offered in a channel search (None: it is)."""
+    if b.bad:
+        return "restricted"
+    if not b.has_link:
+        return "no_comments"  # no discussion group: nothing can be written under its posts
+    if b.members is not None and b.members < min_members:
+        return "small"
+    return None
+
+
+def as_channel_candidate(c: Any, min_members: int = 0) -> Found | None:
+    """A public channel with comments (a discussion group), or None (ADR-062)."""
+    b = c if isinstance(c, Brief) else brief(c) if isinstance(c, Channel) else None
+    if b is None or not b.broadcast or not b.username or channel_reject_reason(b, min_members):
+        return None
+    return Found(
+        tg_chat_id=utils.get_peer_id(PeerChannel(b.id)),
+        username=b.username,
+        title=(b.title or b.username)[:255],
+        members=b.members,
+        slowmode=False,
+        peer=InputPeerChannel(b.id, b.access_hash),
+        is_channel=True,
+    )
+
+
+def seed_peer(found: Found) -> tuple[int, int] | None:
+    """(id, access_hash) of the channel behind a result: its own for a channel, its channel's for a comments group."""
+    if found.is_channel:
+        return found.peer.channel_id, found.peer.access_hash
+    return found.channel_peer
+
+
 @dataclass(slots=True)
 class Collected:
     groups: dict[int, Found] = field(default_factory=dict)
@@ -190,6 +228,7 @@ def _add_comments_group(groups: dict[int, Found], group: Found, channel: Brief) 
     found.channel_title = found.channel_title or channel.title
     found.channel_username = found.channel_username or channel.username
     found.channel_peer = found.channel_peer or (channel.id, channel.access_hash)
+    found.channel_tg_id = found.channel_tg_id or utils.get_peer_id(PeerChannel(channel.id))
 
 
 async def linked_group(client: TelegramClient, cache: DiscoveryCache, channel: Brief) -> tuple[Brief | None, bool]:
@@ -216,13 +255,15 @@ async def collect(
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
     rng: random.Random | None = None,
     cache: DiscoveryCache | None = None,
+    channels: bool = False,
 ) -> Collected:
     """Run the queries; add the discussion groups of the biggest channels found. A FloodWait stops it, keeping what
-    is found. Answers from the cache cost no request and no pause."""
+    is found. Answers from the cache cost no request and no pause. With `channels` (ADR-062) the results are the
+    channels with comments themselves."""
     rng = rng or random.Random()
     cache = cache or DiscoveryCache(None, 0)
     out = Collected()
-    channels: dict[int, Brief] = {}
+    seed_channels: dict[int, Brief] = {}
     total = len(queries) + 1
     try:
         for index, query in enumerate(queries):
@@ -233,18 +274,25 @@ async def collect(
                 briefs = [brief(c) for c in found.chats if isinstance(c, Channel)]
                 await cache.put("query", query, [asdict(b) for b in briefs], dc.QUERY_TTL)
             for b in briefs:
+                if channels:
+                    found_channel = as_channel_candidate(b, min_members)
+                    if found_channel:
+                        out.groups.setdefault(found_channel.tg_chat_id, found_channel)
+                    elif b.broadcast and b.username and (reason := channel_reject_reason(b, min_members)):
+                        out.rejected.setdefault(utils.get_peer_id(PeerChannel(b.id)), reason)
+                    continue
                 candidate = as_candidate(b, min_members)
                 if candidate:
                     out.groups.setdefault(candidate.tg_chat_id, candidate)
                 elif _is_seed_channel(b):
-                    channels[b.id] = b
+                    seed_channels[b.id] = b
                 elif b.megagroup and b.username and (reason := reject_reason(b, min_members)):
                     out.rejected.setdefault(utils.get_peer_id(PeerChannel(b.id)), reason)
             if on_progress:
                 await on_progress(index + 1, total)
             if asked:
                 await sleep(rng.uniform(*SEARCH_PAUSE))
-        biggest = sorted(channels.values(), key=lambda b: b.members or 0, reverse=True)
+        biggest = sorted(seed_channels.values(), key=lambda b: b.members or 0, reverse=True)
         for channel in biggest[:MAX_CHANNEL_LOOKUPS]:
             group, asked = await linked_group(client, cache, channel)
             candidate = as_candidate(group, min_members) if group is not None else None
@@ -269,18 +317,21 @@ async def recommend(
     cache: DiscoveryCache | None = None,
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
     rng: random.Random | None = None,
+    channels: bool = False,
 ) -> tuple[list[Found], int | None]:
     """More groups from the channels Telegram calls similar to the seeds' channels: their discussion groups (and any
-    supergroup among them). Returns (new groups, FloodWait seconds if one stopped it). A few requests only."""
+    supergroup among them); with `channels` the similar channels with comments themselves (ADR-062). Returns (new
+    results, FloodWait seconds if one stopped it). A few requests only."""
     rng = rng or random.Random()
     cache = cache or DiscoveryCache(None, 0)
     out: list[Found] = []
     try:
         similar: dict[int, Brief] = {}
         for seed in seeds:
-            if seed.channel_peer is None:
+            peer = seed_peer(seed)
+            if peer is None:
                 continue
-            channel_id, access_hash = seed.channel_peer
+            channel_id, access_hash = peer
             briefs = _briefs(await cache.get("similar", str(channel_id)))
             asked = briefs is None
             if briefs is None:
@@ -292,6 +343,13 @@ async def recommend(
                     similar.setdefault(b.id, b)
             if asked:
                 await sleep(rng.uniform(*SEARCH_PAUSE))
+        if channels:
+            for b in similar.values():
+                found_channel = as_channel_candidate(b, min_members)
+                if found_channel and found_channel.tg_chat_id not in known:
+                    known.add(found_channel.tg_chat_id)
+                    out.append(found_channel)
+            return out, None
         for b in similar.values():  # a supergroup among them is a result by itself
             direct = as_candidate(b, min_members)
             if direct and direct.tg_chat_id not in known:
@@ -337,10 +395,12 @@ async def snowball(
     cache: DiscoveryCache | None = None,
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
     rng: random.Random | None = None,
+    channels: bool = False,
 ) -> tuple[list[Found], int | None]:
     """New groups from what the good groups mention: chats and channels their messages forward from or link to (a
     niche's chats advertise each other). The names mentioned in most groups are looked up (`SNOWBALL_LOOKUPS`); a
-    supergroup is a result, a channel gives its discussion group. Returns (new groups, FloodWait seconds if any)."""
+    supergroup is a result, a channel gives its discussion group; with `channels` (ADR-062) the channel with comments
+    is the result. Returns (new results, FloodWait seconds if any)."""
     rng = rng or random.Random()
     cache = cache or DiscoveryCache(None, 0)
     counts: Counter[str] = Counter()
@@ -361,6 +421,12 @@ async def snowball(
             if asked:
                 await sleep(rng.uniform(*SEARCH_PAUSE))
             if found is None:
+                continue
+            if channels:
+                found_channel = as_channel_candidate(found, min_members)
+                if found_channel and found_channel.tg_chat_id not in known:
+                    known.add(found_channel.tg_chat_id)
+                    out.append(found_channel)
                 continue
             direct = as_candidate(found, min_members)
             if direct is not None:
@@ -399,6 +465,10 @@ class Signals:
     link_share: float = 0.0
     snippets: list[str] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)  # public chats and channels the messages mention or forward from
+    # A channel (ADR-062): average views and comments of its recent posts, and whether they can be commented on.
+    avg_views: int = 0
+    avg_comments: float = 0.0
+    comments_open: bool = False
 
 
 def _rate(dates: list[datetime], now: datetime, window: timedelta) -> int:
@@ -478,6 +548,34 @@ def analyze(
     )
 
 
+def analyze_channel(
+    messages: list[Any], now: datetime, *, chats: dict[int, Any] | None = None, own: str | None = None
+) -> Signals:
+    """Numbers from the newest posts of a channel (ADR-062): posts a day, average views and comments, whether the
+    latest posts take comments. Service messages are skipped."""
+    posts = [m for m in messages if isinstance(m, Message) and m.date is not None]
+    if not posts:
+        return Signals()
+    dates = [m.date for m in posts]
+    views = [m.views for m in posts if m.views is not None]
+    replies = [m.replies for m in posts if getattr(m, "replies", None) is not None]
+    comments = [r.replies for r in replies if getattr(r, "comments", False)]
+    latest = sorted(posts, key=lambda m: m.date, reverse=True)[:5]
+    texts = [m.message for m in posts if m.message]
+    return Signals(
+        sample_size=len(posts),
+        messages_24h=_rate(dates, now, timedelta(hours=24)),
+        messages_7d=_rate(dates, now, timedelta(days=7)),
+        last_message_at=max(dates),
+        link_share=round(sum(1 for t in texts if "http" in t or "t.me/" in t) / len(texts), 2) if texts else 0.0,
+        snippets=[t for t in texts if len(t) > 3][:6],
+        refs=mentions(posts, chats or {}, own),
+        avg_views=int(sum(views) / len(views)) if views else 0,
+        avg_comments=round(sum(comments) / len(comments), 1) if comments else 0.0,
+        comments_open=any(getattr(getattr(m, "replies", None), "comments", False) for m in latest),
+    )
+
+
 def signals_dump(s: Signals) -> dict[str, Any]:
     data = asdict(s)
     data["last_message_at"] = s.last_message_at.isoformat() if s.last_message_at else None
@@ -494,13 +592,29 @@ def signals_load(data: Any) -> Signals | None:
 
 
 async def read_signals(
-    client: TelegramClient, peer: InputPeerChannel, now: datetime, own: str | None = None
+    client: TelegramClient, peer: InputPeerChannel, now: datetime, own: str | None = None, *, channel: bool = False
 ) -> Signals:
-    result = await client(GetHistoryRequest(peer=peer, offset_id=0, offset_date=None, add_offset=0, limit=SAMPLE,
+    limit = CHANNEL_SAMPLE if channel else SAMPLE
+    result = await client(GetHistoryRequest(peer=peer, offset_id=0, offset_date=None, add_offset=0, limit=limit,
                                             max_id=0, min_id=0, hash=0))  # fmt: skip
     users = {u.id: u for u in getattr(result, "users", [])}
     chats = {c.id: c for c in getattr(result, "chats", [])}
+    if channel:
+        return analyze_channel(list(result.messages), now, chats=chats, own=own)
     return analyze(list(result.messages), users, now, chats=chats, own=own)
+
+
+def channel_liveness(s: Signals, now: datetime) -> int:
+    """0-100 for a channel (ADR-062): it posts, people read and people comment. Two weeks without a post, or comments
+    off under the latest posts, is 0 (there is nothing to comment on)."""
+    if not s.sample_size or s.last_message_at is None or now - s.last_message_at > timedelta(days=CHANNEL_SILENT_DAYS):
+        return 0
+    if not s.comments_open:
+        return 0
+    posts = min(1.0, math.log1p(s.messages_24h) / math.log1p(5))  # 5 posts a day and up
+    views = min(1.0, math.log1p(s.avg_views) / math.log1p(5000))  # 5 000 views a post and up
+    comments = min(1.0, math.log1p(s.avg_comments) / math.log1p(10))  # 10 comments a post and up
+    return int(100 * (0.25 * posts + 0.35 * views + 0.40 * comments))
 
 
 def liveness(s: Signals, now: datetime) -> int:
@@ -515,10 +629,10 @@ def liveness(s: Signals, now: datetime) -> int:
     return int(min(100, value))
 
 
-def final_score(relevance: int, s: Signals | None, now: datetime) -> int:
+def final_score(relevance: int, s: Signals | None, now: datetime, *, channel: bool = False) -> int:
     """Topic fit times liveness: a silent group cannot rank high however well it fits, and a busy off-topic one
     cannot either."""
-    alive = liveness(s, now) if s is not None else 0
+    alive = (channel_liveness(s, now) if channel else liveness(s, now)) if s is not None else 0
     return round(relevance * (0.25 + 0.75 * alive / 100))
 
 
@@ -580,7 +694,7 @@ async def _rate_batch(
         for i, g in enumerate(batch)
     ]
     try:
-        scores, usage, model = await tools.score_relevance(search.topic, payload)
+        scores, usage, model = await tools.score_relevance(search.topic, payload, kind=search.kind)
     except AiError as exc:
         if exc.code == "AI_TRUNCATED" and len(batch) > 1:
             half = len(batch) // 2
@@ -623,7 +737,7 @@ async def _second_wave(
     if not examples:
         return
     cached_more = await cache.get(
-        "more", f"v2|{search.topic}", shared=True
+        "more", f"v2|{search.kind}|{search.topic}", shared=True
     )  # v2: stays on the topic (ADR-060)  # the same topic: the same second wave
     if isinstance(cached_more, list) and all(isinstance(q, str) for q in cached_more):
         more_q = list(cached_more)
@@ -631,7 +745,7 @@ async def _second_wave(
         try:
             more_q, usage, model = await tools.more_queries(search.topic, examples[:WAVE_EXAMPLES], search.queries)
             await record_usage(db, search.user_id, ai.KIND, model, usage)
-            await cache.put("more", f"v2|{search.topic}", more_q, dc.KEYWORDS_TTL, shared=True)
+            await cache.put("more", f"v2|{search.kind}|{search.topic}", more_q, dc.KEYWORDS_TTL, shared=True)
         except AiError as exc:  # the first wave stays a usable result
             log.warning("Topic search %s: second wave not made: %s", search.id, exc.code)
             return
@@ -653,6 +767,7 @@ async def _second_wave(
         sleep=sleep,
         rng=rng,
         cache=cache,
+        channels=search.kind == "channels",
     )
     fresh = [g for tg_id, g in wave.groups.items() if tg_id not in collected.groups]
     for g in fresh:
@@ -689,14 +804,16 @@ async def run_search(
     mode = MODES[search_mode]
     search.status = DiscoveryStatus.RUNNING
     await _progress(db, search, "keywords")
-    keywords_key = f"v2|{search_mode.value}|{search.topic}"  # v2: 20 precise queries with the niche's slang (ADR-060)
+    channels = search.kind == "channels"  # a search for channels with comments (ADR-062)
+    # v2: 20 precise queries with the niche's slang (ADR-060); the kind: channel queries have no chat words (ADR-062)
+    keywords_key = f"v2|{search_mode.value}|{search.topic}" + ("|channels" if channels else "")
     cached = await cache.get("keywords", keywords_key, shared=True)  # the AI's queries for a topic: nothing personal
     if isinstance(cached, dict) and cached.get("queries") and cached.get("language"):
         queries, language = [str(q) for q in cached["queries"]], str(cached["language"])
     else:
         try:
             queries, language, usage, model = await tools.expand_queries(
-                search.topic, mode=DiscoveryMode(search.mode).value
+                search.topic, mode=DiscoveryMode(search.mode).value, kind=search.kind
             )
         except AiError as exc:
             raise SearchFailed(exc.code, str(exc)) from exc
@@ -711,8 +828,9 @@ async def run_search(
 
     await _progress(db, search, "search", 0, len(queries) + 1)
     collected = await collect(
-        client, queries, min_members=search.min_members, on_progress=on_progress, sleep=sleep, rng=rng, cache=cache
-    )
+        client, queries, min_members=search.min_members, on_progress=on_progress, sleep=sleep, rng=rng, cache=cache,
+        channels=channels,
+    )  # fmt: skip
     groups = list(collected.groups.values())
     if not groups:
         if collected.flood_seconds:
@@ -739,13 +857,13 @@ async def run_search(
     if mode.similar and len(rated) < RECOMMEND_BELOW and not collected.flood_seconds:
         # Few groups: ask for the channels similar to the ones whose discussion groups fit the topic.
         seeds = sorted(
-            (g for g in rated if g.channel_peer and g.relevance >= SEED_RELEVANCE_MIN), key=lambda g: -g.relevance
+            (g for g in rated if seed_peer(g) and g.relevance >= SEED_RELEVANCE_MIN), key=lambda g: -g.relevance
         )
         if seeds:
             await _progress(db, search, "similar", 0, len(seeds[:RECOMMEND_SEEDS]))
             more, collected.flood_seconds = await recommend(
                 client, seeds[:RECOMMEND_SEEDS], {g.tg_chat_id for g in groups}, min_members=search.min_members,
-                cache=cache, sleep=sleep, rng=rng,
+                cache=cache, sleep=sleep, rng=rng, channels=channels,
             )  # fmt: skip
             if more:
                 try:
@@ -769,15 +887,16 @@ async def run_search(
         for index, group in enumerate(batch):
             if flood:
                 break  # the account was asked to wait: the rest stay unmeasured
-            cached_signals = signals_load(await cache.get("history", str(group.tg_chat_id)))
+            history_key = ("ch:" if group.is_channel else "") + str(group.tg_chat_id)
+            cached_signals = signals_load(await cache.get("history", history_key))
             if cached_signals is not None:  # read lately: no request, no pause
                 group.signals, group.measured = cached_signals, True
                 await _progress(db, search, "measure", index + 1, len(batch))
                 continue
             try:
-                group.signals = await read_signals(client, group.peer, now(), group.username)
+                group.signals = await read_signals(client, group.peer, now(), group.username, channel=group.is_channel)
                 group.measured = True
-                await cache.put("history", str(group.tg_chat_id), signals_dump(group.signals), dc.HISTORY_TTL)
+                await cache.put("history", history_key, signals_dump(group.signals), dc.HISTORY_TTL)
             except tg_errors.FloodWaitError as exc:
                 flood = int(exc.seconds)
                 break
@@ -806,8 +925,9 @@ async def run_search(
         names = {g.username.lower() for g in groups} | {(g.channel_username or "").lower() for g in groups}
         await _progress(db, search, "mentions", 0, 0)
         extra, flood = await snowball(
-            client, good, known, names, min_members=search.min_members, cache=cache, sleep=sleep, rng=rng
-        )
+            client, good, known, names, min_members=search.min_members, cache=cache, sleep=sleep, rng=rng,
+            channels=channels,
+        )  # fmt: skip
         if extra:
             try:
                 await _relevance(db, search, tools, extra, with_snippets=False)
@@ -824,7 +944,7 @@ async def run_search(
     stamp = now()
     fitting = sorted(
         (g for g in groups if g.relevance >= mode.relevance_min),
-        key=lambda g: final_score(g.relevance, g.signals, stamp),
+        key=lambda g: final_score(g.relevance, g.signals, stamp, channel=g.is_channel),
         reverse=True,
     )
     ranked = fitting if search.results_limit is None else fitting[: search.results_limit]
@@ -847,7 +967,11 @@ async def run_search(
                 channel_title=g.channel_title,
                 channel_username=g.channel_username,
                 relevance=g.relevance,
-                score=final_score(g.relevance, g.signals, stamp),
+                score=final_score(g.relevance, g.signals, stamp, channel=g.is_channel),
+                is_channel=g.is_channel,
+                channel_tg_id=g.channel_tg_id,
+                avg_views=s.avg_views,
+                avg_comments=s.avg_comments,
                 measured=g.measured,
                 sample_size=s.sample_size,
                 messages_24h=s.messages_24h,
