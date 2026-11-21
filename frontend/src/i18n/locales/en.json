@@ -374,7 +374,8 @@
     "PAYMENT_METHOD_NOT_AVAILABLE": "This plan cannot be paid this way. Choose another one.",
     "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour.",
     "TERM_NOT_FOUND": "This plan is not sold for the chosen term.",
-    "CAMPAIGN_ENDED": "The campaign end time has passed. Change or clear the end to run it again."
+    "CAMPAIGN_ENDED": "The campaign end time has passed. Change or clear the end to run it again.",
+    "COMMENT_RANGE_INVALID": "The post range is not valid: “to” not less than “from”, at most {{max}} posts in a run."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1233,7 +1234,7 @@
     "sender": "Sender",
     "pickSender": "Pick an account",
     "commentOffset": "Post to comment",
-    "offsetDefault": "Post no.: {{value}} (campaign's)",
+    "offsetDefault": "Post no.: {{value}} (the campaign’s)",
     "schedule": "Schedule",
     "schedules": {
       "once": "Once",
@@ -1330,7 +1331,8 @@
       "PAUSE_RANGE": "The minimal pause is greater than the maximal.",
       "INTERVAL_TOO_SHORT": "The minimum interval is 30 seconds: posting more often makes no sense, Telegram limits accounts that send too often.",
       "DIRECT_NEEDS_POSTS": "Private messages use the campaign’s posts: choose your own posts instead of AI.",
-      "NO_RECIPIENTS": "Add at least one person to the list."
+      "NO_RECIPIENTS": "Add at least one person to the list.",
+      "COMMENT_RANGE": "Post range: “to” must not be less than “from”, and at most 10 posts in a run."
     },
     "intervalHint": "At least 30 seconds. This is the time between campaign runs; the pause between one account’s messages is set above.",
     "scheduleRuns": "About {{count}} runs fit in this period.",
@@ -1358,7 +1360,12 @@
     "loadLimitedHour": "Once every {{pause}}, not {{wanted}}: that is the account's limit — {{perHour}} messages an hour. Change it: Accounts → “Pace & limits” (or for everyone in the admin area).",
     "loadOverDay": "That is more than the limit of {{perDay}} a day: a round takes more than a day. Raise the daily limit or add accounts.",
     "paceLimited": "With its limit of {{perHour}} an hour, account {{account}} writes at most once every {{pause}}.",
-    "reviewPeople": "People in the list: {{count}}"
+    "reviewPeople": "People in the list: {{count}}",
+    "commentFrom": "From post",
+    "commentTo": "To post",
+    "commentToEmpty": "only this one",
+    "to": "to",
+    "commentRangeHint": "1 — the channel’s latest post, 2 — the one before, and so on. With “to”, every run comments under each post of the range (at most {{max}}), at the account’s pace. A channel can have its own on the “Where” step."
   },
   "campaignView": {
     "new": "New campaign",

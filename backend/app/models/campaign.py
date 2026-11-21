@@ -64,6 +64,9 @@ class Campaign(TimestampMixin, Base):
 
     # Channel comments
     comment_post_offset: Mapped[int] = mapped_column(Integer, default=1)  # 1 = latest post, 2 = previous...
+    # The last post of a range (owner, 2026-11-21): a comment under each post from `comment_post_offset` to this one in
+    # every run; NULL = only the one post.
+    comment_post_offset_to: Mapped[int | None] = mapped_column(Integer)
     skip_already_commented: Mapped[bool] = mapped_column(Boolean, default=True)
 
     # Message options
@@ -131,6 +134,7 @@ class CampaignTarget(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     account_id: Mapped[int | None] = mapped_column(ForeignKey("tg_accounts.id", ondelete="SET NULL"))  # FIXED mode
     comment_post_offset: Mapped[int | None] = mapped_column(Integer)  # overrides campaign value for this channel
+    comment_post_offset_to: Mapped[int | None] = mapped_column(Integer)  # with it: the range of this channel
     last_account_id: Mapped[int | None] = mapped_column(Integer)  # ROUND_ROBIN cursor
 
 

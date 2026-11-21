@@ -164,9 +164,15 @@ describe('form <-> API', () => {
   it('sends a fixed sender and a channel offset only where they apply', () => {
     const fixed = toPayload(filled({ senderMode: 'fixed' }))
     expect(fixed.targets).toEqual([
-      { chat_id: 21, enabled: true, account_id: 1, comment_post_offset: null },
-      { chat_id: 22, enabled: false, account_id: 1, comment_post_offset: 2 },
+      { chat_id: 21, enabled: true, account_id: 1, comment_post_offset: null, comment_post_offset_to: null },
+      { chat_id: 22, enabled: false, account_id: 1, comment_post_offset: 2, comment_post_offset_to: null },
     ])
+    // A channel's own range "from 2 to 4"; a range that is backwards or longer than 10 posts stops the step.
+    const ranged = filled({ targets: filled({}).targets.map((t) => (t.chatId === 22 ? { ...t, enabled: true, offsetTo: '4' } : t)) })
+    expect(toPayload(ranged).targets?.[1]).toMatchObject({ comment_post_offset: 2, comment_post_offset_to: 4 })
+    expect(stepProblems(filled({ commentPostOffset: '3', commentPostOffsetTo: '1' })).options).toEqual(['COMMENT_RANGE'])
+    expect(stepProblems(filled({ commentPostOffset: '1', commentPostOffsetTo: '11' })).options).toEqual(['COMMENT_RANGE'])
+    expect(stepProblems(filled({ commentPostOffset: '1', commentPostOffsetTo: '3' })).options).toEqual([])
     expect(toPayload(filled({ senderMode: 'any' })).targets?.map((t) => t.account_id)).toEqual([null, null])
   })
 

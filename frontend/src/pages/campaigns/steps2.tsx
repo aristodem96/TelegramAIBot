@@ -168,9 +168,23 @@ export function OptionsStep({ form, set }: StepProps & { load?: ScheduleCheck })
       {comments && (
         <section className="flex flex-col gap-3">
           <h3 className="text-sm font-medium">{t('campaignForm.commentsTitle')}</h3>
-          <Field label={t('campaignForm.commentOffsetDefault')} htmlFor="c-offset" hint={t('campaignForm.commentOffsetHint')} className="max-w-xs">
-            <Input id="c-offset" type="number" min={1} max={100} value={form.commentPostOffset} onChange={(e) => set({ commentPostOffset: e.target.value })} />
-          </Field>
+          <div className="grid max-w-md grid-cols-2 gap-3">
+            <Field label={t('campaignForm.commentFrom')} htmlFor="c-offset">
+              <Input id="c-offset" type="number" min={1} max={100} value={form.commentPostOffset} onChange={(e) => set({ commentPostOffset: e.target.value })} />
+            </Field>
+            <Field label={t('campaignForm.commentTo')} htmlFor="c-offset-to">
+              <Input
+                id="c-offset-to"
+                type="number"
+                min={1}
+                max={100}
+                placeholder={t('campaignForm.commentToEmpty')}
+                value={form.commentPostOffsetTo ?? ''}
+                onChange={(e) => set({ commentPostOffsetTo: e.target.value })}
+              />
+            </Field>
+          </div>
+          <p className="-mt-1 text-xs text-muted-foreground">{t('campaignForm.commentRangeHint', { max: 10 })}</p>
           <Check checked={form.skipAlreadyCommented} onChange={(skipAlreadyCommented) => set({ skipAlreadyCommented })} label={t('campaignForm.skipCommented')} hint={t('campaignForm.skipCommentedHint')} />
         </section>
       )}

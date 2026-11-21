@@ -45,6 +45,7 @@ from app.services.errors import ServiceError
 from app.services.events import audit
 from app.services.posting import direct as direct_service
 from app.services.posting.load import TargetPlan, estimate_load
+from app.services.posting.planner import comment_range
 from app.services.posting.schedule import (
     MAX_INTERVAL_SECONDS,
     MIN_INTERVAL_SECONDS,
@@ -75,6 +76,7 @@ _PLAIN = {
     "starts_at",
     "ends_at",
     "comment_post_offset",
+    "comment_post_offset_to",
     "skip_already_commented",
     "pin",
     "silent",
@@ -91,7 +93,7 @@ _PLAIN = {
 # Fields where None is a real value (cleared); for the others None means "not given".
 _NULLABLE = {
     "run_at", "interval_seconds", "cron", "starts_at", "ends_at", "pause_min_seconds", "pause_max_seconds",
-    "activity_chat_ids", "ai_template_id", "auto_reply_template_id",
+    "activity_chat_ids", "ai_template_id", "auto_reply_template_id", "comment_post_offset_to",
 }  # fmt: skip
 _SCHEDULE_FIELDS = {"schedule_type", "run_at", "interval_seconds", "cron", "timezone", "starts_at", "ends_at"}
 _LISTS = {"post_ids", "account_ids", "targets"}
@@ -108,6 +110,7 @@ class TargetInput:
     enabled: bool = True
     account_id: int | None = None  # FIXED sender mode
     comment_post_offset: int | None = None  # overrides the campaign value for this channel
+    comment_post_offset_to: int | None = None  # with it: a range of posts for this channel
 
 
 def _now() -> datetime:
@@ -133,6 +136,7 @@ def _check_scalars(values: Mapping[str, Any]) -> None:
             raise _fail("Unknown time zone", "INVALID_TIMEZONE", timezone=values["timezone"]) from exc
     for key, low, high in (
         ("comment_post_offset", 1, 100),
+        ("comment_post_offset_to", 1, 100),
         ("activity_reaction_chance", 0, 100),
         ("pause_min_seconds", 0, 86400),
         ("pause_max_seconds", 0, 86400),
@@ -201,7 +205,11 @@ async def evaluate_schedule_load(db: AsyncSession, campaign: Campaign) -> LoadRe
         db,
         campaign.user_id,
         account_ids=[ca.account_id for ca in campaign.accounts],
-        targets=[TargetPlan(t.chat_id, t.enabled, t.account_id) for t in campaign.targets],
+        targets=[
+            TargetPlan(t.chat_id, t.enabled, t.account_id, comments=last - first + 1)
+            for t in campaign.targets
+            for first, last in [comment_range(campaign, t)]
+        ],
         target_mode=campaign.target_mode,
         sender_mode=campaign.sender_mode,
         allow_fallback=campaign.allow_fallback,
@@ -274,6 +282,14 @@ async def _set_accounts(db: AsyncSession, campaign: Campaign, account_ids: list[
             target.account_id = None
 
 
+MAX_COMMENT_RANGE = 10  # posts commented in one run of a channel at most
+
+
+def _check_comment_range(first: int, last: int) -> None:
+    if last < first or last - first + 1 > MAX_COMMENT_RANGE:
+        raise _fail("The range of posts is not valid", "COMMENT_RANGE_INVALID", max=MAX_COMMENT_RANGE)
+
+
 async def _set_targets(db: AsyncSession, campaign: Campaign, targets: list[TargetInput]) -> None:
     by_chat: dict[int, TargetInput] = {}
     for t in targets:
@@ -290,6 +306,8 @@ async def _set_targets(db: AsyncSession, campaign: Campaign, targets: list[Targe
         if t.comment_post_offset is not None and not 1 <= t.comment_post_offset <= 100:
             raise _fail("comment_post_offset must be between 1 and 100", "VALUE_OUT_OF_RANGE",
                         field="comment_post_offset", min=1, max=100)  # fmt: skip
+        if t.comment_post_offset_to is not None:
+            _check_comment_range(t.comment_post_offset or campaign.comment_post_offset or 1, t.comment_post_offset_to)
     existing = {t.chat_id: t for t in campaign.targets}
     for chat_id, row in existing.items():
         if chat_id not in by_chat:
@@ -300,6 +318,7 @@ async def _set_targets(db: AsyncSession, campaign: Campaign, targets: list[Targe
             row = CampaignTarget(chat_id=chat_id)
             campaign.targets.append(row)
         row.enabled, row.account_id, row.comment_post_offset = t.enabled, t.account_id, t.comment_post_offset
+        row.comment_post_offset_to = t.comment_post_offset_to if t.comment_post_offset is not None else None
 
 
 async def _check_chat_ids(db: AsyncSession, user_id: int, chat_ids: list[int] | None) -> None:
@@ -362,6 +381,8 @@ async def _apply(db: AsyncSession, campaign: Campaign, values: Mapping[str, Any]
             continue  # lists are applied below; None for a required field means "not given"
         setattr(campaign, key, value)
     _check_schedule(campaign)
+    if campaign.comment_post_offset_to is not None:
+        _check_comment_range(campaign.comment_post_offset or 1, campaign.comment_post_offset_to)
     campaign.direct_enabled = campaign.target_mode == TargetMode.DIRECT  # the mode is the one switch (ADR-044)
     if values.get("post_ids") is not None:
         await _set_posts(db, campaign, values["post_ids"])

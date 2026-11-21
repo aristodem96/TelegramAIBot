@@ -195,6 +195,7 @@ async def _detail(db: Db, campaign_id: int) -> CampaignDetailOut:
         cron=c.cron,
         timezone=c.timezone,
         comment_post_offset=c.comment_post_offset,
+        comment_post_offset_to=c.comment_post_offset_to,
         skip_already_commented=c.skip_already_commented,
         pin=c.pin,
         silent=c.silent,
@@ -233,6 +234,7 @@ async def _detail(db: Db, campaign_id: int) -> CampaignDetailOut:
                 enabled=t.enabled,
                 account_id=t.account_id,
                 comment_post_offset=t.comment_post_offset,
+                comment_post_offset_to=t.comment_post_offset_to,
             )
             for t in c.targets
             if (x := chats.get(t.chat_id))

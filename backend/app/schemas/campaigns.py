@@ -28,6 +28,9 @@ class TargetIn(BaseModel):
     comment_post_offset: int | None = Field(
         default=None, ge=1, le=100, description="Channels: which post to comment (1 = latest); null = the campaign's"
     )
+    comment_post_offset_to: int | None = Field(
+        default=None, ge=1, le=100, description="With comment_post_offset: comment every post of the range in a run"
+    )
 
 
 class CampaignFields(BaseModel):
@@ -55,6 +58,9 @@ class CampaignFields(BaseModel):
     ends_at: datetime | None = None
 
     comment_post_offset: int | None = Field(default=None, ge=1, le=100)
+    comment_post_offset_to: int | None = Field(
+        default=None, ge=1, le=100, description="A comment under each post from comment_post_offset to this one"
+    )
     skip_already_commented: bool | None = None
     pin: bool | None = None
     silent: bool | None = None
@@ -155,6 +161,7 @@ class CampaignTargetOut(BaseModel):
     enabled: bool
     account_id: int | None
     comment_post_offset: int | None
+    comment_post_offset_to: int | None = None
 
 
 class AiStateOut(BaseModel):
@@ -171,6 +178,7 @@ class CampaignDetailOut(CampaignOut):
     cron: str | None
     timezone: str
     comment_post_offset: int
+    comment_post_offset_to: int | None = None
     skip_already_commented: bool
     pin: bool
     silent: bool

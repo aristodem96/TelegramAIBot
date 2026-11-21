@@ -6532,6 +6532,11 @@ export interface components {
             ends_at?: string | null;
             /** Comment Post Offset */
             comment_post_offset?: number | null;
+            /**
+             * Comment Post Offset To
+             * @description A comment under each post from comment_post_offset to this one
+             */
+            comment_post_offset_to?: number | null;
             /** Skip Already Commented */
             skip_already_commented?: boolean | null;
             /** Pin */
@@ -6630,6 +6635,8 @@ export interface components {
             timezone: string;
             /** Comment Post Offset */
             comment_post_offset: number;
+            /** Comment Post Offset To */
+            comment_post_offset_to?: number | null;
             /** Skip Already Commented */
             skip_already_commented: boolean;
             /** Pin */
@@ -6817,6 +6824,8 @@ export interface components {
             account_id: number | null;
             /** Comment Post Offset */
             comment_post_offset: number | null;
+            /** Comment Post Offset To */
+            comment_post_offset_to?: number | null;
         };
         /** CampaignUpdate */
         CampaignUpdate: {
@@ -6851,6 +6860,11 @@ export interface components {
             ends_at?: string | null;
             /** Comment Post Offset */
             comment_post_offset?: number | null;
+            /**
+             * Comment Post Offset To
+             * @description A comment under each post from comment_post_offset to this one
+             */
+            comment_post_offset_to?: number | null;
             /** Skip Already Commented */
             skip_already_commented?: boolean | null;
             /** Pin */
@@ -11498,6 +11512,11 @@ export interface components {
              * @description Channels: which post to comment (1 = latest); null = the campaign's
              */
             comment_post_offset?: number | null;
+            /**
+             * Comment Post Offset To
+             * @description With comment_post_offset: comment every post of the range in a run
+             */
+            comment_post_offset_to?: number | null;
         };
         /**
          * TargetMode

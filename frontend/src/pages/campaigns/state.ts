@@ -13,6 +13,7 @@ export type FormTarget = {
   enabled: boolean
   accountId: number | null
   offset: string // '' = the campaign's value
+  offsetTo?: string // with `offset`: the last post of the channel's own range ('' = only that post)
 }
 
 export type FormPost = { id: number; title: string | null; preview: string }
@@ -47,6 +48,7 @@ export type FormState = {
   endsAt: string
 
   commentPostOffset: string
+  commentPostOffsetTo?: string // '' = only the one post; else a comment under each post of the range
   skipAlreadyCommented: boolean
   pin: boolean
   silent: boolean
@@ -85,6 +87,7 @@ export const emptyForm = (timezone: string): FormState => ({
   startsAt: '',
   endsAt: '',
   commentPostOffset: '1',
+  commentPostOffsetTo: '',
   skipAlreadyCommented: true,
   pin: false,
   silent: false,
@@ -251,6 +254,7 @@ export function fromCampaign(c: CampaignDetail): FormState {
       enabled: t.enabled,
       accountId: t.account_id,
       offset: t.comment_post_offset === null ? '' : String(t.comment_post_offset),
+      offsetTo: t.comment_post_offset_to == null ? '' : String(t.comment_post_offset_to),
     })),
     scheduleType: c.schedule_type === 'interval' ? 'continuous' : c.schedule_type, // legacy: the same since ADR-040
     runAt: utcToZoned(c.run_at, c.timezone),
@@ -261,6 +265,7 @@ export function fromCampaign(c: CampaignDetail): FormState {
     startsAt: utcToZoned(c.starts_at, c.timezone),
     endsAt: utcToZoned(c.ends_at, c.timezone),
     commentPostOffset: String(c.comment_post_offset),
+    commentPostOffsetTo: c.comment_post_offset_to == null ? '' : String(c.comment_post_offset_to),
     skipAlreadyCommented: c.skip_already_commented,
     pin: c.pin,
     silent: c.silent,
@@ -300,6 +305,7 @@ export function toPayload(f: FormState): CampaignPayload {
       enabled: t.enabled,
       account_id: f.senderMode === 'fixed' ? t.accountId : null,
       comment_post_offset: t.type === 'channel' ? num(t.offset) : null,
+      comment_post_offset_to: t.type === 'channel' && num(t.offset) !== null ? num(t.offsetTo ?? '') : null,
     })),
 
     schedule_type: f.scheduleType,
@@ -311,6 +317,7 @@ export function toPayload(f: FormState): CampaignPayload {
     ends_at: !once && f.endsAt ? zonedToUtc(f.endsAt, f.timezone) : null,
 
     comment_post_offset: num(f.commentPostOffset) ?? 1,
+    comment_post_offset_to: num(f.commentPostOffsetTo ?? ''),
     skip_already_commented: f.skipAlreadyCommented,
     pin: f.targetMode === 'direct' ? false : f.pin,
     silent: f.silent,
@@ -336,6 +343,15 @@ export const hasPeople = (f: Pick<FormState, 'recipientsText' | 'recipientsTotal
   f.recipientsTotal > 0 || f.recipientsText.trim() !== ''
 
 /** Codes of what is missing in each step (translated as `campaignForm.problems.<code>`); empty = the step is fine. */
+export const COMMENT_RANGE_MAX = 10 // posts commented in one run of a channel at most (the server's limit)
+
+/** "From … to …" posts of a channel: the end before the start, or more than 10 posts in a run. */
+function rangeBad(from: string, to: string | undefined): boolean {
+  const a = num(from)
+  const b = num(to ?? '')
+  return a !== null && b !== null && (b < a || b - a + 1 > COMMENT_RANGE_MAX)
+}
+
 export function stepProblems(f: FormState): Record<StepKey, string[]> {
   const pauseMin = num(f.pauseMin)
   const pauseMax = num(f.pauseMax)
@@ -367,7 +383,9 @@ export function stepProblems(f: FormState): Record<StepKey, string[]> {
       ...(f.targetMode !== 'direct' && f.senderMode === 'fixed' && enabled.some((t) => t.accountId === null) ? ['FIXED_WITHOUT_ACCOUNT'] : []),
     ],
     schedule,
-    options: [],
+    options: rangeBad(f.commentPostOffset, f.commentPostOffsetTo) || enabled.some((t) => t.type === 'channel' && t.offset !== '' && rangeBad(t.offset, t.offsetTo))
+      ? ['COMMENT_RANGE']
+      : [],
     review: [],
   }
 }

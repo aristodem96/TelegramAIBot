@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountChat, Chat, TgAccount
-from app.models.enums import AccountStatus, SenderMode, TargetMode
+from app.models.enums import AccountStatus, ChatType, SenderMode, TargetMode
 from app.services.posting import limits
 from app.services.posting.planner import accepts_posts, choose_sender, pause_range, target_allowed
 from app.services.settings import account_limits
@@ -23,6 +23,7 @@ class TargetPlan:
     chat_id: int
     enabled: bool = True
     account_id: int | None = None  # FIXED sender mode
+    comments: int = 1  # a channel with a range of posts: comments in one run
 
 
 @dataclass
@@ -89,10 +90,11 @@ async def estimate_load(
                 sender_mode, candidates, fixed=target.account_id, allow_fallback=allow_fallback, load=counts
             )
             senders = [] if sender is None else [sender]
+        sends = target.comments if chat.type == ChatType.CHANNEL else 1
         for sender in senders:
-            counts[sender] = counts.get(sender, 0) + 1
+            counts[sender] = counts.get(sender, 0) + sends
             key = (sender, limits.kind_of(chat))
-            per_kind[key] = per_kind.get(key, 0) + 1
+            per_kind[key] = per_kind.get(key, 0) + sends
     load.sends_per_account = counts
     _, hi = pause_range(pause_min_seconds, pause_max_seconds, idle_activity)
     defaults = await account_limits(db)  # the owner's values from the admin area (ADR-040)

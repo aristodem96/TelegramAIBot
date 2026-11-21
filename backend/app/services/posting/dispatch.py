@@ -17,7 +17,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountChat, Campaign, CampaignDue, CampaignTarget, Chat, Publication, TgAccount
-from app.models.enums import CampaignStatus, PublicationStatus, SenderMode
+from app.models.enums import CampaignStatus, ChatType, PublicationStatus, SenderMode
 from app.services.billing.limits import send_budget
 from app.services.posting import limits
 from app.services.posting.planner import (
@@ -25,6 +25,7 @@ from app.services.posting.planner import (
     accepts_posts,
     account_available,
     choose_sender,
+    comment_range,
     finish_if_done,
     send_pause_range,
     static_candidates,
@@ -162,18 +163,31 @@ async def _hand_out(db: AsyncSession, campaigns: dict[int, Campaign], now: datet
         if sender is None:
             return False  # every account of the chat is busy, paused or at its limit: the chat waits
         at = slots[sender]
-        db.add(Publication(user_id=campaign.user_id, campaign_id=campaign.id, account_id=sender, chat_id=due.chat_id,
-                           post_id=due.post_id, scheduled_at=at, status=PublicationStatus.PENDING))  # fmt: skip
+        # A channel with a range of posts (owner, 2026-11-21): a comment under each post of it, one after another at
+        # the account's pace; a single post otherwise.
+        offsets: list[int | None] = [None]
+        if chat.type == ChatType.CHANNEL:
+            first, final = comment_range(campaign, target)
+            if final > first:
+                offsets = list(range(first, final + 1))
+        if room is not None:
+            offsets = offsets[: max(room, 1)]
+        step = timedelta(seconds=pace_seconds(campaign, accounts[sender], kind, defaults))
+        for i, offset in enumerate(offsets):
+            db.add(Publication(user_id=campaign.user_id, campaign_id=campaign.id, account_id=sender,
+                               chat_id=due.chat_id, post_id=due.post_id, scheduled_at=at + step * i,
+                               comment_offset=offset, status=PublicationStatus.PENDING))  # fmt: skip
+        made = len(offsets)
         await db.delete(due)
         target.last_account_id = sender
-        last[sender] = at
-        load[sender] = load.get(sender, 0) + 1
+        last[sender] = at + step * (made - 1)
+        load[sender] = load.get(sender, 0) + made
         counter = used.setdefault((sender, kind), limits.Used())
-        counter.hour += 1
-        counter.day += 1
+        counter.hour += made
+        counter.day += made
         if room is not None:
-            rooms[campaign.user_id] = room - 1
-        result.created += 1
+            rooms[campaign.user_id] = room - made
+        result.created += made
         return True
 
     # Campaigns take turns: one send each per pass, so a long round of one does not hold back the others.

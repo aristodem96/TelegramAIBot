@@ -186,16 +186,35 @@ export function TargetsStep({ form, set }: StepProps) {
                       </Select>
                     )}
                     {x.type === 'channel' && (
-                      <Input
-                        type="number"
-                        min={1}
-                        max={100}
-                        className="h-9 w-48"
-                        aria-label={`${t('campaignForm.commentOffset')}: ${x.title}`}
-                        placeholder={t('campaignForm.offsetDefault', { value: form.commentPostOffset })}
-                        value={x.offset}
-                        onChange={(e) => patch(x.chatId, { offset: e.target.value })}
-                      />
+                      <span className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={100}
+                          className="h-9 w-44"
+                          aria-label={`${t('campaignForm.commentOffset')}: ${x.title}`}
+                          placeholder={t('campaignForm.offsetDefault', {
+                            value: form.commentPostOffsetTo ? `${form.commentPostOffset}–${form.commentPostOffsetTo}` : form.commentPostOffset,
+                          })}
+                          value={x.offset}
+                          onChange={(e) => patch(x.chatId, { offset: e.target.value })}
+                        />
+                        {x.offset !== '' && (
+                          <>
+                            <span className="text-xs text-muted-foreground">{t('campaignForm.to')}</span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={100}
+                              className="h-9 w-20"
+                              aria-label={`${t('campaignForm.commentTo')}: ${x.title}`}
+                              placeholder="—"
+                              value={x.offsetTo ?? ''}
+                              onChange={(e) => patch(x.chatId, { offsetTo: e.target.value })}
+                            />
+                          </>
+                        )}
+                      </span>
                     )}
                   </div>
                 )}

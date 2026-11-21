@@ -308,3 +308,40 @@ async def test_a_campaign_past_its_end_cannot_be_resumed(db) -> None:
         raise AssertionError("resumed past its end")
     except service.CampaignError as exc:
         assert exc.code == "CAMPAIGN_ENDED"
+
+
+# ---- a range of channel posts: a comment under each post in one run (owner, 2026-11-21) ----
+
+
+async def test_a_channel_range_gives_a_comment_under_each_post_at_the_accounts_pace(db) -> None:
+    from app.models.enums import TargetMode
+
+    camp, (a1, a2), (_, ch), _ = await seed(db, sender_mode=SenderMode.ANY, target_mode=TargetMode.CHANNELS)
+    a2.status = AccountStatus.DEAD
+    camp.schedule_type, camp.run_at, camp.next_run_at = ScheduleType.ONCE, NOW, NOW
+    camp.comment_post_offset, camp.comment_post_offset_to = 1, 3
+    camp.pause_min_seconds = camp.pause_max_seconds = 90
+    await db.commit()
+    await plan_campaign(db, camp, NOW)
+    await dispatch(db, NOW)
+    pubs = sorted((p for p in await pubs_of(db) if p.chat_id == ch.id), key=lambda p: p.scheduled_at)
+    assert [p.comment_offset for p in pubs] == [1, 2, 3]  # posts 1, 2 and 3, each its own send
+    assert [(b.scheduled_at - a.scheduled_at).total_seconds() for a, b in zip(pubs, pubs[1:], strict=False)] == [90, 90]
+
+
+async def test_a_channel_can_have_its_own_range_and_a_bad_range_is_refused(db) -> None:
+    from app.services.posting.planner import comment_range
+
+    camp, _, (_, ch), _ = await seed(db)
+    target = next(t for t in camp.targets if t.chat_id == ch.id)
+    camp.comment_post_offset = 2
+    assert comment_range(camp, target) == (2, 2)  # no end: one post
+    target.comment_post_offset, target.comment_post_offset_to = 4, 6
+    assert comment_range(camp, target) == (4, 6)  # the channel's own range wins
+    for first, last in ((3, 1), (1, 11)):  # backwards, and more than 10 posts in a run
+        try:
+            service._check_comment_range(first, last)
+            raise AssertionError("accepted")
+        except service.CampaignError as exc:
+            assert exc.code == "COMMENT_RANGE_INVALID"
+    service._check_comment_range(1, 10)  # ten posts is fine

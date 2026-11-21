@@ -210,7 +210,9 @@ class Publisher:
 
     # ---- channel comments ----
 
-    async def _comment_offset(self, campaign: Campaign | None, chat_id: int) -> int:
+    async def _comment_offset(self, campaign: Campaign | None, chat_id: int, pub: Publication) -> int:
+        if pub.comment_offset:  # one post of a range: its own position
+            return pub.comment_offset
         if campaign is None:
             return 1
         target = await self.db.scalar(
@@ -296,7 +298,7 @@ class Publisher:
             peer = input_peer(chat, link)
             reply_to: int | None = None
             if is_comment:
-                reply_to = await find_comment_post(client, peer, await self._comment_offset(campaign, chat.id))
+                reply_to = await find_comment_post(client, peer, await self._comment_offset(campaign, chat.id, pub))
                 if reply_to is None:
                     return await self._finish(
                         pub,

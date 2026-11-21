@@ -30995,6 +30995,20 @@
             ],
             "title": "Comment Post Offset"
           },
+          "comment_post_offset_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Post Offset To",
+            "description": "A comment under each post from comment_post_offset to this one"
+          },
           "skip_already_commented": {
             "anyOf": [
               {
@@ -31382,6 +31396,17 @@
           "comment_post_offset": {
             "type": "integer",
             "title": "Comment Post Offset"
+          },
+          "comment_post_offset_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Post Offset To"
           },
           "skip_already_commented": {
             "type": "boolean",
@@ -32020,6 +32045,17 @@
               }
             ],
             "title": "Comment Post Offset"
+          },
+          "comment_post_offset_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Post Offset To"
           }
         },
         "type": "object",
@@ -32188,6 +32224,20 @@
               }
             ],
             "title": "Comment Post Offset"
+          },
+          "comment_post_offset_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Post Offset To",
+            "description": "A comment under each post from comment_post_offset to this one"
           },
           "skip_already_commented": {
             "anyOf": [
@@ -46219,6 +46269,20 @@
             ],
             "title": "Comment Post Offset",
             "description": "Channels: which post to comment (1 = latest); null = the campaign's"
+          },
+          "comment_post_offset_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Post Offset To",
+            "description": "With comment_post_offset: comment every post of the range in a run"
           }
         },
         "type": "object",

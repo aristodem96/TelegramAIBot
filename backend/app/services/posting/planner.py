@@ -67,6 +67,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def comment_range(campaign: Campaign, target: CampaignTarget | None) -> tuple[int, int]:
+    """(first, last) post positions a channel is commented under in one run: the channel's own range if it has an
+    offset of its own, else the campaign's; a single post when no end is given."""
+    if target is not None and target.comment_post_offset:
+        first, last = target.comment_post_offset, target.comment_post_offset_to
+    else:
+        first, last = campaign.comment_post_offset or 1, campaign.comment_post_offset_to
+    return first, max(first, last or first)
+
+
 def target_allowed(mode: TargetMode, chat_type: ChatType) -> bool:
     if mode == TargetMode.DIRECT:
         return False  # a private-messages campaign writes to people, never to chats
@@ -475,6 +485,7 @@ async def fallback_publication(
         account_id=candidates[0],
         chat_id=failed.chat_id,
         post_id=failed.post_id,
+        comment_offset=failed.comment_offset,  # the same post of a range
         scheduled_at=now,
         status=PublicationStatus.PENDING,
     )
