@@ -123,6 +123,7 @@ from app.services.telegram.joiner import (
     join_job_id,
     run_join_item,
 )
+from app.services.telegram.leave import due_auto_leaves
 from app.services.telegram.leave import leave_chat as leave_chats_service
 from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
@@ -1355,6 +1356,12 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                 job = await ctx["redis"].enqueue_job("publish", pub.id, _job_id=publication_job_id(pub))
             enqueued += job is not None
         await db.commit()
+
+        # Auto-leave (ADR-021) for chats whose strikes came earlier: the same job id as the one queued by a failed send,
+        # so a chat is never left twice; the job checks the setting and Telegram's rights again.
+        for account_id, chat_id in await due_auto_leaves(db):
+            await ctx["redis"].enqueue_job("leave_chat", account_id, chat_id, "auto_rights",
+                                           _job_id=f"leave:{account_id}:{chat_id}")  # fmt: skip
 
         await direct_planner.plan_direct(db, now)  # private messages: the next people to the free accounts (ADR-044)
         await db.commit()

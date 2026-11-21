@@ -7,7 +7,7 @@ from app.models import AccountChat, AccountEvent, AuditLog, Chat, Problem, TgAcc
 from app.models.enums import AccountEventType, AccountStatus, ChatType, ProblemSeverity, ProblemType
 from app.services.posting.exclusions import exclusion_suggestions
 from app.services.telegram.errors import ErrorCategory
-from app.services.telegram.leave import auto_leave_due, is_write_forbidden, leave_chat
+from app.services.telegram.leave import auto_leave_due, due_auto_leaves, is_write_forbidden, leave_chat
 from tests.test_publisher import classify, make
 
 
@@ -305,3 +305,21 @@ async def test_a_leave_telegram_refuses_excludes_the_group_and_closes_the_proble
     assert link.is_excluded and link.excluded_reason.startswith("leave failed")  # no more sends there
     await db.refresh(problem)
     assert problem.resolved_at is not None and problem.resolution == "excluded"
+
+
+async def test_the_tick_finds_chats_to_leave_whose_strikes_came_earlier(db) -> None:
+    """Auto-leave switched on after the failures (or no more sends there): the worker still leaves (2026-11-21)."""
+    user, account, sg, _group = await seed(db, auto_leave=False)
+    assert await due_auto_leaves(db) == []  # the option is off: nothing
+    user.auto_leave_forbidden_chats = True
+    await db.commit()
+    assert await due_auto_leaves(db) == [(account.id, sg.id)]  # 2 strikes; the other group has none
+    channel = Chat(tg_chat_id=-1009, type=ChatType.CHANNEL, title="read-only channel")
+    db.add(channel)
+    await db.flush()
+    db.add(AccountChat(account_id=account.id, chat_id=channel.id, is_member=True, write_forbidden_errors=5))
+    await db.commit()
+    assert await due_auto_leaves(db) == [(account.id, sg.id)]  # a channel without comments is kept
+    live = LiveTg(supergroup(text_banned=True))
+    result = await leave_chat(db, live, account, sg.id, reason="auto_rights", auto=True, verify_rights=True)
+    assert result.status == "left" and await due_auto_leaves(db) == []

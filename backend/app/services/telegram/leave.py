@@ -15,7 +15,7 @@ from telethon.tl.types import InputChannel, InputUserSelf, PeerChannel, PeerChat
 
 from app.core.config import get_settings
 from app.models import AccountChat, Chat, TgAccount, User
-from app.models.enums import AccountEventType, ChatType
+from app.models.enums import AccountEventType, AccountStatus, ChatType
 from app.services.analytics.problems import close_chat_problems
 from app.services.events import account_event, audit
 from app.services.telegram.errors import is_paid_messages_required, is_topic_closed
@@ -53,6 +53,34 @@ def auto_leave_due(link: AccountChat, chat: Chat) -> bool:
     if chat.type == ChatType.CHANNEL and not chat.linked_chat_id:
         return False
     return (link.write_forbidden_errors or 0) >= get_settings().auto_leave_threshold
+
+
+AUTO_LEAVE_BATCH = 50  # leave jobs queued per tick at most
+
+
+async def due_auto_leaves(db: AsyncSession, limit: int = AUTO_LEAVE_BATCH) -> list[tuple[int, int]]:
+    """(account, chat) pairs to leave now: the owner has auto-leave on and the account got "write forbidden" enough
+    times there. Before, leaving was queued only at the moment of a failed send: a chat that had its strikes before the
+    option was switched on, or that got no more sends (the campaign ended, another account took it), stayed for good.
+    The worker looks every tick; the job re-reads Telegram's rights first, so a chat where writing is allowed again is
+    kept. Channels without comments are never left; excluded chats were the owner's own choice and are not touched."""
+    rows = await db.execute(
+        select(AccountChat.account_id, AccountChat.chat_id)
+        .join(TgAccount, TgAccount.id == AccountChat.account_id)
+        .join(User, User.id == TgAccount.user_id)
+        .join(Chat, Chat.id == AccountChat.chat_id)
+        .where(
+            User.auto_leave_forbidden_chats.is_(True),
+            AccountChat.is_member.is_(True),
+            AccountChat.is_excluded.is_(False),
+            AccountChat.write_forbidden_errors >= get_settings().auto_leave_threshold,
+            TgAccount.status.not_in([AccountStatus.DEAD, AccountStatus.DISCONNECTED]),
+            ~((Chat.type == ChatType.CHANNEL) & Chat.linked_chat_id.is_(None)),
+        )
+        .order_by(AccountChat.account_id, AccountChat.chat_id)
+        .limit(limit)
+    )
+    return [(account_id, chat_id) for account_id, chat_id in rows]
 
 
 @dataclass(slots=True)
