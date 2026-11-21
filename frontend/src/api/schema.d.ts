@@ -4806,6 +4806,22 @@ export interface components {
                 [key: string]: number | null;
             };
             /**
+             * Pace Moves
+             * @default {}
+             */
+            pace_moves: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Today
+             * @default {}
+             */
+            today: {
+                [key: string]: number;
+            };
+            /**
              * Advice
              * @default []
              */

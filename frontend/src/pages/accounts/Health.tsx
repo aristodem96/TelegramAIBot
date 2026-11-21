@@ -114,16 +114,37 @@ export function HealthCard({ accountId }: { accountId: number }) {
         )}
         {Object.keys(health.pace).length > 0 && (
           <div>
-            <p className="mb-1 text-sm font-medium">{t('health.paceTitle')}</p>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-              {(['message', 'comment', 'direct', 'join'] as const).map((k) => (
-                <div key={k} className="flex flex-col">
-                  <dt className="text-xs text-muted-foreground">{t(`health.pace.${k}`)}</dt>
-                  <dd className="tabular-nums">{health.pace[k] != null ? health.pace[k] : <span className="text-xs text-muted-foreground">{t('health.paceUnknown')}</span>}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-1 text-xs text-muted-foreground">{t('health.paceHint')}</p>
+            <p className="mb-2 text-sm font-medium">{t('health.paceTitle')}</p>
+            <ul className="flex flex-col gap-3 text-sm">
+              {(['message', 'comment', 'direct', 'join'] as const).map((k) => {
+                const safe = health.pace[k]
+                const done = health.today[k] ?? 0
+                const over = safe != null && done > safe
+                const move = health.pace_moves[k] as { code?: string; from?: number | null; to?: number | null; used?: number } | undefined
+                return (
+                  <li key={k} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span>{t(`health.pace.${k}`)}</span>
+                      <span className={`tabular-nums ${over ? 'font-medium text-destructive' : ''}`}>
+                        {safe != null ? t('health.doneOfSafe', { done, safe }) : t('health.doneOnly', { done })}
+                        {over && ` · ${t('health.over')}`}
+                      </span>
+                    </div>
+                    {safe != null && (
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                        <div className={`h-full ${over ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${Math.min(100, (done / Math.max(safe, 1)) * 100)}%` }} />
+                      </div>
+                    )}
+                    {move?.code && (
+                      <span className="text-xs text-muted-foreground">
+                        {t(`health.moves.${move.code}`, { from: move.from ?? '', to: move.to ?? '', used: move.used ?? 0, defaultValue: '' })}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <p className="mt-2 text-xs text-muted-foreground">{t('health.paceHint')}</p>
           </div>
         )}
         {(hurting.length > 0 || helping.length > 0) && (

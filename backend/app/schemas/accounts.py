@@ -353,5 +353,9 @@ class AccountHealthOut(BaseModel):
     # Stage 3: the safe amount a day per action (message / comment / direct / join; null: too little data) and
     # advice [{code: rest | slow_down | no_more_joins | over_pace | warm_up | check_failures | ok, ...numbers}].
     pace: dict[str, int | None] = {}
+    # How each safe amount moved at the last daily step: {action: {code: start | up | held_risk | not_tested | flood |
+    # critical | incident, from, to, used (yesterday)}} (owner, 2026-11-21: the amount is learned per account).
+    pace_moves: dict[str, dict[str, Any]] = {}
+    today: dict[str, int] = {}  # done in the last 24 hours per action, counted when asked (next to `pace`)
     advice: list[dict[str, Any]] = []
     model: HealthModelOut

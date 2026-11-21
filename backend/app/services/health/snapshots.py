@@ -17,8 +17,9 @@ from app.models.enums import AccountEventType, AccountStatus, PublicationStatus
 from app.services.analytics.limits import incidents_from_events, load_timelines
 from app.services.analytics.period import Period
 from app.services.health.model import Model, rating_of, reasons, transform
-from app.services.health.pace import advice, pace_for, safe_pace
+from app.services.health.pace import PACE_ACTIONS, DayFacts, adjust, advice, cap_of, pace_for, safe_pace, with_fallback
 from app.services.health.training import active_model
+from app.services.settings import account_limits
 
 SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}  # a short FloodWait is not an incident (ADR-063)
 HORIZON = timedelta(days=7)  # the label looks this far ahead
@@ -149,6 +150,37 @@ async def features_of(db: AsyncSession, accounts: list[TgAccount], now: datetime
     return out
 
 
+def learn_pace(
+    account: TgAccount,
+    own: dict[str, float | None],
+    ceilings: dict[str, float | None],
+    facts: DayFacts,
+    risk: float,
+    rating: int,
+    defaults: dict[str, int],
+    today: date,
+) -> None:
+    """Once a UTC day, move each action's safe amount by what yesterday showed (owner, 2026-11-21): the start comes
+    from what is known (own calm level / the service's ceiling, else the account's daily limit lowered by the risk),
+    then up after a calm day near it, down after trouble — see `pace.adjust`."""
+    state = dict(account.health_pace_state or {})
+    if state.get("day") == today.isoformat() and state.get("values"):
+        return  # today's step is made: later snapshots of the day keep it
+    start, _ = with_fallback(safe_pace(own, ceilings, risk), account, risk, defaults)
+    values: dict[str, float | None] = dict(state.get("values") or {})
+    moves = {}
+    for action in PACE_ACTIONS:
+        before = values.get(action)
+        value, code = adjust(
+            before, start.get(action), facts.used[action], facts, rating, cap_of(action, account, defaults)
+        )
+        values[action] = value
+        moves[action] = {"code": code, "from": int(before) if before is not None else None,
+                         "to": int(value) if value is not None else None, "used": facts.used[action]}  # fmt: skip
+    account.health_pace_state = {"day": today.isoformat(), "values": values, "moves": moves}
+    account.health_pace = {a: int(v) if v is not None else None for a, v in values.items()}
+
+
 async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: Model | None = None) -> int:
     """Rate every living account and keep today's snapshot (replacing an earlier one of the day). A dead account is
     rated 0 without a snapshot: its death is the label of its earlier days. Caller commits. Returns how many."""
@@ -172,7 +204,8 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
     raw_all = await features_of(db, accounts, now)
     offsets = await own_offsets(db, [a.id for a in accounts], now)
     dead = list(await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.DEAD)))
-    own_levels, ceilings = await pace_for(db, accounts, [*accounts, *dead], now)
+    own_levels, ceilings, yesterday = await pace_for(db, accounts, [*accounts, *dead], now)
+    defaults = await account_limits(db)
     for account in accounts:
         raw = raw_all[account.id]
         x = transform(raw)
@@ -200,8 +233,8 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
             )
         )
         account.health_rating, account.health_reasons, account.health_at = rating, why, now
-        account.health_pace = safe_pace(own_levels[account.id], ceilings, risk)
-        account.health_advice = advice(raw, rating, account.health_pace)
+        learn_pace(account, own_levels[account.id], ceilings, yesterday[account.id], risk, rating, defaults, today)
+        account.health_advice = advice(raw, rating, account.health_pace or {}, why)
         account.health_trend = rating - week_ago[account.id] if account.id in week_ago else None
     await db.execute(
         update(TgAccount)
@@ -268,6 +301,11 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
     )
     latest = rows[-1] if rows else None
     dead = account.status == AccountStatus.DEAD
+    # What it has done in the last 24 hours, counted now (the snapshot can be 3 hours old): next to the safe pace.
+    timelines, _ = await load_timelines(db, [account], Period(now - timedelta(days=1), now, "UTC", "day"))
+    done = timelines[account.id].amounts(now, timedelta(days=1))
+    pace = {} if dead else account.health_pace or {}
+    moves = {} if dead else (account.health_pace_state or {}).get("moves", {})
     return {
         "rating": account.health_rating,
         "trend": account.health_trend,
@@ -276,7 +314,9 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
         "reasons": account.health_reasons or [],
         "history": [{"day": r.day, "rating": r.rating} for r in rows],
         "updated_at": account.health_at,
-        "pace": account.health_pace or {},
+        "pace": pace,
+        "pace_moves": moves,
+        "today": {a: done[a] for a in ("message", "comment", "direct", "join")},
         "advice": [] if dead else account.health_advice or [],
         "model": await model_state(db),
     }

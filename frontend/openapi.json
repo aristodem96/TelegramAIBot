@@ -25379,6 +25379,23 @@
             "title": "Pace",
             "default": {}
           },
+          "pace_moves": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Pace Moves",
+            "default": {}
+          },
+          "today": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Today",
+            "default": {}
+          },
           "advice": {
             "items": {
               "additionalProperties": true,

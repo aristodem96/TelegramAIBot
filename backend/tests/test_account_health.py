@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.models import AccountEvent, AccountHealthDay, Chat, Post, Publication, TgAccount, User
@@ -243,3 +244,50 @@ async def test_the_card_gets_the_pace_and_the_advice(db, api) -> None:
     body = (await api.get(f"/api/v1/accounts/{busy.id}/health", headers=bearer(who))).json()
     assert set(body["pace"]) == {"message", "comment", "direct", "join"} and body["advice"]
     assert body["advice"][0]["code"] in ("rest", "slow_down", "warm_up", "over_pace")  # a young account just hit
+
+
+async def test_the_card_says_what_was_done_today_next_to_the_safe_amount(db, api) -> None:
+    user, busy, _, _ = await world(db)  # 40 posts in the last ~7 hours
+    await snapshots.take_snapshots(db, datetime.now(UTC))
+    await db.commit()
+    who = type("U", (), {"id": user.id, "role": user.role})
+    body = (await api.get(f"/api/v1/accounts/{busy.id}/health", headers=bearer(who))).json()
+    assert set(body["today"]) == {"message", "comment", "direct", "join"}
+    assert body["today"]["comment"] == 0 and body["today"]["join"] == 0
+
+
+# ---- the safe amount is learned per account, day by day (owner, 2026-11-21) ----
+
+
+def test_the_safe_amount_moves_with_what_each_day_shows() -> None:
+    from app.services.health.pace import DayFacts, adjust
+
+    def day(used=0, serious=False, flood=False):
+        return DayFacts({"message": used, "comment": 0, "direct": 0, "join": 0}, serious, flood)
+
+    value, code = adjust(None, 20, 0, day(), 80, cap=100)
+    assert (value, code) == (20.0, "start")  # from what is known: own level / ceiling / the daily limit
+    value, code = adjust(value, 20, 18, day(18), 85, cap=100)
+    assert (value, code) == (22.0, "up")  # a calm, healthy day near the amount: a careful step up (+10 %)
+    assert adjust(value, 20, 5, day(5), 85, cap=100)[1] == "not_tested"  # far below it: nothing learned
+    assert adjust(value, 20, 21, day(21), 55, cap=100) == (22.0, "held_risk")  # near it, but in the risk zone: hold
+    assert adjust(value, 20, 21, day(21, flood=True), 80, cap=100)[0] == pytest.approx(17.6)  # a FloodWait: x0.8
+    assert adjust(value, 20, 21, day(21, serious=True), 80, cap=100) == (11.0, "incident")  # a block: x0.5
+    assert adjust(value, 20, 3, day(3), 30, cap=100)[1] == "critical"  # the critical zone pulls it down daily
+    assert adjust(99.0, 20, 99, day(99), 90, cap=100) == (100.0, "up")  # never above the account's own limit
+    assert adjust(1.0, 20, 0, day(serious=True), 10, cap=100)[0] == 1.0  # never below one
+
+
+async def test_the_learned_amount_is_kept_for_the_day_and_moves_the_next(db) -> None:
+    from app.services.health.pace import DayFacts
+
+    _, busy, calm, _ = await world(db)
+    await snapshots.take_snapshots(db, NOW)
+    first = dict(calm.health_pace)
+    assert first["message"] and calm.health_pace_state["moves"]["message"]["code"] == "start"
+    await snapshots.take_snapshots(db, NOW + timedelta(hours=3))
+    assert calm.health_pace == first  # one step a day
+    tested = DayFacts({"message": first["message"], "comment": 0, "direct": 0, "join": 0}, False, False)
+    snapshots.learn_pace(calm, {}, {}, tested, 0.05, 90, {}, (NOW + timedelta(days=1)).date())
+    assert calm.health_pace["message"] > first["message"]  # it used the amount yesterday without trouble
+    assert calm.health_pace_state["moves"]["message"]["code"] == "up"

@@ -4280,9 +4280,8 @@
       "dead": "The account is dead",
       "own_history": "The account’s own history"
     },
-    "paceTitle": "Safe a day",
-    "paceUnknown": "too little data",
-    "paceHint": "The smaller of two: this account’s usual calm level and the amount after which the service’s accounts got blocked — lowered by the risk. It is advice: nothing is changed by itself.",
+    "paceTitle": "The last 24 h and the safe amount",
+    "paceHint": "The amount is learned for each account: every day it goes up 10 % if yesterday the account worked near it without trouble and its rating is healthy; it holds in the risk zone; it drops ×0.8 after a FloodWait or in the critical zone and ×0.5 after a block. It starts from what is known, or from the account’s daily limit lowered by the risk. It is advice: sending is not limited by it.",
     "pace": {
       "message": "Posts in groups",
       "comment": "Comments",
@@ -4296,7 +4295,22 @@
       "over_pace": "{{done}} sends today with ≈ {{safe}} safe — slow down until tomorrow.",
       "warm_up": "A new, cold account: a few days of dialogs between accounts and reading channels before sending.",
       "check_failures": "{{percent}}% of the week’s sends failed — check the groups (rights, writing forbidden).",
-      "ok": "All is well: the usual pace is fine."
+      "ok": "All is well: the usual pace is fine.",
+      "fewer_joins": "Joins weigh most on the rating: fewer new groups today, longer pauses between them.",
+      "longer_pauses": "Frequent FloodWait: make the pauses between this account’s actions longer.",
+      "risk_zone": "Risk zone: do not raise the pace until the rating is healthy again."
+    },
+    "doneOfSafe": "{{done}} of {{safe}}",
+    "doneOnly": "{{done}}",
+    "over": "too much",
+    "moves": {
+      "start": "Start: from what is known and the account’s limit lowered by the risk.",
+      "up": "↑ from {{from}} to {{to}}: yesterday {{used}} — near the amount, no trouble.",
+      "held_risk": "= holding {{to}}: near it yesterday, but the rating is in the risk zone.",
+      "not_tested": "= holding {{to}}: yesterday did not reach it ({{used}}) — nothing new learned.",
+      "flood": "↓ from {{from}} to {{to}}: a FloodWait yesterday.",
+      "critical": "↓ from {{from}} to {{to}}: the rating is critical.",
+      "incident": "↓ from {{from}} to {{to}}: a block yesterday (restriction / spam block)."
     }
   },
   "healthAdmin": {
