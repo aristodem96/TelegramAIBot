@@ -4798,6 +4798,20 @@ export interface components {
             history: components["schemas"]["HealthPoint"][];
             /** Updated At */
             updated_at: string | null;
+            /**
+             * Pace
+             * @default {}
+             */
+            pace: {
+                [key: string]: number | null;
+            };
+            /**
+             * Advice
+             * @default []
+             */
+            advice: {
+                [key: string]: unknown;
+            }[];
             model: components["schemas"]["HealthModelOut"];
         };
         /**

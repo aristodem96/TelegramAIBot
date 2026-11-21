@@ -17,6 +17,7 @@ from app.models.enums import AccountEventType, AccountStatus, PublicationStatus
 from app.services.analytics.limits import incidents_from_events, load_timelines
 from app.services.analytics.period import Period
 from app.services.health.model import Model, rating_of, reasons, transform
+from app.services.health.pace import advice, pace_for, safe_pace
 from app.services.health.training import active_model
 
 SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}  # a short FloodWait is not an incident (ADR-063)
@@ -170,6 +171,8 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
     )
     raw_all = await features_of(db, accounts, now)
     offsets = await own_offsets(db, [a.id for a in accounts], now)
+    dead = list(await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.DEAD)))
+    own_levels, ceilings = await pace_for(db, accounts, [*accounts, *dead], now)
     for account in accounts:
         raw = raw_all[account.id]
         x = transform(raw)
@@ -197,6 +200,8 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
             )
         )
         account.health_rating, account.health_reasons, account.health_at = rating, why, now
+        account.health_pace = safe_pace(own_levels[account.id], ceilings, risk)
+        account.health_advice = advice(raw, rating, account.health_pace)
         account.health_trend = rating - week_ago[account.id] if account.id in week_ago else None
     await db.execute(
         update(TgAccount)
@@ -271,5 +276,7 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
         "reasons": account.health_reasons or [],
         "history": [{"day": r.day, "rating": r.rating} for r in rows],
         "updated_at": account.health_at,
+        "pace": account.health_pace or {},
+        "advice": [] if dead else account.health_advice or [],
         "model": await model_state(db),
     }

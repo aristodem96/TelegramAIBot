@@ -188,3 +188,58 @@ async def test_the_owner_sees_the_model_and_can_train_it(db, api) -> None:
     trained = (await api.post("/api/v1/admin/health/train", headers=bearer(owner))).json()
     assert trained["learned"] is True and trained["versions"][0]["active"] is True
     assert (await api.get("/api/v1/admin/health", headers=bearer(admin))).status_code == 403
+
+
+# ---- stage 3: safe pace and advice ----
+
+
+def test_safe_pace_is_the_calmer_of_own_habit_and_the_services_ceiling() -> None:
+    from app.services.analytics.limits import Incident, Timeline
+    from app.services.health import pace
+
+    calm = Timeline()
+    for back in range(1, 11):  # ten calm days of 20 posts and 2 joins
+        day = NOW - timedelta(days=back)
+        for k in range(20):
+            calm.add("message", day.replace(hour=8) + timedelta(minutes=k))
+        calm.add("join", day.replace(hour=9))
+        calm.add("join", day.replace(hour=10))
+    hot_day = NOW - timedelta(days=12)  # 80 posts, then a PeerFlood: not a calm day
+    for k in range(80):
+        calm.add("message", hot_day.replace(hour=6) + timedelta(minutes=k))
+    calm.sort()
+    incidents = [Incident(hot_day.replace(hour=20), "peer_flood")]
+    own = pace.own_calm_levels(calm, incidents, NOW)
+    assert own["message"] == 20 and own["join"] == 2 and own["direct"] is None  # no private messages: no number
+
+    others = {}
+    for i in range(6):  # six accounts blocked after 30-60 posts in a day
+        line = Timeline()
+        for k in range(30 + 6 * i):
+            line.add("message", NOW - timedelta(hours=3, minutes=k))
+        line.sort()
+        others[100 + i] = line
+    ceiling = pace.service_ceilings(others, {a: [Incident(NOW, "spam_limited")] for a in others})
+    assert 30 <= ceiling["message"] <= 45 and ceiling["join"] is None
+    assert pace.safe_pace(own, ceiling, risk=0.1) == {"message": 18, "comment": None, "direct": None, "join": 1}
+
+
+def test_advice_says_rest_after_an_incident_and_warn_about_joins() -> None:
+    from app.services.health.pace import advice
+
+    codes = [a["code"] for a in advice({"days_since_incident": 0, "joins_1d": 5}, 55, {"join": 3, "message": 10})]
+    assert codes[0] == "rest" and "no_more_joins" in codes
+    assert [a["code"] for a in advice({"days_in_service": 2}, 80, {})] == ["warm_up"]
+    assert [a["code"] for a in advice({"days_in_service": 90, "sends_1d": 3}, 92, {"message": 20})] == ["ok"]
+    over = advice({"days_in_service": 90, "sends_1d": 40}, 70, {"message": 20, "comment": 5})
+    assert over == [{"code": "over_pace", "done": 40, "safe": 25}]
+
+
+async def test_the_card_gets_the_pace_and_the_advice(db, api) -> None:
+    user, busy, calm, _ = await world(db)
+    await snapshots.take_snapshots(db, datetime.now(UTC))
+    await db.commit()
+    who = type("U", (), {"id": user.id, "role": user.role})
+    body = (await api.get(f"/api/v1/accounts/{busy.id}/health", headers=bearer(who))).json()
+    assert set(body["pace"]) == {"message", "comment", "direct", "join"} and body["advice"]
+    assert body["advice"][0]["code"] in ("rest", "slow_down", "warm_up", "over_pace")  # a young account just hit

@@ -37,6 +37,8 @@ class TgAccount(TimestampMixin, Base):
     health_trend: Mapped[int | None] = mapped_column(Integer)
     health_reasons: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     health_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    health_pace: Mapped[dict[str, int | None] | None] = mapped_column(JSON)  # safe amount a day per action (stage 3)
+    health_advice: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)  # [{code, ...}], the most urgent first
 
     is_premium: Mapped[bool] = mapped_column(Boolean, default=False)
     premium_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

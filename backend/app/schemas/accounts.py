@@ -350,4 +350,8 @@ class AccountHealthOut(BaseModel):
     reasons: list[HealthReason]
     history: list[HealthPoint]  # the last 30 days
     updated_at: datetime | None
+    # Stage 3: the safe amount a day per action (message / comment / direct / join; null: too little data) and
+    # advice [{code: rest | slow_down | no_more_joins | over_pace | warm_up | check_failures | ok, ...numbers}].
+    pace: dict[str, int | None] = {}
+    advice: list[dict[str, Any]] = []
     model: HealthModelOut

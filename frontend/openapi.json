@@ -25364,6 +25364,30 @@
             ],
             "title": "Updated At"
           },
+          "pace": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Pace",
+            "default": {}
+          },
+          "advice": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Advice",
+            "default": []
+          },
           "model": {
             "$ref": "#/components/schemas/HealthModelOut"
           }

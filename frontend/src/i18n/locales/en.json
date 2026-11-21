@@ -4272,6 +4272,24 @@
       "country_mismatch": "Login country differs from the number’s country",
       "dead": "The account is dead",
       "own_history": "The account’s own history"
+    },
+    "paceTitle": "Safe a day",
+    "paceUnknown": "too little data",
+    "paceHint": "The smaller of two: this account’s usual calm level and the amount after which the service’s accounts got blocked — lowered by the risk. It is advice: nothing is changed by itself.",
+    "pace": {
+      "message": "Posts in groups",
+      "comment": "Comments",
+      "direct": "Private messages",
+      "join": "Joins"
+    },
+    "advice": {
+      "rest": "A recent incident: let the account rest ≈ {{hours}} h more — no sending, no joining.",
+      "slow_down": "Critical zone: halve the pace and add warm-up (dialogs, reading channels).",
+      "no_more_joins": "{{done}} joins today with {{safe}} safe — better leave new groups for tomorrow.",
+      "over_pace": "{{done}} sends today with ≈ {{safe}} safe — slow down until tomorrow.",
+      "warm_up": "A new, cold account: a few days of dialogs between accounts and reading channels before sending.",
+      "check_failures": "{{percent}}% of the week’s sends failed — check the groups (rights, writing forbidden).",
+      "ok": "All is well: the usual pace is fine."
     }
   },
   "healthAdmin": {

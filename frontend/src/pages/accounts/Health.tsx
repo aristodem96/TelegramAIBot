@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownRight, ArrowUpRight, HeartPulse } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, HeartPulse, Lightbulb } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { api, unwrap } from '@/api/client'
@@ -100,6 +100,30 @@ export function HealthCard({ accountId }: { accountId: number }) {
                 })}
               </div>
             )}
+          </div>
+        )}
+        {health.advice.length > 0 && (
+          <ul className="flex flex-col gap-1.5 rounded-md border bg-accent/30 p-3 text-sm">
+            {health.advice.map((a) => (
+              <li key={String(a.code)} className="flex items-start gap-2">
+                <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <span>{t(`health.advice.${String(a.code)}`, { ...a, defaultValue: String(a.code) })}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {Object.keys(health.pace).length > 0 && (
+          <div>
+            <p className="mb-1 text-sm font-medium">{t('health.paceTitle')}</p>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+              {(['message', 'comment', 'direct', 'join'] as const).map((k) => (
+                <div key={k} className="flex flex-col">
+                  <dt className="text-xs text-muted-foreground">{t(`health.pace.${k}`)}</dt>
+                  <dd className="tabular-nums">{health.pace[k] != null ? health.pace[k] : <span className="text-xs text-muted-foreground">{t('health.paceUnknown')}</span>}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-1 text-xs text-muted-foreground">{t('health.paceHint')}</p>
           </div>
         )}
         {(hurting.length > 0 || helping.length > 0) && (
