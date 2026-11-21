@@ -100,3 +100,91 @@ async def test_the_api_shows_the_rating_and_sorts_by_it(db, api) -> None:
     listed = await api.get("/api/v1/accounts", params={"sort": "health"}, headers=bearer(who))
     ratings = [a["health_rating"] for a in listed.json()["items"]]
     assert ratings[0] == 0 and ratings == sorted(ratings)  # the weakest first
+
+
+# ---- stage 2: learning from the labelled days ----
+
+
+def test_fit_logistic_finds_the_signs_and_auc_measures_ranking() -> None:
+    import random
+
+    from app.services.health import training
+
+    rng = random.Random(1)
+    rows, labels = [], []
+    for _ in range(600):
+        x = {f: rng.random() for f in training.FEATURES}
+        z = -2 + 3 * x["sends_1d"] - 2 * x["dialogs_7d"]
+        rows.append(x)
+        labels.append(rng.random() < 1 / (1 + 2.718281828**-z))
+    fitted = training.fit_logistic(rows, labels)
+    assert fitted.weights["sends_1d"] > 1.5 and fitted.weights["dialogs_7d"] < -1.0
+    assert abs(fitted.weights["premium"]) < 0.8  # noise stays small
+    assert training.auc([0.1, 0.4, 0.35, 0.8], [False, False, True, True]) == 0.75
+    assert training.auc([0.5, 0.5], [True, False]) == 0.5
+
+
+async def labelled_world(db, n_accounts=20, days=30):
+    """Days where Premium accounts get blocked: the opposite of what the expert weights say. A model that learns
+    beats them on the newest days."""
+    user = User(email="learn@x.io")
+    db.add(user)
+    await db.flush()
+    accounts = [TgAccount(user_id=user.id, tg_user_id=1000 + i, session_enc="x", status=AccountStatus.ACTIVE)
+                for i in range(n_accounts)]  # fmt: skip
+    db.add_all(accounts)
+    await db.flush()
+    for d in range(days):
+        day = (NOW - timedelta(days=40 - d)).date()
+        for i, a in enumerate(accounts):
+            premium = i % 2
+            label = bool(premium) and (d + i) % 3 != 0  # premium accounts: blocked two days of three
+            db.add(AccountHealthDay(account_id=a.id, day=day, features={"premium": premium, "days_in_service": 30},
+                                    risk=0.05, rating=95, model_version="expert-1", label=label))  # fmt: skip
+    await db.commit()
+    return user, accounts
+
+
+async def test_a_learned_model_replaces_the_expert_one_only_when_better(db) -> None:
+    from app.services.health import training
+
+    assert await training.train(db, NOW) is None  # nothing labelled yet: nothing to learn
+    _, accounts = await labelled_world(db)
+    first = await training.train(db, NOW)
+    await db.commit()
+    assert first is not None and first.active and first.compared_version == "expert-1"
+    assert first.auc > first.compared_auc and first.weights["premium"] > 0  # it learned what really happens
+    model = await training.active_model(db)
+    assert model.learned and model.version == first.version
+    second = await training.train(db, NOW)  # the same data again: not better than itself
+    await db.commit()
+    assert second is not None and not second.active and (await training.active_model(db)).version == first.version
+    await snapshots.take_snapshots(db, NOW)
+    await db.commit()
+    rows = list(await db.scalars(select(AccountHealthDay).where(AccountHealthDay.day == NOW.date())))
+    assert rows and {r.model_version for r in rows} == {first.version}  # the ratings come from the learned model
+
+
+async def test_an_accounts_own_history_moves_its_rating(db) -> None:
+    _, accounts = await labelled_world(db, n_accounts=2, days=30)
+    await snapshots.take_snapshots(db, NOW, model=EXPERT)
+    weak, tough = accounts[1], accounts[0]  # the Premium one was blocked often, the other never
+    assert weak.health_rating < tough.health_rating
+    assert any(r["factor"] == "own_history" and r["points"] < 0 for r in weak.health_reasons)
+
+
+async def test_the_owner_sees_the_model_and_can_train_it(db, api) -> None:
+    from app.models.enums import UserRole
+
+    owner = User(email="owner@x.io", role=UserRole.OWNER)
+    admin = User(email="admin@x.io", role=UserRole.ADMIN)
+    db.add_all([owner, admin])
+    await db.commit()
+    await labelled_world(db)
+    r = await api.get("/api/v1/admin/health", headers=bearer(owner))
+    body = r.json()
+    assert r.status_code == 200 and body["learned"] is False and body["labelled"] == 600 and body["positives"] > 30
+    assert body["factors"][0]["factor"] == "recent_incident"  # the expert weights, biggest first
+    trained = (await api.post("/api/v1/admin/health/train", headers=bearer(owner))).json()
+    assert trained["learned"] is True and trained["versions"][0]["active"] is True
+    assert (await api.get("/api/v1/admin/health", headers=bearer(admin))).status_code == 403

@@ -4,10 +4,11 @@ A snapshot is the numbers of an account on a UTC day (the latest computation of 
 model gave it. Seven days on, it gets its label: did a serious incident come in the week after. Those labelled days are
 what the model learns from (stage 2). Every number comes from what the service stores already (ADR-050)."""
 
+import math
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Integer, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +16,8 @@ from app.models import AccountEvent, AccountHealthDay, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus
 from app.services.analytics.limits import incidents_from_events, load_timelines
 from app.services.analytics.period import Period
-from app.services.health.model import EXPERT, Model, rating_of, reasons, transform
+from app.services.health.model import Model, rating_of, reasons, transform
+from app.services.health.training import active_model
 
 SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}  # a short FloodWait is not an incident (ADR-063)
 HORIZON = timedelta(days=7)  # the label looks this far ahead
@@ -28,9 +30,34 @@ def _utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def current_model() -> Model:
-    """The model in use (stage 1: the expert one; stage 2 loads the best learned version)."""
-    return EXPERT
+OWN_PRIOR = 30  # labelled days of an account before its own history weighs as much as the model
+OWN_LIMIT = 1.5  # the most its own history moves the log-odds
+
+
+async def own_offsets(db: AsyncSession, ids: list[int], now: datetime) -> dict[int, float]:
+    """Per account: how much more (or less) often incidents came than the model expected, on the log-odds scale,
+    shrunk toward 0 while its history is short (ADR-063). Some accounts are simply tougher or weaker than they look."""
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(
+            AccountHealthDay.account_id,
+            func.count(),
+            func.sum(AccountHealthDay.label.cast(Integer)),
+            func.sum(AccountHealthDay.risk),
+        )
+        .where(
+            AccountHealthDay.account_id.in_(ids),
+            AccountHealthDay.label.is_not(None),
+            AccountHealthDay.day >= (now - HISTORY).date(),
+        )
+        .group_by(AccountHealthDay.account_id)
+    )
+    out = {}
+    for account_id, n, k, expected in rows:
+        ratio = math.log((float(k or 0) + 0.5) / (float(expected or 0) + 0.5))
+        out[account_id] = max(-OWN_LIMIT, min(OWN_LIMIT, ratio * n / (n + OWN_PRIOR)))
+    return out
 
 
 async def _incident_times(db: AsyncSession, ids: list[int], start: datetime, end: datetime) -> dict[int, list]:
@@ -125,7 +152,7 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
     """Rate every living account and keep today's snapshot (replacing an earlier one of the day). A dead account is
     rated 0 without a snapshot: its death is the label of its earlier days. Caller commits. Returns how many."""
     now = now or datetime.now(UTC)
-    model = model or current_model()
+    model = model or await active_model(db)
     accounts = list(
         await db.scalars(
             select(TgAccount).where(TgAccount.status.not_in([AccountStatus.DEAD, AccountStatus.DISCONNECTED]))
@@ -142,12 +169,17 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
         ).all()
     )
     raw_all = await features_of(db, accounts, now)
+    offsets = await own_offsets(db, [a.id for a in accounts], now)
     for account in accounts:
         raw = raw_all[account.id]
         x = transform(raw)
-        risk = model.risk(x)
+        offset = offsets.get(account.id, 0.0)
+        risk = 1 / (1 + math.exp(-(model.logit(x) + offset)))
         rating = rating_of(risk)
         why = reasons(model, x)
+        own = rating - rating_of(model.risk(x))
+        if own:  # its own history: an account that took more (or fewer) blocks than accounts like it
+            why = sorted([*why, {"factor": "own_history", "points": own}], key=lambda r: int(r["points"]))
         await db.execute(
             insert(AccountHealthDay)
             .values(
@@ -207,7 +239,7 @@ def zone_of(rating: int | None) -> str | None:
 
 
 async def model_state(db: AsyncSession) -> dict[str, object]:
-    model = current_model()
+    model = await active_model(db)
     positives = await db.scalar(select(func.count()).where(AccountHealthDay.label.is_(True))) or 0
     labelled = await db.scalar(select(func.count()).where(AccountHealthDay.label.is_not(None))) or 0
     return {

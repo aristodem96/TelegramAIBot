@@ -8806,6 +8806,141 @@
         }
       }
     },
+    "/api/v1/admin/health": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Health Overview",
+        "operationId": "health_overview",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthAdminOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/health/train": {
+      "post": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Health Train Now",
+        "description": "Train now (the minimums of data still apply: with too little, nothing changes).",
+        "operationId": "health_train_now",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthAdminOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -36470,6 +36605,92 @@
         "title": "GroupUpdate",
         "description": "Only the sent fields change. `language: null` = every account its own; `ends_at: null` = until stopped."
       },
+      "HealthAdminOut": {
+        "properties": {
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "learned": {
+            "type": "boolean",
+            "title": "Learned"
+          },
+          "labelled": {
+            "type": "integer",
+            "title": "Labelled"
+          },
+          "positives": {
+            "type": "integer",
+            "title": "Positives"
+          },
+          "samples_needed": {
+            "type": "integer",
+            "title": "Samples Needed"
+          },
+          "incidents_needed": {
+            "type": "integer",
+            "title": "Incidents Needed"
+          },
+          "snapshots_today": {
+            "type": "integer",
+            "title": "Snapshots Today"
+          },
+          "zones": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Zones"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/HealthFactorOut"
+            },
+            "type": "array",
+            "title": "Factors"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/HealthModelVersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_version",
+          "learned",
+          "labelled",
+          "positives",
+          "samples_needed",
+          "incidents_needed",
+          "snapshots_today",
+          "zones",
+          "factors",
+          "versions"
+        ],
+        "title": "HealthAdminOut",
+        "description": "Owner's view of the health model (ADR-063): how much it has learned and how well it predicts."
+      },
+      "HealthFactorOut": {
+        "properties": {
+          "factor": {
+            "type": "string",
+            "title": "Factor"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "factor",
+          "weight"
+        ],
+        "title": "HealthFactorOut"
+      },
       "HealthModelOut": {
         "properties": {
           "version": {
@@ -36502,6 +36723,122 @@
           "snapshots_labelled"
         ],
         "title": "HealthModelOut"
+      },
+      "HealthModelVersionOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "trained_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trained At"
+          },
+          "samples": {
+            "type": "integer",
+            "title": "Samples"
+          },
+          "positives": {
+            "type": "integer",
+            "title": "Positives"
+          },
+          "test_samples": {
+            "type": "integer",
+            "title": "Test Samples"
+          },
+          "test_positives": {
+            "type": "integer",
+            "title": "Test Positives"
+          },
+          "auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auc"
+          },
+          "brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier"
+          },
+          "compared_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compared Version"
+          },
+          "compared_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compared Auc"
+          },
+          "compared_brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compared Brier"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "active",
+          "trained_at",
+          "samples",
+          "positives",
+          "test_samples",
+          "test_positives",
+          "auc",
+          "brier",
+          "compared_version",
+          "compared_auc",
+          "compared_brier",
+          "note"
+        ],
+        "title": "HealthModelVersionOut"
       },
       "HealthPoint": {
         "properties": {

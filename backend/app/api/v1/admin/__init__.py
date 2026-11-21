@@ -9,6 +9,7 @@ from app.api.v1.admin import (
     audit,
     catalog,
     content,
+    health,
     links,
     owner_tasks,
     server,
@@ -37,3 +38,4 @@ router.include_router(catalog.router)
 router.include_router(links.router)
 router.include_router(server.router)
 router.include_router(support.router)
+router.include_router(health.router)

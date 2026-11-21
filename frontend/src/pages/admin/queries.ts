@@ -642,3 +642,23 @@ export function useServer(days: number) {
     placeholderData: keepPreviousData,
   })
 }
+
+// ---- the health model (ADR-063, owner only) ----
+
+export type HealthAdmin = components['schemas']['HealthAdminOut']
+
+export function useHealthModel() {
+  return useQuery({
+    queryKey: ['admin', 'health'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/health')),
+    refetchInterval: 60_000,
+  })
+}
+
+export function useTrainHealth() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST('/api/v1/admin/health/train')),
+    onSuccess: (data) => client.setQueryData(['admin', 'health'], data),
+  })
+}

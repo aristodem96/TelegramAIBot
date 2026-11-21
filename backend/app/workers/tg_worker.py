@@ -89,6 +89,7 @@ from app.services.billing.expiry import pause_expired
 from app.services.billing.payments import pending_payments, sync_invoices, sync_payou
 from app.services.events import account_event
 from app.services.health.snapshots import label_snapshots, take_snapshots
+from app.services.health.training import train as train_health
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
 from app.services.owner_tasks import sender as owner_sender
@@ -1297,6 +1298,15 @@ async def health_snapshot(ctx: dict[str, Any]) -> dict[str, int]:
     return {"rated": rated, "labelled": labelled}
 
 
+async def health_train(ctx: dict[str, Any]) -> str:
+    """Weekly: learn the health model again from the labelled snapshots (ADR-063); the new version is used only if
+    it predicts the newest days better."""
+    async with SessionFactory() as db:
+        result = await train_health(db, _now())
+        await db.commit()
+    return "not enough data" if result is None else f"{result.version}: {result.note}"
+
+
 async def billing_expiry(ctx: dict[str, Any]) -> dict[str, int]:
     """Pause campaigns and interaction groups of users whose subscription and grace period are over (ADR-026)."""
     if not get_settings().billing_enforce:
@@ -1533,6 +1543,7 @@ class WorkerSettings:
         account_refresh,
         problems_scan,
         health_snapshot,
+        health_train,
         billing_expiry,
         billing_sync,
         ai_chats_cleanup,
@@ -1546,6 +1557,7 @@ class WorkerSettings:
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
         cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
         cron(health_snapshot, hour=set(range(0, 24, 3)), minute=40, second=0, unique=True, run_at_startup=True),
+        cron(health_train, weekday=0, hour=4, minute=10, second=0, unique=True),  # Monday, before the 06:40 snapshot
         cron(billing_sync, second=15, unique=True),
         cron(ai_chats_cleanup, hour=3, minute=20, second=0, unique=True),
         cron(billing_expiry, minute=set(range(0, 60, 5)), second=30, unique=True, run_at_startup=True),

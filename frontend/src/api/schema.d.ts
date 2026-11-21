@@ -1785,6 +1785,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health Overview */
+        get: operations["health_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/health/train": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Health Train Now
+         * @description Train now (the minimums of data still apply: with too little, nothing changes).
+         */
+        post: operations["health_train_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -8298,6 +8335,41 @@ export interface components {
              */
             browse_reaction_chance?: number | null;
         };
+        /**
+         * HealthAdminOut
+         * @description Owner's view of the health model (ADR-063): how much it has learned and how well it predicts.
+         */
+        HealthAdminOut: {
+            /** Model Version */
+            model_version: string;
+            /** Learned */
+            learned: boolean;
+            /** Labelled */
+            labelled: number;
+            /** Positives */
+            positives: number;
+            /** Samples Needed */
+            samples_needed: number;
+            /** Incidents Needed */
+            incidents_needed: number;
+            /** Snapshots Today */
+            snapshots_today: number;
+            /** Zones */
+            zones: {
+                [key: string]: number;
+            };
+            /** Factors */
+            factors: components["schemas"]["HealthFactorOut"][];
+            /** Versions */
+            versions: components["schemas"]["HealthModelVersionOut"][];
+        };
+        /** HealthFactorOut */
+        HealthFactorOut: {
+            /** Factor */
+            factor: string;
+            /** Weight */
+            weight: number;
+        };
         /** HealthModelOut */
         HealthModelOut: {
             /** Version */
@@ -8310,6 +8382,38 @@ export interface components {
             incidents_needed: number;
             /** Snapshots Labelled */
             snapshots_labelled: number;
+        };
+        /** HealthModelVersionOut */
+        HealthModelVersionOut: {
+            /** Version */
+            version: string;
+            /** Active */
+            active: boolean;
+            /**
+             * Trained At
+             * Format: date-time
+             */
+            trained_at: string;
+            /** Samples */
+            samples: number;
+            /** Positives */
+            positives: number;
+            /** Test Samples */
+            test_samples: number;
+            /** Test Positives */
+            test_positives: number;
+            /** Auc */
+            auc: number | null;
+            /** Brier */
+            brier: number | null;
+            /** Compared Version */
+            compared_version: string | null;
+            /** Compared Auc */
+            compared_auc: number | null;
+            /** Compared Brier */
+            compared_brier: number | null;
+            /** Note */
+            note: string | null;
         };
         /** HealthPoint */
         HealthPoint: {
@@ -17897,6 +18001,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSupportChatOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    health_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAdminOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    health_train_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthAdminOut"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

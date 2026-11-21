@@ -31,6 +31,7 @@ const OwnerTasksPage = page(() => import('@/pages/admin/OwnerTasksPage'), 'Owner
 const LinksPage = page(() => import('@/pages/admin/LinksPage'), 'LinksPage')
 const LinkPage = page(() => import('@/pages/admin/LinkPage'), 'LinkPage')
 const ServerPage = page(() => import('@/pages/admin/ServerPage'), 'ServerPage')
+const HealthModelPage = page(() => import('@/pages/admin/HealthModelPage'), 'HealthModelPage')
 const SupportPage = page(() => import('@/pages/admin/SupportPage'), 'SupportPage')
 const VerifyEmailPage = page(() => import('@/pages/auth/VerifyEmailPage'), 'VerifyEmailPage')
 const PasswordResetPage = page(() => import('@/pages/auth/PasswordResetPage'), 'PasswordResetPage')
@@ -234,6 +235,7 @@ export default function App() {
               <Route path="catalog" element={<CatalogAdminPage />} />
               <Route path="links" element={<LinksPage />} />
               <Route path="server" element={<OwnerOnly><ServerPage /></OwnerOnly>} />
+              <Route path="health" element={<OwnerOnly><HealthModelPage /></OwnerOnly>} />
               <Route path="links/:id" element={<LinkPage />} />
               <Route path="support" element={<SupportPage />} />
               <Route path="support/:id" element={<SupportPage />} />

@@ -1,0 +1,176 @@
+import { Loader2, RefreshCw } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { errorMessage } from '@/api/errors'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatDateTime, formatNumber } from '@/lib/format'
+
+import { useHealthModel, useTrainHealth } from './queries'
+
+const pct = (value: number, of: number) => Math.min(100, Math.round((value / Math.max(of, 1)) * 100))
+const num = (value: number | null | undefined) => (value == null ? '—' : value.toFixed(3))
+
+function Progress({ label, value, of }: { label: string; value: number; of: number }) {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <div className="flex justify-between">
+        <span>{label}</span>
+        <span className="tabular-nums text-muted-foreground">
+          {formatNumber(value)} / {formatNumber(of)}
+        </span>
+      </div>
+      <div className="h-2 rounded bg-muted" role="progressbar" aria-label={label} aria-valuenow={pct(value, of)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded bg-primary" style={{ width: `${pct(value, of)}%` }} />
+      </div>
+    </div>
+  )
+}
+
+/** The health model for the owner (ADR-063): how much it has learned, how well it predicts, what weighs most. */
+export function HealthModelPage() {
+  const { t } = useTranslation()
+  const query = useHealthModel()
+  const train = useTrainHealth()
+  const data = query.data
+  if (query.error) return <Alert>{errorMessage(t, query.error)}</Alert>
+  if (!data) return <Loader2 className="animate-spin" />
+  const maxWeight = Math.max(...data.factors.map((f) => Math.abs(f.weight)), 0.001)
+  const active = data.versions.find((v) => v.active)
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{t('healthAdmin.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('healthAdmin.hint')}</p>
+        </div>
+        <Button variant="outline" size="sm" disabled={train.isPending} onClick={() => train.mutate()}>
+          {train.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {t('healthAdmin.trainNow')}
+        </Button>
+      </div>
+      {train.error && <Alert>{errorMessage(t, train.error)}</Alert>}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('healthAdmin.dataTitle')}</CardTitle>
+            <CardDescription>{t('healthAdmin.dataHint')}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <Progress label={t('healthAdmin.labelled')} value={data.labelled} of={data.samples_needed} />
+            <Progress label={t('healthAdmin.incidents')} value={data.positives} of={data.incidents_needed} />
+            <p className="text-xs text-muted-foreground">{t('healthAdmin.today', { count: data.snapshots_today })}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {t('healthAdmin.modelTitle')}
+              <Badge variant={data.learned ? 'success' : 'muted'}>{data.learned ? t('healthAdmin.learned') : t('healthAdmin.expert')}</Badge>
+            </CardTitle>
+            <CardDescription>{t('healthAdmin.modelHint')}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2 text-sm">
+            <p>
+              {t('healthAdmin.version')}: <span className="font-medium">{data.model_version}</span>
+            </p>
+            {active ? (
+              <>
+                <p>{t('healthAdmin.trainedAt', { time: formatDateTime(active.trained_at) })}</p>
+                <p>
+                  AUC <span className="font-medium tabular-nums">{num(active.auc)}</span> ({t('healthAdmin.was')} {num(active.compared_auc)}) · Brier{' '}
+                  <span className="font-medium tabular-nums">{num(active.brier)}</span> ({t('healthAdmin.was')} {num(active.compared_brier)})
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">{t('healthAdmin.notTrained')}</p>
+            )}
+            <div className="mt-1 flex flex-wrap gap-2">
+              {(['healthy', 'risk', 'critical', 'dead'] as const).map((z) => (
+                <Badge key={z} variant={z === 'healthy' ? 'success' : z === 'risk' ? 'warning' : z === 'critical' ? 'danger' : 'muted'}>
+                  {t(`healthAdmin.zones.${z}`)}: {data.zones[z] ?? 0}
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('healthAdmin.factorsTitle')}</CardTitle>
+          <CardDescription>{t('healthAdmin.factorsHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {data.factors.map((f) => (
+              <li key={f.factor} className="grid grid-cols-[minmax(0,1fr)_8rem_4rem] items-center gap-3">
+                <span className="truncate">{t(`health.factors.${f.factor}`, { defaultValue: f.factor })}</span>
+                <span className="relative h-2 rounded bg-muted" aria-hidden>
+                  <span
+                    className={`absolute top-0 h-full rounded ${f.weight > 0 ? 'left-1/2 bg-destructive' : 'right-1/2 bg-emerald-500'}`}
+                    style={{ width: `${(Math.abs(f.weight) / maxWeight) * 50}%` }}
+                  />
+                </span>
+                <span className={`text-right tabular-nums ${f.weight > 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  {f.weight > 0 ? '+' : ''}
+                  {f.weight.toFixed(2)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-x-auto">
+        <CardHeader>
+          <CardTitle>{t('healthAdmin.versionsTitle')}</CardTitle>
+          <CardDescription>{t('healthAdmin.versionsHint')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.versions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('healthAdmin.noVersions')}</p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="border-b text-xs text-muted-foreground uppercase">
+                <tr>
+                  <th className="p-2">{t('healthAdmin.version')}</th>
+                  <th className="p-2">{t('healthAdmin.when')}</th>
+                  <th className="p-2 text-right">{t('healthAdmin.samples')}</th>
+                  <th className="p-2 text-right">AUC</th>
+                  <th className="p-2 text-right">Brier</th>
+                  <th className="p-2">{t('healthAdmin.result')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {data.versions.map((v) => (
+                  <tr key={v.version}>
+                    <td className="p-2 font-medium">
+                      {v.version} {v.active && <Badge variant="success">{t('healthAdmin.active')}</Badge>}
+                    </td>
+                    <td className="p-2 text-xs">{formatDateTime(v.trained_at)}</td>
+                    <td className="p-2 text-right tabular-nums">
+                      {formatNumber(v.samples)} ({formatNumber(v.positives)})
+                    </td>
+                    <td className="p-2 text-right tabular-nums">
+                      {num(v.auc)} <span className="text-muted-foreground">/ {num(v.compared_auc)}</span>
+                    </td>
+                    <td className="p-2 text-right tabular-nums">
+                      {num(v.brier)} <span className="text-muted-foreground">/ {num(v.compared_brier)}</span>
+                    </td>
+                    <td className="p-2 text-xs text-muted-foreground">
+                      {v.note ? t(`healthAdmin.notes.${v.note}`, { defaultValue: v.note, count: v.test_positives }) : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

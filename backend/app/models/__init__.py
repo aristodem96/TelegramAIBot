@@ -12,7 +12,7 @@ from app.models.campaign import (
 )
 from app.models.catalog import CatalogEntry
 from app.models.discovery import DiscoveryCandidate, DiscoverySearch, GroupCollection
-from app.models.health import AccountHealthDay
+from app.models.health import AccountHealthDay, HealthModel
 from app.models.imports import AccountImportBatch, AccountImportItem
 from app.models.interaction import InteractionGroup, InteractionMember, InteractionMessage, InteractionPair
 from app.models.joining import JoinItem, JoinTask
@@ -53,6 +53,7 @@ __all__ = [
     "AccountEvent",
     "AccountFolder",
     "AccountHealthDay",
+    "HealthModel",
     "AuditLog",
     "AutoReply",
     "AutoReplyTemplate",

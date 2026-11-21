@@ -2369,7 +2369,8 @@
       "catalog": "Catalog",
       "links": "Links",
       "server": "Server",
-      "support": "Support"
+      "support": "Support",
+      "health": "Health"
     },
     "audit": {
       "hint": "Who did what and when in the service. Entries are never changed or removed.",
@@ -3008,7 +3009,8 @@
         "account_photos_clear": "Clearing profile photos",
         "account_privacy": "Account privacy",
         "premium_stop_renewal": "Premium: switching auto-renewal off",
-        "health_snapshot": "Account health rating"
+        "health_snapshot": "Account health rating",
+        "health_train": "Health model training"
       }
     },
     "links": {
@@ -4268,7 +4270,47 @@
       "premium": "Telegram Premium",
       "profile": "A full profile (username, photo, bio)",
       "country_mismatch": "Login country differs from the number’s country",
-      "dead": "The account is dead"
+      "dead": "The account is dead",
+      "own_history": "The account’s own history"
+    }
+  },
+  "healthAdmin": {
+    "title": "Account health model",
+    "hint": "What the model learned from real outcomes and how well it predicts. Retrained every Monday; a new version is switched on only if it predicts the newest days better.",
+    "trainNow": "Retrain now",
+    "dataTitle": "What it has learned from",
+    "dataHint": "Snapshots with a known outcome (a week has passed) and how many of them had an incident. Learning starts when both bars are full.",
+    "labelled": "Snapshots with an outcome",
+    "incidents": "Of them with an incident",
+    "today": "Snapshots today: {{count}}",
+    "modelTitle": "The model now",
+    "modelHint": "AUC — how well risky days rank above calm ones (0.5 — a coin, 1 — perfect). Brier — error of the risk (lower is better). In brackets — the model it was compared with.",
+    "learned": "Learned",
+    "expert": "Expert weights",
+    "version": "Version",
+    "trainedAt": "Trained {{time}}",
+    "was": "was",
+    "notTrained": "Not trained on real data yet — the expert weights are in use.",
+    "zones": {
+      "healthy": "Healthy",
+      "risk": "At risk",
+      "critical": "Critical",
+      "dead": "Dead"
+    },
+    "factorsTitle": "Factors",
+    "factorsHint": "Weights of the model in use: red raises the risk, green lowers it. The weightiest first.",
+    "versionsTitle": "Training attempts",
+    "versionsHint": "The last 10: how many snapshots (with incidents), accuracy on the newest days against the model in use.",
+    "noVersions": "No attempt yet: too little data.",
+    "when": "When",
+    "samples": "Snapshots",
+    "result": "Result",
+    "active": "active",
+    "notes": {
+      "ACTIVE": "Better than the one in use — switched on",
+      "NOT_BETTER": "Not better — the old one stays",
+      "FEW_TEST_INCIDENTS": "Too few incidents in the newest days to check ({{count}})",
+      "NOTHING_TO_LEARN": "No incidents in the older days — nothing to learn"
     }
   }
 }
