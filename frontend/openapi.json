@@ -19083,6 +19083,162 @@
         ]
       }
     },
+    "/api/v1/chats/folders/{folder_id}/link": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Create Folder Link",
+        "description": "Make a share link (t.me/addlist/...) of the folder: its account does it in Telegram, in the background. Follow\nthe job with `GET /jobs`; the folder list then has the link. 409 `ACCOUNT_NOT_ACTIVE`.",
+        "operationId": "create_folder_link",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "folder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Folder Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRef"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/folders/{folder_id}/share-update": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Update Shared Folder",
+        "description": "Chats added to a shared folder reach the other accounts: the owner (the account that made the link) puts every\nchat of the folder into its links, then each other account with the folder joins the new ones (Telegram never does\nit by itself). 409 `NO_FOLDER_LINK` for a folder without a link of this account.",
+        "operationId": "update_shared_folder",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "folder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Folder Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderShareResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chats/actions": {
       "post": {
         "tags": [
@@ -35830,6 +35986,19 @@
             "type": "boolean",
             "title": "Is Chatlist"
           },
+          "invite_links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Invite Links",
+            "default": []
+          },
+          "shared_accounts": {
+            "type": "integer",
+            "title": "Shared Accounts",
+            "default": 0
+          },
           "chats_count": {
             "type": "integer",
             "title": "Chats Count"
@@ -35891,6 +36060,28 @@
           "title"
         ],
         "title": "FolderRef"
+      },
+      "FolderShareResult": {
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobRef"
+            },
+            "type": "array",
+            "title": "Jobs",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "title": "FolderShareResult",
+        "description": "The owner refreshes the folder's links, then every other account with the folder joins its new chats, one\nafter another with pauses. Follow the jobs with `GET /jobs`."
       },
       "ForecastOut": {
         "properties": {

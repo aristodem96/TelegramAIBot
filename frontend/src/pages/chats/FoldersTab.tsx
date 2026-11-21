@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, FolderOpen, Loader2, LogOut } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, FolderOpen, Link2, Loader2, LogOut, RefreshCw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +18,7 @@ import { accountTitle } from '@/pages/accounts/state'
 
 import { LeaveDialog } from './LeaveDialog'
 import { LeaveFolderDialog } from './LeaveFolderDialog'
-import { useFolders, type Folder } from './queries'
+import { useCreateFolderLink, useFolders, useShareFolderUpdate, type Folder } from './queries'
 
 const REFRESH_MS = 15_000
 const FAST_REFRESH_MS = 3_000 // leaving runs in the background: the list refreshes quickly for a while
@@ -26,6 +26,89 @@ const FAST_FOR_MS = 60_000
 
 type Pair = { account_id: number; chat_id: number }
 type Result = { done: unknown[]; skipped: { code: string }[] }
+
+/** The folder's share links, or a button to make one (its account does it in Telegram). */
+function FolderLinks({ folder }: { folder: Folder }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const create = useCreateFolderLink()
+  const share = useShareFolderUpdate()
+  const jobs = useJobs(() => void client.invalidateQueries({ queryKey: ['chats'] }), SLOW_JOBS_MS)
+  const [copied, setCopied] = useState<string | null>(null)
+  const busy = create.isPending || share.isPending || jobs.running
+  const others = folder.shared_accounts ?? 0
+  const failed = jobs.outcome?.failed[0]
+  const links = folder.invite_links ?? []
+
+  async function copy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(url)
+    } catch {
+      setCopied(null)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      {links.map((url) => (
+        <div key={url} className="flex flex-wrap items-center gap-2">
+          <Link2 className="size-4 text-muted-foreground" aria-hidden />
+          <a href={url} target="_blank" rel="noreferrer" className="truncate text-primary hover:underline">
+            {url}
+          </a>
+          <Button variant="ghost" size="sm" onClick={() => void copy(url)} aria-label={t('chats.folderTab.copy')}>
+            {copied === url ? <Check /> : <Copy />}
+            {copied === url ? t('chats.folderTab.copied') : t('chats.folderTab.copy')}
+          </Button>
+        </div>
+      ))}
+      {links.length > 0 && others > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => share.mutate(folder.id, { onSuccess: (r) => jobs.start(r.jobs) })}
+          >
+            {busy && share.isSuccess ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {t('chats.folderTab.shareUpdate', { count: others })}
+          </Button>
+          <span className="text-xs text-muted-foreground">{t('chats.folderTab.shareUpdateHint')}</span>
+        </div>
+      )}
+      {share.isSuccess && jobs.running && (
+        <JobProgress running finished={jobs.finished} total={jobs.total} outcome={null} label={t('chats.folderTab.sharing')} doneText="" />
+      )}
+      {share.isSuccess && jobs.outcome && !jobs.outcome.failed.length && (
+        <p role="status" className="text-xs text-primary">{t('chats.folderTab.shared_done')}</p>
+      )}
+      {share.error && <Alert>{errorMessage(t, share.error)}</Alert>}
+      {links.length === 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => create.mutate(folder.id, { onSuccess: (ref) => jobs.start([ref]) })}
+          >
+            {busy ? <Loader2 className="animate-spin" /> : <Link2 />}
+            {t('chats.folderTab.makeLink')}
+          </Button>
+          <span className="text-xs text-muted-foreground">{t('chats.folderTab.makeLinkHint')}</span>
+        </div>
+      )}
+      {failed && (
+        <Alert>
+          {t('chats.folderTab.linkFailed', {
+            reason: t(`chats.folderTab.fail.${failed.replace(/^failed\s*/, '')}`, { defaultValue: failed.replace(/^failed\s*/, '') }),
+          })}
+        </Alert>
+      )}
+      {create.error && <Alert>{errorMessage(t, create.error)}</Alert>}
+    </div>
+  )
+}
 
 function FolderCard({
   folder,
@@ -73,6 +156,7 @@ function FolderCard({
           {t('chats.folderTab.leave')}
         </Button>
       </div>
+      <FolderLinks folder={folder} />
       {open &&
         (folder.chats.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('chats.folderTab.noChats')}</p>

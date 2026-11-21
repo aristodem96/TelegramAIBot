@@ -9,7 +9,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
 from telethon import errors as tg_errors
-from telethon.tl.functions.chatlists import LeaveChatlistRequest
+from telethon.tl.functions.chatlists import (
+    EditExportedInviteRequest,
+    ExportChatlistInviteRequest,
+    GetChatlistUpdatesRequest,
+    GetExportedInvitesRequest,
+    JoinChatlistUpdatesRequest,
+    LeaveChatlistRequest,
+)
 from telethon.tl.functions.messages import GetDialogFiltersRequest, UpdateDialogFilterRequest
 from telethon.tl.types import (
     DialogFilter,
@@ -37,6 +44,7 @@ class FolderInfo:
     emoticon: str | None
     is_chatlist: bool  # added by an addlist link (shared folder)
     chat_tg_ids: set[int] = field(default_factory=set)  # marked peer ids of synced chats in the folder
+    invite_links: list[str] | None = None  # share links the account made; None = not read
 
 
 def marked_id(peer: TypeInputPeer) -> int | None:
@@ -69,10 +77,106 @@ async def fetch_folders(client: TelegramClient, chats: dict[int, ChatType]) -> l
         if not isinstance(f, DialogFilter | DialogFilterChatlist):
             continue  # DialogFilterDefault = "All chats"
         title = getattr(f.title, "text", f.title)
-        folders.append(
-            FolderInfo(f.id, str(title)[:128], f.emoticon, isinstance(f, DialogFilterChatlist), folder_chats(f, chats))
+        info = FolderInfo(
+            f.id, str(title)[:128], f.emoticon, isinstance(f, DialogFilterChatlist), folder_chats(f, chats)
         )
+        if isinstance(f, DialogFilterChatlist) and f.has_my_invites:
+            info.invite_links = await folder_links(client, f.id)
+        folders.append(info)
     return folders
+
+
+async def folder_links(client: TelegramClient, filter_id: int) -> list[str] | None:
+    """The share links of a folder the account made (None when Telegram did not answer: the stored ones are kept)."""
+    try:
+        result = await client(GetExportedInvitesRequest(chatlist=InputChatlistDialogFilter(filter_id)))
+    except tg_errors.FloodWaitError:
+        raise
+    except tg_errors.RPCError as exc:
+        log.info("Links of folder %s not read: %s", filter_id, exc)
+        return None
+    return [i.url for i in result.invites if getattr(i, "url", None)]
+
+
+async def create_folder_link(
+    db: AsyncSession, client: TelegramClient, account: TgAccount, folder: AccountFolder
+) -> str:
+    """Make a share link of the folder (t.me/addlist/...) with the groups and channels in it, like a search-built
+    folder gets (ADR-042). Telegram errors propagate (the caller tells the user); the link is stored. Commits."""
+    peers = await _folder_peers(db, account, folder)
+    if not peers:
+        raise FolderLinkError("The folder has no groups or channels to share", code="FOLDER_EMPTY")
+    exported = await client(
+        ExportChatlistInviteRequest(
+            chatlist=InputChatlistDialogFilter(folder.tg_filter_id), title=folder.title[:64], peers=peers
+        )
+    )
+    url = exported.invite.url
+    folder.invite_links = [*(folder.invite_links or []), url]
+    folder.is_chatlist = True
+    await db.commit()
+    return url
+
+
+async def _folder_peers(db: AsyncSession, account: TgAccount, folder: AccountFolder) -> list[TypeInputPeer]:
+    from app.services.telegram.publisher import input_peer  # publisher imports a lot: not at the top
+
+    rows = await db.execute(
+        select(Chat, AccountChat)
+        .join(AccountChat, AccountChat.chat_id == Chat.id)
+        .where(
+            AccountChat.account_id == account.id,
+            AccountChat.is_member.is_(True),
+            Chat.id.in_(folder.chat_ids or []),
+            Chat.type.in_([ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL]),
+        )
+    )
+    return [input_peer(chat, link) for chat, link in rows]
+
+
+async def refresh_folder_links(
+    db: AsyncSession, client: TelegramClient, account: TgAccount, folder: AccountFolder
+) -> int:
+    """The owner of a shared folder: its links get every chat now in the folder (chats added to a shared folder are
+    not in its links by themselves, so the other accounts never see them). Returns how many chats the links hold."""
+    from app.services.telegram.chats import sync_account_chats  # chats imports this module
+
+    await sync_account_chats(db, account, client)  # the folder's chats as they are now in Telegram
+    await db.refresh(folder)
+    peers = await _folder_peers(db, account, folder)
+    if not peers:
+        raise FolderLinkError("The folder has no groups or channels to share", code="FOLDER_EMPTY")
+    chatlist = InputChatlistDialogFilter(folder.tg_filter_id)
+    result = await client(GetExportedInvitesRequest(chatlist=chatlist))
+    urls = [i.url for i in result.invites if getattr(i, "url", None)]
+    if not urls:
+        raise FolderLinkError("The folder has no link yet", code="NO_FOLDER_LINK")
+    for url in urls:
+        await client(EditExportedInviteRequest(chatlist=chatlist, slug=url.rstrip("/").rsplit("/", 1)[-1], peers=peers))
+    folder.invite_links = urls
+    await db.commit()
+    return len(peers)
+
+
+async def pull_folder_updates(client: TelegramClient, folder: AccountFolder) -> int:
+    """An account that has a shared folder by its link: join the chats the owner added since (one request).
+    Returns how many were joined."""
+    chatlist = InputChatlistDialogFilter(folder.tg_filter_id)
+    updates = await client(GetChatlistUpdatesRequest(chatlist=chatlist))
+    if not updates.missing_peers:
+        return 0
+    entities = {utils.get_peer_id(c): c for c in [*updates.chats, *updates.users]}
+    peers = [utils.get_input_peer(entities[utils.get_peer_id(p)]) for p in updates.missing_peers
+             if utils.get_peer_id(p) in entities]  # fmt: skip
+    if peers:
+        await client(JoinChatlistUpdatesRequest(chatlist=chatlist, peers=peers))
+    return len(peers)
+
+
+class FolderLinkError(ValueError):
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 async def store_folders(db: AsyncSession, account: TgAccount, folders: list[FolderInfo]) -> None:
@@ -93,6 +197,10 @@ async def store_folders(db: AsyncSession, account: TgAccount, folders: list[Fold
             db.add(row)
         row.title, row.emoticon, row.is_chatlist = info.title, info.emoticon, info.is_chatlist
         row.chat_ids = sorted(chat_ids[t] for t in info.chat_tg_ids if t in chat_ids)
+        if info.invite_links is not None:
+            row.invite_links = info.invite_links
+        elif not info.is_chatlist:
+            row.invite_links = None
         row.synced_at = now
     if existing:
         await db.execute(delete(AccountFolder).where(AccountFolder.id.in_([f.id for f in existing.values()])))

@@ -375,7 +375,8 @@
     "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour.",
     "TERM_NOT_FOUND": "This plan is not sold for the chosen term.",
     "CAMPAIGN_ENDED": "The campaign end time has passed. Change or clear the end to run it again.",
-    "COMMENT_RANGE_INVALID": "The post range is not valid: “to” not less than “from”, at most {{max}} posts in a run."
+    "COMMENT_RANGE_INVALID": "The post range is not valid: “to” not less than “from”, at most {{max}} posts in a run.",
+    "NO_FOLDER_LINK": "This account has no link of the folder — make a link first."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -819,7 +820,20 @@
       "account": "Account",
       "anyAccount": "All accounts",
       "started": "Leaving folders started: {{count}}",
-      "selectAll": "Select all folders"
+      "selectAll": "Select all folders",
+      "copy": "Copy",
+      "copied": "Copied",
+      "makeLink": "Make a link",
+      "makeLinkHint": "The account makes a folder link in Telegram (t.me/addlist/…): others join all its groups at once by it.",
+      "linkFailed": "Telegram did not make the link: {{reason}}. Usually a private group the account may not invite to is in the way.",
+      "shareUpdate": "Update on all accounts ({{count}})",
+      "shareUpdateHint": "The folder’s new chats go into its link, and the other accounts with this folder join them — one after another, with pauses.",
+      "sharing": "Updating the folder on the accounts…",
+      "shared_done": "Done: the link is updated, the other accounts joined the new chats (if any).",
+      "fail": {
+        "FOLDER_EMPTY": "the folder has no groups or channels",
+        "NO_FOLDER_LINK": "the folder has no link yet"
+      }
     },
     "leaveSlow": "Leaving slowly, with pauses between groups: it is safer for the account. About {{minutes}} min left. You can leave this page: it carries on by itself."
   },
@@ -3017,7 +3031,10 @@
         "account_privacy": "Account privacy",
         "premium_stop_renewal": "Premium: switching auto-renewal off",
         "health_snapshot": "Account health rating",
-        "health_train": "Health model training"
+        "health_train": "Health model training",
+        "folder_link": "Folder link",
+        "folder_share_owner": "Folder link update",
+        "folder_share_pull": "Joining the new chats of a shared folder"
       }
     },
     "links": {

@@ -7,7 +7,14 @@ from telethon.tl import types as tl
 from app.models import AccountFolder, Chat, TgAccount, User
 from app.models.enums import AccountStatus, ChatType
 from app.services.telegram import chats as chats_mod
-from app.services.telegram.folders import fetch_folders, folder_chats, store_folders
+from app.services.telegram.folders import (
+    create_folder_link,
+    fetch_folders,
+    folder_chats,
+    pull_folder_updates,
+    refresh_folder_links,
+    store_folders,
+)
 
 SG, G, CH = -1000000000011, -22, -1000000000033
 CHATS = {SG: ChatType.SUPERGROUP, G: ChatType.GROUP, CH: ChatType.CHANNEL}
@@ -206,3 +213,92 @@ async def test_leave_regular_folder_deletes_it_and_tolerates_gone_folder(db) -> 
     )
     assert gone.status == "already_gone"
     assert (await db.scalars(sel(AccountFolder))).all() == []
+
+
+# ---- share links of a folder (2026-11-22) ----
+
+
+async def test_sync_reads_the_links_of_a_shared_folder() -> None:
+    from telethon.tl.functions.chatlists import GetExportedInvitesRequest
+
+    shared = tl.DialogFilterChatlist(id=7, title=title("Work"), pinned_peers=[], include_peers=[], has_my_invites=True)
+    invites = SimpleNamespace(invites=[SimpleNamespace(url="https://t.me/addlist/abc")])
+    asked = []
+
+    async def client(request):
+        asked.append(type(request))
+        if isinstance(request, GetExportedInvitesRequest):
+            return invites
+        return SimpleNamespace(filters=[shared, folder(id=8)])
+
+    result = await fetch_folders(client, {})
+    links = {f.tg_filter_id: f.invite_links for f in result}
+    assert links == {7: ["https://t.me/addlist/abc"], 8: None}  # a regular folder is not asked for links
+    assert asked.count(GetExportedInvitesRequest) == 1
+
+
+async def test_a_link_is_made_with_the_groups_of_the_folder(db) -> None:
+    from telethon.tl.functions.chatlists import ExportChatlistInviteRequest
+
+    _, account, (sg, grp, _nohash) = await _leave_world(db)
+    f = AccountFolder(account_id=account.id, tg_filter_id=4, title="Work", is_chatlist=False, chat_ids=[sg.id, grp.id])
+    db.add(f)
+    await db.commit()
+    made = []
+
+    async def client(request):
+        made.append(request)
+        return SimpleNamespace(invite=SimpleNamespace(url="https://t.me/addlist/new"))
+
+    url = await create_folder_link(db, client, account, f)
+    assert url == "https://t.me/addlist/new" and f.invite_links == [url] and f.is_chatlist
+    request = made[0]
+    assert isinstance(request, ExportChatlistInviteRequest) and len(request.peers) == 2  # both groups of the folder
+
+
+async def test_another_account_joins_the_chats_added_to_a_shared_folder() -> None:
+    from telethon.tl.functions.chatlists import GetChatlistUpdatesRequest, JoinChatlistUpdatesRequest
+
+    new_group = tl.Channel(id=55, title="New", photo=tl.ChatPhotoEmpty(), date=NOW, megagroup=True, access_hash=5)
+    calls = []
+
+    def fake(updates):
+        async def client(request):
+            calls.append(request)
+            return updates if isinstance(request, GetChatlistUpdatesRequest) else True
+
+        return client
+
+    f = AccountFolder(account_id=1, tg_filter_id=3, title="Leads", is_chatlist=True)
+    some = SimpleNamespace(missing_peers=[tl.PeerChannel(55)], chats=[new_group], users=[])
+    assert await pull_folder_updates(fake(some), f) == 1
+    join = calls[-1]
+    assert isinstance(join, JoinChatlistUpdatesRequest) and join.peers[0].channel_id == 55
+    calls.clear()
+    assert await pull_folder_updates(fake(SimpleNamespace(missing_peers=[], chats=[], users=[])), f) == 0
+    assert not any(isinstance(c, JoinChatlistUpdatesRequest) for c in calls)  # nothing new: no join
+
+
+async def test_the_owner_puts_every_chat_of_the_folder_into_its_links(db, monkeypatch) -> None:
+    from telethon.tl.functions.chatlists import EditExportedInviteRequest, GetExportedInvitesRequest
+
+    from app.services.telegram import chats as chats_service
+
+    async def no_sync(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(chats_service, "sync_account_chats", no_sync)
+    _, account, (sg, grp, _nohash) = await _leave_world(db)
+    f = AccountFolder(account_id=account.id, tg_filter_id=4, title="Leads", is_chatlist=True, chat_ids=[sg.id, grp.id])
+    db.add(f)
+    await db.commit()
+    edits = []
+
+    async def client(request):
+        if isinstance(request, GetExportedInvitesRequest):
+            return SimpleNamespace(invites=[SimpleNamespace(url="https://t.me/addlist/abc")])
+        edits.append(request)
+        return True
+
+    assert await refresh_folder_links(db, client, account, f) == 2
+    assert isinstance(edits[0], EditExportedInviteRequest) and edits[0].slug == "abc" and len(edits[0].peers) == 2

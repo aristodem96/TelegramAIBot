@@ -199,4 +199,6 @@ class AccountFolder(Base):
     emoticon: Mapped[str | None] = mapped_column(String(16))
     is_chatlist: Mapped[bool] = mapped_column(Boolean, default=False)
     chat_ids: Mapped[list[int]] = mapped_column(JSON, default=list)  # Chat.id of synced chats in the folder
+    # The folder's share links (t.me/addlist/...) the account made, read at each sync (2026-11-22).
+    invite_links: Mapped[list[str] | None] = mapped_column(JSON)
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

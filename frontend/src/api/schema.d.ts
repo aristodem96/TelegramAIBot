@@ -3605,6 +3605,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chats/folders/{folder_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Folder Link
+         * @description Make a share link (t.me/addlist/...) of the folder: its account does it in Telegram, in the background. Follow
+         *     the job with `GET /jobs`; the folder list then has the link. 409 `ACCOUNT_NOT_ACTIVE`.
+         */
+        post: operations["create_folder_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/folders/{folder_id}/share-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update Shared Folder
+         * @description Chats added to a shared folder reach the other accounts: the owner (the account that made the link) puts every
+         *     chat of the folder into its links, then each other account with the folder joins the new ones (Telegram never does
+         *     it by itself). 409 `NO_FOLDER_LINK` for a folder without a link of this account.
+         */
+        post: operations["update_shared_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chats/actions": {
         parameters: {
             query?: never;
@@ -8058,6 +8101,16 @@ export interface components {
             emoticon: string | null;
             /** Is Chatlist */
             is_chatlist: boolean;
+            /**
+             * Invite Links
+             * @default []
+             */
+            invite_links: string[];
+            /**
+             * Shared Accounts
+             * @default 0
+             */
+            shared_accounts: number;
             /** Chats Count */
             chats_count: number;
             /** Members Count */
@@ -8073,6 +8126,20 @@ export interface components {
             id: number;
             /** Title */
             title: string;
+        };
+        /**
+         * FolderShareResult
+         * @description The owner refreshes the folder's links, then every other account with the folder joins its new chats, one
+         *     after another with pauses. Follow the jobs with `GET /jobs`.
+         */
+        FolderShareResult: {
+            /** Accounts */
+            accounts: number;
+            /**
+             * Jobs
+             * @default []
+             */
+            jobs: components["schemas"]["JobRef"][];
         };
         /** ForecastOut */
         ForecastOut: {
@@ -24562,6 +24629,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FolderLeaveResult"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_folder_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRef"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_shared_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderShareResult"];
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

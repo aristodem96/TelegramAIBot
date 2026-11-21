@@ -321,3 +321,27 @@ async def test_groups_are_left_slowly_with_random_pauses_and_a_big_shared_folder
         False,
     )  # only the folder is left: the groups are gone
     assert last[3] > delays[-1]
+
+
+async def test_a_shared_folder_update_reaches_the_other_accounts(world):
+    """Chats added to a shared folder: the owner refreshes the links, every other account with it joins the new ones
+    (owner, 2026-11-22: "I added chats on one account, the others do not see them")."""
+    w = world
+    a3 = TgAccount(user_id=w.a.id, tg_user_id=9, session_enc="x", username="carol")
+    w.db.add(a3)
+    await w.db.flush()
+    owner = AccountFolder(account_id=w.a1.id, tg_filter_id=7, title="Leads", is_chatlist=True, chat_ids=[w.g1.id],
+                          invite_links=["https://t.me/addlist/abc"])  # fmt: skip
+    theirs = AccountFolder(account_id=a3.id, tg_filter_id=3, title="Leads", is_chatlist=True, chat_ids=[w.g1.id])
+    w.db.add_all([owner, theirs])
+    await w.db.commit()
+    folders = (await w.c.get("/api/v1/chats/folders", headers=auth(w.a))).json()
+    leads = next(f for f in folders if f["id"] == owner.id)
+    assert leads["invite_links"] == ["https://t.me/addlist/abc"] and leads["shared_accounts"] == 1
+    r = await w.c.post(f"/api/v1/chats/folders/{owner.id}/share-update", headers=auth(w.a))
+    assert r.status_code == 200 and r.json()["accounts"] == 1 and len(r.json()["jobs"]) == 2
+    first, second = w.pool.jobs[-2:]
+    assert first[0] == "folder_share_owner" and first[1] == (w.a1.id, owner.id)
+    assert second[0] == "folder_share_pull" and second[1] == (a3.id, theirs.id) and second[3] >= 60  # after the owner
+    no_link = await w.c.post(f"/api/v1/chats/folders/{theirs.id}/share-update", headers=auth(w.a))
+    assert (no_link.status_code, no_link.json()["code"]) == (409, "NO_FOLDER_LINK")

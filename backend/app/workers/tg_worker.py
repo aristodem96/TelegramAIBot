@@ -47,6 +47,7 @@ from telethon import errors as tg_errors
 from app.core.config import get_settings
 from app.db.session import SessionFactory
 from app.models import (
+    AccountFolder,
     AutoReplyTemplate,
     Campaign,
     CampaignRecipient,
@@ -115,6 +116,8 @@ from app.services.telegram.direct_sender import DirectSender
 from app.services.telegram.discovery_cache import DiscoveryCache
 from app.services.telegram.errors import wait_seconds
 from app.services.telegram.folder_build import BuildFailed, build_folders
+from app.services.telegram.folders import FolderLinkError, pull_folder_updates, refresh_folder_links
+from app.services.telegram.folders import create_folder_link as create_folder_link_service
 from app.services.telegram.folders import leave_folder as leave_folder_service
 from app.services.telegram.join_preview import PreviewStore, run_preview
 from app.services.telegram.joiner import (
@@ -853,6 +856,74 @@ async def leave_folder(ctx: dict[str, Any], account_id: int, folder_id: int, lea
         return f"{result.status} {result.chats_left}".strip()
 
 
+async def folder_link(ctx: dict[str, Any], account_id: int, folder_id: int) -> str:
+    """Make a share link of a folder of the account (from "Chats and groups" -> "Folders")."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        folder = await db.get(AccountFolder, folder_id)
+        if account is None or folder is None or folder.account_id != account_id:
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                url = await create_folder_link_service(db, client, account, folder)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except FolderLinkError as exc:
+            return f"failed {exc.code}"
+        except tg_errors.RPCError as exc:  # e.g. a private group the account may not invite to
+            return f"failed {getattr(exc, 'message', None) or type(exc).__name__}"
+        return url
+
+
+async def folder_share_owner(ctx: dict[str, Any], account_id: int, folder_id: int) -> str:
+    """The owner of a shared folder puts every chat of it into its links ("update on all accounts")."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        folder = await db.get(AccountFolder, folder_id)
+        if account is None or folder is None or folder.account_id != account_id:
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                count = await refresh_folder_links(db, client, account, folder)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except FolderLinkError as exc:
+            return f"failed {exc.code}"
+        except tg_errors.RPCError as exc:
+            return f"failed {getattr(exc, 'message', None) or type(exc).__name__}"
+        return f"link has {count} chats"
+
+
+async def folder_share_pull(ctx: dict[str, Any], account_id: int, folder_id: int) -> str:
+    """Another account with the shared folder joins the chats added to it since (one request), then re-syncs."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        folder = await db.get(AccountFolder, folder_id)
+        if account is None or folder is None or folder.account_id != account_id:
+            return "noop"
+        try:
+            async with pool.client(account) as client:
+                joined = await pull_folder_updates(client, folder)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except tg_errors.FloodWaitError as exc:
+            raise Retry(defer=(wait_seconds(exc) or 60) + 5) from exc
+        except tg_errors.RPCError as exc:
+            return f"failed {getattr(exc, 'message', None) or type(exc).__name__}"
+        if joined:
+            await ctx["redis"].enqueue_job(
+                "sync_chats", account.id, _job_id=f"sync_chats:{account.id}:folder:{folder.id}"
+            )
+        return f"joined {joined}"
+
+
 class _PooledClient:
     """Sends each request through the pool: the account is taken for that one request only, so a long search does not
     hold up the sends of the account between its requests."""
@@ -1543,6 +1614,9 @@ class WorkerSettings:
         account_refresh,
         problems_scan,
         health_snapshot,
+        folder_link,
+        folder_share_owner,
+        folder_share_pull,
         health_train,
         billing_expiry,
         billing_sync,

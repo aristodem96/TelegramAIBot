@@ -116,3 +116,19 @@ export function useActivityCheck(id: string | null) {
   }, [finished, client])
   return query
 }
+
+/** A share link (t.me/addlist/...) of a folder: its account makes it in the background; follow the job. */
+export function useCreateFolderLink() {
+  return useMutation({
+    mutationFn: async (folderId: number) =>
+      unwrap(await api.POST('/api/v1/chats/folders/{folder_id}/link', { params: { path: { folder_id: folderId } } })),
+  })
+}
+
+/** A shared folder's new chats reach the other accounts: the owner refreshes the links, the others join (jobs). */
+export function useShareFolderUpdate() {
+  return useMutation({
+    mutationFn: async (folderId: number) =>
+      unwrap(await api.POST('/api/v1/chats/folders/{folder_id}/share-update', { params: { path: { folder_id: folderId } } })),
+  })
+}

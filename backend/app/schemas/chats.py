@@ -29,6 +29,9 @@ class FolderOut(ApiModel):
     title: str
     emoticon: str | None
     is_chatlist: bool  # added by an addlist link
+    invite_links: list[str] = []  # share links (t.me/addlist/...) the account made of it
+    # Other accounts of the user that have this shared folder (by its link): "update on all" delivers new chats to them.
+    shared_accounts: int = 0
     chats_count: int
     members_count: int  # of them, the account is still in
     chats: list[FolderChatOut]
@@ -158,3 +161,11 @@ class ActivityCheckOut(ApiModel):
     missing: list[int]  # chats no working account of the user is in (not measured)
     errors: dict[str, int]  # code -> chats
     finished: bool
+
+
+class FolderShareResult(BaseModel):
+    """The owner refreshes the folder's links, then every other account with the folder joins its new chats, one
+    after another with pauses. Follow the jobs with `GET /jobs`."""
+
+    accounts: int  # other accounts that get the new chats
+    jobs: list[JobRef] = []

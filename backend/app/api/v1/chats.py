@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, Db, Paging, RedisDep
-from app.api.errors import NotFound
+from app.api.errors import ApiError, NotFound
 from app.api.naming import account_name
 from app.api.queue import Queue, get_queue
 from app.core.config import get_settings
@@ -29,6 +29,7 @@ from app.schemas.chats import (
     FolderLeaveSkipped,
     FolderOut,
     FolderRef,
+    FolderShareResult,
 )
 from app.schemas.common import Page
 from app.schemas.jobs import JobRef
@@ -360,6 +361,14 @@ async def list_folders(
             )
         )
     }
+    # A shared folder is the same on every account that has it: matched by the title among the user's accounts.
+    by_title: dict[str, set[int]] = defaultdict(set)
+    for title, account_id in await db.execute(
+        select(AccountFolder.title, AccountFolder.account_id)
+        .join(TgAccount, TgAccount.id == AccountFolder.account_id)
+        .where(TgAccount.user_id == user.id, AccountFolder.is_chatlist.is_(True))
+    ):
+        by_title[title].add(account_id)
     out = []
     for f, account in folders:
         items = [
@@ -380,6 +389,8 @@ async def list_folders(
                 title=f.title,
                 emoticon=f.emoticon,
                 is_chatlist=f.is_chatlist,
+                invite_links=f.invite_links or [],
+                shared_accounts=len(by_title.get(f.title, set()) - {f.account_id}) if f.invite_links else 0,
                 chats_count=len(items),
                 members_count=sum(i.is_member for i in items),
                 chats=sorted(items, key=lambda i: i.title.lower()),
@@ -452,6 +463,88 @@ async def leave_folders(
         await queue.track(user.id, job_id)
         result.jobs.append(JobRef(id=folder.id, job_id=job_id or ""))
         result.done.append(folder.id)
+    return result
+
+
+@router.post("/folders/{folder_id}/link")
+async def create_folder_link(
+    folder_id: int, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> JobRef:
+    """Make a share link (t.me/addlist/...) of the folder: its account does it in Telegram, in the background. Follow
+    the job with `GET /jobs`; the folder list then has the link. 409 `ACCOUNT_NOT_ACTIVE`."""
+    row = (
+        await db.execute(
+            select(AccountFolder, TgAccount)
+            .join(TgAccount, TgAccount.id == AccountFolder.account_id)
+            .where(AccountFolder.id == folder_id, TgAccount.user_id == user.id)
+        )
+    ).first()
+    if row is None:
+        raise ApiError(404, "NOT_FOUND", "Folder not found")
+    folder, account = row
+    if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        raise ApiError(409, "ACCOUNT_NOT_ACTIVE", "The account is not connected")
+    job_id = await queue.enqueue(
+        "folder_link", account.id, folder.id, job_id=f"folder_link:{folder.id}:{int(time.time())}"
+    )
+    await queue.track(user.id, job_id)
+    return JobRef(id=folder.id, job_id=job_id or "")
+
+
+SHARE_PULL_FIRST = 60  # seconds: the owner refreshes the links first
+SHARE_PULL_GAP = 45  # between two accounts joining the new chats
+
+
+@router.post("/folders/{folder_id}/share-update")
+async def update_shared_folder(
+    folder_id: int, user: CurrentUser, db: Db, queue: Annotated[Queue, Depends(get_queue)]
+) -> FolderShareResult:
+    """Chats added to a shared folder reach the other accounts: the owner (the account that made the link) puts every
+    chat of the folder into its links, then each other account with the folder joins the new ones (Telegram never does
+    it by itself). 409 `NO_FOLDER_LINK` for a folder without a link of this account."""
+    row = (
+        await db.execute(
+            select(AccountFolder, TgAccount)
+            .join(TgAccount, TgAccount.id == AccountFolder.account_id)
+            .where(AccountFolder.id == folder_id, TgAccount.user_id == user.id)
+        )
+    ).first()
+    if row is None:
+        raise ApiError(404, "NOT_FOUND", "Folder not found")
+    folder, owner = row
+    if not folder.invite_links:
+        raise ApiError(409, "NO_FOLDER_LINK", "This account has no link of the folder")
+    if owner.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        raise ApiError(409, "ACCOUNT_NOT_ACTIVE", "The account is not connected")
+    others = list(
+        await db.execute(
+            select(AccountFolder)
+            .join(TgAccount, TgAccount.id == AccountFolder.account_id)
+            .where(
+                TgAccount.user_id == user.id,
+                TgAccount.id != owner.id,
+                TgAccount.status.not_in([AccountStatus.DEAD, AccountStatus.DISCONNECTED]),
+                AccountFolder.is_chatlist.is_(True),
+                AccountFolder.title == folder.title,
+            )
+            .order_by(AccountFolder.account_id)
+        )
+    )
+    stamp = int(time.time())
+    result = FolderShareResult(accounts=len(others))
+    job_id = await queue.enqueue("folder_share_owner", owner.id, folder.id, job_id=f"folder_share:{folder.id}:{stamp}")
+    await queue.track(user.id, job_id)
+    result.jobs.append(JobRef(id=folder.id, job_id=job_id or ""))
+    for i, (other,) in enumerate(others):
+        job_id = await queue.enqueue(
+            "folder_share_pull",
+            other.account_id,
+            other.id,
+            job_id=f"folder_pull:{other.id}:{stamp}",
+            defer_by=SHARE_PULL_FIRST + i * SHARE_PULL_GAP,
+        )
+        await queue.track(user.id, job_id)
+        result.jobs.append(JobRef(id=other.id, job_id=job_id or ""))
     return result
 
 
