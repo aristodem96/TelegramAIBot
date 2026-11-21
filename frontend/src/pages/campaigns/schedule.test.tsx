@@ -57,7 +57,7 @@ describe('schedule step: start and end', () => {
   it('explains what the start and the end mean', () => {
     renderApp(<Harness start={{}} />)
     expect(screen.getByText(/Empty — it starts right after/)).toBeTruthy()
-    expect(screen.getByText(/no new runs and the campaign becomes “Finished”/)).toBeTruthy()
+    expect(screen.getByText(/the campaign stops completely: no new runs, and everything still queued is cancelled/)).toBeTruthy()
     expect(screen.getByText(/no end time: the campaign runs until you stop it/)).toBeTruthy()
   })
 

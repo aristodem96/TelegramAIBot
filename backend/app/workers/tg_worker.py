@@ -95,7 +95,7 @@ from app.services.owner_tasks import service as owner_tasks
 from app.services.owner_tasks import texts as owner_texts
 from app.services.posting import ai_campaign, limits
 from app.services.posting import direct as direct_planner
-from app.services.posting.campaigns import hand_over_account_sends
+from app.services.posting.campaigns import end_expired_campaigns, hand_over_account_sends
 from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import due_campaigns, fallback_publication, plan_campaign, send_interval
 from app.services.posting.publications import publication_job_id
@@ -1320,6 +1320,10 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
     planned = enqueued = joins = interactions = 0
     async with SessionFactory() as db:
         paused = await maintenance_on(db)  # the owner paused all sends (ADR-027)
+        ended = await end_expired_campaigns(db, now)  # the end time stops a campaign at once, queue included
+        if ended:
+            log.info("Campaigns ended by their end time: %s", ended)
+        await db.commit()
         for campaign in await due_campaigns(db, now):
             if paused and campaign.schedule_type == ScheduleType.ONCE:
                 continue  # a one-time run is not lost: it waits for the end of maintenance

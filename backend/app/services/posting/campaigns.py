@@ -462,6 +462,9 @@ async def start_campaign(db: AsyncSession, campaign: Campaign, now: datetime | N
             "The campaign is not ready to start", code="CAMPAIGN_NOT_READY", params={"problems": problems}
         )
     restart = campaign.status in (CampaignStatus.DRAFT, CampaignStatus.FINISHED)
+    if campaign.schedule_type != ScheduleType.ONCE and campaign.ends_at is not None and campaign.ends_at <= now:
+        # Resuming would send what is left of the round after the end: the end time has to be moved first.
+        raise CampaignError("The campaign end time has passed", code="CAMPAIGN_ENDED", kind="conflict")
     if campaign.schedule_type == ScheduleType.ONCE:
         past = campaign.run_at is not None and campaign.run_at < now - RUN_AT_TOLERANCE
         if campaign.run_at is None or (past and campaign.status == CampaignStatus.FINISHED):
@@ -576,14 +579,35 @@ async def _return_queued_to_round(db: AsyncSession, campaign: Campaign) -> None:
     await db.flush()
 
 
+async def _finish_now(db: AsyncSession, campaign: Campaign, code: str) -> int:
+    """Nothing more of the campaign is sent: the round is cleared, queued sends and private messages are skipped."""
+    campaign.status, campaign.next_run_at = CampaignStatus.FINISHED, None
+    await _clear_dues(db, campaign)
+    await direct_service.release_queued(db, campaign.id, RecipientStatus.SKIPPED)
+    return await _skip_queued(db, campaign, code)
+
+
 async def stop_campaign(db: AsyncSession, campaign: Campaign) -> int:
     """Finish a running or paused campaign for good (start again to run it anew)."""
     if campaign.status not in (CampaignStatus.ACTIVE, CampaignStatus.PAUSED):
         raise CampaignError("The campaign is not running", code="CAMPAIGN_NOT_ACTIVE", kind="conflict")
-    campaign.status, campaign.next_run_at = CampaignStatus.FINISHED, None
-    await _clear_dues(db, campaign)
-    await direct_service.release_queued(db, campaign.id, RecipientStatus.SKIPPED)
-    return await _skip_queued(db, campaign, "CAMPAIGN_STOPPED")
+    return await _finish_now(db, campaign, "CAMPAIGN_STOPPED")
+
+
+async def end_expired_campaigns(db: AsyncSession, now: datetime | None = None) -> list[int]:
+    """Running campaigns whose end time has come stop at once (the worker looks every tick): before, the end only
+    stopped new runs, and what was already in the round or queued kept being sent for hours. Caller commits.
+    Returns the ids of the campaigns ended."""
+    now = now or _now()
+    ended = []
+    for campaign in await db.scalars(
+        select(Campaign)
+        .where(Campaign.status == CampaignStatus.ACTIVE, Campaign.ends_at.is_not(None), Campaign.ends_at <= now)
+        .with_for_update(skip_locked=True)
+    ):
+        await _finish_now(db, campaign, "CAMPAIGN_ENDED")
+        ended.append(campaign.id)
+    return ended
 
 
 async def delete_campaign(db: AsyncSession, campaign: Campaign, actor_user_id: int) -> None:

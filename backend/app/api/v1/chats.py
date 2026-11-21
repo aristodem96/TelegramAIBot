@@ -32,6 +32,7 @@ from app.schemas.chats import (
 )
 from app.schemas.common import Page
 from app.schemas.jobs import JobRef
+from app.services.analytics.problems import close_chat_problems
 from app.services.posting.exclusions import exclude_chats, include_chats
 from app.services.telegram import chat_activity
 from app.services.telegram.rights import can_send_text
@@ -503,6 +504,7 @@ async def run_chat_action(
             result.jobs.append(JobRef(id=chat_id, job_id=job_id or ""))
     elif body.action == "exclude":
         await exclude_chats(db, user.id, valid, body.reason.strip() if body.reason and body.reason.strip() else None)
+        await close_chat_problems(db, valid, "excluded")  # not 5 minutes later, at the next reconciliation
         await db.commit()
     else:
         await include_chats(db, user.id, valid)

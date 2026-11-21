@@ -16,6 +16,7 @@ from telethon.tl.types import InputChannel, InputUserSelf, PeerChannel, PeerChat
 from app.core.config import get_settings
 from app.models import AccountChat, Chat, TgAccount, User
 from app.models.enums import AccountEventType, ChatType
+from app.services.analytics.problems import close_chat_problems
 from app.services.events import account_event, audit
 from app.services.telegram.errors import is_paid_messages_required, is_topic_closed
 
@@ -28,6 +29,9 @@ WRITE_FORBIDDEN_ERRORS = {
     "ChatSendPlainForbiddenError",
     "UserBannedInChannelError",
 }
+# The session itself is gone: not a problem of this group (the account is marked dead elsewhere).
+_DEAD_SESSION = {"AuthKeyUnregisteredError", "AuthKeyDuplicatedError", "SessionRevokedError", "UserDeactivatedError",
+                 "UserDeactivatedBanError", "SessionExpiredError", "AuthKeyInvalidError"}  # fmt: skip
 # Already out of the chat: nothing to leave.
 _ALREADY_OUT = (
     tg_errors.UserNotParticipantError,
@@ -63,8 +67,16 @@ async def leave(client: TelegramClient, chat: Chat, link: AccountChat) -> bool:
     try:
         if peer_type is PeerChat:
             await client(DeleteChatUserRequest(chat_id=real_id, user_id=InputUserSelf()))
-        elif peer_type is PeerChannel and link.access_hash is not None:
-            await client(LeaveChannelRequest(InputChannel(real_id, link.access_hash)))
+        elif peer_type is PeerChannel:
+            if link.access_hash is not None:
+                peer = InputChannel(real_id, link.access_hash)
+            else:  # never synced with its hash: the session may still know the group
+                try:
+                    found = await client.get_input_entity(PeerChannel(real_id))
+                except ValueError as exc:
+                    raise LookupError(f"Cannot build a peer for chat {chat.tg_chat_id}: re-sync the account") from exc
+                peer = InputChannel(real_id, found.access_hash)
+            await client(LeaveChannelRequest(peer))
         else:
             raise LookupError(f"Cannot build a peer for chat {chat.tg_chat_id}: re-sync the account chats")
     except _ALREADY_OUT:
@@ -120,8 +132,27 @@ async def leave_chat(
             link.write_forbidden_errors = link.consecutive_errors = 0
             await db.commit()
             return LeaveResult("skipped", "RIGHTS_OK")
-    left = await leave(client, chat, link)
+    try:
+        left = await leave(client, chat, link)
+    except tg_errors.FloodWaitError:
+        raise
+    except (LookupError, tg_errors.RPCError) as exc:
+        # Telegram refused (or the group cannot be addressed): before, the job just failed, the account stayed a
+        # "member" and the problem hung forever. The user wanted to be done with the group: it is excluded from
+        # sending (so the problem closes) and the reason is kept; leaving can be tried again from "Chats".
+        if type(exc).__name__ in _DEAD_SESSION:
+            raise
+        code = (
+            type(exc).__name__ if isinstance(exc, LookupError) else (getattr(exc, "message", "") or type(exc).__name__)
+        )
+        log.warning("Account %s could not leave chat %s: %s", account.id, chat_id, exc)
+        link.is_excluded, link.excluded_reason = True, f"leave failed: {code}"[:255]
+        link.excluded_at = datetime.now(UTC)
+        await close_chat_problems(db, [(account.id, chat_id)], "excluded")
+        await db.commit()
+        return LeaveResult("failed", code)
     mark_left(db, account, chat, link, reason=reason, actor_user_id=actor_user_id, auto=auto)
+    await close_chat_problems(db, [(account.id, chat_id)], "left")
     await db.commit()
     return LeaveResult("left" if left else "already_out", reason)
 

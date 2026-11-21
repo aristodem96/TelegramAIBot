@@ -61,6 +61,7 @@ def test_error_codes_are_translated_in_every_language():
         "CHAT_NOT_FOUND", "TARGET_ACCOUNT_NOT_IN_CAMPAIGN", "TEMPLATE_NOT_FOUND", "AI_TEMPLATE_REQUIRED",
         "UNKNOWN_FIELDS", "INVALID_VALUE", "NOTHING_TO_RUN", "CAMPAIGN_NOT_READY", "CAMPAIGN_ALREADY_ACTIVE",
         "RUN_AT_IN_PAST", "CAMPAIGN_NOT_ACTIVE", "CAMPAIGN_ACTIVE", "CAMPAIGN_ERROR", "AI_CAMPAIGN_ERROR",
+        "CAMPAIGN_ENDED",
     }  # fmt: skip
     # Retrying a send (api/v1/publications.py); POST_BLOCKED / ACCOUNT_NOT_ACTIVE come from the same service.
     codes |= {"PUBLICATION_NOT_RETRYABLE", "POST_BLOCKED", "ACCOUNT_NOT_ACTIVE"}

@@ -373,7 +373,8 @@
     "EMAIL_SEND_FAILED": "The letter could not be sent. Try again in a few minutes.",
     "PAYMENT_METHOD_NOT_AVAILABLE": "This plan cannot be paid this way. Choose another one.",
     "TOO_MANY_PAYMENT_ORDERS": "Too many unpaid card orders. Pay the open one or try again in an hour.",
-    "TERM_NOT_FOUND": "This plan is not sold for the chosen term."
+    "TERM_NOT_FOUND": "This plan is not sold for the chosen term.",
+    "CAMPAIGN_ENDED": "The campaign end time has passed. Change or clear the end to run it again."
   },
   "accounts": {
     "loginByPhone": "Log in by phone",
@@ -1267,7 +1268,7 @@
     "startsAt": "Start",
     "startsAtHint": "Optional. The campaign sends nothing before this time. Empty — it starts right after “Start”.",
     "endsAt": "End",
-    "endsAtHint": "Optional. After this time there are no new runs and the campaign becomes “Finished” (the status appears after the last run that fits before this time, so it can be a little earlier). Sends already in the queue may still go out. Empty — it runs until you stop it.",
+    "endsAtHint": "Optional. At this minute the campaign stops completely: no new runs, and everything still queued is cancelled. Empty — it runs until you stop it.",
     "senderTitle": "Who sends",
     "senders": {
       "all": "Every account — to all its groups",
@@ -1601,7 +1602,8 @@
     "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write",
     "PAID_MESSAGES": "Messages in this group are paid: writing here costs Telegram Stars per message. Exclude the group from sending or leave it.",
     "TOPIC_CLOSED": "The topic of this forum group is closed: only admins can write. Exclude the group from sending or leave it.",
-    "TOPIC_DELETED": "The topic of this forum group was deleted. Sync the account's chats or exclude the group."
+    "TOPIC_DELETED": "The topic of this forum group was deleted. Sync the account's chats or exclude the group.",
+    "CAMPAIGN_ENDED": "The campaign end time came — the send was cancelled."
   },
   "picker": {
     "time": "Time",
@@ -2231,7 +2233,8 @@
     },
     "hide": "Hide",
     "hideHint": "Hide this notice. If the cause goes and comes back, it will be shown again.",
-    "hideAll": "Hide all"
+    "hideAll": "Hide all",
+    "leaving": "Leaving the group… The problem goes away as soon as the account has left."
   },
   "billing": {
     "title": "Subscription",
@@ -4062,7 +4065,8 @@
       "CAMPAIGN_STOPPED": "campaign stopped",
       "POST_BLOCKED": "post blocked",
       "PEER_FLOOD": "account limited by Telegram",
-      "MEDIA_MISSING": "media missing"
+      "MEDIA_MISSING": "media missing",
+      "CAMPAIGN_ENDED": "campaign ended"
     },
     "modeHint": "The post is sent in private messages to the people on a list. No groups or channels needed."
   },

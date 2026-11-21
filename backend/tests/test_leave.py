@@ -3,8 +3,8 @@ from telethon import errors as tg_errors
 from telethon.tl.functions.channels import LeaveChannelRequest
 from telethon.tl.functions.messages import DeleteChatUserRequest
 
-from app.models import AccountChat, AccountEvent, AuditLog, Chat, TgAccount, User
-from app.models.enums import AccountEventType, AccountStatus, ChatType
+from app.models import AccountChat, AccountEvent, AuditLog, Chat, Problem, TgAccount, User
+from app.models.enums import AccountEventType, AccountStatus, ChatType, ProblemSeverity, ProblemType
 from app.services.posting.exclusions import exclusion_suggestions
 from app.services.telegram.errors import ErrorCategory
 from app.services.telegram.leave import auto_leave_due, is_write_forbidden, leave_chat
@@ -270,3 +270,38 @@ def test_a_closed_forum_topic_is_a_known_reason_not_a_spam_symptom_and_counts_as
     assert (account.bad_request_streak or 0) == 0
     publisher._apply_error(exc, info, pub, account, link)
     assert publisher._apply_error(exc, info, pub, account, link).leave_candidate  # two in a row: leaves, if allowed
+
+
+# ---- the problem closes at once; a refused leave does not leave it hanging (owner, 2026-11-21) ----
+
+
+async def open_problem(db, account, chat):
+    problem = Problem(user_id=account.user_id, key=f"chat_access_lost:{account.id}:{chat.id}",
+                      type=ProblemType.CHAT_ACCESS_LOST, severity=ProblemSeverity.SERIOUS,
+                      account_id=account.id, chat_id=chat.id)  # fmt: skip
+    db.add(problem)
+    await db.commit()
+    return problem
+
+
+async def test_leaving_closes_the_chat_problem_at_once(db) -> None:
+    _, account, sg, _ = await seed(db)
+    problem = await open_problem(db, account, sg)
+    result = await leave_chat(db, FakeTg(), account, sg.id, reason="manual", actor_user_id=account.user_id)
+    assert result.status == "left"
+    await db.refresh(problem)
+    assert problem.resolved_at is not None and problem.resolution == "left"
+
+
+async def test_a_leave_telegram_refuses_excludes_the_group_and_closes_the_problem(db) -> None:
+    _, account, sg, _ = await seed(db)
+    problem = await open_problem(db, account, sg)
+    result = await leave_chat(db, FakeTg(error=tg_errors.ChatAdminRequiredError(None)), account, sg.id,
+                              reason="manual", actor_user_id=account.user_id)  # fmt: skip
+    assert result.status == "failed"
+    link = await db.scalar(
+        select(AccountChat).where(AccountChat.account_id == account.id, AccountChat.chat_id == sg.id)
+    )
+    assert link.is_excluded and link.excluded_reason.startswith("leave failed")  # no more sends there
+    await db.refresh(problem)
+    assert problem.resolved_at is not None and problem.resolution == "excluded"

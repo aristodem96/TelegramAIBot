@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatRelative, formatDateTime } from '@/lib/format'
+import { useJobs } from '@/lib/jobs'
 import { LeaveDialog } from '@/pages/chats/LeaveDialog'
 import { useChatAction } from '@/pages/chats/queries'
 
@@ -45,9 +46,16 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
   const action = useChatAction()
   const dismiss = useDismissProblem()
   const [leaving, setLeaving] = useState<{ account_id: number; chat_id: number }[] | null>(null)
+  // Leaving runs in the background: the problem says so until the job is over, then the list is read again (the
+  // server closes the problem when the account has left, or excluded the group if Telegram refused).
+  const [inProgress, setInProgress] = useState<Set<number>>(new Set())
+  const [leavingProblem, setLeavingProblem] = useState<number | null>(null)
   const items = problems.data ?? []
 
   const refresh = () => client.invalidateQueries({ queryKey: ['problems'] })
+  const jobs = useJobs(() => {
+    void refresh().then(() => setInProgress(new Set()))
+  })
   const pairOf = (p: Problem) => ({ account_id: p.account_id as number, chat_id: p.chat_id as number })
   const canAct = (p: Problem) => (p.type === 'chat_access_lost' || p.type === 'chat_media_forbidden') && p.account_id && p.chat_id
 
@@ -119,7 +127,13 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
                     <X />
                   </Button>
                 </div>
-                {canAct(p) && (
+                {inProgress.has(p.id) && (
+                  <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    {t('problems.leaving')}
+                  </p>
+                )}
+                {canAct(p) && !inProgress.has(p.id) && (
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" disabled={action.isPending}
                       onClick={() => action.mutate({ action: 'exclude', items: [pairOf(p)], reason: t('problems.excludeReason') }, { onSuccess: refresh })}>
@@ -127,7 +141,14 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
                       {t('analytics.errors.exclude')}
                     </Button>
                     {p.type === 'chat_access_lost' && (
-                      <Button size="sm" variant="outline" onClick={() => setLeaving([pairOf(p)])}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setLeaving([pairOf(p)])
+                          setLeavingProblem(p.id)
+                        }}
+                      >
                         <DoorOpen />
                         {t('analytics.errors.leave')}
                       </Button>
@@ -139,7 +160,21 @@ export function ProblemsCard({ keep }: { keep: (path: string) => string }) {
           })}
         </ul>
       )}
-      {leaving && <LeaveDialog open items={leaving} onOpenChange={(o) => !o && setLeaving(null)} onDone={refresh} />}
+      {leaving && (
+        <LeaveDialog
+          open
+          items={leaving}
+          onOpenChange={(o) => !o && setLeaving(null)}
+          onDone={(result) => {
+            if (leavingProblem !== null && result.jobs.length > 0) {
+              setInProgress((s) => new Set(s).add(leavingProblem))
+              jobs.start(result.jobs)
+            } else {
+              void refresh()
+            }
+          }}
+        />
+      )}
     </Section>
   )
 }

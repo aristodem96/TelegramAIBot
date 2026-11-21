@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountChat, Campaign, CampaignDue, CampaignTarget, Chat, Publication, TgAccount
@@ -63,6 +63,7 @@ async def dispatch(db: AsyncSession, now: datetime) -> DispatchResult:
             select(Campaign)
             .where(
                 Campaign.status == CampaignStatus.ACTIVE,
+                or_(Campaign.ends_at.is_(None), Campaign.ends_at > now),  # past its end nothing more is handed out
                 exists().where(CampaignDue.campaign_id == Campaign.id),
             )
             .order_by(Campaign.id)

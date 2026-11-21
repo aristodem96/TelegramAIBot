@@ -281,7 +281,7 @@ async def test_schedule_ended_has_nothing_to_run(db, w):
     c = await full(db, w, ends_at=NOW - timedelta(hours=1), starts_at=NOW - timedelta(days=1))
     with pytest.raises(CampaignError) as exc:
         await campaigns.start_campaign(db, c, NOW)
-    assert exc.value.code == "NOTHING_TO_RUN"
+    assert exc.value.code == "CAMPAIGN_ENDED"  # the end has passed: it has to be moved to run again
 
 
 async def test_delete_keeps_history(db, w):

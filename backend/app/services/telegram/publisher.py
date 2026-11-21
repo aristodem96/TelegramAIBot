@@ -258,6 +258,11 @@ class Publisher:
                 PublishOutcome(PublicationStatus.FAILED, "NOT_MEMBER", "Account is not in the group", fallback=True),
             )
         campaign = await self.db.get(Campaign, pub.campaign_id) if pub.campaign_id else None
+        if campaign is not None and campaign.ends_at is not None and campaign.ends_at <= _now():
+            # The campaign's end time came while this send waited (its queue or the account's pause): not sent.
+            return await self._finish(
+                pub, PublishOutcome(PublicationStatus.SKIPPED, "CAMPAIGN_ENDED", "The campaign end time has passed")
+            )
         is_comment = chat.type == ChatType.CHANNEL
 
         content = validate_post(post.text, post.entities, post.media, is_premium=account.is_premium,

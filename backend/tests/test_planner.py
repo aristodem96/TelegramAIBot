@@ -23,6 +23,7 @@ from app.models.enums import (
     SenderMode,
     TargetMode,
 )
+from app.services.posting import campaigns as campaign_service
 from app.services.posting.dispatch import dispatch
 from app.services.posting.planner import (
     choose_sender,
@@ -220,10 +221,9 @@ async def test_interval_counts_from_scheduled_time_and_respects_end(db) -> None:
     camp.ends_at = NOW + timedelta(hours=1, seconds=30)
     r = await run(db, camp, NOW + timedelta(hours=1, minutes=1))  # picked up after ends_at, planned before
     assert r.created == 1 and camp.next_run_at is None  # runs; no next run (it would be after the end)
-    assert camp.status == CampaignStatus.ACTIVE  # until its send is made
-    await mark_sent(db, NOW + timedelta(hours=1, minutes=2))
-    await dispatch(db, NOW + timedelta(hours=1, minutes=3))
-    assert camp.status == CampaignStatus.FINISHED
+    # Past the end nothing of it is sent any more (owner, 2026-11-21): the worker ends it at the next tick.
+    ended = await campaign_service.end_expired_campaigns(db, NOW + timedelta(hours=1, minutes=1))
+    assert ended == [camp.id] and camp.status == CampaignStatus.FINISHED
     camp.status, camp.next_run_at, camp.ends_at = CampaignStatus.ACTIVE, NOW + timedelta(hours=3), NOW
     r = await plan_campaign(db, camp, NOW + timedelta(hours=3))  # planned after ends_at
     assert r.created == 0 and camp.status == CampaignStatus.FINISHED

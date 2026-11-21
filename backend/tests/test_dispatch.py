@@ -262,3 +262,49 @@ async def test_a_blocked_account_hands_its_queued_sends_to_another(db) -> None:
     assert (pub.status, pub.error_code) == (PublicationStatus.SKIPPED, "TG_BLOCKED")
     await dispatch(db, NOW + timedelta(minutes=1))
     assert [p.account_id for p in await pubs_of(db)] == [a1.id, a2.id]  # the chat is not stuck for a week
+
+
+# ---- the end time stops a campaign at once (2026-11-21: sends kept going after it) ----
+
+
+async def test_the_end_time_stops_the_round_and_the_queue_at_once(db) -> None:
+    camp, (a1, _a2), _ = await continuous(db, gap_minutes=60, pause=300)
+    await add_groups(db, camp, [a1], 10)  # many chats, a slow pace: the round lasts long past the end
+    camp.ends_at = NOW + timedelta(minutes=10)
+    await db.commit()
+    await tick_until(db, camp, NOW, 9)  # before the end: sends go out as usual
+    sent_before = len([p for p in await pubs_of(db) if p.status == PublicationStatus.SENT])
+    assert sent_before >= 2 and await dues(db) > 0
+
+    end = NOW + timedelta(minutes=10)
+    assert await service.end_expired_campaigns(db, end) == [camp.id]  # the worker does it every tick
+    assert camp.status == CampaignStatus.FINISHED and camp.next_run_at is None and await dues(db) == 0
+    left = [p for p in await pubs_of(db) if p.status in (PublicationStatus.PENDING, PublicationStatus.RETRY)]
+    assert left == []  # what was handed out but not sent is skipped
+    assert {p.error_code for p in await pubs_of(db) if p.status == PublicationStatus.SKIPPED} <= {"CAMPAIGN_ENDED"}
+    await tick_until(db, camp, end, 30)
+    assert len([p for p in await pubs_of(db) if p.status == PublicationStatus.SENT]) == sent_before  # nothing more
+
+
+async def test_the_dispatcher_hands_out_nothing_after_the_end(db) -> None:
+    camp, (a1, _a2), _ = await continuous(db, gap_minutes=60, pause=300)
+    await add_groups(db, camp, [a1], 5)
+    camp.ends_at = NOW + timedelta(minutes=1)
+    await db.commit()
+    await plan_campaign(db, camp, NOW)
+    waiting = await dues(db)
+    await dispatch(db, NOW + timedelta(minutes=2))  # even if the end sweep has not run yet
+    assert await dues(db) == waiting and await pubs_of(db) == []
+
+
+async def test_a_campaign_past_its_end_cannot_be_resumed(db) -> None:
+    camp, (a1, _a2), _ = await continuous(db, gap_minutes=60, pause=60)
+    await add_groups(db, camp, [a1], 2)
+    camp.ends_at = NOW + timedelta(minutes=5)
+    await plan_campaign(db, camp, NOW)
+    await service.pause_campaign(db, camp)
+    try:
+        await service.start_campaign(db, camp, NOW + timedelta(minutes=6))
+        raise AssertionError("resumed past its end")
+    except service.CampaignError as exc:
+        assert exc.code == "CAMPAIGN_ENDED"

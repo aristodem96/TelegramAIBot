@@ -2,7 +2,7 @@
 reconciles it with the open `Problem` rows: new ones open, known ones are refreshed, those whose cause is gone close."""
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import exists, func, select
@@ -109,6 +109,11 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
         select(Publication.user_id, Publication.account_id, Publication.chat_id, func.count(), Chat.title)
         .join(Chat, Chat.id == Publication.chat_id)
         .where(
+            ~exists().where(  # left or excluded from sending since: nothing more to do about it
+                AccountChat.account_id == Publication.account_id,
+                AccountChat.chat_id == Publication.chat_id,
+                AccountChat.is_member.is_(False) | AccountChat.is_excluded.is_(True),
+            ),
             Publication.status == PublicationStatus.FAILED,
             Publication.error_code.in_(MEDIA_CODES),
             Publication.scheduled_at >= now - WINDOW,
@@ -198,6 +203,28 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
     for b in await detect_billing(db, now):
         found.append(Found(b.user_id, b.type, variant=b.variant, details=b.details))
     return found
+
+
+CHAT_PROBLEMS = (T.CHAT_ACCESS_LOST, T.CHAT_MEDIA_FORBIDDEN)
+
+
+async def close_chat_problems(db: AsyncSession, pairs: list[tuple[int, int]], resolution: str) -> int:
+    """The account left the chat or it was excluded from sending: its chat problems close at once, not at the next
+    reconciliation (up to 5 minutes later, the panel showed them as if nothing happened). Caller commits."""
+    closed = 0
+    now = datetime.now(UTC)
+    for account_id, chat_id in pairs:
+        for row in await db.scalars(
+            select(Problem).where(
+                Problem.resolved_at.is_(None),
+                Problem.type.in_(CHAT_PROBLEMS),
+                Problem.account_id == account_id,
+                Problem.chat_id == chat_id,
+            )
+        ):
+            row.resolved_at, row.resolution = now, resolution
+            closed += 1
+    return closed
 
 
 async def reconcile(db: AsyncSession, now: datetime) -> tuple[int, int]:
