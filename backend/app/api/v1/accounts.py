@@ -98,6 +98,7 @@ def _to_out(account: TgAccount, chats_count: int) -> AccountOut:
             "pays_via_backup": backup_session.pays_via_backup(account),
             "payment_ready": backup_session.payment_ready(account),
             "chats_count": chats_count,
+            "health_rating": health.effective(account)[0],  # a block found since the snapshot lowers it at once
         }
     )
 

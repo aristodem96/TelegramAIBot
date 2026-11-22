@@ -7,13 +7,14 @@ what the model learns from (stage 2). Every number comes from what the service s
 import math
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import Integer, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountEvent, AccountHealthDay, Publication, TgAccount
-from app.models.enums import AccountEventType, AccountStatus, PublicationStatus
+from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
 from app.services.analytics.limits import incidents_from_events, load_timelines
 from app.services.analytics.period import Period
 from app.services.health.model import Model, rating_of, reasons, transform
@@ -22,6 +23,56 @@ from app.services.health.training import active_model
 from app.services.settings import account_limits
 
 SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}  # a short FloodWait is not an incident (ADR-063)
+PEER_FLOOD_CODES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
+# The state right now outweighs any history (owner, 2026-11-22: "a blocked account showed green"): (risk at least,
+# reason). A block can be told by @SpamBot or by Telegram's answer before the next snapshot (3 hours) comes.
+BLOCKED_RISK, LIMITED_RISK, PEER_FLOOD_RISK = 0.95, 0.75, 0.70
+
+
+def state_floor(account: TgAccount, now: datetime) -> tuple[float, str] | None:
+    """(the least risk, its reason) the account's current state means, or None when nothing is wrong now."""
+    if account.status == AccountStatus.DEAD:
+        return 1.0, "dead"
+    if account.spam_status == SpamStatus.BLOCKED:
+        return BLOCKED_RISK, "blocked_now"
+    if account.spam_status == SpamStatus.LIMITED and (account.spam_until is None or _utc(account.spam_until) > now):
+        return LIMITED_RISK, "limited_now"
+    if account.status == AccountStatus.PAUSED and account.last_error in PEER_FLOOD_CODES:
+        if account.paused_until is None or _utc(account.paused_until) > now:
+            return PEER_FLOOD_RISK, "peer_flood_now"
+    return None
+
+
+def effective(
+    account: TgAccount, now: datetime | None = None
+) -> tuple[int | None, list[dict[str, Any]], list[dict[str, Any]]]:
+    """(rating, reasons, advice) to show now: the stored ones, lowered at once when the current state is bad (a block
+    found after the last snapshot), none for a switched-off account."""
+    now = now or datetime.now(UTC)
+    if account.status == AccountStatus.DISCONNECTED:
+        return None, [], []
+    rating, reasons, advice_list = (
+        account.health_rating,
+        list(account.health_reasons or []),
+        list(account.health_advice or []),
+    )
+    floor = state_floor(account, now)
+    if floor is None:
+        return rating, reasons, advice_list
+    risk, code = floor
+    capped = rating_of(risk)
+    if rating is None or rating > capped:
+        lost = capped - (rating if rating is not None else 100)
+        reasons = [{"factor": code, "points": lost}, *(r for r in reasons if r.get("factor") != code)]
+        rating = capped
+    hint: dict[str, Any] = {"code": "blocked"} if code in ("blocked_now", "dead") else {"code": "rest"}
+    if code == "limited_now" and account.spam_until:
+        hint = {"code": "limited_until", "until": _utc(account.spam_until).isoformat()}
+    if not advice_list or advice_list[0].get("code") != hint["code"]:
+        advice_list = [hint, *(a for a in advice_list if a.get("code") not in ("ok", "risk_zone", hint["code"]))]
+    return rating, reasons, advice_list
+
+
 HORIZON = timedelta(days=7)  # the label looks this far ahead
 HISTORY = timedelta(days=90)
 SENDS = ("message", "comment", "direct")
@@ -133,6 +184,9 @@ async def features_of(db: AsyncSession, accounts: list[TgAccount], now: datetime
             "has_proxy": float(account.proxy_enc is not None),
             "has_backup": float(account.backup_session_enc is not None),
             "sends_1d": sum(day[a] for a in SENDS),
+            "messages_1d": day["message"],
+            "comments_1d": day["comment"],
+            "direct_1d": day["direct"],
             "sends_7d": sum(seven[a] for a in SENDS),
             "joins_1d": day["join"],
             "joins_7d": seven["join"],
@@ -148,6 +202,19 @@ async def features_of(db: AsyncSession, accounts: list[TgAccount], now: datetime
             "incidents_90d": len(incidents),
         }
     return out
+
+
+LOAD_ACTIONS = {"message": "messages_1d", "comment": "comments_1d", "direct": "direct_1d", "join": "joins_1d"}
+
+
+def load_ratios(
+    raw: dict[str, float], pace: dict[str, int | None], ceilings: dict[str, float | None]
+) -> dict[str, float]:
+    """How hard the account works compared with (a) its own safe amount and (b) what the service's accounts did in
+    the 24 hours before a block — the largest of its actions (owner, 2026-11-22: green, then blocked). 1.0 = as much."""
+    over_safe = max((raw.get(k, 0) / v for a, k in LOAD_ACTIONS.items() if (v := pace.get(a))), default=0.0)
+    near_block = max((raw.get(k, 0) / v for a, k in LOAD_ACTIONS.items() if (v := ceilings.get(a))), default=0.0)
+    return {"load_vs_safe": round(over_safe, 3), "load_vs_blocks": round(near_block, 3)}
 
 
 def learn_pace(
@@ -208,9 +275,13 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
     defaults = await account_limits(db)
     for account in accounts:
         raw = raw_all[account.id]
+        raw.update(load_ratios(raw, account.health_pace or {}, ceilings))
         x = transform(raw)
         offset = offsets.get(account.id, 0.0)
         risk = 1 / (1 + math.exp(-(model.logit(x) + offset)))
+        floor = state_floor(account, now)
+        if floor is not None:  # blocked / limited right now: whatever the history says
+            risk = max(risk, floor[0])
         rating = rating_of(risk)
         why = reasons(model, x)
         own = rating - rating_of(model.risk(x))
@@ -235,6 +306,7 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
         account.health_rating, account.health_reasons, account.health_at = rating, why, now
         learn_pace(account, own_levels[account.id], ceilings, yesterday[account.id], risk, rating, defaults, today)
         account.health_advice = advice(raw, rating, account.health_pace or {}, why)
+        account.health_rating, account.health_reasons, account.health_advice = effective(account, now)
         account.health_trend = rating - week_ago[account.id] if account.id in week_ago else None
     await db.execute(
         update(TgAccount)
@@ -305,18 +377,24 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
     timelines, _ = await load_timelines(db, [account], Period(now - timedelta(days=1), now, "UTC", "day"))
     done = timelines[account.id].amounts(now, timedelta(days=1))
     pace = {} if dead else account.health_pace or {}
+    shown, reasons, advice_now = effective(account, now)
+    floor = state_floor(account, now)
     moves = {} if dead else (account.health_pace_state or {}).get("moves", {})
     return {
-        "rating": account.health_rating,
-        "trend": account.health_trend,
-        "risk": 1.0 if dead else latest.risk if latest else None,
-        "zone": zone_of(account.health_rating),
-        "reasons": account.health_reasons or [],
+        "rating": shown,
+        "trend": account.health_trend if shown is not None else None,
+        "risk": 1.0
+        if dead
+        else max(latest.risk if latest else 0.0, floor[0] if floor else 0.0)
+        if latest or floor
+        else None,
+        "zone": zone_of(shown),
+        "reasons": reasons,
         "history": [{"day": r.day, "rating": r.rating} for r in rows],
         "updated_at": account.health_at,
         "pace": pace,
         "pace_moves": moves,
         "today": {a: done[a] for a in ("message", "comment", "direct", "join")},
-        "advice": [] if dead else account.health_advice or [],
+        "advice": [] if dead else advice_now,
         "model": await model_state(db),
     }

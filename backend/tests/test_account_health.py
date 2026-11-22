@@ -185,7 +185,7 @@ async def test_the_owner_sees_the_model_and_can_train_it(db, api) -> None:
     r = await api.get("/api/v1/admin/health", headers=bearer(owner))
     body = r.json()
     assert r.status_code == 200 and body["learned"] is False and body["labelled"] == 600 and body["positives"] > 30
-    assert body["factors"][0]["factor"] == "recent_incident"  # the expert weights, biggest first
+    assert body["factors"][0]["factor"] == "near_blocks"  # the expert weights, biggest first
     trained = (await api.post("/api/v1/admin/health/train", headers=bearer(owner))).json()
     assert trained["learned"] is True and trained["versions"][0]["active"] is True
     assert (await api.get("/api/v1/admin/health", headers=bearer(admin))).status_code == 403
@@ -291,3 +291,51 @@ async def test_the_learned_amount_is_kept_for_the_day_and_moves_the_next(db) -> 
     snapshots.learn_pace(calm, {}, {}, tested, 0.05, 90, {}, (NOW + timedelta(days=1)).date())
     assert calm.health_pace["message"] > first["message"]  # it used the amount yesterday without trouble
     assert calm.health_pace_state["moves"]["message"]["code"] == "up"
+
+
+# ---- the state right now outweighs the history (owner, 2026-11-22: "a blocked account showed green") ----
+
+
+async def test_a_blocked_account_is_not_green_even_before_the_next_snapshot(db, api) -> None:
+    from app.models.enums import SpamStatus
+
+    user, busy, calm, _ = await world(db)
+    await snapshots.take_snapshots(db, datetime.now(UTC))
+    await db.commit()
+    assert calm.health_rating >= 70  # green
+    calm.spam_status = SpamStatus.BLOCKED  # @SpamBot said "blocked" after the snapshot
+    busy.spam_status, busy.spam_until = SpamStatus.LIMITED, datetime.now(UTC) + timedelta(days=2)
+    await db.commit()
+    who = type("U", (), {"id": user.id, "role": user.role})
+    body = (await api.get(f"/api/v1/accounts/{calm.id}/health", headers=bearer(who))).json()
+    assert body["rating"] <= 5 and body["zone"] == "critical" and body["reasons"][0]["factor"] == "blocked_now"
+    assert body["advice"][0]["code"] == "blocked"
+    limited = (await api.get(f"/api/v1/accounts/{busy.id}/health", headers=bearer(who))).json()
+    assert limited["rating"] <= 25 and limited["advice"][0]["code"] == "limited_until"
+    listed = {
+        a["id"]: a["health_rating"] for a in (await api.get("/api/v1/accounts", headers=bearer(who))).json()["items"]
+    }
+    assert listed[calm.id] <= 5  # the list says so at once too
+    await snapshots.take_snapshots(db, datetime.now(UTC))
+    assert calm.health_rating <= 5  # and the next snapshot keeps it
+
+
+async def test_a_switched_off_account_shows_no_old_rating(db) -> None:
+    _, busy, calm, _ = await world(db)
+    await snapshots.take_snapshots(db, NOW)
+    calm.status = AccountStatus.DISCONNECTED
+    assert snapshots.effective(calm, NOW)[0] is None
+
+
+def test_working_as_hard_as_blocked_accounts_did_is_not_green() -> None:
+    """Owner, 2026-11-22: accounts were green, then got blocked. The load is now compared with what blocked accounts
+    did the day before and with the account's own safe amount."""
+    ratios = snapshots.load_ratios(
+        {"messages_1d": 30, "joins_1d": 12}, {"message": 20, "join": 30}, {"message": 40.0, "join": 10.0}
+    )
+    assert ratios == {"load_vs_safe": 1.5, "load_vs_blocks": 1.2}  # the worst action counts
+    base = {"days_in_service": 60, "dialogs_7d": 10, "sends_1d": 30, "sends_7d": 120}
+    assert rate(**base) >= 85
+    assert rate(**base, load_vs_blocks=1.0) < 70  # as much as blocked accounts did: out of the green
+    assert rate(**base, load_vs_blocks=1.5) < 40  # half again as much: critical
+    assert rate(**base, load_vs_safe=2.0) < 60  # twice its own safe amount

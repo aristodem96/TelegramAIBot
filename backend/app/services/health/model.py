@@ -36,6 +36,10 @@ def transform(raw: Mapping[str, float]) -> dict[str, float]:
         "profile": (float(raw.get("has_username", 0)) + float(raw.get("has_photo", 0)) + float(raw.get("has_bio", 0)))
         / 3,
         "country_mismatch": float(raw.get("country_mismatch", 0)),
+        # Work compared with its own safe amount and with what blocked accounts did the day before (1 = as much):
+        # only what is above 80 % / 50 % counts, capped so one wild day does not dwarf everything.
+        "over_safe": min(3.0, max(0.0, float(raw.get("load_vs_safe", 0)) - 0.8)),
+        "near_blocks": min(3.0, max(0.0, float(raw.get("load_vs_blocks", 0)) - 0.5)),
     }
 
 
@@ -79,6 +83,8 @@ EXPERT = Model(
         "premium": -0.4,
         "profile": -0.3,
         "country_mismatch": 0.4,
+        "over_safe": 2.0,  # half over its safe amount: +1.4 to the log-odds
+        "near_blocks": 3.5,  # as much as blocked accounts did the day before: +1.75 (out of the green)
     },
 )
 

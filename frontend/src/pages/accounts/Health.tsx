@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { api, unwrap } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatRelative } from '@/lib/format'
+import { formatDateTime, formatRelative } from '@/lib/format'
 
 type Zone = 'healthy' | 'risk' | 'critical'
 
@@ -107,7 +107,13 @@ export function HealthCard({ accountId }: { accountId: number }) {
             {health.advice.map((a) => (
               <li key={String(a.code)} className="flex items-start gap-2">
                 <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-                <span>{t(`health.advice.${String(a.code)}`, { ...a, defaultValue: String(a.code) })}</span>
+                <span>
+                  {t(`health.advice.${String(a.code)}`, {
+                    ...a,
+                    until: typeof a.until === 'string' ? formatDateTime(a.until) : undefined,
+                    defaultValue: String(a.code),
+                  })}
+                </span>
               </li>
             ))}
           </ul>

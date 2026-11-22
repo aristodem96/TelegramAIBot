@@ -4295,7 +4295,12 @@
       "profile": "A full profile (username, photo, bio)",
       "country_mismatch": "Login country differs from the number’s country",
       "dead": "The account is dead",
-      "own_history": "The account’s own history"
+      "own_history": "The account’s own history",
+      "blocked_now": "Blocked now (@SpamBot)",
+      "limited_now": "Limited now (@SpamBot)",
+      "peer_flood_now": "Telegram restriction (PeerFlood) now",
+      "over_safe": "Above the account’s safe amount",
+      "near_blocks": "As busy as accounts were before a block"
     },
     "paceTitle": "The last 24 h and the safe amount",
     "paceHint": "The amount is learned for each account: every day it goes up 10 % if yesterday the account worked near it without trouble and its rating is healthy; it holds in the risk zone; it drops ×0.8 after a FloodWait or in the critical zone and ×0.5 after a block. It starts from what is known, or from the account’s daily limit lowered by the risk. It is advice: sending is not limited by it.",
@@ -4315,7 +4320,9 @@
       "ok": "All is well: the usual pace is fine.",
       "fewer_joins": "Joins weigh most on the rating: fewer new groups today, longer pauses between them.",
       "longer_pauses": "Frequent FloodWait: make the pauses between this account’s actions longer.",
-      "risk_zone": "Risk zone: do not raise the pace until the rating is healthy again."
+      "risk_zone": "Risk zone: do not raise the pace until the rating is healthy again.",
+      "blocked": "The account is blocked: nothing will be sent from it. Check @SpamBot and appeal; meanwhile take it out of campaigns.",
+      "limited_until": "The account is limited until {{until}}: do not write to strangers from it, let it rest."
     },
     "doneOfSafe": "{{done}} of {{safe}}",
     "doneOnly": "{{done}}",
