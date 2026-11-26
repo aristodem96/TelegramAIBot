@@ -112,6 +112,12 @@
     @apply bg-background text-foreground antialiased;
     min-height: 100dvh;
   }
+  /* On a phone the support button (bottom right) would sit on the last buttons of a page: room to scroll past it. */
+  @media (max-width: 639px) {
+    body {
+      padding-bottom: 4rem;
+    }
+  }
 }
 
 /* The date picker (react-day-picker) in the colours of the app, light and dark. `:root` outranks the library's own

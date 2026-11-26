@@ -64,6 +64,7 @@ function Widget({ loggedIn }: { loggedIn: boolean }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const tucked = useTuckedOnPhone(open)
   const keyRef = useRef<string | null>(storedKey())
   const lastId = useRef(0)
   const bottom = useRef<HTMLDivElement>(null)
@@ -174,8 +175,9 @@ function Widget({ loggedIn }: { loggedIn: boolean }) {
       {open && (
         <section
           role="dialog"
+          data-support
           aria-label={t('support.title')}
-          className="fixed inset-x-2 bottom-20 z-50 flex max-h-[min(70dvh,36rem)] flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-2xl sm:inset-x-auto sm:right-4 sm:w-96"
+          className="fixed inset-x-2 bottom-16 z-50 flex max-h-[min(70dvh,36rem)] flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-2xl sm:inset-x-auto sm:right-4 sm:bottom-20 sm:w-96"
         >
           <header className="flex items-center gap-2 border-b px-4 py-3">
             <Headset className="size-5 text-primary" aria-hidden />
@@ -255,9 +257,14 @@ function Widget({ loggedIn }: { loggedIn: boolean }) {
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? t('common.close') : t('support.open')}
         aria-expanded={open}
-        className="fixed right-4 bottom-4 z-50 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+        aria-hidden={tucked || undefined}
+        tabIndex={tucked ? -1 : undefined}
+        className={cn(
+          'fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all duration-200 hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:right-4 sm:bottom-4 sm:size-14',
+          tucked && 'pointer-events-none translate-y-20 opacity-0',
+        )}
       >
-        {open ? <X className="size-6" /> : <MessageCircle className="size-6" />}
+        {open ? <X className="size-5 sm:size-6" /> : <MessageCircle className="size-5 sm:size-6" />}
         {!open && unread > 0 && (
           <span className="absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold text-white">
             {unread}
@@ -266,6 +273,45 @@ function Widget({ loggedIn }: { loggedIn: boolean }) {
       </button>
     </>
   )
+}
+
+const PHONE = '(max-width: 639px)' // below Tailwind's `sm`: the button would sit on the page's own buttons
+const SHOW_AFTER_MS = 900 // still for this long after scrolling: the button comes back
+
+/** On a phone the support button steps aside while the page is scrolled down (it comes back on scrolling up or when
+ *  the page stands still) and while a field of the page is being typed in (the keyboard is up). Never while the chat
+ *  is open, never on wider screens. */
+function useTuckedOnPhone(open: boolean): boolean {
+  const [scrolling, setScrolling] = useState(false)
+  const [typing, setTyping] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const phone = () => window.matchMedia(PHONE).matches
+    let lastY = window.scrollY
+    let timer: number | undefined
+    const onScroll = () => {
+      const y = window.scrollY
+      if (phone() && y > lastY + 4 && y > 80) setScrolling(true)
+      else if (y < lastY - 4) setScrolling(false)
+      lastY = y
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setScrolling(false), SHOW_AFTER_MS)
+    }
+    const editable = (el: EventTarget | null) =>
+      el instanceof HTMLElement && !el.closest('[data-support]') && (el.matches('input, textarea, select') || el.isContentEditable)
+    const onFocusIn = (e: FocusEvent) => setTyping(phone() && editable(e.target))
+    const onFocusOut = () => setTyping(false)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('scroll', onScroll)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [])
+  return !open && (scrolling || typing)
 }
 
 function Bubble({ sender, text, label }: { sender: string; text: string; label?: string }) {
