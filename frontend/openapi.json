@@ -37096,6 +37096,47 @@
             "type": "integer",
             "title": "Snapshots Today"
           },
+          "snapshots_total": {
+            "type": "integer",
+            "title": "Snapshots Total"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "first_label_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Label On"
+          },
+          "ready_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready On"
+          },
+          "per_day": {
+            "type": "integer",
+            "title": "Per Day"
+          },
+          "next_training_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Training At"
+          },
           "zones": {
             "additionalProperties": {
               "type": "integer"
@@ -37127,6 +37168,12 @@
           "samples_needed",
           "incidents_needed",
           "snapshots_today",
+          "snapshots_total",
+          "pending",
+          "first_label_on",
+          "ready_on",
+          "per_day",
+          "next_training_at",
           "zones",
           "factors",
           "versions"

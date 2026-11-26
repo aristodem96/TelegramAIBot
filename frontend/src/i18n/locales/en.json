@@ -4437,13 +4437,11 @@
   },
   "healthAdmin": {
     "title": "Account health model",
-    "hint": "What the model learned from real outcomes and how well it predicts. Retrained every Monday; a new version is switched on only if it predicts the newest days better.",
-    "trainNow": "Retrain now",
-    "dataTitle": "What it has learned from",
-    "dataHint": "Snapshots with a known outcome (a week has passed) and how many of them had an incident. Learning starts when both bars are full.",
+    "hint": "This model rates how viable each account is. While there is little data, expert weights set by hand are used. Once enough real examples are collected, the model learns from the blocks of the service's accounts and gets more accurate.",
+    "trainNow": "Train now",
+    "dataTitle": "Model training",
     "labelled": "Snapshots with an outcome",
-    "incidents": "Of them with an incident",
-    "today": "Snapshots today: {{count}}",
+    "incidents": "Of them before a block",
     "modelTitle": "The model now",
     "modelHint": "AUC — how well risky days rank above calm ones (0.5 — a coin, 1 — perfect). Brier — error of the risk (lower is better). In brackets — the model it was compared with.",
     "learned": "Learned",
@@ -4451,7 +4449,7 @@
     "version": "Version",
     "trainedAt": "Trained {{time}}",
     "was": "was",
-    "notTrained": "Not trained on real data yet — the expert weights are in use.",
+    "notTrained": "Not trained yet: expert weights set by hand are used. Accuracy (AUC, Brier) appears after the first training.",
     "zones": {
       "healthy": "Healthy",
       "risk": "At risk",
@@ -4475,7 +4473,23 @@
     },
     "limitsTitle": "Line before a block",
     "limitsHint": "Every account of the service: {{accounts}} accounts, {{incidents}} incidents in 30 days. Worked out {{at}}.",
-    "limitsNotYet": "Not worked out yet: it comes with the next health snapshot (every 3 hours)."
+    "limitsNotYet": "Not worked out yet: it comes with the next health snapshot (every 3 hours).",
+    "status": {
+      "noSnapshots": "No snapshots yet: the first one appears within 3 hours after accounts are connected.",
+      "firstLabels": "Collecting data. The first snapshots get their outcome on {{date}} — from then on the bars start filling.",
+      "collecting": "Collecting data. {{samples}} snapshots with an outcome will be reached around {{date}} if the number of working accounts stays as now ({{accounts}}). How many incidents there will be depends on blocks — that cannot be predicted.",
+      "needIncidents": "Enough snapshots, not enough incidents: {{count}} more. The model learns on the first Monday after they are collected.",
+      "ready": "Enough data. The model will learn by itself on {{time}}."
+    },
+    "steps": {
+      "snapshot": "Every day we record the state of each account: sends, joins, age, warm-up. That is a snapshot (today: {{count}}, one per account).",
+      "outcome": "When a week has passed, we check whether the account got a block, a restriction or a ban in it. The snapshot gets its outcome: \"blocked\" or \"all good\".",
+      "learn": "Every Monday, once there are at least {{samples}} snapshots with an outcome and at least {{incidents}} of them before a block, the model learns from them. A new version is switched on only if it predicts better than the current one."
+    },
+    "counts": "Snapshots in total: {{total}}, waiting for an outcome: {{pending}}.",
+    "trainLater": "Becomes available when both bars are full. No need to press it: the model learns by itself on the next Monday.",
+    "trainReady": "To not wait until {{time}}.",
+    "zonesTitle": "Accounts now:"
   },
   "frozen": {
     "title": "The account is frozen by Telegram",

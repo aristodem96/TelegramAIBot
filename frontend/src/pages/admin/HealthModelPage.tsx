@@ -6,7 +6,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatDateTime, formatNumber } from '@/lib/format'
+import { formatDateTime, formatDay, formatNumber } from '@/lib/format'
 
 import { LimitsView } from '../analytics/LimitsTab'
 
@@ -41,30 +41,53 @@ export function HealthModelPage() {
   if (!data) return <Loader2 className="animate-spin" />
   const maxWeight = Math.max(...data.factors.map((f) => Math.abs(f.weight)), 0.001)
   const active = data.versions.find((v) => v.active)
+  const ready = data.labelled >= data.samples_needed && data.positives >= data.incidents_needed
+  const monday = formatDateTime(data.next_training_at)
+  const status = ready
+    ? t('healthAdmin.status.ready', { time: monday })
+    : data.labelled === 0 && data.first_label_on
+      ? t('healthAdmin.status.firstLabels', { date: formatDay(data.first_label_on) })
+      : data.ready_on
+        ? t('healthAdmin.status.collecting', {
+            date: formatDay(data.ready_on),
+            accounts: formatNumber(data.per_day),
+            samples: data.samples_needed,
+          })
+        : data.labelled >= data.samples_needed
+          ? t('healthAdmin.status.needIncidents', { count: data.incidents_needed - data.positives })
+          : t('healthAdmin.status.noSnapshots')
+  const attempt = train.isSuccess ? train.data.versions[0] : undefined
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{t('healthAdmin.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('healthAdmin.hint')}</p>
-        </div>
-        <Button variant="outline" size="sm" disabled={train.isPending} onClick={() => train.mutate()}>
-          {train.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          {t('healthAdmin.trainNow')}
-        </Button>
+      <div>
+        <h2 className="text-lg font-semibold">{t('healthAdmin.title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('healthAdmin.hint')}</p>
       </div>
-      {train.error && <Alert>{errorMessage(t, train.error)}</Alert>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>{t('healthAdmin.dataTitle')}</CardTitle>
-            <CardDescription>{t('healthAdmin.dataHint')}</CardDescription>
+            <CardDescription className="text-foreground">{status}</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="flex flex-col gap-4">
+            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+              <li>{t('healthAdmin.steps.snapshot', { count: data.snapshots_today })}</li>
+              <li>{t('healthAdmin.steps.outcome')}</li>
+              <li>{t('healthAdmin.steps.learn', { samples: data.samples_needed, incidents: data.incidents_needed })}</li>
+            </ol>
+            <p className="text-sm">{t('healthAdmin.counts', { total: formatNumber(data.snapshots_total), pending: formatNumber(data.pending) })}</p>
             <Progress label={t('healthAdmin.labelled')} value={data.labelled} of={data.samples_needed} />
             <Progress label={t('healthAdmin.incidents')} value={data.positives} of={data.incidents_needed} />
-            <p className="text-xs text-muted-foreground">{t('healthAdmin.today', { count: data.snapshots_today })}</p>
+            <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+              <Button variant="outline" size="sm" disabled={!ready || train.isPending} onClick={() => train.mutate()}>
+                {train.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                {t('healthAdmin.trainNow')}
+              </Button>
+              <span className="text-xs text-muted-foreground">{ready ? t('healthAdmin.trainReady', { time: monday }) : t('healthAdmin.trainLater')}</span>
+            </div>
+            {train.error && <Alert>{errorMessage(t, train.error)}</Alert>}
+            {attempt?.note && <p className="text-sm">{t(`healthAdmin.notes.${attempt.note}`, { defaultValue: attempt.note, count: attempt.test_positives })}</p>}
           </CardContent>
         </Card>
         <Card>
@@ -73,13 +96,13 @@ export function HealthModelPage() {
               {t('healthAdmin.modelTitle')}
               <Badge variant={data.learned ? 'success' : 'muted'}>{data.learned ? t('healthAdmin.learned') : t('healthAdmin.expert')}</Badge>
             </CardTitle>
-            <CardDescription>{t('healthAdmin.modelHint')}</CardDescription>
+            <CardDescription>{active ? t('healthAdmin.modelHint') : t('healthAdmin.notTrained')}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             <p>
               {t('healthAdmin.version')}: <span className="font-medium">{data.model_version}</span>
             </p>
-            {active ? (
+            {active && (
               <>
                 <p>{t('healthAdmin.trainedAt', { time: formatDateTime(active.trained_at) })}</p>
                 <p>
@@ -87,10 +110,9 @@ export function HealthModelPage() {
                   <span className="font-medium tabular-nums">{num(active.brier)}</span> ({t('healthAdmin.was')} {num(active.compared_brier)})
                 </p>
               </>
-            ) : (
-              <p className="text-muted-foreground">{t('healthAdmin.notTrained')}</p>
             )}
-            <div className="mt-1 flex flex-wrap gap-2">
+            <p className="mt-1 text-muted-foreground">{t('healthAdmin.zonesTitle')}</p>
+            <div className="flex flex-wrap gap-2">
               {(['healthy', 'risk', 'critical', 'dead'] as const).map((z) => (
                 <Badge key={z} variant={z === 'healthy' ? 'success' : z === 'risk' ? 'warning' : z === 'critical' ? 'danger' : 'muted'}>
                   {t(`healthAdmin.zones.${z}`)}: {data.zones[z] ?? 0}

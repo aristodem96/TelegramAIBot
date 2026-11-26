@@ -1,6 +1,6 @@
 """Account health rating (ADR-063): the expert model, daily snapshots, labels 7 days later, the API."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -186,9 +186,26 @@ async def test_the_owner_sees_the_model_and_can_train_it(db, api) -> None:
     body = r.json()
     assert r.status_code == 200 and body["learned"] is False and body["labelled"] == 600 and body["positives"] > 30
     assert body["factors"][0]["factor"] == "near_blocks"  # the expert weights, biggest first
+    assert body["snapshots_total"] == 600 + body["pending"] and body["ready_on"] is None  # 200 already reached
+    assert datetime.fromisoformat(body["next_training_at"]).weekday() == 0
+    assert body["per_day"] == (body["snapshots_today"] if body["pending"] else 0)
     trained = (await api.post("/api/v1/admin/health/train", headers=bearer(owner))).json()
     assert trained["learned"] is True and trained["versions"][0]["active"] is True
     assert (await api.get("/api/v1/admin/health", headers=bearer(admin))).status_code == 403
+
+
+def test_the_admin_page_says_when_the_outcomes_come() -> None:
+    from app.services.health.training import next_training
+
+    nov21, nov26 = date(2026, 11, 21), date(2026, 11, 26)
+    pending = [(nov21 + timedelta(days=i), 6) for i in range(6)]  # 21-26 Nov, 6 accounts, nothing labelled yet
+    first, ready = snapshots.labelling_dates(0, pending, 200, nov26)
+    assert first == date(2026, 11, 29)  # the 21st's week is over on the 28th
+    assert ready == date(2027, 1, 1)  # 36 waiting, 164 more at 6 a day = 28 days (27 Nov - 24 Dec), + 8
+    assert snapshots.labelling_dates(200, pending, 200, nov26)[1] is None
+    assert snapshots.labelling_dates(0, [], 200, nov26) == (None, None)
+    assert next_training(datetime(2026, 11, 26, 12, tzinfo=UTC)) == datetime(2026, 11, 30, 4, 10, tzinfo=UTC)
+    assert next_training(datetime(2026, 11, 30, 5, tzinfo=UTC)) == datetime(2026, 12, 7, 4, 10, tzinfo=UTC)
 
 
 # ---- stage 3: safe pace and advice ----

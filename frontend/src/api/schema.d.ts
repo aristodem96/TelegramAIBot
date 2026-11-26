@@ -8526,6 +8526,21 @@ export interface components {
             incidents_needed: number;
             /** Snapshots Today */
             snapshots_today: number;
+            /** Snapshots Total */
+            snapshots_total: number;
+            /** Pending */
+            pending: number;
+            /** First Label On */
+            first_label_on: string | null;
+            /** Ready On */
+            ready_on: string | null;
+            /** Per Day */
+            per_day: number;
+            /**
+             * Next Training At
+             * Format: date-time
+             */
+            next_training_at: string;
             /** Zones */
             zones: {
                 [key: string]: number;

@@ -8,7 +8,7 @@ days better than the model in use; then it is refitted on all the days. Every at
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,16 @@ L2 = 1.0
 AUC_MARGIN = 0.005  # a new model must rank better by this, or as well with a smaller Brier error
 
 FEATURES = tuple(EXPERT.weights)
+TRAIN_WEEKDAY = 0  # Monday: the worker's weekly training (cron in tg_worker)
+TRAIN_AT = time(4, 10)  # UTC, before the 06:40 snapshot
+
+
+def next_training(now: datetime) -> datetime:
+    """When the worker tries to train next (every Monday at `TRAIN_AT` UTC)."""
+    now = now.astimezone(UTC)
+    day = now.date() + timedelta(days=(TRAIN_WEEKDAY - now.weekday()) % 7)
+    at = datetime.combine(day, TRAIN_AT, UTC)
+    return at if at > now else at + timedelta(days=7)
 
 
 @dataclass(frozen=True)

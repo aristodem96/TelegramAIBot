@@ -90,6 +90,7 @@ def effective(
 
 
 HORIZON = timedelta(days=7)  # the label looks this far ahead
+LABEL_AFTER = HORIZON + timedelta(days=1)  # a snapshot of day D gets its label on D + 8 (its whole week is over)
 HISTORY = timedelta(days=90)
 SENDS = ("message", "comment", "direct")
 INCIDENT_EVENTS = [
@@ -368,7 +369,7 @@ async def label_snapshots(db: AsyncSession, now: datetime | None = None) -> int:
     """Give the snapshots whose week has passed their label: a serious incident in the 7 days after the day, or none.
     Caller commits. Returns how many were labelled."""
     now = now or datetime.now(UTC)
-    last_day: date = (now - HORIZON).date() - timedelta(days=1)  # its whole following week is over
+    last_day: date = now.date() - LABEL_AFTER  # its whole following week is over
     rows = list(
         await db.scalars(
             select(AccountHealthDay).where(AccountHealthDay.label.is_(None), AccountHealthDay.day <= last_day)
@@ -388,6 +389,28 @@ async def label_snapshots(db: AsyncSession, now: datetime | None = None) -> int:
 
 
 INCIDENTS_NEEDED = 30  # labelled incidents (all accounts) before the first learned model (ADR-063, stage 2)
+
+
+def labelling_dates(
+    labelled: int, pending: list[tuple[date, int]], needed: int, today: date
+) -> tuple[date | None, date | None]:
+    """When the oldest waiting snapshot gets its label, and roughly when `needed` labelled snapshots are reached
+    (the waiting ones by their days, then as many a day as the latest day had: one per living account). `pending` is
+    (day, snapshots without a label), oldest first. None: nothing waits / already reached / no snapshots a day."""
+    first = max(pending[0][0] + LABEL_AFTER, today) if pending else None
+    if labelled >= needed:
+        return first, None
+    total = labelled
+    for day, n in pending:
+        total += n
+        if total >= needed:
+            return first, max(day + LABEL_AFTER, today)
+    per_day = pending[-1][1] if pending else 0
+    if per_day <= 0:
+        return first, None
+    start = max(pending[-1][0] + timedelta(days=1), today)
+    last = start + timedelta(days=math.ceil((needed - total) / per_day) - 1)
+    return first, last + LABEL_AFTER
 
 
 def zone_of(rating: int | None) -> str | None:

@@ -12,7 +12,7 @@ from app.models.enums import AccountStatus
 from app.schemas.analytics import ServiceLimitsOut
 from app.schemas.health import HealthAdminOut, HealthFactorOut, HealthModelVersionOut
 from app.services.health import training
-from app.services.health.snapshots import INCIDENTS_NEEDED, service_lines
+from app.services.health.snapshots import INCIDENTS_NEEDED, labelling_dates, service_lines
 
 router = APIRouter(prefix="/health", tags=["admin"])
 
@@ -21,7 +21,18 @@ async def _overview(db: Db) -> HealthAdminOut:
     model = await training.active_model(db)
     labelled = await db.scalar(select(func.count()).where(AccountHealthDay.label.is_not(None))) or 0
     positives = await db.scalar(select(func.count()).where(AccountHealthDay.label.is_(True))) or 0
-    today = await db.scalar(select(func.count()).where(AccountHealthDay.day == datetime.now(UTC).date())) or 0
+    now = datetime.now(UTC)
+    today = await db.scalar(select(func.count()).where(AccountHealthDay.day == now.date())) or 0
+    pending = [
+        (day, n)
+        for day, n in await db.execute(
+            select(AccountHealthDay.day, func.count())
+            .where(AccountHealthDay.label.is_(None))
+            .group_by(AccountHealthDay.day)
+            .order_by(AccountHealthDay.day)
+        )
+    ]
+    first_label_on, ready_on = labelling_dates(labelled, pending, training.MIN_SAMPLES, now.date())
     zone = case(
         (TgAccount.status == AccountStatus.DEAD, "dead"),
         (TgAccount.health_rating >= 70, "healthy"),
@@ -46,6 +57,12 @@ async def _overview(db: Db) -> HealthAdminOut:
         samples_needed=training.MIN_SAMPLES,
         incidents_needed=INCIDENTS_NEEDED,
         snapshots_today=today,
+        snapshots_total=labelled + sum(n for _, n in pending),
+        pending=sum(n for _, n in pending),
+        first_label_on=first_label_on,
+        ready_on=ready_on,
+        per_day=pending[-1][1] if pending else 0,
+        next_training_at=training.next_training(now),
         zones={k: zones.get(k, 0) for k in ("healthy", "risk", "critical", "dead")},
         factors=[
             HealthFactorOut(factor=f, weight=round(w, 3))

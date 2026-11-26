@@ -90,6 +90,7 @@ from app.services.billing.expiry import pause_expired
 from app.services.billing.payments import pending_payments, sync_invoices, sync_payou
 from app.services.events import account_event
 from app.services.health.snapshots import label_snapshots, take_snapshots
+from app.services.health.training import TRAIN_AT, TRAIN_WEEKDAY
 from app.services.health.training import train as train_health
 from app.services.interaction import scheduler as interaction_scheduler
 from app.services.job_results import ResultStore
@@ -1748,7 +1749,9 @@ class WorkerSettings:
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
         cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
         cron(health_snapshot, hour=set(range(0, 24, 3)), minute=40, second=0, unique=True, run_at_startup=True),
-        cron(health_train, weekday=0, hour=4, minute=10, second=0, unique=True),  # Monday, before the 06:40 snapshot
+        cron(
+            health_train, weekday=TRAIN_WEEKDAY, hour=TRAIN_AT.hour, minute=TRAIN_AT.minute, second=0, unique=True
+        ),  # Monday, before the 06:40 snapshot
         cron(billing_sync, second=15, unique=True),
         cron(ai_chats_cleanup, hour=3, minute=20, second=0, unique=True),
         cron(billing_expiry, minute=set(range(0, 60, 5)), second=30, unique=True, run_at_startup=True),

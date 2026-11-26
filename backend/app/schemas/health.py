@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -36,6 +36,12 @@ class HealthAdminOut(BaseModel):
     samples_needed: int
     incidents_needed: int
     snapshots_today: int
+    snapshots_total: int
+    pending: int  # snapshots still waiting for their week to pass
+    first_label_on: date | None  # when the oldest waiting snapshot gets its outcome
+    ready_on: date | None  # roughly when `samples_needed` is reached at `per_day` (None: reached)
+    per_day: int  # snapshots of the latest day: one per living account, what `ready_on` counts on
+    next_training_at: datetime  # the worker's weekly attempt
     zones: dict[str, int]  # healthy / risk / critical / dead: accounts now
     factors: list[HealthFactorOut]  # of the model in use, biggest first
     versions: list[HealthModelVersionOut]  # the latest attempts, newest first
