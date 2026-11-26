@@ -102,7 +102,10 @@ class ProxyCheckOut(BaseModel):
     ok: bool  # reachable, Telegram answers, nothing suspicious
     type: str
     exit_ip: str | None
-    country: str | None
+    country: str | None  # a name, only when the place came from ip-api (`country_code` is the one to show)
+    country_code: str | None  # ISO: ipinfo.io's place, ip-api's when ipinfo did not answer
+    other_country_code: str | None  # ip-api's country when it disagrees (note GEO_MISMATCH)
+    leased: bool | None  # the address registry names the block as leased (note LEASED)
     city: str | None
     org: str | None  # the network the address belongs to
     hosting: bool | None  # a datacenter, not a home or mobile network
@@ -111,7 +114,7 @@ class ProxyCheckOut(BaseModel):
     rotates: bool | None  # the exit address changed between requests
     telegram_ok: bool
     telegram_ms: int | None
-    notes: list[str]  # DATACENTER / ROTATING / KNOWN_PROXY / SLOW / NO_TELEGRAM / TIMEOUT / AUTH_FAILED / ...
+    notes: list[str]  # DATACENTER / ROTATING / KNOWN_PROXY / LEASED / GEO_MISMATCH / SLOW / NO_TELEGRAM / TIMEOUT / ...
 
 
 class ProxyOut(BaseModel):

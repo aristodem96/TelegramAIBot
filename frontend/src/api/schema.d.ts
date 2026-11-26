@@ -10558,6 +10558,12 @@ export interface components {
             exit_ip: string | null;
             /** Country */
             country: string | null;
+            /** Country Code */
+            country_code: string | null;
+            /** Other Country Code */
+            other_country_code: string | null;
+            /** Leased */
+            leased: boolean | null;
             /** City */
             city: string | null;
             /** Org */

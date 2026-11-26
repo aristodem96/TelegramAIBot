@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { countryName } from '@/lib/country'
 
 import { parseProxy } from './proxyLink'
 import { useProxyCheck, type ProxyCheckResult, type ProxyInput } from './queries'
@@ -66,18 +67,20 @@ type Props = {
   accountId?: number
 }
 
-const BAD = ['DATACENTER', 'ROTATING', 'KNOWN_PROXY', 'NO_TELEGRAM', 'TIMEOUT', 'AUTH_FAILED', 'PROXY_ERROR', 'UNREACHABLE']
+const BAD = ['DATACENTER', 'ROTATING', 'KNOWN_PROXY', 'LEASED', 'NO_TELEGRAM', 'TIMEOUT', 'AUTH_FAILED', 'PROXY_ERROR', 'UNREACHABLE']
 
 /** What the check found, in words: the exit address, where it is, and each thing that is wrong with it. */
 function CheckResult({ r }: { r: ProxyCheckResult }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const country = r.country_code ? countryName(r.country_code, i18n.language) : r.country
+  const other = r.other_country_code ? countryName(r.other_country_code, i18n.language) : ''
   return (
     <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm sm:col-span-2" role="status">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={r.ok ? 'success' : 'danger'}>{r.ok ? t('connection.check.good') : t('connection.check.bad')}</Badge>
         {r.exit_ip && (
           <span>
-            {r.exit_ip} · {[r.city, r.country].filter(Boolean).join(', ')}
+            {r.exit_ip} · {[r.city, country].filter(Boolean).join(', ')}
           </span>
         )}
       </div>
@@ -86,7 +89,7 @@ function CheckResult({ r }: { r: ProxyCheckResult }) {
       <ul className="list-disc pl-5">
         {r.notes.map((n) => (
           <li key={n} className={BAD.includes(n) ? 'text-destructive' : 'text-muted-foreground'}>
-            {t(`connection.check.notes.${n}`, { defaultValue: n })}
+            {t(`connection.check.notes.${n}`, { defaultValue: n, country, other })}
           </li>
         ))}
       </ul>

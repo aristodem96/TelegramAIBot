@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     tg_default_api_id: int | None = None
     tg_default_api_hash: SecretStr | None = None
+    # Proxy check: ipinfo.io works without a token at a small volume; a free token (ipinfo.io/signup) lifts the limit.
+    ipinfo_token: SecretStr | None = None
 
     anthropic_api_key: SecretStr | None = None
     ai_model: str = "claude-haiku-5-5"

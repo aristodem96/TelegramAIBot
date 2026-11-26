@@ -19,9 +19,20 @@ SOCKS = ProxyConfig(type="socks5", host="203.0.113.9", port=1080, username="u", 
 MTPROTO = ProxyConfig(type="mtproto", host="203.0.113.9", port=443, secret="dd" + "ab" * 16)
 
 
-def answer(ip="1.2.3.4", hosting=False, proxy=False, mobile=False):
-    return {"status": "success", "query": ip, "country": "Germany", "city": "Frankfurt", "org": "Some Net",
-            "hosting": hosting, "proxy": proxy, "mobile": mobile}  # fmt: skip
+def answer(ip="1.2.3.4", hosting=False, proxy=False, mobile=False, code="DE"):
+    return {"status": "success", "query": ip, "country": "Germany", "countryCode": code, "city": "Frankfurt",
+            "org": "Some Net", "hosting": hosting, "proxy": proxy, "mobile": mobile}  # fmt: skip
+
+
+async def _offline(ip):
+    raise httpx.ConnectError("no network in tests")
+
+
+@pytest.fixture(autouse=True)
+def no_lookups(monkeypatch):
+    """ipinfo and the registry are never asked for real: a test that needs them passes its own."""
+    monkeypatch.setattr(pc, "ipinfo", _offline)
+    monkeypatch.setattr(pc, "registry", _offline)
 
 
 def probes(*answers):
@@ -58,6 +69,34 @@ async def test_a_datacenter_known_proxy_and_slow_answer_are_named() -> None:
 
 async def _ms(n):
     return n
+
+
+async def test_the_place_comes_from_ipinfo_and_a_leased_block_is_named() -> None:
+    async def new_york(ip):
+        assert ip == "188.220.44.10"
+        return {"country": "US", "city": "New York City", "org": "AS3561 CenturyLink Communications, LLC"}
+
+    async def sky_leased(ip):
+        return {"name": "SKY-LEASED-IPXO", "country": "US"}
+
+    amsterdam = answer("188.220.44.10", code="NL")  # ip-api, behind on a leased block (seen 2026-11-27)
+    r = await pc.check(SOCKS, probe=probes(amsterdam), handshake=reachable, place=new_york, record=sky_leased, gap=0)
+    assert (r.country_code, r.city, r.other_country_code, r.leased) == ("US", "New York City", "NL", True)
+    assert r.org.startswith("AS3561") and r.notes == ["GEO_MISMATCH", "LEASED"] and not r.ok  # leased is a red flag
+
+    async def own_block(ip):
+        return {"name": "DTAG-DIAL", "country": "DE"}
+
+    async def frankfurt(ip):
+        return {"country": "DE", "city": "Frankfurt am Main", "org": "AS3320 Deutsche Telekom AG"}
+
+    r = await pc.check(SOCKS, probe=probes(answer()), handshake=reachable, place=frankfurt, record=own_block, gap=0)
+    assert r.ok and r.notes == [] and r.leased is False and r.other_country_code is None
+    r = await pc.check(SOCKS, probe=probes(answer()), handshake=reachable, gap=0)  # both lookups down: ip-api's place
+    assert r.ok and (r.country, r.country_code, r.leased) == ("Germany", "DE", None)
+    forged = answer("1.2.3.4/../../x")  # the answer came through the proxy: no such "address" goes into a lookup
+    r = await pc.check(SOCKS, probe=probes(forged), handshake=reachable, place=frankfurt, record=own_block, gap=0)
+    assert r.country_code == "DE" and r.city == "Frankfurt" and r.leased is None
 
 
 async def test_a_rotating_proxy_is_caught_by_the_address_changing_between_asks() -> None:

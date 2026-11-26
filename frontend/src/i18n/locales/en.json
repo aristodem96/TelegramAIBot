@@ -513,7 +513,9 @@
         "TIMEOUT": "The proxy did not answer in time.",
         "AUTH_FAILED": "The proxy refused the login or password.",
         "PROXY_ERROR": "The proxy returned an error.",
-        "UNREACHABLE": "The proxy is unreachable."
+        "UNREACHABLE": "The proxy is unreachable.",
+        "GEO_MISMATCH": "The databases disagree on the country: ipinfo says {{country}}, ip-api says {{other}}. The address was probably resold or leased recently. Telegram shows the exact country in the account card after connecting.",
+        "LEASED": "The address block is leased: its owner (often a home internet provider) rents it out for proxies. Such addresses only look like home ones and Telegram trusts them less — try a few accounts before moving all of them."
       }
     }
   },

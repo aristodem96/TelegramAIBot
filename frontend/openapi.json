@@ -43383,6 +43383,39 @@
             ],
             "title": "Country"
           },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "other_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Country Code"
+          },
+          "leased": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leased"
+          },
           "city": {
             "anyOf": [
               {
@@ -43478,6 +43511,9 @@
           "type",
           "exit_ip",
           "country",
+          "country_code",
+          "other_country_code",
+          "leased",
           "city",
           "org",
           "hosting",
