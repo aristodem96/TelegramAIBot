@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -125,7 +125,10 @@ async def get_activity_limits(scope: ScopeDep, db: Db, user: CurrentUser) -> Lim
     await require_analytics(db, user.id, "full", "details")
     accounts = await stats.own_accounts(db, scope)
     timelines, incidents = await limits.load_timelines(db, accounts, scope.period)
-    return limits.build_limits(accounts, timelines, incidents, scope.period)
+    out = limits.build_limits(accounts, timelines, incidents, scope.period)
+    end = min(scope.period.end, datetime.now(UTC))  # hours whose next 24 hours have not come yet say nothing
+    out.lines = limits.risk_lines(accounts, timelines, incidents, scope.period.start, end)
+    return out
 
 
 @router.get("/chats")

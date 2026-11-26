@@ -21,7 +21,7 @@ from app.services.analytics.period import Period
 from app.services.posting import limits
 
 PACE_ACTIONS = ("message", "comment", "direct", "join")
-SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}
+SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead", "frozen"}  # ADR-065: a freeze too
 WINDOW_DAYS = 30
 MIN_OWN_DAYS = 3
 MIN_INCIDENTS = 5
@@ -147,7 +147,7 @@ def advice(
 # step down after trouble. The rating (learned in stage 2) decides whether a step up is allowed at all.
 NEAR = 0.8  # a day "tested" the amount when it used this share of it
 STEP_UP = 0.10  # healthy and tested: +10 % (at least +1)
-DOWN_SERIOUS = 0.5  # restriction / spam block / ban that day
+DOWN_SERIOUS = 0.5  # restriction / spam block / freeze / ban that day
 DOWN_SOFT = 0.8  # a FloodWait that day, or the critical zone
 JOIN_CAP = 100  # joins a day the learned amount never goes above (no limit is configured for joins)
 
@@ -198,14 +198,24 @@ def cap_of(action: str, account: TgAccount, defaults: Mapping[str, int] | None) 
     return day or None
 
 
+@dataclass
+class PaceData:
+    own: dict[int, dict[str, float | None]]  # own calm levels per account
+    ceilings: dict[str, float | None]  # the service's ceilings
+    yesterday: dict[int, DayFacts]
+    period: Period  # what was read: the line before a block (ADR-064) is worked out from the same data
+    timelines: dict[int, Timeline]
+    incidents: dict[int, list[Incident]]
+
+
 async def pace_for(
     db: AsyncSession, accounts: Sequence[TgAccount], all_accounts: Sequence[TgAccount], now: datetime
-) -> tuple[dict[int, dict[str, float | None]], dict[str, float | None], dict[int, DayFacts]]:
-    """(own calm levels per account, the service's ceilings). `all_accounts` include the dead ones: their incidents
-    teach the ceilings too."""
+) -> PaceData:
+    """Own calm levels, the service's ceilings and yesterday's facts. `all_accounts` include the dead ones: their
+    incidents teach the ceilings too."""
     period = Period(now - timedelta(days=WINDOW_DAYS), now, "UTC", "day")
     timelines, incidents = await load_timelines(db, list(all_accounts), period)
     own = {a.id: own_calm_levels(timelines[a.id], incidents.get(a.id, []), now) for a in accounts}
     yesterday = now.date() - timedelta(days=1)
     facts = {a.id: day_facts(timelines[a.id], incidents.get(a.id, []), yesterday) for a in accounts}
-    return own, service_ceilings(timelines, incidents), facts
+    return PaceData(own, service_ceilings(timelines, incidents), facts, period, timelines, incidents)

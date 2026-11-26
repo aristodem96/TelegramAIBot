@@ -8,7 +8,8 @@ import { formatNumber } from '@/lib/format'
 import { ACTION_COLOR, ACTIONS, Glyph, IncidentLegend, Swatch } from './activity'
 import { Section } from './common'
 import type { usePeriod } from './period'
-import { useLimits, type ActionKind, type Spread } from './queries'
+import { useLimits, type ActionKind, type Limits, type Spread } from './queries'
+import { RiskLines } from './RiskLines'
 
 const FEW = 5 // fewer incidents than this are an anecdote, not a pattern
 
@@ -55,10 +56,18 @@ export function LimitsTab({ period }: { period: ReturnType<typeof usePeriod> }) 
   }
   if (limits.error) return <Alert>{errorMessage(t, limits.error)}</Alert>
   if (!data) return null
+  return <LimitsView data={data} />
+}
 
+/** The numbers of the limits view, for the user's accounts (Analytics) or every account of the service (admin). */
+export function LimitsView({ data, service = false }: { data: Omit<Limits, 'lines'> & { lines?: Limits['lines'] }; service?: boolean }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-4">
-      <Alert variant="info">{t('analytics.limits.intro')}</Alert>
+      <Alert variant="info">{t(service ? 'analytics.lines.serviceIntro' : 'analytics.limits.intro')}</Alert>
+      <Section title={t('analytics.lines.title')} hint={t('analytics.lines.hint')}>
+        <RiskLines lines={data.lines ?? []} />
+      </Section>
       <IncidentLegend />
       {data.incidents === 0 ? (
         <Section title={t('analytics.limits.beforeTitle')}>

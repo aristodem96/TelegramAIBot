@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -13,6 +14,7 @@ from app.core import crypto
 from app.core.config import get_settings
 from app.models import TgAccount
 from app.services.telegram.faketls import ConnectionTcpMTProxyFakeTLS, is_fake_tls
+from app.services.telegram.freeze import is_freeze_error
 
 
 class TelegramConfigError(Exception):
@@ -93,6 +95,24 @@ def resolve_api_credentials(api_id: int | None, api_hash: str | None) -> tuple[i
     raise TelegramConfigError("No api_id/api_hash: set account credentials or TG_DEFAULT_API_ID/TG_DEFAULT_API_HASH")
 
 
+class ServiceClient(TelegramClient):
+    """A Telethon client that tells the service about a frozen account (ADR-065) the moment any request of it is
+    refused with a freeze error, whoever made the request and however it handles the error (it still gets it)."""
+
+    on_frozen: Callable[[BaseException, str], None] | None = None  # (the error, the request's name); must not block
+
+    async def _call(self, sender: Any, request: Any, ordered: bool = False, flood_sleep_threshold: Any = None) -> Any:
+        try:
+            return await super()._call(sender, request, ordered=ordered, flood_sleep_threshold=flood_sleep_threshold)
+        except Exception as exc:
+            if is_freeze_error(exc) and self.on_frozen:
+                try:
+                    self.on_frozen(exc, type(request).__name__)
+                except Exception:  # noqa: BLE001 - telling must never change what the caller gets
+                    pass
+            raise
+
+
 def build_client(
     session: str | None,
     api_id: int | None = None,
@@ -101,7 +121,7 @@ def build_client(
     device: DeviceInfo | None = None,
 ) -> TelegramClient:
     resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash)
-    return TelegramClient(
+    return ServiceClient(
         StringSession(session),
         resolved_id,
         resolved_hash,

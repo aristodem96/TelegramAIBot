@@ -92,6 +92,7 @@ class AccountEventType(StrEnum):
     SESSION_FAILOVER = "session_failover"  # the main session died, the backup took over: {reason}
     PHOTOS_CLEARED = "photos_cleared"  # the profile photos were deleted: {count}
     PRIVACY_CHANGED = "privacy_changed"  # phone number hidden / calls forbidden changed: {phone_hidden, calls_blocked}
+    FROZEN = "frozen"  # Telegram froze the account (ADR-065): {during, code, since, until, appeal_url}
     ERROR = "error"
 
 
@@ -207,6 +208,7 @@ class ProblemType(StrEnum):
     """Automatically detected problems (docs/modules/analytics.md, ADR-025)."""
 
     ACCOUNT_DEAD = "account_dead"
+    ACCOUNT_FROZEN = "account_frozen"  # (account): Telegram froze it, deleted at `until` unless appealed (ADR-065)
     ACCOUNT_NO_CONNECTION = "account_no_connection"  # (account): Telegram cannot be reached (its proxy?)
     PEER_FLOOD = "peer_flood"
     CHAT_ACCESS_LOST = "chat_access_lost"  # (account, chat): banned / restricted / cannot write

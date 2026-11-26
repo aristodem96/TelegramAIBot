@@ -31,11 +31,13 @@ from app.models.enums import (
 )
 from app.services.billing.alerts import detect_billing
 from app.services.telegram.accounts import NO_CONNECTION
+from app.services.telegram.freeze import FROZEN
 
 T = ProblemType
 SEVERITY = {
     T.ACCOUNT_DEAD: ProblemSeverity.CRITICAL,
     T.ACCOUNT_NO_CONNECTION: ProblemSeverity.CRITICAL,
+    T.ACCOUNT_FROZEN: ProblemSeverity.CRITICAL,
     T.PEER_FLOOD: ProblemSeverity.CRITICAL,
     T.CHAT_ACCESS_LOST: ProblemSeverity.SERIOUS,
     T.CHAT_MEDIA_FORBIDDEN: ProblemSeverity.SERIOUS,
@@ -85,6 +87,12 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
     ):
         found.append(Found(acc.user_id, T.ACCOUNT_NO_CONNECTION, account_id=acc.id,
                            details={"proxy": acc.proxy_enc is not None}))  # fmt: skip
+    for acc in await db.scalars(
+        select(TgAccount).where(TgAccount.status == AccountStatus.PAUSED, TgAccount.last_error == FROZEN)
+    ):  # ADR-065: deleted at `until` unless the appeal wins
+        found.append(Found(acc.user_id, T.ACCOUNT_FROZEN, account_id=acc.id,
+                           details={"until": acc.frozen_until.isoformat() if acc.frozen_until else None,
+                                    "appeal_url": acc.freeze_appeal_url}))  # fmt: skip
     for acc in await db.scalars(
         select(TgAccount).where(TgAccount.status == AccountStatus.PAUSED, TgAccount.last_error.in_(PEER_FLOOD_CODES))
     ):

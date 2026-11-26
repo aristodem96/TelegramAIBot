@@ -52,6 +52,13 @@ class JoinErrorInfo:
 
 
 _BY_CLASS: dict[str, JoinErrorInfo] = {
+    # Telegram froze the account (ADR-065): its joins stop; the pool's report marks the account itself.
+    "FrozenMethodInvalidError": JoinErrorInfo(
+        "ACCOUNT_FROZEN", "Telegram froze the account", "Appeal from the account page", "stop"
+    ),
+    "FrozenParticipantMissingError": JoinErrorInfo(
+        "ACCOUNT_FROZEN", "Telegram froze the account", "Appeal from the account page", "stop"
+    ),
     "AccountUnreachable": JoinErrorInfo(  # the pool could not reach Telegram (services/telegram/pool.py)
         "NO_CONNECTION", "No connection to Telegram for this account", "Check the account's proxy", "retry"
     ),

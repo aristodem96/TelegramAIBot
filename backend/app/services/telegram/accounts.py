@@ -14,7 +14,7 @@ from app.models import TgAccount
 from app.models.enums import AccountEventType, AccountStatus, LimitKind
 from app.services.billing.limits import check_limit
 from app.services.events import account_event, audit
-from app.services.telegram import account_card
+from app.services.telegram import account_card, freeze
 from app.services.telegram.client import (
     DeviceInfo,
     ProxyConfig,
@@ -81,6 +81,7 @@ async def _save_account(
     proxy: ProxyConfig | None,
     source: str,
     device: DeviceInfo | None = None,
+    frozen: freeze.FreezeInfo | None = None,
 ) -> TgAccount:
     account = await db.scalar(select(TgAccount).where(TgAccount.user_id == user_id, TgAccount.tg_user_id == me.id))
     is_new = account is None
@@ -104,15 +105,27 @@ async def _save_account(
     account.status = AccountStatus.ACTIVE
     account.paused_until = None
     account.last_error = None
+    account.frozen_since = account.frozen_until = account.freeze_appeal_url = None  # read again below
     account.last_connected_at = _now()
     await db.flush()
 
     account_event(db, account.id, AccountEventType.CONNECTED, source=source, reconnected=not is_new)
+    if frozen is not None and frozen.frozen:  # connected already frozen (ADR-065): shown at once, not after a send
+        freeze.mark(db, account, during="connect", code="APP_CONFIG", info=frozen)
     if not is_new and premium_before != account.is_premium:
         account_event(db, account.id, AccountEventType.PREMIUM_CHANGED, is_premium=account.is_premium)
     audit(db, user_id, "account.connect", "tg_account", account.id, source=source, tg_user_id=me.id)
     await db.commit()
     return account
+
+
+async def _freeze_state(client: TelegramClient) -> freeze.FreezeInfo | None:
+    """Is the account frozen (ADR-065)? None when the app config could not be read: nothing is concluded."""
+    try:
+        return await freeze.read(client)
+    except Exception as exc:  # noqa: BLE001 - never blocks connecting the account
+        log.info("Freeze state not read on connecting: %s", exc)
+        return None
 
 
 async def connect_string_session(
@@ -135,13 +148,14 @@ async def connect_string_session(
     try:
         await client.connect()
         me = await _fetch_me(client)
+        frozen = await _freeze_state(client)
         session = client.session.save()  # may contain updated DC info
     except DEAD_SESSION_ERRORS as exc:
         raise AccountError(f"Session is dead: {type(exc).__name__}") from exc
     finally:
         await client.disconnect()
     source = "session_file+json" if meta else "session_file"
-    return await _save_account(db, user_id, me, session, api_id, api_hash, proxy, source, device)
+    return await _save_account(db, user_id, me, session, api_id, api_hash, proxy, source, device, frozen)
 
 
 async def connect_session_file(
@@ -228,6 +242,7 @@ async def complete_login(
                 raise PasswordRequired()
             await client.sign_in(password=password)
         me = await _fetch_me(client)
+        frozen = await _freeze_state(client)
         session = client.session.save()
     except tg_errors.PhoneCodeInvalidError as exc:
         raise AccountError("Invalid code") from exc
@@ -243,7 +258,7 @@ async def complete_login(
 
     await store.delete(login_id)
     return await _save_account(
-        db, pending.user_id, me, session, pending.api_id, pending.api_hash, proxy, source="phone_login"
+        db, pending.user_id, me, session, pending.api_id, pending.api_hash, proxy, source="phone_login", frozen=frozen
     )
 
 
@@ -328,6 +343,8 @@ async def resume_account(db: AsyncSession, account: TgAccount, actor_user_id: in
         raise AccountError("The account is not paused")
     if account.last_error == ADMIN_PAUSE:
         raise AccountError("The account is paused by the administration")
+    if account.last_error == "FROZEN":  # ADR-065: Telegram would refuse every send; "Refresh" tells an unfreeze
+        raise AccountError("The account is frozen by Telegram")
     account_event(db, account.id, AccountEventType.STATUS_CHANGED, old="paused", new="active", reason="manual",
                   cause=account.last_error)  # fmt: skip
     account.status, account.paused_until, account.last_error = AccountStatus.ACTIVE, None, None

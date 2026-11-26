@@ -58,6 +58,7 @@
   --viz-join: #eda100;
   --viz-leave: #e87ba4;
   --viz-dialog: #008300;
+  --viz-reply: #6a4ce2; /* slot 7 (violet), validated with the six above (ADR-064) */
 }
 .dark {
   --viz-sent: #3987e5;
@@ -72,6 +73,7 @@
   --viz-join: #c98500;
   --viz-leave: #d55181;
   --viz-dialog: #0ca30c;
+  --viz-reply: #9887ef;
 }
 
 @theme inline {

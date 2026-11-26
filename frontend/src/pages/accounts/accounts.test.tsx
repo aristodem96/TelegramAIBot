@@ -35,6 +35,10 @@ describe('status views', () => {
     // the worker cannot reach Telegram (a dead proxy): not shown as a healthy active account
     expect(statusView({ status: 'active', paused_until: null, last_error: 'NO_CONNECTION' }, now)).toMatchObject({ key: 'noConnection', variant: 'danger' })
     expect(statusView({ status: 'active', paused_until: null, last_error: 'FLOOD_WAIT' }, now).key).toBe('active')
+    // frozen by Telegram (ADR-065): its own state, and "resume" is not offered (Telegram refuses every send)
+    const frozen = { status: 'paused' as const, paused_until: '2036-01-01T00:00:00Z', last_error: 'FROZEN' }
+    expect(statusView(frozen, now)).toMatchObject({ key: 'frozen', variant: 'danger', until: null })
+    expect(canResume(frozen, now)).toBe(false)
   })
 
   it('offers to lift only a pause that is still in force and not the administration\'s', () => {

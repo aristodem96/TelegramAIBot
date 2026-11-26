@@ -5,7 +5,7 @@ import { formatNumber } from '@/lib/format'
 import type { ActionAmounts, ActionKind, IncidentKind } from './queries'
 
 /** The order is fixed: it is the stacking order, the legend order and the colour slots (a filter never repaints a series). */
-export const ACTIONS: ActionKind[] = ['message', 'comment', 'direct', 'join', 'leave', 'dialog']
+export const ACTIONS: ActionKind[] = ['message', 'comment', 'direct', 'join', 'leave', 'dialog', 'reply']
 export const ACTION_COLOR: Record<ActionKind, string> = {
   message: 'var(--viz-message)',
   comment: 'var(--viz-comment)',
@@ -13,9 +13,10 @@ export const ACTION_COLOR: Record<ActionKind, string> = {
   join: 'var(--viz-join)',
   leave: 'var(--viz-leave)',
   dialog: 'var(--viz-dialog)',
+  reply: 'var(--viz-reply)',
 }
 
-export const INCIDENTS: IncidentKind[] = ['flood_wait', 'peer_flood', 'spam_limited', 'spam_blocked', 'dead']
+export const INCIDENTS: IncidentKind[] = ['flood_wait', 'peer_flood', 'spam_limited', 'spam_blocked', 'dead', 'frozen']
 /** An incident is told apart by its shape, not by colour; all of them are in the "failed" red. */
 export const INCIDENT_GLYPH: Record<IncidentKind, string> = {
   flood_wait: '▲',
@@ -23,6 +24,7 @@ export const INCIDENT_GLYPH: Record<IncidentKind, string> = {
   spam_limited: '■',
   spam_blocked: '✖',
   dead: '●',
+  frozen: '❄',
 }
 
 export function Swatch({ action }: { action: ActionKind }) {

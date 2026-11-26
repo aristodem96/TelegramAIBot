@@ -64,6 +64,7 @@ class DirectOutcome:
     message: str | None = None
     release: bool = False  # back to the pool: another account (or the same one later) writes to this person
     account_dead: bool = False
+    account_frozen: bool = False  # Telegram froze the account (ADR-065): the worker marks it
     spam_check: bool = False  # PeerFlood / restricted: the worker asks @SpamBot about the account
     spam_flood: bool = False
 
@@ -118,6 +119,8 @@ class DirectSender:
         """FloodWait / PeerFlood / a dead session: the account's problem, not the person's."""
         info = classify(exc)
         now = _now()
+        if info.category == ErrorCategory.ACCOUNT_FROZEN:  # another account writes to the person
+            return DirectOutcome(RecipientStatus.PENDING, info.code, info.message, release=True, account_frozen=True)
         if info.category == ErrorCategory.ACCOUNT_PAUSE:
             seconds = wait_seconds(exc)
             pause = timedelta(seconds=seconds + FLOOD_WAIT_MARGIN) if seconds else PEER_FLOOD_PAUSE

@@ -1822,6 +1822,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/health/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health Limits
+         * @description The line before a block over every account of the service (ADR-064): only numbers, worked out with the health
+         *     snapshots (every 3 hours, the last 30 days). Null until the first snapshot after the update.
+         */
+        get: operations["health_limits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -4746,6 +4767,12 @@ export interface components {
             spam_until: string | null;
             /** Spam Checked At */
             spam_checked_at: string | null;
+            /** Frozen Since */
+            frozen_since?: string | null;
+            /** Frozen Until */
+            frozen_until?: string | null;
+            /** Freeze Appeal Url */
+            freeze_appeal_url?: string | null;
             /** Has Own Api */
             has_own_api: boolean;
             /** Has Proxy */
@@ -4821,7 +4848,7 @@ export interface components {
          * AccountEventType
          * @enum {string}
          */
-        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "photos_cleared" | "privacy_changed" | "error";
+        AccountEventType: "connected" | "disconnected" | "status_changed" | "premium_changed" | "flood_wait" | "chats_synced" | "profile_changed" | "chat_left" | "spam_check" | "activity" | "interaction" | "session_reset" | "premium_term" | "backup_created" | "backup_lost" | "backup_removed" | "session_failover" | "photos_cleared" | "privacy_changed" | "frozen" | "error";
         /**
          * AccountHealthOut
          * @description The health rating of an account (ADR-063): the risk of a serious incident within 7 days as 0-100.
@@ -4863,6 +4890,24 @@ export interface components {
              */
             today: {
                 [key: string]: number;
+            };
+            /**
+             * Sent
+             * @default {}
+             */
+            sent: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Line
+             * @default {}
+             */
+            line: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
             };
             /**
              * Advice
@@ -4975,6 +5020,12 @@ export interface components {
             spam_until: string | null;
             /** Spam Checked At */
             spam_checked_at: string | null;
+            /** Frozen Since */
+            frozen_since?: string | null;
+            /** Frozen Until */
+            frozen_until?: string | null;
+            /** Freeze Appeal Url */
+            freeze_appeal_url?: string | null;
             /** Has Own Api */
             has_own_api: boolean;
             /** Has Proxy */
@@ -5135,7 +5186,7 @@ export interface components {
          * ActionAmounts
          * @description How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,
          *     `direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to
-         *     another account of the user.
+         *     another account of the user, `reply` = an auto-reply to a person who wrote first (ADR-064).
          */
         ActionAmounts: {
             /**
@@ -5168,6 +5219,11 @@ export interface components {
              * @default 0
              */
             dialog: number;
+            /**
+             * Reply
+             * @default 0
+             */
+            reply: number;
         };
         /** ActionRequest */
         ActionRequest: {
@@ -5277,7 +5333,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead" | "frozen";
         };
         /** ActivityPoint */
         ActivityPoint: {
@@ -5311,6 +5367,11 @@ export interface components {
              * @default 0
              */
             dialog: number;
+            /**
+             * Reply
+             * @default 0
+             */
+            reply: number;
             /** T */
             t: string;
         };
@@ -7657,7 +7718,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "message" | "comment" | "direct" | "join" | "leave" | "dialog";
+            action: "message" | "comment" | "direct" | "join" | "leave" | "dialog" | "reply";
             ok: components["schemas"]["DayStats"];
             trouble: components["schemas"]["DayStats"];
         };
@@ -8600,7 +8661,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead" | "frozen";
             /** During */
             during: string | null;
             /** Code */
@@ -8609,9 +8670,13 @@ export interface components {
             seconds: number | null;
             /** Repeats */
             repeats: number;
+            before_10m: components["schemas"]["ActionAmounts"];
             before_1h: components["schemas"]["ActionAmounts"];
             before_6h: components["schemas"]["ActionAmounts"];
             before_24h: components["schemas"]["ActionAmounts"];
+            before_7d: components["schemas"]["ActionAmounts"];
+            /** Peak 1H */
+            peak_1h: number;
             /** Run Actions */
             run_actions: number;
             /** Run Minutes */
@@ -8839,6 +8904,11 @@ export interface components {
             kinds: components["schemas"]["TypicalBefore"][];
             /** Days */
             days: components["schemas"]["DayCompare"][];
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["RiskLine"][];
         };
         /**
          * LimitsUpdate
@@ -10437,7 +10507,7 @@ export interface components {
          * @description Automatically detected problems (docs/modules/analytics.md, ADR-025).
          * @enum {string}
          */
-        ProblemType: "account_dead" | "account_no_connection" | "peer_flood" | "chat_access_lost" | "chat_media_forbidden" | "campaign_error_streak" | "premium_lost" | "premium_mismatch" | "flood_wait_frequent" | "subscription_expired" | "subscription_expiring" | "plan_limit" | "premium_expiring";
+        ProblemType: "account_dead" | "account_frozen" | "account_no_connection" | "peer_flood" | "chat_access_lost" | "chat_media_forbidden" | "campaign_error_streak" | "premium_lost" | "premium_mismatch" | "flood_wait_frequent" | "subscription_expired" | "subscription_expiring" | "plan_limit" | "premium_expiring";
         /**
          * ProfileBatchStatus
          * @enum {string}
@@ -10854,6 +10924,69 @@ export interface components {
             /** Changed */
             changed: number;
         };
+        /**
+         * RiskBucket
+         * @description Hours of accounts that had sent `low`..`high` messages in the window before (null `high`: and more), and how
+         *     often a serious incident came within the 24 hours after such an hour (ADR-064).
+         */
+        RiskBucket: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number | null;
+            /** Windows */
+            windows: number;
+            /** Incidents */
+            incidents: number;
+            /** Risk */
+            risk: number;
+            /** Enough */
+            enough: boolean;
+        };
+        /**
+         * RiskLine
+         * @description The line before a block for one kind of send, window and age of account (ADR-064): the most sends in the
+         *     window that still kept the risk near the risk of a light load. `status`: `found` - above it the risk jumps;
+         *     `not_reached` - no jump yet, `line` is the most that was tried; `few_data` - too few incidents to say.
+         */
+        RiskLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "all" | "message" | "comment" | "direct" | "reply";
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "1h" | "24h";
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "all" | "0-7" | "7-30" | "30-90" | "90+";
+            /**
+             * Incident
+             * @default all
+             * @enum {string}
+             */
+            incident: "all" | "frozen";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "not_reached" | "few_data";
+            /** Line */
+            line: number | null;
+            /** Base Risk */
+            base_risk: number | null;
+            /** Accounts */
+            accounts: number;
+            /** Incidents */
+            incidents: number;
+            /** Buckets */
+            buckets: components["schemas"]["RiskBucket"][];
+        };
         /** RoleIn */
         RoleIn: {
             role: components["schemas"]["UserRole"];
@@ -11159,6 +11292,28 @@ export interface components {
             thresholds: components["schemas"]["Thresholds"];
             /** Alerts Enabled */
             alerts_enabled: boolean;
+        };
+        /**
+         * ServiceLimitsOut
+         * @description The same over every account of the service, worked out with the health snapshots (admin, ADR-064).
+         */
+        ServiceLimitsOut: {
+            period: components["schemas"]["PeriodOut"];
+            /** Accounts */
+            accounts: number;
+            /** Incidents */
+            incidents: number;
+            /** Kinds */
+            kinds: components["schemas"]["TypicalBefore"][];
+            /** Days */
+            days: components["schemas"]["DayCompare"][];
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["RiskLine"][];
+            /** Computed At */
+            computed_at: string | null;
         };
         /**
          * ServiceStatusOut
@@ -11943,7 +12098,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead";
+            kind: "flood_wait" | "peer_flood" | "spam_limited" | "spam_blocked" | "dead" | "frozen";
             /** Incidents */
             incidents: number;
             /** Accounts */
@@ -18229,6 +18384,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthAdminOut"];
+                };
+            };
+            /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_BLOCKED / FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND (also for another user's object) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_ERROR (params.fields) or a service error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    health_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceLimitsOut"] | null;
                 };
             };
             /** @description UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED */

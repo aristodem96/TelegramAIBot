@@ -110,9 +110,24 @@ export function HealthCard({ accountId }: { accountId: number }) {
                 <span>
                   {t(`health.advice.${String(a.code)}`, {
                     ...a,
-                    until: typeof a.until === 'string' ? formatDateTime(a.until) : undefined,
+                    until:
+                      a.code === 'frozen'
+                        ? typeof a.until === 'string'
+                          ? t('health.adviceUntil', { time: formatDateTime(a.until) })
+                          : ''
+                        : typeof a.until === 'string'
+                          ? formatDateTime(a.until)
+                          : undefined,
                     defaultValue: String(a.code),
                   })}
+                  {a.code === 'frozen' && typeof a.appeal_url === 'string' && (
+                    <>
+                      {' '}
+                      <a href={a.appeal_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                        {t('frozen.appeal')}
+                      </a>
+                    </>
+                  )}
                 </span>
               </li>
             ))}
@@ -153,6 +168,7 @@ export function HealthCard({ accountId }: { accountId: number }) {
             <p className="mt-2 text-xs text-muted-foreground">{t('health.paceHint')}</p>
           </div>
         )}
+        <SentCounter sent={health.sent} line={health.line} />
         {(hurting.length > 0 || helping.length > 0) && (
           <div className="grid gap-3 sm:grid-cols-2">
             {hurting.length > 0 && (
@@ -191,5 +207,67 @@ export function HealthCard({ accountId }: { accountId: number }) {
         </p>
       </CardContent>
     </Card>
+  )
+}
+
+const SENT_ROWS = ['all', 'message', 'comment', 'direct', 'reply'] as const
+const SENT_WINDOWS = ['1h', '24h', '7d'] as const
+type LineHere = { status?: string; line?: number | null; age?: string }
+
+/** What the account has sent in the last hour, day and week (ADR-064), next to the service's line before a block for
+ *  accounts of its age: the count over the line is red. */
+function SentCounter({ sent, line }: { sent: Record<string, Record<string, number>>; line: Record<string, LineHere> }) {
+  const { t } = useTranslation()
+  if (!sent['24h']) return null
+  const limitOf = (w: string) => {
+    const l = line[w]
+    return l && (l.status === 'found' || l.status === 'not_reached') && l.line != null ? l.line : null
+  }
+  const age = line['24h']?.age ?? line['1h']?.age
+  const known = (['1h', '24h'] as const).filter((w) => limitOf(w) !== null)
+  return (
+    <div>
+      <p className="mb-2 text-sm font-medium">{t('health.sentTitle')}</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1 pr-3 text-left font-medium">{t('health.sentKind')}</th>
+              {SENT_WINDOWS.map((w) => (
+                <th key={w} className="px-2 py-1 text-right font-medium">
+                  {t(`health.sentWindow.${w}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {SENT_ROWS.map((k) => (
+              <tr key={k} className={k === 'all' ? 'font-medium' : 'text-muted-foreground'}>
+                <td className="py-0.5 pr-3">{t(`health.sentKinds.${k}`)}</td>
+                {SENT_WINDOWS.map((w) => {
+                  const n = sent[w]?.[k] ?? 0
+                  const limit = k === 'all' && w !== '7d' ? limitOf(w) : null
+                  const over = limit !== null && line[w]?.status === 'found' && n > limit
+                  return (
+                    <td key={w} className={`px-2 py-0.5 text-right tabular-nums ${over ? 'text-destructive' : ''}`}>
+                      {n}
+                      {limit !== null && <span className="text-xs font-normal text-muted-foreground"> / {limit}</span>}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {known.length
+          ? t('health.lineKnown', {
+              age: t(`analytics.lines.age.${age}`),
+              limits: known.map((w) => t('health.lineWindow', { n: limitOf(w), window: t(`analytics.lines.window.${w}`) })).join(', '),
+            })
+          : t('health.lineUnknown')}
+      </p>
+    </div>
   )
 }

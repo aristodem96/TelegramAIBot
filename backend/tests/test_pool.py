@@ -468,3 +468,30 @@ async def test_the_mark_goes_when_a_connection_works_again(redis: Redis) -> None
         pass
     assert marks == [(54, None)]  # only a marked account is touched
     await pool.close()
+
+
+# ---- a frozen account (ADR-065) ----
+
+
+async def test_a_freeze_is_reported_once_in_the_background(redis: Redis) -> None:
+    from telethon import errors as tg_errors
+
+    reported: list[tuple[int, str]] = []
+    release = asyncio.Event()
+
+    async def hook(account_id: int, exc: BaseException, request: str) -> None:
+        await release.wait()  # a slow database must not hold up the request that saw the freeze
+        reported.append((account_id, request))
+
+    class Frozen(FakeClient):
+        on_frozen = None
+
+    pool = ClientPool(redis, "w1", lambda account: Frozen(), min_send_interval=0, frozen_hook=hook)  # type: ignore[arg-type]
+    async with pool.client(TgAccount(id=60)) as client:
+        exc = tg_errors.FrozenMethodInvalidError(request=None)
+        client.on_frozen(exc, "SendMessageRequest")  # returns at once
+        client.on_frozen(exc, "JoinChannelRequest")  # the same freeze again within a minute: not reported twice
+    assert reported == []
+    release.set()
+    await pool.close()  # a report under way is finished, not lost
+    assert reported == [(60, "SendMessageRequest")]

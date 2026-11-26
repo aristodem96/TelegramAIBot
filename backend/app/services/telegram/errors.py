@@ -14,6 +14,7 @@ class ErrorCategory(StrEnum):
     RETRY = "retry"  # temporary (slow mode): reschedule the publication
     ACCOUNT_PAUSE = "account_pause"  # FloodWait / PeerFlood: pause the whole account, reschedule
     ACCOUNT_DEAD = "account_dead"  # session revoked / account deleted
+    ACCOUNT_FROZEN = "account_frozen"  # Telegram froze the account (ADR-065): read-only until an appeal wins
     CHAT_GONE = "chat_gone"  # account no longer in the group / banned / group deleted
     CHAT_FORBIDDEN = "chat_forbidden"  # account is in the group but cannot send this content
     CONTENT = "content"  # the post itself is invalid
@@ -36,6 +37,20 @@ C = ErrorCategory
 PAID_MESSAGES_KEY = "_PaidMessages"
 TOPIC_CLOSED_KEY = "_TopicClosed"
 CATALOG: dict[str, ErrorInfo] = {
+    # A frozen account (ADR-065). FROZEN_METHOD_INVALID is a 420 like FloodWait, but no wait ends it; a peer a frozen
+    # account may not reach answers FROZEN_PARTICIPANT_MISSING (400): the chat is fine, the account is not.
+    "FrozenMethodInvalidError": _e(
+        "ACCOUNT_FROZEN",
+        C.ACCOUNT_FROZEN,
+        "Telegram froze the account for violating its terms",
+        "Appeal from the account page; other accounts take its sends",
+    ),
+    "FrozenParticipantMissingError": _e(
+        "ACCOUNT_FROZEN",
+        C.ACCOUNT_FROZEN,
+        "Telegram froze the account for violating its terms",
+        "Appeal from the account page; other accounts take its sends",
+    ),
     "FloodWaitError": _e(
         "FLOOD_WAIT",
         C.ACCOUNT_PAUSE,

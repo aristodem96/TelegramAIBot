@@ -8941,6 +8941,82 @@
         ]
       }
     },
+    "/api/v1/admin/health/limits": {
+      "get": {
+        "tags": [
+          "admin",
+          "admin"
+        ],
+        "summary": "Health Limits",
+        "description": "The line before a block over every account of the service (ADR-064): only numbers, worked out with the health\nsnapshots (every 3 hours, the last 30 days). Null until the first snapshot after the update.",
+        "operationId": "health_limits",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceLimitsOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Health Limits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED / TOKEN_INVALID / TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER_BLOCKED / FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (also for another user's object)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR (params.fields) or a service error code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -25120,6 +25196,41 @@
             ],
             "title": "Spam Checked At"
           },
+          "frozen_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Since"
+          },
+          "frozen_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Until"
+          },
+          "freeze_appeal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freeze Appeal Url"
+          },
           "has_own_api": {
             "type": "boolean",
             "title": "Has Own Api"
@@ -25444,6 +25555,7 @@
           "session_failover",
           "photos_cleared",
           "privacy_changed",
+          "frozen",
           "error"
         ],
         "title": "AccountEventType"
@@ -25550,6 +25662,26 @@
             },
             "type": "object",
             "title": "Today",
+            "default": {}
+          },
+          "sent": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Sent",
+            "default": {}
+          },
+          "line": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Line",
             "default": {}
           },
           "advice": {
@@ -26041,6 +26173,41 @@
               }
             ],
             "title": "Spam Checked At"
+          },
+          "frozen_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Since"
+          },
+          "frozen_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Until"
+          },
+          "freeze_appeal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freeze Appeal Url"
           },
           "has_own_api": {
             "type": "boolean",
@@ -26665,11 +26832,16 @@
             "type": "integer",
             "title": "Dialog",
             "default": 0
+          },
+          "reply": {
+            "type": "integer",
+            "title": "Reply",
+            "default": 0
           }
         },
         "type": "object",
         "title": "ActionAmounts",
-        "description": "How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,\n`direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to\nanother account of the user."
+        "description": "How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,\n`direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to\nanother account of the user, `reply` = an auto-reply to a person who wrote first (ADR-064)."
       },
       "ActionRequest": {
         "properties": {
@@ -26945,7 +27117,8 @@
               "peer_flood",
               "spam_limited",
               "spam_blocked",
-              "dead"
+              "dead",
+              "frozen"
             ],
             "title": "Kind"
           }
@@ -26987,6 +27160,11 @@
           "dialog": {
             "type": "integer",
             "title": "Dialog",
+            "default": 0
+          },
+          "reply": {
+            "type": "integer",
+            "title": "Reply",
             "default": 0
           },
           "t": {
@@ -34802,7 +34980,8 @@
               "direct",
               "join",
               "leave",
-              "dialog"
+              "dialog",
+              "reply"
             ],
             "title": "Action"
           },
@@ -37297,7 +37476,8 @@
               "peer_flood",
               "spam_limited",
               "spam_blocked",
-              "dead"
+              "dead",
+              "frozen"
             ],
             "title": "Kind"
           },
@@ -37338,6 +37518,9 @@
             "type": "integer",
             "title": "Repeats"
           },
+          "before_10m": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          },
           "before_1h": {
             "$ref": "#/components/schemas/ActionAmounts"
           },
@@ -37346,6 +37529,13 @@
           },
           "before_24h": {
             "$ref": "#/components/schemas/ActionAmounts"
+          },
+          "before_7d": {
+            "$ref": "#/components/schemas/ActionAmounts"
+          },
+          "peak_1h": {
+            "type": "integer",
+            "title": "Peak 1H"
           },
           "run_actions": {
             "type": "integer",
@@ -37379,9 +37569,12 @@
           "code",
           "seconds",
           "repeats",
+          "before_10m",
           "before_1h",
           "before_6h",
           "before_24h",
+          "before_7d",
+          "peak_1h",
           "run_actions",
           "run_minutes",
           "hours_since_previous",
@@ -38082,6 +38275,14 @@
             },
             "type": "array",
             "title": "Days"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RiskLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
           }
         },
         "type": "object",
@@ -43010,6 +43211,7 @@
         "type": "string",
         "enum": [
           "account_dead",
+          "account_frozen",
           "account_no_connection",
           "peer_flood",
           "chat_access_lost",
@@ -44363,6 +44565,155 @@
         ],
         "title": "ReviewOut"
       },
+      "RiskBucket": {
+        "properties": {
+          "low": {
+            "type": "integer",
+            "title": "Low"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "risk": {
+            "type": "number",
+            "title": "Risk"
+          },
+          "enough": {
+            "type": "boolean",
+            "title": "Enough"
+          }
+        },
+        "type": "object",
+        "required": [
+          "low",
+          "high",
+          "windows",
+          "incidents",
+          "risk",
+          "enough"
+        ],
+        "title": "RiskBucket",
+        "description": "Hours of accounts that had sent `low`..`high` messages in the window before (null `high`: and more), and how\noften a serious incident came within the 24 hours after such an hour (ADR-064)."
+      },
+      "RiskLine": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "message",
+              "comment",
+              "direct",
+              "reply"
+            ],
+            "title": "Kind"
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "1h",
+              "24h"
+            ],
+            "title": "Window"
+          },
+          "age": {
+            "type": "string",
+            "enum": [
+              "all",
+              "0-7",
+              "7-30",
+              "30-90",
+              "90+"
+            ],
+            "title": "Age"
+          },
+          "incident": {
+            "type": "string",
+            "enum": [
+              "all",
+              "frozen"
+            ],
+            "title": "Incident",
+            "default": "all"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "found",
+              "not_reached",
+              "few_data"
+            ],
+            "title": "Status"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "base_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Risk"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/RiskBucket"
+            },
+            "type": "array",
+            "title": "Buckets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "window",
+          "age",
+          "status",
+          "line",
+          "base_risk",
+          "accounts",
+          "incidents",
+          "buckets"
+        ],
+        "title": "RiskLine",
+        "description": "The line before a block for one kind of send, window and age of account (ADR-064): the most sends in the\nwindow that still kept the risk near the risk of a light load. `status`: `found` - above it the risk jumps;\n`not_reached` - no jump yet, `line` is the most that was tried; `few_data` - too few incidents to say."
+      },
       "RoleIn": {
         "properties": {
           "role": {
@@ -45270,6 +45621,66 @@
           "alerts_enabled"
         ],
         "title": "ServerOut"
+      },
+      "ServiceLimitsOut": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/TypicalBefore"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayCompare"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RiskLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "accounts",
+          "incidents",
+          "kinds",
+          "days",
+          "computed_at"
+        ],
+        "title": "ServiceLimitsOut",
+        "description": "The same over every account of the service, worked out with the health snapshots (admin, ADR-064)."
       },
       "ServiceStatusOut": {
         "properties": {
@@ -47445,7 +47856,8 @@
               "peer_flood",
               "spam_limited",
               "spam_blocked",
-              "dead"
+              "dead",
+              "frozen"
             ],
             "title": "Kind"
           },
@@ -47468,7 +47880,8 @@
                 "direct",
                 "join",
                 "leave",
-                "dialog"
+                "dialog",
+                "reply"
               ]
             },
             "type": "object",

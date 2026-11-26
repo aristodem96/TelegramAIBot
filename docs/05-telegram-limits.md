@@ -35,6 +35,7 @@
 | `PeerFloodError`, `UserRestrictedError` | Пауза акаунта + перевірка в @SpamBot (ADR-019) |
 | `FloodWaitError` ≥ 60 с | Пауза акаунта + одразу повідомлення @SpamBot (може зняти «мут»); `free` → повтор через 5 хв (ADR-019) |
 | `BadRequestError` без конкретного класу (400, невідоме повідомлення) | Часто означає спамблок. Публікація/вступ: 3 поспіль → пауза 30 хв + перевірка @SpamBot; активність: 2 за сесію → вимкнути активність на 24 год + перевірка (ADR-019) |
+| `FrozenMethodInvalidError` (420 `FROZEN_METHOD_INVALID`), `FrozenParticipantMissingError` (400 `FROZEN_PARTICIPANT_MISSING`) | Акаунт **заморожено** Telegram (ADR-065): з будь-якого запиту — одразу пауза без кінця, `last_error = FROZEN`, черга відправок іншим акаунтам, інцидент `frozen`; не FloodWait (хоч Telethon рахує 420 «флудом») і не «непояснений BadRequest». Потім один раз `help.getAppConfig`: `freeze_since_date`, `freeze_until_date` (дата **видалення**, якщо апеляцію не задовольнять), `freeze_appeal_url` (core.telegram.org/api/auth#frozen-accounts). Що конфіг каже після виграної апеляції — не задокументовано: нуль / відсутнє `freeze_since_date` = «не заморожено» (**уточнити** на живому замороженому акаунті) |
 
 ## Вступ у групи та папки (уточнити)
 | Параметр | Звичайний | Premium |

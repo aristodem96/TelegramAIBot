@@ -24,7 +24,7 @@ import { DeleteDialog } from './DeleteDialog'
 import { LimitsDialog } from './LimitsDialog'
 import { PremiumTerm } from './PremiumTerm'
 import { useAccount, useAction, useEvents, useUpdateConnection, type ActionKind } from './queries'
-import { PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
+import { FrozenNotice, PremiumMark, SpamBadge, StatusBadge } from './StatusBadges'
 import { accountTitle, canResume, type AccountDetail } from './state'
 import { BackupSessionCard } from './BackupSessionCard'
 import { HealthCard } from './Health'
@@ -304,6 +304,7 @@ export function AccountPage() {
           <StatusBadge account={a} />
           <SpamBadge account={a} />
         </div>
+        <FrozenNotice account={a} />
         <div className="flex flex-wrap gap-2">
           <Act kind="sync" icon={<RefreshCw />} busy={busy} working={working} disabled={!usable} onClick={run} />
           <Act kind="spamcheck" icon={<ShieldCheck />} busy={busy} working={working} disabled={!usable} onClick={run} />

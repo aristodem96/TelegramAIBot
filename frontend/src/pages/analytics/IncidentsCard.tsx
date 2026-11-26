@@ -6,7 +6,7 @@ import { Amounts, Glyph } from './activity'
 import { Section, useDuration } from './common'
 import type { Incident } from './queries'
 
-/** Every incident of the account with what it did in the hour, six hours and day before it. */
+/** Every incident of the account with what it did in the 10 minutes, hour, six hours, day and week before it. */
 export function IncidentsCard({ incidents }: { incidents: Incident[] }) {
   const { t } = useTranslation()
   const duration = useDuration()
@@ -16,14 +16,17 @@ export function IncidentsCard({ incidents }: { incidents: Incident[] }) {
         <p className="text-sm text-muted-foreground">{t('analytics.limits.noIncidents')}</p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
-          <table className="w-full min-w-[56rem] text-sm">
+          <table className="w-full min-w-[80rem] text-sm">
             <thead className="bg-card text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.when')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.what')}</th>
+                <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.before10m')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.before1h')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.before6h')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.before24h')}</th>
+                <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.before7d')}</th>
+                <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.peak')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.run')}</th>
                 <th className="px-3 py-2 font-medium">{t('analytics.limits.cols.since')}</th>
               </tr>
@@ -48,6 +51,9 @@ export function IncidentsCard({ incidents }: { incidents: Incident[] }) {
                     </span>
                   </td>
                   <td className="px-3 py-2">
+                    <Amounts amounts={i.before_10m} />
+                  </td>
+                  <td className="px-3 py-2">
                     <Amounts amounts={i.before_1h} />
                   </td>
                   <td className="px-3 py-2">
@@ -56,6 +62,10 @@ export function IncidentsCard({ incidents }: { incidents: Incident[] }) {
                   <td className="px-3 py-2">
                     <Amounts amounts={i.before_24h} />
                   </td>
+                  <td className="px-3 py-2">
+                    <Amounts amounts={i.before_7d} />
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{i.peak_1h || '—'}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {i.run_actions > 0 ? t('analytics.limits.runValue', { n: i.run_actions, time: duration(i.run_minutes * 60) }) : '—'}
                   </td>

@@ -104,7 +104,7 @@ from app.services.posting.planner import due_campaigns, fallback_publication, pl
 from app.services.posting.publications import publication_job_id
 from app.services.posting.schedule import TICK_SECONDS
 from app.services.settings import account_limits, maintenance_on
-from app.services.telegram import account_card, account_privacy, chat_activity, premium_buy, profiles
+from app.services.telegram import account_card, account_privacy, chat_activity, freeze, premium_buy, profiles
 from app.services.telegram import backup_session as backup
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
@@ -209,6 +209,8 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
 
         if outcome.account_dead:
             await pool.forget(account.id)
+        if outcome.account_frozen:
+            await mark_frozen(account.id, outcome.code or freeze.FROZEN, "publish", ctx["redis"])
         if outcome.leave_candidate:  # the job checks the owner's auto-leave setting
             await ctx["redis"].enqueue_job("leave_chat", account.id, pub.chat_id, outcome.leave_reason,
                                            _job_id=f"leave:{account.id}:{pub.chat_id}")  # fmt: skip
@@ -252,6 +254,8 @@ async def direct_send(ctx: dict[str, Any], recipient_id: int) -> str:
             outcome = await DirectSender(db).send(recipient_id)
         if outcome.account_dead:
             await pool.forget(account.id)
+        if outcome.account_frozen:
+            await mark_frozen(account.id, outcome.code or freeze.FROZEN, "direct", ctx["redis"])
         if outcome.spam_check:  # PeerFlood / restricted: the account stops and is checked (owner's choice)
             trigger = "direct" + (FLOOD_SUFFIX if outcome.spam_flood else "")
             await enqueue_spam_check(ctx["redis"], account.id, trigger)
@@ -757,16 +761,87 @@ async def account_refresh(ctx: dict[str, Any], account_id: int) -> str:
         account = await db.get(TgAccount, account_id)
         if account is None or account.status == AccountStatus.DISCONNECTED:
             return "noop"
+        frozen = None
         try:
             async with pool.client(account) as client:
                 await refresh_account(db, account, client)
+                if account.status != AccountStatus.DEAD:  # "Refresh" also tells a frozen account (ADR-065)
+                    frozen = await _read_freeze(client, account_id)
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         except DEAD_SESSION_ERRORS as exc:  # refused on connecting: the pool marked the account dead
             return f"dead {type(exc).__name__}"
         if account.status == AccountStatus.DEAD:
             await pool.forget(account.id)
+        elif frozen is not None:
+            await _apply_freeze(db, account, frozen)
+            await db.commit()
         return account.status.value
+
+
+async def _read_freeze(client: Any, account_id: int) -> freeze.FreezeInfo | None:
+    """The freeze state from the app config; None when it could not be read (nothing is concluded then)."""
+    try:
+        return await freeze.read(client)
+    except Exception as exc:  # noqa: BLE001 - network, a refused config: looked at again later
+        log.info("Freeze state of account %s not read: %s", account_id, exc)
+        return None
+
+
+async def _apply_freeze(db: Any, account: TgAccount, info: freeze.FreezeInfo) -> str:
+    """Apply the app config; a new freeze hands the queued sends to other accounts, an unfreeze releases them.
+    Caller commits."""
+    result = await freeze.apply(db, account, info)
+    if result == "new":
+        await hand_over_account_sends(db, account.id, freeze.FROZEN)
+    elif result == "unfrozen":
+        await release_waiting(db, account.id)
+    return result
+
+
+async def mark_frozen(account_id: int, code: str, during: str, redis: Any) -> bool:
+    """A request of the account was refused because Telegram froze it (ADR-065): mark it at once, hand its queued
+    sends to other accounts, then read the dates and the appeal link from Telegram (`freeze_check`). The account row
+    is locked, so two reports at once give one incident. True for a new freeze."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id, with_for_update=True)
+        if account is None:
+            return False
+        new = freeze.mark(db, account, during=during, code=code)
+        if new:
+            await hand_over_account_sends(db, account_id, freeze.FROZEN)
+        await db.commit()
+    if new:
+        window = int(_now().timestamp() // 600)
+        await redis.enqueue_job("freeze_check", account_id, _job_id=f"freeze_check:{account_id}:{window}", _defer_by=5)
+    return new
+
+
+async def freeze_check(ctx: dict[str, Any], account_id: int) -> str:
+    """Read the account's app config once, right after a freeze error (ADR-065): when it was frozen, when it will be
+    deleted, the appeal link. Never again by itself: "Refresh" and the @SpamBot check read it when the user asks."""
+    pool: ClientPool = ctx["pool"]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return "noop"
+        await db.commit()
+        try:
+            async with pool.client(account, urgent=True) as client:
+                info = await freeze.read(client)
+        except AccountBusy as exc:
+            raise Retry(defer=BUSY_RETRY_SECONDS) from exc
+        except DEAD_SESSION_ERRORS as exc:  # the pool marked it dead
+            return f"dead {type(exc).__name__}"
+        except Exception as exc:  # network, proxy: a few more tries (arq's max_tries), nothing is concluded
+            raise Retry(defer=120) from exc
+        db.expunge_all()
+        account = await db.get(TgAccount, account_id, with_for_update=True)
+        if account is None:
+            return "no account"
+        result = await _apply_freeze(db, account, info)
+        await db.commit()
+        return result
 
 
 async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
@@ -792,6 +867,7 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
                     return f"deferred {exc.seconds} s (FloodWait on SpamBot)"
                 except Exception as exc:  # noqa: BLE001 - network, bot unavailable: no clear answer
                     check = SpamCheck(SpamStatus.UNKNOWN, None, f"{type(exc).__name__}: {exc}")
+                frozen = None if dead else await _read_freeze(client, account_id)  # SpamBot may say "frozen" too
         except AccountBusy as exc:
             raise Retry(defer=BUSY_RETRY_SECONDS) from exc
         db.expunge_all()
@@ -806,6 +882,8 @@ async def spam_check(ctx: dict[str, Any], account_id: int, trigger: str) -> str:
             check = await _spam_check_by_ai(ctx, db, account, check)
         if apply_spam_check(db, account, check, trigger):
             await release_waiting(db, account.id)
+        if frozen is not None:
+            await _apply_freeze(db, account, frozen)
         if check.status in (SpamStatus.BLOCKED, SpamStatus.LIMITED) and account.status == AccountStatus.PAUSED:
             # it cannot write for long: other accounts of the chats take its queued sends
             await hand_over_account_sends(db, account.id, account.last_error or "SPAM_BLOCK")
@@ -1599,8 +1677,17 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["activity_runner"], ctx["reaction_limiter"] = runner, limiter
     ctx["ai_semaphore"] = asyncio.Semaphore(get_settings().interaction_ai_concurrency)
     ctx["spam_reporter"] = lambda account_id, trigger: enqueue_spam_check(redis, account_id, trigger)
+
+    async def report_frozen(account_id: int, exc: BaseException, request: str) -> None:
+        await mark_frozen(account_id, type(exc).__name__, request, redis)
+
     ctx["pool"] = ClientPool(
-        ctx["redis"], worker_id, idle_hook=runner, dead_hook=mark_dead, unreachable_hook=mark_unreachable
+        ctx["redis"],
+        worker_id,
+        idle_hook=runner,
+        dead_hook=mark_dead,
+        unreachable_hook=mark_unreachable,
+        frozen_hook=report_frozen,
     )
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
@@ -1628,6 +1715,7 @@ class WorkerSettings:
         func(saved_import, timeout=900),
         func(sync_chats, timeout=1800),
         spam_check,
+        freeze_check,
         interaction_step,
         leave_chat,
         leave_folder,

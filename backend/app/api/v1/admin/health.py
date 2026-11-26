@@ -9,9 +9,10 @@ from sqlalchemy import case, func, select
 from app.api.deps import Db, Owner
 from app.models import AccountHealthDay, HealthModel, TgAccount
 from app.models.enums import AccountStatus
+from app.schemas.analytics import ServiceLimitsOut
 from app.schemas.health import HealthAdminOut, HealthFactorOut, HealthModelVersionOut
 from app.services.health import training
-from app.services.health.snapshots import INCIDENTS_NEEDED
+from app.services.health.snapshots import INCIDENTS_NEEDED, service_lines
 
 router = APIRouter(prefix="/health", tags=["admin"])
 
@@ -65,3 +66,11 @@ async def health_train_now(owner: Owner, db: Db) -> HealthAdminOut:
     await training.train(db)
     await db.commit()
     return await _overview(db)
+
+
+@router.get("/limits")
+async def health_limits(owner: Owner, db: Db) -> ServiceLimitsOut | None:
+    """The line before a block over every account of the service (ADR-064): only numbers, worked out with the health
+    snapshots (every 3 hours, the last 30 days). Null until the first snapshot after the update."""
+    stored = await service_lines(db)
+    return ServiceLimitsOut.model_validate(stored) if stored else None

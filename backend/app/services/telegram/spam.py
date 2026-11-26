@@ -24,6 +24,7 @@ from app.models import JoinItem, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, JoinItemStatus, PublicationStatus, SpamStatus
 from app.services.events import account_event
 from app.services.telegram.errors import is_unexplained_bad_request
+from app.services.telegram.freeze import FROZEN
 
 SPAMBOT = "SpamBot"
 NO_REPLY = "no reply from @SpamBot"
@@ -219,6 +220,8 @@ def apply_spam_check(
                   until=check.until.isoformat() if check.until else None, text=check.text[:300],
                   **({"by_ai": True} if check.by_ai else {}))  # fmt: skip
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+        return False
+    if account.last_error == FROZEN:  # frozen (ADR-065): only Telegram's app config says when that ends
         return False
     if check.status == SpamStatus.BLOCKED:
         # It cannot write anywhere: a long pause (a FloodWait is never shortened). The account is checked again when

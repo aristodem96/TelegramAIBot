@@ -98,6 +98,12 @@ class TgAccount(TimestampMixin, Base):
     spam_status: Mapped[SpamStatus | None] = mapped_column(str_enum(SpamStatus))
     spam_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     spam_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Frozen by Telegram (ADR-065): read-only, deleted at `frozen_until` unless an appeal at `freeze_appeal_url` wins.
+    # `last_error` is FROZEN while it lasts; `freeze_checked_at` is the last look at Telegram's app config.
+    frozen_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    frozen_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    freeze_appeal_url: Mapped[str | None] = mapped_column(String(255))
+    freeze_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Own sending limits of the account (messages to groups / comments under posts); NULL = defaults from settings,
     # 0 = no limit.
     # Minimal pause between any two sends of this account (all campaigns), seconds; NULL = campaign / default pause.

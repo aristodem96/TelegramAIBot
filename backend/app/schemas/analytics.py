@@ -246,14 +246,14 @@ class ErrorSummaryOut(BaseModel):
 
 # ---- activity and limits (ADR-050) ----
 
-ActionKind = Literal["message", "comment", "direct", "join", "leave", "dialog"]
-IncidentKind = Literal["flood_wait", "peer_flood", "spam_limited", "spam_blocked", "dead"]
+ActionKind = Literal["message", "comment", "direct", "join", "leave", "dialog", "reply"]
+IncidentKind = Literal["flood_wait", "peer_flood", "spam_limited", "spam_blocked", "dead", "frozen"]
 
 
 class ActionAmounts(BaseModel):
     """How many actions of each kind: `message` = a post in a group, `comment` = a comment under a channel post,
     `direct` = a private message to a person, `join` / `leave` = a group joined / left, `dialog` = a message to
-    another account of the user."""
+    another account of the user, `reply` = an auto-reply to a person who wrote first (ADR-064)."""
 
     message: int = 0
     comment: int = 0
@@ -261,6 +261,7 @@ class ActionAmounts(BaseModel):
     join: int = 0
     leave: int = 0
     dialog: int = 0
+    reply: int = 0
 
 
 class ActivityPoint(ActionAmounts):
@@ -281,9 +282,12 @@ class IncidentOut(BaseModel):
     code: str | None
     seconds: int | None  # the wait Telegram asked for
     repeats: int  # the same incident again within half an hour (not counted separately)
+    before_10m: ActionAmounts  # a burst right before it (ADR-064)
     before_1h: ActionAmounts
     before_6h: ActionAmounts
     before_24h: ActionAmounts
+    before_7d: ActionAmounts
+    peak_1h: int  # the most sends (posts, comments, private, replies) in any 60 minutes of the 24 hours before
     run_actions: int  # actions in a row (pauses shorter than 30 minutes) up to the incident
     run_minutes: int
     hours_since_previous: float | None  # since the previous incident of this account (a month back at most)
@@ -328,9 +332,51 @@ class DayCompare(BaseModel):
     trouble: DayStats
 
 
+SendKind = Literal["all", "message", "comment", "direct", "reply"]
+LineWindow = Literal["1h", "24h"]
+AgeGroup = Literal["all", "0-7", "7-30", "30-90", "90+"]
+LineIncident = Literal["all", "frozen"]  # what counts as a block: every serious incident, or only a freeze (ADR-065)
+
+
+class RiskBucket(BaseModel):
+    """Hours of accounts that had sent `low`..`high` messages in the window before (null `high`: and more), and how
+    often a serious incident came within the 24 hours after such an hour (ADR-064)."""
+
+    low: int
+    high: int | None
+    windows: int  # account-hours with this load
+    incidents: int  # different serious incidents that came within 24 h after such an hour
+    risk: float  # 0-1: the share of these hours followed by a serious incident within 24 h
+    enough: bool  # enough hours to trust the share
+
+
+class RiskLine(BaseModel):
+    """The line before a block for one kind of send, window and age of account (ADR-064): the most sends in the
+    window that still kept the risk near the risk of a light load. `status`: `found` - above it the risk jumps;
+    `not_reached` - no jump yet, `line` is the most that was tried; `few_data` - too few incidents to say."""
+
+    kind: SendKind
+    window: LineWindow
+    age: AgeGroup
+    incident: LineIncident = "all"
+    status: Literal["found", "not_reached", "few_data"]
+    line: int | None
+    base_risk: float | None  # the risk at a light load (the first bucket above zero with enough hours)
+    accounts: int
+    incidents: int
+    buckets: list[RiskBucket]
+
+
 class LimitsOut(BaseModel):
     period: PeriodOut
     accounts: int
     incidents: int
     kinds: list[TypicalBefore]
     days: list[DayCompare]
+    lines: list[RiskLine] = []  # the line before a block per kind, window and age (ADR-064)
+
+
+class ServiceLimitsOut(LimitsOut):
+    """The same over every account of the service, worked out with the health snapshots (admin, ADR-064)."""
+
+    computed_at: datetime | None

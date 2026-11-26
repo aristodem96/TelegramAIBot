@@ -14,7 +14,7 @@ import { IncidentsCard } from './IncidentsCard'
 import type { AccountActivity, Incident, Limits } from './queries'
 
 const periodOut = { date_from: '2026-11-01T00:00:00Z', date_to: '2026-11-04T00:00:00Z', bucket: 'day' as const, timezone: 'UTC' }
-const none = { message: 0, comment: 0, direct: 0, join: 0, leave: 0, dialog: 0 }
+const none = { message: 0, comment: 0, direct: 0, join: 0, leave: 0, dialog: 0, reply: 0 }
 const point = (t: string, over: Partial<typeof none> = {}) => ({ t, ...none, ...over })
 
 const incident = (over: Partial<Incident> = {}): Incident => ({
@@ -24,9 +24,12 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
   code: 'PEER_FLOOD',
   seconds: 86400,
   repeats: 1,
+  before_10m: { ...none, direct: 3 },
   before_1h: { ...none, direct: 12 },
   before_6h: { ...none, direct: 30, message: 4 },
   before_24h: { ...none, direct: 41, message: 4 },
+  before_7d: { ...none, direct: 77, message: 9 },
+  peak_1h: 14,
   run_actions: 34,
   run_minutes: 95,
   hours_since_previous: null,
@@ -101,6 +104,7 @@ describe('limits tab', () => {
       { action: 'direct', ok: { days: 30, spread: spread(18, 25) }, trouble: { days: 7, spread: spread(40, 60) } },
       { action: 'join', ok: { days: 5, spread: spread(10, 20) }, trouble: { days: 0, spread: null } },
     ],
+    lines: [],
     ...over,
   })
 
@@ -133,5 +137,48 @@ describe('limits tab', () => {
     setup(limits({ incidents: 0, kinds: [], days: [] }))
     expect(await screen.findByText(/No restrictions in this period \(4 accounts\)/)).toBeTruthy()
     expect(screen.getByText('The accounts did nothing in this period.')).toBeTruthy()
+  })
+
+  const bucket = (low: number, high: number | null, windows: number, incidents: number, risk: number) => ({
+    low,
+    high,
+    windows,
+    incidents,
+    risk,
+    enough: windows >= 48,
+  })
+  const line = (over: Partial<Limits['lines'][number]> = {}): Limits['lines'][number] => ({
+    kind: 'all',
+    window: '24h',
+    age: 'all',
+    incident: 'all',
+    status: 'found',
+    line: 20,
+    base_risk: 0.01,
+    accounts: 12,
+    incidents: 9,
+    buckets: [bucket(0, 0, 900, 1, 0.001), bucket(1, 5, 400, 1, 0.01), bucket(6, 10, 300, 1, 0.012), bucket(11, 20, 200, 2, 0.015), bucket(21, 30, 120, 5, 0.09)],
+    ...over,
+  })
+
+  it('shows the line before a block and lets one pick the window', async () => {
+    setup(
+      limits({
+        lines: [
+          line(),
+          line({ window: '1h', status: 'few_data', line: null, base_risk: null, incidents: 3 }),
+          line({ incident: 'frozen', line: 10, base_risk: 0.002, buckets: [bucket(1, 5, 400, 0, 0.002), bucket(6, 10, 300, 1, 0.003), bucket(11, 20, 200, 4, 0.04)] }),
+        ],
+      }),
+    )
+    expect(await screen.findByText('Up to 20 sends per day the risk stayed near 1%; above it, it rises to 9%.')).toBeTruthy()
+    expect(screen.getByLabelText('21–30: 9%, above the line')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('What counts as a block'), 'frozen')
+    expect(screen.getByText('Up to 10 sends per day the risk stayed near 0.2%; above it, it rises to 4%.')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('What counts as a block'), 'all')
+    await userEvent.selectOptions(screen.getByLabelText('Window'), '1h')
+    expect(screen.getByText('Too few blocks to see a line yet (3 of the 5 needed).')).toBeTruthy()
+    await userEvent.selectOptions(screen.getByLabelText('Account age'), '0-7')
+    expect(screen.getByText('No accounts of this kind in the period.')).toBeTruthy()
   })
 })

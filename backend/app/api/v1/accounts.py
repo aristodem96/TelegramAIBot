@@ -567,6 +567,8 @@ async def run_action(
                 code = "PAUSED_BY_ADMIN"
             elif "dead" in str(exc).lower():
                 code = "ACCOUNT_DEAD"
+            elif "frozen" in str(exc).lower():  # ADR-065: resuming would not help, Telegram refuses every send
+                code = "ACCOUNT_FROZEN"
             elif "administration" in str(exc):
                 code = "DISABLED_BY_ADMIN"
             else:

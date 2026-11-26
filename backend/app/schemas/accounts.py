@@ -38,6 +38,10 @@ class AccountOut(ApiModel):
     spam_status: SpamStatus | None
     spam_until: datetime | None
     spam_checked_at: datetime | None
+    # Frozen by Telegram (ADR-065, `last_error` FROZEN): since when, deleted when unless appealed, where to appeal.
+    frozen_since: datetime | None = None
+    frozen_until: datetime | None = None
+    freeze_appeal_url: str | None = None
 
     has_own_api: bool  # own api_id / api_hash (otherwise the service defaults are used)
     has_proxy: bool
@@ -357,5 +361,9 @@ class AccountHealthOut(BaseModel):
     # critical | incident, from, to, used (yesterday)}} (owner, 2026-11-21: the amount is learned per account).
     pace_moves: dict[str, dict[str, Any]] = {}
     today: dict[str, int] = {}  # done in the last 24 hours per action, counted when asked (next to `pace`)
+    # ADR-064: sends in the last `1h` / `24h` / `7d` per kind (message, comment, direct, reply) and `all`, counted now,
+    # and the service's line before a block for accounts of this age: {"1h" | "24h": {status, line, age}}.
+    sent: dict[str, dict[str, int]] = {}
+    line: dict[str, dict[str, Any]] = {}
     advice: list[dict[str, Any]] = []
     model: HealthModelOut

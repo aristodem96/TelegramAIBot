@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime, formatNumber } from '@/lib/format'
 
-import { useHealthModel, useTrainHealth } from './queries'
+import { LimitsView } from '../analytics/LimitsTab'
+
+import { useHealthModel, useServiceLimits, useTrainHealth } from './queries'
 
 const pct = (value: number, of: number) => Math.min(100, Math.round((value / Math.max(of, 1)) * 100))
 const num = (value: number | null | undefined) => (value == null ? '—' : value.toFixed(3))
@@ -171,6 +173,30 @@ export function HealthModelPage() {
           )}
         </CardContent>
       </Card>
+
+      <ServiceLimits />
+    </div>
+  )
+}
+
+/** The line before a block over every account of the service (ADR-064): next to the model, from the same snapshots. */
+function ServiceLimits() {
+  const { t } = useTranslation()
+  const query = useServiceLimits()
+  if (query.error) return <Alert>{errorMessage(t, query.error)}</Alert>
+  if (query.isPending) return <Loader2 className="animate-spin" />
+  const data = query.data
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-lg font-semibold">{t('healthAdmin.limitsTitle')}</h2>
+        <p className="text-sm text-muted-foreground">
+          {data
+            ? t('healthAdmin.limitsHint', { accounts: formatNumber(data.accounts), incidents: formatNumber(data.incidents), at: formatDateTime(data.computed_at) })
+            : t('healthAdmin.limitsNotYet')}
+        </p>
+      </div>
+      {data && <LimitsView data={data} service />}
     </div>
   )
 }

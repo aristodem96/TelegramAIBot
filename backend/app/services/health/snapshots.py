@@ -15,24 +15,37 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountEvent, AccountHealthDay, Publication, TgAccount
 from app.models.enums import AccountEventType, AccountStatus, PublicationStatus, SpamStatus
-from app.services.analytics.limits import incidents_from_events, load_timelines
+from app.services.analytics.limits import (
+    SEND_KINDS,
+    age_group,
+    build_limits,
+    incidents_from_events,
+    load_timelines,
+    risk_lines,
+)
 from app.services.analytics.period import Period
 from app.services.health.model import Model, rating_of, reasons, transform
 from app.services.health.pace import PACE_ACTIONS, DayFacts, adjust, advice, cap_of, pace_for, safe_pace, with_fallback
 from app.services.health.training import active_model
-from app.services.settings import account_limits
+from app.services.settings import account_limits, get_setting, set_setting
+from app.services.telegram.freeze import FROZEN
 
-SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead"}  # a short FloodWait is not an incident (ADR-063)
+LIMIT_LINES = "limit_lines"  # `ServiceSetting` key: the service's line before a block, worked out with the snapshots
+
+SERIOUS = {"peer_flood", "spam_limited", "spam_blocked", "dead", "frozen"}  # not a short FloodWait (ADR-063, 065)
 PEER_FLOOD_CODES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
 # The state right now outweighs any history (owner, 2026-11-22: "a blocked account showed green"): (risk at least,
 # reason). A block can be told by @SpamBot or by Telegram's answer before the next snapshot (3 hours) comes.
 BLOCKED_RISK, LIMITED_RISK, PEER_FLOOD_RISK = 0.95, 0.75, 0.70
+FROZEN_RISK = 0.97  # frozen by Telegram (ADR-065): read-only, deleted unless an appeal wins
 
 
 def state_floor(account: TgAccount, now: datetime) -> tuple[float, str] | None:
     """(the least risk, its reason) the account's current state means, or None when nothing is wrong now."""
     if account.status == AccountStatus.DEAD:
         return 1.0, "dead"
+    if account.last_error == FROZEN and account.status != AccountStatus.DISCONNECTED:
+        return FROZEN_RISK, "frozen_now"
     if account.spam_status == SpamStatus.BLOCKED:
         return BLOCKED_RISK, "blocked_now"
     if account.spam_status == SpamStatus.LIMITED and (account.spam_until is None or _utc(account.spam_until) > now):
@@ -68,6 +81,9 @@ def effective(
     hint: dict[str, Any] = {"code": "blocked"} if code in ("blocked_now", "dead") else {"code": "rest"}
     if code == "limited_now" and account.spam_until:
         hint = {"code": "limited_until", "until": _utc(account.spam_until).isoformat()}
+    if code == "frozen_now":  # when it is deleted unless appealed, and where to appeal
+        hint = {"code": "frozen", "until": _utc(account.frozen_until).isoformat() if account.frozen_until else None,
+                "appeal_url": account.freeze_appeal_url}  # fmt: skip
     if not advice_list or advice_list[0].get("code") != hint["code"]:
         advice_list = [hint, *(a for a in advice_list if a.get("code") not in ("ok", "risk_zone", hint["code"]))]
     return rating, reasons, advice_list
@@ -76,7 +92,12 @@ def effective(
 HORIZON = timedelta(days=7)  # the label looks this far ahead
 HISTORY = timedelta(days=90)
 SENDS = ("message", "comment", "direct")
-INCIDENT_EVENTS = [AccountEventType.FLOOD_WAIT, AccountEventType.SPAM_CHECK, AccountEventType.STATUS_CHANGED]
+INCIDENT_EVENTS = [
+    AccountEventType.FLOOD_WAIT,
+    AccountEventType.SPAM_CHECK,
+    AccountEventType.STATUS_CHANGED,
+    AccountEventType.FROZEN,
+]
 
 
 def _utc(value: datetime) -> datetime:
@@ -271,7 +292,8 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
     raw_all = await features_of(db, accounts, now)
     offsets = await own_offsets(db, [a.id for a in accounts], now)
     dead = list(await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.DEAD)))
-    own_levels, ceilings, yesterday = await pace_for(db, accounts, [*accounts, *dead], now)
+    data = await pace_for(db, accounts, [*accounts, *dead], now)
+    own_levels, ceilings, yesterday = data.own, data.ceilings, data.yesterday
     defaults = await account_limits(db)
     for account in accounts:
         raw = raw_all[account.id]
@@ -313,7 +335,33 @@ async def take_snapshots(db: AsyncSession, now: datetime | None = None, model: M
         .where(TgAccount.status == AccountStatus.DEAD, TgAccount.health_rating.is_distinct_from(0))
         .values(health_rating=0, health_trend=None, health_reasons=[{"factor": "dead", "points": -100}], health_at=now)
     )
+    await save_service_lines(db, [*accounts, *dead], data, now)
     return len(accounts)
+
+
+async def save_service_lines(db: AsyncSession, accounts: list[TgAccount], data: Any, now: datetime) -> None:
+    """The line before a block over every account of the service (ADR-064), from the data the snapshot read: only
+    numbers. Kept as a service setting; the admin area and the account cards read it."""
+    period = data.period
+    out = build_limits(accounts, data.timelines, data.incidents, period)
+    out.lines = risk_lines(accounts, data.timelines, data.incidents, period.start, now)
+    value = out.model_dump(mode="json")
+    value["computed_at"] = now.isoformat()
+    await set_setting(db, LIMIT_LINES, value, None)
+
+
+async def service_lines(db: AsyncSession) -> dict[str, Any] | None:
+    return await get_setting(db, LIMIT_LINES)
+
+
+def line_for_age(stored: dict[str, Any] | None, days: int) -> dict[str, Any]:
+    """The service's line for all sends of accounts this old, per window: {window: {status, line, age}}."""
+    age = age_group(days)
+    out: dict[str, Any] = {}
+    for line in (stored or {}).get("lines", []):
+        if line["kind"] == "all" and line["age"] == age and line.get("incident", "all") == "all":
+            out[line["window"]] = {"status": line["status"], "line": line["line"], "age": age}
+    return out
 
 
 async def label_snapshots(db: AsyncSession, now: datetime | None = None) -> int:
@@ -375,7 +423,14 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
     dead = account.status == AccountStatus.DEAD
     # What it has done in the last 24 hours, counted now (the snapshot can be 3 hours old): next to the safe pace.
     timelines, _ = await load_timelines(db, [account], Period(now - timedelta(days=1), now, "UTC", "day"))
-    done = timelines[account.id].amounts(now, timedelta(days=1))
+    line = timelines[account.id]
+    done = line.amounts(now, timedelta(days=1))
+    # The counter of sends (ADR-064): the last hour, day and week, next to the service's line for accounts this old.
+    sent = {}
+    for window, span in (("1h", timedelta(hours=1)), ("24h", timedelta(days=1)), ("7d", timedelta(days=7))):
+        amounts = line.amounts(now, span)
+        sent[window] = {**{k: amounts[k] for k in SEND_KINDS}, "all": sum(amounts[k] for k in SEND_KINDS)}
+    age_days = max((now - _utc(account.created_at)).days, 0)
     pace = {} if dead else account.health_pace or {}
     shown, reasons, advice_now = effective(account, now)
     floor = state_floor(account, now)
@@ -395,6 +450,8 @@ async def account_health(db: AsyncSession, account: TgAccount, now: datetime | N
         "pace": pace,
         "pace_moves": moves,
         "today": {a: done[a] for a in ("message", "comment", "direct", "join")},
+        "sent": sent,
+        "line": line_for_age(await service_lines(db), age_days),
         "advice": [] if dead else advice_now,
         "model": await model_state(db),
     }

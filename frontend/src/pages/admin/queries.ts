@@ -662,3 +662,12 @@ export function useTrainHealth() {
     onSuccess: (data) => client.setQueryData(['admin', 'health'], data),
   })
 }
+
+/** The line before a block over every account of the service (ADR-064), worked out with the health snapshots. */
+export function useServiceLimits() {
+  return useQuery({
+    queryKey: ['admin', 'health', 'limits'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/health/limits')),
+    refetchInterval: 5 * 60_000,
+  })
+}

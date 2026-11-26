@@ -133,7 +133,7 @@ async def test_the_account_page_shows_actions_by_kind_and_what_came_before_the_i
     r = await w.c.get(f"/api/v1/analytics/accounts/{w.alice.id}/activity", params=PERIOD, headers=auth(w.user))
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["totals"] == {"message": 6, "comment": 2, "direct": 0, "join": 0, "leave": 1, "dialog": 0}
+    assert body["totals"] == {"message": 6, "comment": 2, "direct": 0, "join": 0, "leave": 1, "dialog": 0, "reply": 0}
     morning = next(p for p in body["series"] if p["t"] == "2026-03-10")
     assert (morning["message"], morning["comment"], morning["leave"]) == (6, 2, 1)
     [incident] = body["incidents"]

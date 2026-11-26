@@ -23,6 +23,7 @@ from app.models.enums import (
 )
 from app.services.owner_tasks.schedule import next_run_at
 from app.services.telegram.accounts import ADMIN_PAUSE
+from app.services.telegram.freeze import FROZEN
 
 # An item waits a Telegram pause of its account (FloodWait) at most this long from the start of its run.
 RUN_DEADLINE = timedelta(hours=24)
@@ -67,6 +68,8 @@ def skip_reason(account: TgAccount, now: datetime, deadline: datetime | None = N
         return "ACCOUNT_DEAD"
     if account.status == AccountStatus.DISCONNECTED:
         return "ACCOUNT_DISCONNECTED"
+    if account.last_error == FROZEN:  # Telegram froze it (ADR-065): read-only until an appeal wins
+        return "ACCOUNT_FROZEN"
     if account.spam_status == SpamStatus.BLOCKED or (
         account.spam_status == SpamStatus.LIMITED and (account.spam_until is None or account.spam_until > now)
     ):

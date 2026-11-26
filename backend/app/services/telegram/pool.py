@@ -16,6 +16,8 @@ Guarantees:
   and is reported to `unreachable_hook` (the account gets a visible mark); the next successful connection clears it.
   Ownership is kept alive while Telethon retries (it may take longer than OWNER_TTL), and one account still
   connecting never holds up the others.
+- A request refused because Telegram froze the account (ADR-065) is reported to `frozen_hook` at once, in the
+  background (the request itself is never held up), at most once a minute per account.
 - Idle clients are disconnected and their ownership released: after TG_IDLE_TIMEOUT_MINUTES (10), or after
   TG_KEEP_ALIVE_MINUTES (120) for accounts used with keep_alive=True (campaign sends, interaction): one long-lived
   connection instead of reconnecting for every action.
@@ -57,6 +59,12 @@ DeadHook = Callable[[int, BaseException], Awaitable[object]]
 # Called with the error when no connection to Telegram could be made (proxy down…), and with None when a connection
 # succeeds again for an account marked NO_CONNECTION: the worker sets / clears the account's mark.
 UnreachableHook = Callable[[int, BaseException | None], Awaitable[object]]
+
+
+# Called (in a background task) when a request of the account was refused because Telegram froze it (ADR-065):
+# (account id, the error, the request's name).
+FrozenHook = Callable[[int, BaseException, str], Awaitable[object]]
+FROZEN_REPORT_GAP = 60.0  # seconds: one report per account in this time (every following request fails the same way)
 
 
 class AccountBusy(Exception):
@@ -125,6 +133,7 @@ class ClientPool:
         idle_hook: IdleHook | None = None,
         dead_hook: DeadHook | None = None,
         unreachable_hook: UnreachableHook | None = None,
+        frozen_hook: FrozenHook | None = None,
     ) -> None:
         self._redis = redis
         self._worker_id = worker_id
@@ -133,6 +142,9 @@ class ClientPool:
         self._idle_hook = idle_hook
         self._dead_hook = dead_hook
         self._unreachable_hook = unreachable_hook
+        self._frozen_hook = frozen_hook
+        self._frozen_reported: dict[int, float] = {}
+        self._background: set[asyncio.Task[None]] = set()
         self._entries: dict[int, _Entry] = {}
         self._open_locks: dict[int, asyncio.Lock] = {}  # per account: a slow connection never blocks other accounts
         self._heartbeat: asyncio.Task[None] | None = None
@@ -144,6 +156,8 @@ class ClientPool:
             self._heartbeat = asyncio.create_task(self._heartbeat_loop())
 
     async def close(self) -> None:
+        if self._background:  # a freeze being recorded is finished, not lost
+            await asyncio.gather(*self._background, return_exceptions=True)
         if self._heartbeat:
             self._heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -192,6 +206,9 @@ class ClientPool:
             if not await owner.acquire(token=self._worker_id.encode()):
                 raise AccountBusy(f"Account {account.id} is connected by another worker")
             client = self._factory(account)
+            if self._frozen_hook is not None and hasattr(client, "on_frozen"):
+                account_id = account.id
+                client.on_frozen = lambda exc, request: self._report_frozen(account_id, exc, request)
             try:
                 async with self._holding(owner):  # Telethon's retries may outlast OWNER_TTL
                     await client.connect()
@@ -206,6 +223,27 @@ class ClientPool:
             self._entries[account.id] = entry
         await self._connected(account)
         return entry
+
+    def _report_frozen(self, account_id: int, exc: BaseException, request: str) -> None:
+        """From inside a request (it must not wait): the hook runs in the background, once a minute at most."""
+        now = time.monotonic()
+        if (
+            self._frozen_hook is None
+            or now - self._frozen_reported.get(account_id, -FROZEN_REPORT_GAP) < FROZEN_REPORT_GAP
+        ):
+            return
+        self._frozen_reported[account_id] = now
+        hook = self._frozen_hook
+
+        async def run() -> None:
+            try:
+                await hook(account_id, exc, request)
+            except Exception:
+                log.exception("Could not record the freeze of account %s", account_id)
+
+        task = asyncio.create_task(run())
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     @contextlib.asynccontextmanager
     async def _holding(self, owner: Lock) -> AsyncIterator[None]:

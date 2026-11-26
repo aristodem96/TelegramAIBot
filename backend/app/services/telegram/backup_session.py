@@ -42,6 +42,7 @@ from app.models.enums import AccountEventType, AccountStatus
 from app.services.events import account_event
 from app.services.telegram.accounts import ADMIN_DISABLED, ADMIN_PAUSE, DEAD_SESSION_ERRORS
 from app.services.telegram.client import DeviceInfo, build_client, decrypt_proxy
+from app.services.telegram.freeze import FROZEN
 
 log = logging.getLogger(__name__)
 
@@ -363,7 +364,7 @@ async def due_checks(db: AsyncSession, now: datetime | None = None, limit: int =
             (TgAccount.backup_checked_at.is_(None))
             | (TgAccount.backup_checked_at < now - CHECK_EVERY)
             | (TgAccount.backup_confirmed.is_(False) & (TgAccount.backup_checked_at < now - UNCONFIRMED_RETRY)),
-            ~TgAccount.last_error.in_([ADMIN_DISABLED, ADMIN_PAUSE]) | TgAccount.last_error.is_(None),
+            ~TgAccount.last_error.in_([ADMIN_DISABLED, ADMIN_PAUSE, FROZEN]) | TgAccount.last_error.is_(None),
         )
         .order_by(TgAccount.backup_checked_at.asc().nulls_first())
         .limit(limit)
@@ -390,7 +391,7 @@ async def due_creations(db: AsyncSession, now: datetime | None = None, limit: in
         select(TgAccount.id)
         .where(
             TgAccount.status.in_([AccountStatus.ACTIVE, AccountStatus.PAUSED]),
-            or_(TgAccount.last_error.is_(None), ~TgAccount.last_error.in_([ADMIN_DISABLED, ADMIN_PAUSE])),
+            or_(TgAccount.last_error.is_(None), ~TgAccount.last_error.in_([ADMIN_DISABLED, ADMIN_PAUSE, FROZEN])),
             or_(TgAccount.backup_session_enc.is_(None), TgAccount.backup_api_id.is_(None) & iphone),
             or_(TgAccount.backup_due_at.is_(None), TgAccount.backup_due_at <= now),
         )

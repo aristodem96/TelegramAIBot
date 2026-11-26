@@ -46,6 +46,7 @@ class PublishOutcome:
     # Failure is tied to this account/chat pair: another account of the campaign may succeed.
     fallback: bool = False
     account_dead: bool = False
+    account_frozen: bool = False  # Telegram froze the account (ADR-065): the worker marks it (once) and checks it
     spam_check: bool = False  # likely spam block: the worker asks @SpamBot about the account (ADR-019)
     leave_candidate: bool = False  # "write forbidden" N times in a row: the worker may leave the chat (ADR-021)
     # "auto": Telegram refused. "auto_rights": our own check of the synced rights refused (they may be out of date, so
@@ -114,6 +115,10 @@ class Publisher:
     ) -> PublishOutcome:
         now = _now()
         text = f"{info.message}. {info.hint}"
+        if info.category == ErrorCategory.ACCOUNT_FROZEN:
+            # The account's trouble, not the chat's and not a spam suspicion: another account takes the send; the
+            # account itself is marked by the worker (one place, its row locked).
+            return PublishOutcome(PublicationStatus.FAILED, info.code, text, fallback=True, account_frozen=True)
         if spam.note_error(account, exc):  # unexplained BadRequests in a row in different chats: likely spam block
             spam.hold_for_check(self.db, account, "publish", exc, now)
             message = "Likely spam block: the account is paused and checked in @SpamBot"
