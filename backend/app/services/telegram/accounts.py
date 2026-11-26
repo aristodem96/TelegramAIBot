@@ -55,6 +55,7 @@ DEAD_SESSION_ERRORS = (
 # `TgAccount.last_error` markers of what the administration did (docs/modules/admin.md, 7.4b).
 ADMIN_DISABLED = "ADMIN_DISABLED"  # switched off by an admin: the owner cannot switch it back on
 ADMIN_PAUSE = "ADMIN_PAUSE"  # paused by an admin until `paused_until`
+NO_CONNECTION = "NO_CONNECTION"  # the worker cannot reach Telegram for this account (its proxy?); cleared on success
 
 
 def _now() -> datetime:

@@ -10437,7 +10437,7 @@ export interface components {
          * @description Automatically detected problems (docs/modules/analytics.md, ADR-025).
          * @enum {string}
          */
-        ProblemType: "account_dead" | "peer_flood" | "chat_access_lost" | "chat_media_forbidden" | "campaign_error_streak" | "premium_lost" | "premium_mismatch" | "flood_wait_frequent" | "subscription_expired" | "subscription_expiring" | "plan_limit" | "premium_expiring";
+        ProblemType: "account_dead" | "account_no_connection" | "peer_flood" | "chat_access_lost" | "chat_media_forbidden" | "campaign_error_streak" | "premium_lost" | "premium_mismatch" | "flood_wait_frequent" | "subscription_expired" | "subscription_expiring" | "plan_limit" | "premium_expiring";
         /**
          * ProfileBatchStatus
          * @enum {string}

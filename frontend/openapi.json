@@ -43010,6 +43010,7 @@
         "type": "string",
         "enum": [
           "account_dead",
+          "account_no_connection",
           "peer_flood",
           "chat_access_lost",
           "chat_media_forbidden",

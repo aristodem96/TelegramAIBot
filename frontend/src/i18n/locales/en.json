@@ -406,7 +406,8 @@
     "paused": "Paused",
     "dead": "Dead session",
     "disconnected": "Switched off",
-    "until": "until {{time}}"
+    "until": "until {{time}}",
+    "noConnection": "No connection"
   },
   "reason": {
     "SPAM_SUSPECTED": "Spam block suspected, waiting for a check",
@@ -416,7 +417,8 @@
     "ACCOUNT_RESTRICTED": "Account restricted by Telegram",
     "ADMIN_DISABLED": "Switched off by the administration",
     "ADMIN_PAUSE": "Paused by the administration",
-    "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write"
+    "TG_BLOCKED": "Blocked by Telegram for rule violations (per @SpamBot), does not write",
+    "NO_CONNECTION": "The server cannot reach Telegram for this account — most often its proxy is down. Check or replace the proxy on the account page."
   },
   "spam": {
     "free": "No limits",
@@ -2234,7 +2236,8 @@
       "subscription_expiring_active": "The subscription ends soon (days left: {{days}})",
       "subscription_expiring_grace": "The subscription has ended, the grace period is running",
       "plan_limit": "Plan limit used up: {{kind}} ({{used}} of {{limit}})",
-      "premium_expiring": "Account {{account}}: Premium ends {{until}}"
+      "premium_expiring": "Account {{account}}: Premium ends {{until}}",
+      "account_no_connection": "Account {{account}}: no connection to Telegram"
     },
     "advice": {
       "account_dead": "Reconnect the account or remove it from the list.",
@@ -2250,7 +2253,8 @@
       "subscription_expiring_active": "Extend the subscription so campaigns do not stop.",
       "subscription_expiring_grace": "Pay for a plan or campaigns will be paused.",
       "plan_limit": "Switch to a higher plan or use less.",
-      "premium_expiring": "Renew Premium or change the date on the account page. Without Premium, custom emoji in posts will not be sent."
+      "premium_expiring": "Renew Premium or change the date on the account page. Without Premium, custom emoji in posts will not be sent.",
+      "account_no_connection": "Most often the account's proxy is down: check it on the account page (connection block) or replace it. The problem closes by itself once the connection works."
     },
     "hide": "Hide",
     "hideHint": "Hide this notice. If the cause goes and comes back, it will be shown again.",
@@ -3757,7 +3761,8 @@
     "SESSION_DEAD": "The account session is no longer valid. Connect the account again.",
     "FLOOD_WAIT": "Telegram limited the account for a while. Try again in a few minutes.",
     "NETWORK": "Connection problem with Telegram.",
-    "NOT_FOUND": "Account not found."
+    "NOT_FOUND": "Account not found.",
+    "NO_CONNECTION": "No connection to Telegram for this account. Check its proxy."
   },
   "premium": {
     "off": "No",
@@ -4205,7 +4210,8 @@
       "UserDeactivatedBanError": "the account was banned by Telegram",
       "UserDeactivatedError": "the account was deleted",
       "FloodWaitError": "Telegram asks to wait",
-      "TimeoutError": "could not reach Telegram"
+      "TimeoutError": "could not reach Telegram",
+      "NO_CONNECTION": "no connection to Telegram — check the account's proxy"
     },
     "working": "Working…",
     "done": "Done."

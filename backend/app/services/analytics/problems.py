@@ -30,10 +30,12 @@ from app.models.enums import (
     PublicationStatus,
 )
 from app.services.billing.alerts import detect_billing
+from app.services.telegram.accounts import NO_CONNECTION
 
 T = ProblemType
 SEVERITY = {
     T.ACCOUNT_DEAD: ProblemSeverity.CRITICAL,
+    T.ACCOUNT_NO_CONNECTION: ProblemSeverity.CRITICAL,
     T.PEER_FLOOD: ProblemSeverity.CRITICAL,
     T.CHAT_ACCESS_LOST: ProblemSeverity.SERIOUS,
     T.CHAT_MEDIA_FORBIDDEN: ProblemSeverity.SERIOUS,
@@ -76,6 +78,13 @@ async def detect(db: AsyncSession, now: datetime) -> list[Found]:
     # Account problems.
     for acc in await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.DEAD)):
         found.append(Found(acc.user_id, T.ACCOUNT_DEAD, account_id=acc.id))
+    for acc in await db.scalars(
+        select(TgAccount).where(
+            TgAccount.status.in_([AccountStatus.ACTIVE, AccountStatus.PAUSED]), TgAccount.last_error == NO_CONNECTION
+        )
+    ):
+        found.append(Found(acc.user_id, T.ACCOUNT_NO_CONNECTION, account_id=acc.id,
+                           details={"proxy": acc.proxy_enc is not None}))  # fmt: skip
     for acc in await db.scalars(
         select(TgAccount).where(TgAccount.status == AccountStatus.PAUSED, TgAccount.last_error.in_(PEER_FLOOD_CODES))
     ):

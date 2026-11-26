@@ -52,6 +52,9 @@ class JoinErrorInfo:
 
 
 _BY_CLASS: dict[str, JoinErrorInfo] = {
+    "AccountUnreachable": JoinErrorInfo(  # the pool could not reach Telegram (services/telegram/pool.py)
+        "NO_CONNECTION", "No connection to Telegram for this account", "Check the account's proxy", "retry"
+    ),
     "FloodWaitError": JoinErrorInfo(
         "FLOOD_WAIT", "Telegram limited joins for this account", "Joins continue after the pause", "wait"
     ),

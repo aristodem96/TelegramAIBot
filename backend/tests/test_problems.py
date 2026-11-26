@@ -242,3 +242,19 @@ async def test_hidden_problems_are_not_shown_until_they_come_back(world):
     assert (await w.c.post("/api/v1/problems/dismiss-all", headers=auth(w.a))).status_code == 204
     assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.a))).json()["total"] == 0
     assert (await w.c.get("/api/v1/problems/summary", headers=auth(w.b))).json()["total"] == 1  # only own ones
+
+
+async def test_an_account_without_connection_is_a_problem_until_it_connects(world):
+    w = world
+    w.banned.last_error = "NO_CONNECTION"  # the worker could not reach Telegram (a dead proxy)
+    await w.db.commit()
+    await reconcile(w.db, NOW)
+    await w.db.commit()
+    found = [p for p in (await open_problems(w.db)).values() if p.type == T.ACCOUNT_NO_CONNECTION]
+    assert [(p.account_id, p.severity) for p in found] == [(w.banned.id, ProblemSeverity.CRITICAL)]
+
+    w.banned.last_error = None  # a connection worked again
+    await w.db.commit()
+    await reconcile(w.db, NOW + timedelta(minutes=5))
+    await w.db.commit()
+    assert not [p for p in (await open_problems(w.db)).values() if p.type == T.ACCOUNT_NO_CONNECTION]

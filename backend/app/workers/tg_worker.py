@@ -109,7 +109,14 @@ from app.services.telegram import backup_session as backup
 from app.services.telegram import discovery as tg_discovery
 from app.services.telegram import imports as account_imports
 from app.services.telegram.access import AccessError, run_access
-from app.services.telegram.accounts import DEAD_SESSION_ERRORS, AccountError, refresh_account
+from app.services.telegram.accounts import (
+    ADMIN_DISABLED,
+    ADMIN_PAUSE,
+    DEAD_SESSION_ERRORS,
+    NO_CONNECTION,
+    AccountError,
+    refresh_account,
+)
 from app.services.telegram.activity import ActivityRunner, ActivitySwitch, activity_options
 from app.services.telegram.chats import due_chat_syncs, sync_account_chats
 from app.services.telegram.direct_sender import DirectSender
@@ -1558,6 +1565,26 @@ async def mark_dead(account_id: int, exc: BaseException) -> None:
     log.warning("Account %s: session refused by Telegram (%s), marked dead", account_id, reason)
 
 
+async def mark_unreachable(account_id: int, exc: BaseException | None) -> None:
+    """No connection to Telegram (its proxy or the network): the account shows NO_CONNECTION in the panel and in its
+    problems instead of failing silently. `exc` None: a connection works again, the mark goes."""
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        if account is None or account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
+            return
+        if exc is None:
+            if account.last_error == NO_CONNECTION:
+                account.last_error = None
+                await db.commit()
+            return
+        if account.last_error in (NO_CONNECTION, ADMIN_DISABLED, ADMIN_PAUSE):
+            return  # already marked (one event per outage), or an admin's mark that must stay
+        account_event(db, account.id, AccountEventType.ERROR, code=NO_CONNECTION, proxy=account.proxy_enc is not None,
+                      reason=f"{type(exc).__name__}: {exc}"[:200])  # fmt: skip
+        account.last_error = NO_CONNECTION
+        await db.commit()
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
@@ -1572,7 +1599,9 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["activity_runner"], ctx["reaction_limiter"] = runner, limiter
     ctx["ai_semaphore"] = asyncio.Semaphore(get_settings().interaction_ai_concurrency)
     ctx["spam_reporter"] = lambda account_id, trigger: enqueue_spam_check(redis, account_id, trigger)
-    ctx["pool"] = ClientPool(ctx["redis"], worker_id, idle_hook=runner, dead_hook=mark_dead)
+    ctx["pool"] = ClientPool(
+        ctx["redis"], worker_id, idle_hook=runner, dead_hook=mark_dead, unreachable_hook=mark_unreachable
+    )
     ctx["pool"].start()
     log.info("Telegram worker %s started", worker_id)
 

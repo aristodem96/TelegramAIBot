@@ -395,3 +395,76 @@ async def test_a_session_that_dies_while_disconnected_is_reported_on_reconnect(r
     assert acc.id not in pool.connected_accounts
     assert not await redis.exists("tg:account_owner:42")
     await pool.close()
+
+
+# ---- no connection to Telegram (prod 2026-11-26: a dead proxy, every command failed silently) ----
+
+
+class SlowClient(FakeClient):
+    """Telethon retrying a connection through a dead proxy: takes a while, then fails (or succeeds)."""
+
+    def __init__(self, delay: float, error: Exception | None = None) -> None:
+        super().__init__(error)
+        self.delay = delay
+
+    async def connect(self) -> None:
+        await asyncio.sleep(self.delay)
+        await super().connect()
+
+
+async def test_a_long_failed_connect_is_reported_as_no_connection(
+    redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pool_mod, "OWNER_TTL", 0.3)  # the connect takes longer than the ownership lives
+    marks: list[tuple[int, str | None]] = []
+
+    async def hook(account_id: int, exc: BaseException | None) -> None:
+        marks.append((account_id, type(exc).__name__ if exc else None))
+
+    client = SlowClient(0.7, ConnectionError("Connection to Telegram failed 5 time(s)"))
+    pool = ClientPool(redis, "w1", lambda account: client, min_send_interval=0, unreachable_hook=hook)  # type: ignore[arg-type]
+    with pytest.raises(pool_mod.AccountUnreachable) as caught:
+        async with pool.client(TgAccount(id=50)):
+            pass
+    assert str(caught.value) == "NO_CONNECTION"  # what the panel shows, not LockNotOwnedError
+    assert marks == [(50, "ConnectionError")]
+    assert not await redis.exists("tg:account_owner:50")
+
+
+async def test_ownership_lives_through_a_long_connect(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_mod, "OWNER_TTL", 0.3)
+    pool = ClientPool(redis, "w1", lambda account: SlowClient(0.7), min_send_interval=0)  # type: ignore[arg-type]
+    async with pool.client(TgAccount(id=51)):
+        assert await redis.exists("tg:account_owner:51")  # no other worker could take it meanwhile
+    await pool.close()
+
+
+async def test_a_slow_account_does_not_hold_up_others(redis: Redis) -> None:
+    pool = ClientPool(redis, "w1", lambda account: SlowClient(1.0 if account.id == 52 else 0.0), min_send_interval=0)  # type: ignore[arg-type]
+
+    async def use(account_id: int) -> float:
+        async with pool.client(TgAccount(id=account_id)):
+            return time.monotonic()
+
+    start = time.monotonic()
+    slow = asyncio.create_task(use(52))
+    await asyncio.sleep(0.05)
+    fast_done = await use(53)
+    assert fast_done - start < 0.5  # did not wait for account 52's connect
+    await slow
+    await pool.close()
+
+
+async def test_the_mark_goes_when_a_connection_works_again(redis: Redis) -> None:
+    marks: list[tuple[int, str | None]] = []
+
+    async def hook(account_id: int, exc: BaseException | None) -> None:
+        marks.append((account_id, type(exc).__name__ if exc else None))
+
+    pool = ClientPool(redis, "w1", lambda account: FakeClient(), min_send_interval=0, unreachable_hook=hook)  # type: ignore[arg-type]
+    async with pool.client(TgAccount(id=54, last_error="NO_CONNECTION")):
+        pass
+    async with pool.client(TgAccount(id=55, last_error="FLOOD_WAIT")):
+        pass
+    assert marks == [(54, None)]  # only a marked account is touched
+    await pool.close()

@@ -12,6 +12,10 @@ Guarantees:
   hook errors never affect the send.
 - A session that Telegram refuses on connecting (revoked, AUTH_KEY_DUPLICATED…) is reported to `dead_hook`, so the
   account becomes `dead` whatever task tried to use it.
+- A connection that cannot be made (dead proxy, no route to Telegram) raises `AccountUnreachable` (code NO_CONNECTION)
+  and is reported to `unreachable_hook` (the account gets a visible mark); the next successful connection clears it.
+  Ownership is kept alive while Telethon retries (it may take longer than OWNER_TTL), and one account still
+  connecting never holds up the others.
 - Idle clients are disconnected and their ownership released: after TG_IDLE_TIMEOUT_MINUTES (10), or after
   TG_KEEP_ALIVE_MINUTES (120) for accounts used with keep_alive=True (campaign sends, interaction): one long-lived
   connection instead of reconnecting for every action.
@@ -24,6 +28,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
+from python_socks import ProxyError
 from redis.asyncio import Redis
 from redis.asyncio.lock import Lock
 from redis.exceptions import LockError
@@ -31,7 +36,7 @@ from telethon import TelegramClient
 
 from app.core.config import get_settings
 from app.models import TgAccount
-from app.services.telegram.accounts import DEAD_SESSION_ERRORS
+from app.services.telegram.accounts import DEAD_SESSION_ERRORS, NO_CONNECTION
 from app.services.telegram.activity import ActivityOptions
 from app.services.telegram.client import client_for_account
 
@@ -49,8 +54,22 @@ IdleHook = Callable[[TelegramClient, TgAccount, float, ActivityOptions], Awaitab
 DeadHook = Callable[[int, BaseException], Awaitable[object]]
 
 
+# Called with the error when no connection to Telegram could be made (proxy down…), and with None when a connection
+# succeeds again for an account marked NO_CONNECTION: the worker sets / clears the account's mark.
+UnreachableHook = Callable[[int, BaseException | None], Awaitable[object]]
+
+
 class AccountBusy(Exception):
     """The account is connected by another worker process; retry the task later."""
+
+
+class AccountUnreachable(ConnectionError):
+    """No connection to Telegram could be made for the account (its proxy or the network); the session may be fine.
+    `str()` is the code, so the panel shows a readable reason for the failed job."""
+
+    def __init__(self, cause: BaseException) -> None:
+        super().__init__(NO_CONNECTION)
+        self.cause = cause
 
 
 class _Gate:
@@ -105,6 +124,7 @@ class ClientPool:
         min_send_interval: float | None = None,
         idle_hook: IdleHook | None = None,
         dead_hook: DeadHook | None = None,
+        unreachable_hook: UnreachableHook | None = None,
     ) -> None:
         self._redis = redis
         self._worker_id = worker_id
@@ -112,8 +132,9 @@ class ClientPool:
         self._min_interval = get_settings().tg_min_send_interval if min_send_interval is None else min_send_interval
         self._idle_hook = idle_hook
         self._dead_hook = dead_hook
+        self._unreachable_hook = unreachable_hook
         self._entries: dict[int, _Entry] = {}
-        self._open_lock = asyncio.Lock()
+        self._open_locks: dict[int, asyncio.Lock] = {}  # per account: a slow connection never blocks other accounts
         self._heartbeat: asyncio.Task[None] | None = None
 
     # ---- lifecycle ----
@@ -160,7 +181,10 @@ class ClientPool:
         return self._redis.lock(f"tg:account_owner:{account_id}", timeout=OWNER_TTL, blocking=False, thread_local=False)
 
     async def _open(self, account: TgAccount) -> _Entry:
-        async with self._open_lock:
+        entry = self._entries.get(account.id)
+        if entry is not None:
+            return entry
+        async with self._open_locks.setdefault(account.id, asyncio.Lock()):
             entry = self._entries.get(account.id)
             if entry is not None:
                 return entry
@@ -169,21 +193,69 @@ class ClientPool:
                 raise AccountBusy(f"Account {account.id} is connected by another worker")
             client = self._factory(account)
             try:
-                await client.connect()
+                async with self._holding(owner):  # Telethon's retries may outlast OWNER_TTL
+                    await client.connect()
             except Exception as exc:
-                await owner.release()
-                if isinstance(exc, DEAD_SESSION_ERRORS) and self._dead_hook is not None:
-                    # The session died before any task could see it: record it here, for every kind of task.
-                    with contextlib.suppress(Exception):
-                        await client.disconnect()
-                    try:
-                        await self._dead_hook(account.id, exc)
-                    except Exception:
-                        log.exception("Could not mark account %s as dead", account.id)
-                raise
+                with contextlib.suppress(LockError):
+                    await owner.release()
+                with contextlib.suppress(Exception):
+                    await client.disconnect()
+                await self._connect_failed(account, exc)
+                raise self._unreachable(exc) from exc
             entry = _Entry(client=client, owner_lock=owner, idle_timeout=get_settings().tg_idle_timeout_minutes * 60)
             self._entries[account.id] = entry
-            return entry
+        await self._connected(account)
+        return entry
+
+    @contextlib.asynccontextmanager
+    async def _holding(self, owner: Lock) -> AsyncIterator[None]:
+        """Keep renewing the ownership while a (possibly long) connect runs."""
+
+        async def renew() -> None:
+            while True:
+                await asyncio.sleep(OWNER_TTL / 3)
+                with contextlib.suppress(LockError):
+                    await owner.reacquire()
+
+        task = asyncio.create_task(renew())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    @staticmethod
+    def _unreachable(exc: BaseException) -> BaseException:
+        """A network failure becomes `AccountUnreachable`; a session error or anything else stays as it is."""
+        if isinstance(exc, (*DEAD_SESSION_ERRORS, AccountUnreachable)):
+            return exc
+        return AccountUnreachable(exc) if isinstance(exc, OSError | ProxyError) else exc  # proxy refused, too
+
+    async def _connect_failed(self, account: TgAccount, exc: BaseException) -> None:
+        """Report why a connect failed: a refused session to `dead_hook`, a network failure to `unreachable_hook`."""
+        hook: Callable[[int, BaseException], Awaitable[object]] | None
+        if isinstance(exc, DEAD_SESSION_ERRORS):  # the session died before any task could see it
+            hook = self._dead_hook
+        elif isinstance(self._unreachable(exc), AccountUnreachable):
+            log.warning("Account %s: no connection to Telegram (%s: %s)", account.id, type(exc).__name__, exc)
+            hook = self._unreachable_hook
+        else:
+            return
+        if hook is not None:
+            try:
+                await hook(account.id, exc)
+            except Exception:
+                log.exception("Could not record the connection failure of account %s", account.id)
+
+    async def _connected(self, account: TgAccount) -> None:
+        """A connection works again: clear the account's NO_CONNECTION mark."""
+        if account.last_error == NO_CONNECTION and self._unreachable_hook is not None:
+            try:
+                await self._unreachable_hook(account.id, None)
+            except Exception:
+                log.exception("Could not clear the connection mark of account %s", account.id)
+            account.last_error = None
 
     async def _ensure_connected(self, entry: _Entry, account: TgAccount) -> None:
         """Reconnect a cached client whose connection dropped (Telethon gave up retrying), so the pool never hands
@@ -193,15 +265,12 @@ class ClientPool:
             return
         log.warning("Account %s was disconnected; reconnecting before use", account.id)
         try:
-            await entry.client.connect()
+            async with self._holding(entry.owner_lock):
+                await entry.client.connect()
         except Exception as exc:
             await self._drop(account.id)
-            if isinstance(exc, DEAD_SESSION_ERRORS) and self._dead_hook is not None:
-                try:
-                    await self._dead_hook(account.id, exc)
-                except Exception:
-                    log.exception("Could not mark account %s as dead", account.id)
-            raise
+            await self._connect_failed(account, exc)
+            raise self._unreachable(exc) from exc
 
     async def _drop(self, account_id: int, release: bool = True) -> None:
         entry = self._entries.pop(account_id, None)

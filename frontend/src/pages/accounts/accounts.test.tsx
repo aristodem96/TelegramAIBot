@@ -32,6 +32,9 @@ describe('status views', () => {
     })
     expect(statusView({ status: 'dead', paused_until: null }, now).variant).toBe('danger')
     expect(statusView({ status: 'disconnected', paused_until: null }, now).variant).toBe('muted')
+    // the worker cannot reach Telegram (a dead proxy): not shown as a healthy active account
+    expect(statusView({ status: 'active', paused_until: null, last_error: 'NO_CONNECTION' }, now)).toMatchObject({ key: 'noConnection', variant: 'danger' })
+    expect(statusView({ status: 'active', paused_until: null, last_error: 'FLOOD_WAIT' }, now).key).toBe('active')
   })
 
   it('offers to lift only a pause that is still in force and not the administration\'s', () => {

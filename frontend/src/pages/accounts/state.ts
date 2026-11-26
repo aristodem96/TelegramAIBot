@@ -4,13 +4,20 @@ export type Account = components['schemas']['AccountOut']
 export type AccountDetail = components['schemas']['AccountDetailOut']
 
 export type StatusView = {
-  key: 'active' | 'paused' | 'dead' | 'disconnected'
+  key: 'active' | 'paused' | 'dead' | 'disconnected' | 'noConnection'
   variant: 'success' | 'warning' | 'danger' | 'muted'
   until: string | null // end of a pause, when the account is paused for a while
 }
 
 /** What the badge says. A pause that has already ended counts as active (the worker clears it on the next use). */
-export function statusView(a: Pick<Account, 'status' | 'paused_until'>, now: Date = new Date()): StatusView {
+export function statusView(
+  a: Pick<Account, 'status' | 'paused_until'> & { last_error?: string | null },
+  now: Date = new Date(),
+): StatusView {
+  // The worker cannot reach Telegram for it (a dead proxy): it looks active but nothing it is asked to do works.
+  if ((a.status === 'active' || a.status === 'paused') && a.last_error === 'NO_CONNECTION') {
+    return { key: 'noConnection', variant: 'danger', until: null }
+  }
   switch (a.status) {
     case 'dead':
       return { key: 'dead', variant: 'danger', until: null }

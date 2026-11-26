@@ -207,6 +207,7 @@ class ProblemType(StrEnum):
     """Automatically detected problems (docs/modules/analytics.md, ADR-025)."""
 
     ACCOUNT_DEAD = "account_dead"
+    ACCOUNT_NO_CONNECTION = "account_no_connection"  # (account): Telegram cannot be reached (its proxy?)
     PEER_FLOOD = "peer_flood"
     CHAT_ACCESS_LOST = "chat_access_lost"  # (account, chat): banned / restricted / cannot write
     CHAT_MEDIA_FORBIDDEN = "chat_media_forbidden"  # (account, chat): posts with media / links are refused
