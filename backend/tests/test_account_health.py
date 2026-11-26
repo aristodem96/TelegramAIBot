@@ -238,7 +238,7 @@ def test_advice_says_rest_after_an_incident_and_warn_about_joins() -> None:
 
 async def test_the_card_gets_the_pace_and_the_advice(db, api) -> None:
     user, busy, calm, _ = await world(db)
-    await snapshots.take_snapshots(db, datetime.now(UTC))
+    await snapshots.take_snapshots(db, NOW)  # the world's day: at the real date its sends and PeerFlood grow old
     await db.commit()
     who = type("U", (), {"id": user.id, "role": user.role})
     body = (await api.get(f"/api/v1/accounts/{busy.id}/health", headers=bearer(who))).json()

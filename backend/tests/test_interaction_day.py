@@ -79,9 +79,9 @@ async def test_a_day_reaches_both_limits(db, monkeypatch):
 
     monkeypatch.setattr(service, "browse_step", browse)
     monkeypatch.setattr(service, "browse_picks", no_picks)
-    await scheduler.start_group(db, group, clock[0])
+    rng = random.Random(7)  # the start moments too: with a random start the day differed run to run (CI 2026-11-26)
+    await scheduler.start_group(db, group, clock[0], rng=rng)
     await db.commit()
-    rng = random.Random(7)
     for _ in range(24 * 60 * 2):  # a day of 30-second ticks
         for member_id in await scheduler.due_members(db, clock[0]):
             await db.commit()
