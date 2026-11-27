@@ -9200,6 +9200,12 @@ export interface components {
             paused_until: string | null;
             /** Next Action At */
             next_action_at: string | null;
+            /** Last Step At */
+            last_step_at: string | null;
+            /** Last Step */
+            last_step: string | null;
+            /** Last Step Note */
+            last_step_note: string | null;
             /** Sent 24H */
             sent_24h: number;
             /** Dialogs Started 24H */

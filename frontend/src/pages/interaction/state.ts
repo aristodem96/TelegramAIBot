@@ -55,6 +55,22 @@ export function memberState(
   return { key: 'active', until: null }
 }
 
+/** Steps whose note is a reason code (why the account did not write); for the others it is a partner or an error. */
+export const REASON_STEPS = new Set(['idle', 'browsed', 'reacted', 'nothing'])
+const DANGER_STEPS = new Set(['no_peer', 'no_connection', 'restricted', 'spam_suspected', 'dead'])
+const WARNING_STEPS = new Set(['ai_error', 'not_ready', 'flood_wait', 'error'])
+const BLOCKING_REASONS = new Set([
+  'LIMIT_DAY', 'LIMIT_HOUR', 'GROUP_LIMIT', 'ACTIVE_DIALOGS', 'NEW_DIALOGS_DAY', 'NO_FREE_PARTNER', 'SINGLE_ACCOUNT',
+  'ACCOUNT_NOT_AVAILABLE',
+])
+
+/** How the last step of a member reads: a problem to fix, a limit in the way, or the usual course. */
+export function lastStepTone(step: string, note: string | null): 'normal' | 'warning' | 'danger' {
+  if (DANGER_STEPS.has(step)) return 'danger'
+  if (WARNING_STEPS.has(step)) return 'warning'
+  return note && REASON_STEPS.has(step) && BLOCKING_REASONS.has(note) ? 'warning' : 'normal'
+}
+
 // ---- group form ----
 
 export type GroupForm = {

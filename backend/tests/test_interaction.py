@@ -133,6 +133,22 @@ async def test_find_partner_cached_contact_and_username() -> None:
         await find_partner(FakeTg(), partner(), None)
 
 
+async def test_a_partner_hidden_from_strangers_is_found_in_the_chats_once_it_wrote() -> None:
+    """The number finds only contacts ("hide the number") and there is no username: the chat the partner opened by
+    writing first gives its peer, so the account can answer."""
+    from telethon.tl.functions.messages import GetDialogsRequest
+
+    class WithChat(FakeTg):
+        async def __call__(self, request):
+            if isinstance(request, GetDialogsRequest):
+                self.requests.append(request)
+                return SimpleNamespace(users=[tl.User(id=5002, access_hash=77)])
+            return await super().__call__(request)
+
+    found = await find_partner(WithChat(), partner(), None)
+    assert found.via == "dialog" and found.peer.access_hash == 77
+
+
 async def test_read_dialog_cuts_previous_dialogs() -> None:
     peer = tl.PeerUser(5002)
     history = [

@@ -232,6 +232,30 @@ describe('group page', () => {
     expect(screen.getByText(/daily limit of new dialogs is used up/)).toBeTruthy()
   })
 
+  it('says how the last step of each account ended, so a silent account tells why', async () => {
+    mockApi(
+      routes({
+        'GET /api/v1/interaction/groups/4': () =>
+          json(
+            200,
+            group({
+              status: 'active',
+              members: [
+                member({ last_step_at: '2026-11-27T12:05:00Z', last_step: 'no_peer', last_step_note: '@bob' }),
+                member({ account_id: 2, account_name: 'Bob', last_step_at: '2026-11-27T12:06:00Z', last_step: 'idle', last_step_note: 'NEW_DIALOGS_DAY' }),
+                member({ account_id: 3, account_name: 'Carol', last_step_at: '2026-11-27T12:07:00Z', last_step: 'sent', last_step_note: 'Alice' }),
+              ],
+            }),
+          ),
+      }),
+    )
+    open()
+    const lost = await screen.findByText(/could not find @bob in Telegram: it has no username/)
+    expect(lost.className).toContain('text-destructive') // a problem to fix, with what to do
+    expect(screen.getByText(/did nothing — the daily limit of new dialogs is used up/).className).toContain('text-amber')
+    expect(screen.getByText(/wrote to Alice/).className).toContain('text-muted-foreground')
+  })
+
   it('reads a dialog from the journal', async () => {
     mockApi(
       routes({

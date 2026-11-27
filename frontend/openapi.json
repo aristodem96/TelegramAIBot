@@ -39124,6 +39124,40 @@
             ],
             "title": "Next Action At"
           },
+          "last_step_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Step At"
+          },
+          "last_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Step"
+          },
+          "last_step_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Step Note"
+          },
           "sent_24h": {
             "type": "integer",
             "title": "Sent 24H"
@@ -39170,6 +39204,9 @@
           "left_reason",
           "paused_until",
           "next_action_at",
+          "last_step_at",
+          "last_step",
+          "last_step_note",
           "sent_24h",
           "dialogs_started_24h",
           "active_dialogs",

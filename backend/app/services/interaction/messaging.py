@@ -9,8 +9,15 @@ from datetime import datetime
 from telethon import TelegramClient
 from telethon import errors as tg_errors
 from telethon.tl.functions.contacts import ImportContactsRequest, ResolveUsernameRequest
-from telethon.tl.functions.messages import GetHistoryRequest, ReadHistoryRequest, SendReactionRequest, SetTypingRequest
+from telethon.tl.functions.messages import (
+    GetDialogsRequest,
+    GetHistoryRequest,
+    ReadHistoryRequest,
+    SendReactionRequest,
+    SetTypingRequest,
+)
 from telethon.tl.types import (
+    InputPeerEmpty,
     InputPeerUser,
     InputPhoneContact,
     Message,
@@ -25,19 +32,20 @@ from app.models import TgAccount
 from app.services.interaction.ai import Turn
 
 TYPING_REFRESH = 4.5  # seconds: Telegram shows "typing..." for ~5-6 s after each SetTyping
+DIALOGS_LOOKUP = 100  # the account's latest chats searched for a partner that wrote first
 MIN_TYPING, MAX_TYPING = 2.0, 25.0
 
 Sleep = Callable[[float], Awaitable[None]]
 
 
 class PeerNotFound(Exception):
-    """The partner cannot be found by phone (privacy) nor by username."""
+    """The partner cannot be found by phone (privacy), by username, nor among the account's chats."""
 
 
 @dataclass(frozen=True, slots=True)
 class FoundPeer:
     peer: InputPeerUser
-    via: str  # cached / contact / username
+    via: str  # cached / contact / username / dialog
 
 
 async def find_partner(client: TelegramClient, partner: TgAccount, cached_hash: int | None) -> FoundPeer:
@@ -60,7 +68,14 @@ async def find_partner(client: TelegramClient, partner: TgAccount, cached_hash: 
         user = next((u for u in getattr(resolved, "users", []) if u.id == partner.tg_user_id), None)
         if user is not None and user.access_hash is not None:
             return FoundPeer(InputPeerUser(user.id, user.access_hash), "username")
-    raise PeerNotFound(f"Account {partner.id} is not reachable by phone or username")
+    # The number finds only contacts (hidden by privacy) and there is no username, but the partner may have written
+    # first: the private chat it opened is among the account's chats (one request, as a client opening its chat list).
+    dialogs = await client(GetDialogsRequest(offset_date=None, offset_id=0, offset_peer=InputPeerEmpty(),
+                                             limit=DIALOGS_LOOKUP, hash=0))  # fmt: skip
+    user = next((u for u in getattr(dialogs, "users", []) if getattr(u, "id", None) == partner.tg_user_id), None)
+    if user is not None and getattr(user, "access_hash", None) is not None:
+        return FoundPeer(InputPeerUser(user.id, user.access_hash), "dialog")
+    raise PeerNotFound(f"Account {partner.id} is not reachable by phone, username or an open chat")
 
 
 @dataclass(slots=True)

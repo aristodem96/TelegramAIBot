@@ -81,6 +81,10 @@ class InteractionMember(TimestampMixin, Base):
     left_reason: Mapped[str | None] = mapped_column(String(64))  # FLOOD_WAIT / SPAM_SUSPECTED / ACCOUNT_DEAD / ...
     paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # interaction-only pause
     next_action_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How the member's last step ended, for the group page: a member that does not write says why (2026-11-27).
+    last_step_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_step: Mapped[str | None] = mapped_column(String(32))  # sent / ended / reacted / browsed / idle / no_peer / ...
+    last_step_note: Mapped[str | None] = mapped_column(String(200))  # the reason code, the partner or the error
 
     group: Mapped[InteractionGroup] = relationship(back_populates="members")
 

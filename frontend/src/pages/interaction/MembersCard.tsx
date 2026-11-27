@@ -21,7 +21,7 @@ import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { PersonaDialog } from './PersonaDialog'
 import { useAddMembers, useRemoveMember, type GroupDetail, type Member } from './queries'
-import { memberState } from './state'
+import { REASON_STEPS, lastStepTone, memberState } from './state'
 
 const VARIANT = {
   active: 'success',
@@ -93,6 +93,29 @@ function BrowsePicks({ m }: { m: Member }) {
   )
 }
 
+const TONE = {
+  normal: 'text-muted-foreground',
+  warning: 'text-amber-700 dark:text-amber-300',
+  danger: 'text-destructive',
+} as const
+
+/** How the member's last step ended: why an account whose time came did not write (or that it did). */
+function LastStep({ m }: { m: Member }) {
+  const { t } = useTranslation()
+  if (!m.last_step || !m.last_step_at) return null
+  const note = m.last_step_note ?? ''
+  const what = t(`interaction.lastStep.${m.last_step}`, { partner: note, note, defaultValue: m.last_step })
+  const reason = note && REASON_STEPS.has(m.last_step) ? t(`interaction.lastStep.reason.${note}`, { defaultValue: note }) : ''
+  return (
+    <span className={`text-xs ${TONE[lastStepTone(m.last_step, m.last_step_note)]}`}>
+      {t('interaction.lastStep.label', {
+        time: formatDateTime(m.last_step_at),
+        what: reason ? t('interaction.lastStep.because', { what, reason }) : what,
+      })}
+    </span>
+  )
+}
+
 type Limits = { messages: number; dialogs: number }
 
 function Row({ m, browse, limits, onPersona, onRemove }: { m: Member; browse: boolean; limits: Limits; onPersona: () => void; onRemove: () => void }) {
@@ -117,6 +140,7 @@ function Row({ m, browse, limits, onPersona, onRemove }: { m: Member; browse: bo
             {m.next_action_at ? t('interaction.nextAction', { time: formatDateTime(m.next_action_at) }) : t('interaction.noNextAction')}
           </span>
         )}
+        <LastStep m={m} />
         <span className="text-xs text-muted-foreground">
           {t('interaction.sent24hOf', { count: m.sent_24h, max: limits.messages })} ·{' '}
           {t('interaction.startedOf', { count: m.dialogs_started_24h, max: limits.dialogs })} · {t('interaction.dialogsOpen', { count: m.active_dialogs })}

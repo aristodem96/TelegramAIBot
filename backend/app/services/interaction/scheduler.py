@@ -189,6 +189,7 @@ async def due_members(db: AsyncSession, now: datetime | None = None, limit: int 
             member.next_action_at = next_window_start(group, now) + timedelta(
                 seconds=rng.uniform(0, WINDOW_JITTER.total_seconds())
             )
+            note_step(member, "idle", "OUT_OF_HOURS", now)
             continue
         if len(due) >= limit:
             break
@@ -205,6 +206,19 @@ async def member_accounts(db: AsyncSession, member_ids: list[int]) -> dict[int, 
         select(InteractionMember.id, InteractionMember.account_id).where(InteractionMember.id.in_(member_ids))
     )
     return {member_id: account_id for member_id, account_id in rows.all()}
+
+
+def note_step(member: InteractionMember, step: str, note: object = None, now: datetime | None = None) -> None:
+    """Keep how the member's step ended, for the group page: a member that does not write says why."""
+    member.last_step_at = now or _now()
+    member.last_step = step
+    member.last_step_note = str(note)[:200] if note not in (None, "") else None
+
+
+def _who(account: TgAccount | None) -> str | None:
+    if account is None:
+        return None
+    return f"@{account.username}" if account.username else account.first_name or account.phone or f"#{account.id}"
 
 
 # ---- one member: what to do ----
@@ -330,18 +344,19 @@ async def plan_action(
     )
     can_write = not (over_day or over_hour or group_full)
     pair_actions = len(eligible) >= 2  # dialogs need at least two available accounts
+    # Why the account may not write now, shown on the group page: the first limit in the way.
+    blocked = "LIMIT_DAY" if over_day else "LIMIT_HOUR" if over_hour else "GROUP_LIMIT" if group_full else None
 
     if pair_actions:
         waiting = sorted(
             (p for p in mine if p.last_sender_id not in (None, me) and _partner(p, me) in eligible),
             key=lambda p: p.last_message_at or now,
         )
-        new_dialog_ok = (
-            can_write
-            and len(mine) < limits["interaction_max_active_dialogs"]
-            and await dialogs_started_since(db, me, now - timedelta(days=1))
-            < limits["interaction_max_new_dialogs_per_day"]
-        )
+        full = len(mine) >= limits["interaction_max_active_dialogs"]
+        started = await dialogs_started_since(db, me, now - timedelta(days=1))
+        new_dialog_ok = can_write and not full and started < limits["interaction_max_new_dialogs_per_day"]
+        if blocked is None and not new_dialog_ok:
+            blocked = "ACTIVE_DIALOGS" if full else "NEW_DIALOGS_DAY"
         budget = await service.line_budget(db, me, now)
 
         async def start() -> Plan | None:
@@ -359,7 +374,7 @@ async def plan_action(
             # No lines left today: react and end the dialog, so it does not hold the partner's slot of active
             # dialogs (the partner could not start new ones).
             waiting[0].status, waiting[0].closed_at = InteractionPairStatus.CLOSED, now
-            return Plan("react", _partner(waiting[0], me), reason="LIMIT")
+            return Plan("react", _partner(waiting[0], me), reason="LIMIT_DAY")
         if waiting and new_dialog_ok and rng.random() < START_BEFORE_REPLY_CHANCE:
             # Starts are spread over the day instead of waiting until no dialog needs an answer (otherwise they pile
             # up at its end and some never happen); the waiting partner is answered on the next step.
@@ -368,7 +383,7 @@ async def plan_action(
         if waiting:
             partner = _partner(waiting[0], me)
             if not can_write or rng.random() < REACT_ONLY_CHANCE:
-                return Plan("react", partner, reason=None if can_write else "LIMIT")
+                return Plan("react", partner, reason=blocked if not can_write else None)
             return Plan("reply", partner)
 
         # With browsing off (ADR-037) a free step is a new dialog whenever one is allowed; so it is when only the
@@ -377,9 +392,10 @@ async def plan_action(
         if new_dialog_ok and (not group.browse_enabled or budget.save_for_starts or rng.random() < start_chance):
             if (plan := await start()) is not None:
                 return plan
+            blocked = "NO_FREE_PARTNER"  # the others are all talking with it already or have their dialogs full
     if not group.browse_enabled:
-        return Plan("idle", reason="BROWSE_OFF" if pair_actions else "SINGLE_ACCOUNT")
-    return Plan("browse", reason=None if pair_actions else "SINGLE_ACCOUNT")
+        return Plan("idle", reason=(blocked or "BROWSE_OFF") if pair_actions else "SINGLE_ACCOUNT")
+    return Plan("browse", reason=blocked if pair_actions else "SINGLE_ACCOUNT")
 
 
 def next_action_time(group: InteractionGroup, now: datetime, rng: random.Random) -> datetime:
@@ -435,6 +451,7 @@ async def run_step(
     account = await db.get(TgAccount, member.account_id)
     if plan.action == "idle" or account is None:
         member.next_action_at = next_action_time(group, now, rng)
+        note_step(member, "idle", plan.reason if account is not None else "ACCOUNT_NOT_AVAILABLE", now)
         await db.commit()
         return f"idle {plan.reason or ''}".strip()
     partner = await db.get(TgAccount, plan.partner_id) if plan.partner_id else None
@@ -443,7 +460,11 @@ async def run_step(
         picks = await service.browse_picks(db, account, ai_semaphore=ai_semaphore)
     await db.commit()  # no DB connection is held while waiting for the account (campaign sends go first)
 
+    from app.services.telegram.pool import AccountUnreachable  # the pool imports the services this module uses
+
     counts: dict[str, int] = {"steps": 1}
+    step: str
+    note: object = None
     try:
         async with pool.client(account, keep_alive=True) as client:
             if plan.action in ("reply", "start") and partner is not None:
@@ -451,6 +472,8 @@ async def run_step(
                     db, group.id, account, partner, client, limiter=limiter, ai_semaphore=ai_semaphore, rng=rng
                 )
                 outcome = f"{plan.action}: {result.status}"
+                step = result.status  # sent / ended / no_peer / ai_error / not_ready
+                note = _who(partner) if result.status in ("sent", "ended", "no_peer") else result.code
                 counts |= {"reactions": int(result.reacted), "tokens": result.tokens}
                 if result.status in ("sent", "ended"):
                     counts |= {"messages": 1, "dialogs_started": int(plan.action == "start")}
@@ -461,6 +484,8 @@ async def run_step(
             elif plan.action == "react" and partner is not None:
                 result = await service.react_step(db, group.id, account, partner, client, limiter=limiter, rng=rng)
                 outcome = f"react: {result.status}"
+                step = result.status  # reacted / nothing / no_peer / not_ready
+                note = _who(partner) if result.status == "no_peer" else plan.reason
                 counts["reactions"] = int(result.reacted)
             else:
                 stats = await service.browse_step(
@@ -473,18 +498,26 @@ async def run_step(
                     picks=picks,
                 )
                 outcome = f"browse: chats={stats.chats} views={stats.views} reactions={stats.reactions}"
+                step, note = "browsed", plan.reason  # the reason it did not write instead, if there was one
                 counts |= {"chats": stats.chats, "views": stats.views, "reactions": stats.reactions}
     except tg_errors.FloodWaitError as exc:
         outcome = await _on_flood_wait(db, member_id, account, exc.seconds, spam_reporter)
+        step, note = "flood_wait", exc.seconds
         counts["errors"] = 1
     except STOP_SPAM_ERRORS as exc:
         outcome = await _on_restricted(db, account, type(exc).__name__, spam_reporter)
+        step, note = "restricted", outcome.removeprefix("restricted ")
         counts["errors"] = 1
     except DEAD_SESSION_ERRORS as exc:
         outcome = await _on_dead(db, member_id, account, type(exc).__name__, pool)
+        step, note = "dead", type(exc).__name__
         counts["errors"] = 1
     except tg_errors.RPCError as exc:
         outcome = await _on_rpc_error(db, account, exc, spam_reporter)
+        step, note = ("spam_suspected", None) if outcome == "spam_suspected" else ("error", type(exc).__name__)
+        counts["errors"] = 1
+    except AccountUnreachable:  # its proxy or the network: the account gets its NO_CONNECTION mark from the pool
+        outcome, step = "no_connection", "no_connection"
         counts["errors"] = 1
 
     await record_interaction(db, account.id, group.id, counts)
@@ -496,6 +529,8 @@ async def run_step(
             next_at = member.paused_until
         woken = member.next_action_at is not None and member.next_action_at != leased_until
         member.next_action_at = min(member.next_action_at, next_at) if woken else next_at  # type: ignore[type-var]
+    if member is not None:
+        note_step(member, step, note)
     await db.commit()
     return outcome
 

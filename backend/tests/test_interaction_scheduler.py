@@ -95,6 +95,7 @@ async def test_due_members_out_of_hours_and_end(db) -> None:
     night = NOW.replace(hour=2)
     assert await scheduler.due_members(db, night) == []
     assert all(NOW.replace(hour=9) <= m.next_action_at <= NOW.replace(hour=9, minute=30) for m in g.members)
+    assert all((m.last_step, m.last_step_note) == ("idle", "OUT_OF_HOURS") for m in g.members)  # said on the page
 
     g.ends_at = NOW - timedelta(minutes=1)
     for m in g.members:
@@ -143,7 +144,7 @@ async def test_plan_reply_first_then_react_on_limits(db, monkeypatch) -> None:
                               created_at=NOW - timedelta(hours=2)))  # fmt: skip
     await db.flush()
     plan = await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.5))
-    assert plan.action == "react" and plan.reason == "LIMIT"  # over the daily limit: only reactions
+    assert plan.action == "react" and plan.reason == "LIMIT_DAY"  # over the daily limit: only reactions
 
 
 async def test_plan_start_dialog_with_rotation(db) -> None:
@@ -372,7 +373,7 @@ async def test_browsing_off_means_talking_only(db, monkeypatch) -> None:
     assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.99))).action == "start"
     monkeypatch.setattr(scheduler.get_settings(), "interaction_max_new_dialogs_per_day", 0)
     plan = await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.99))
-    assert (plan.action, plan.reason) == ("idle", "BROWSE_OFF")
+    assert (plan.action, plan.reason) == ("idle", "NEW_DIALOGS_DAY")  # the limit in the way, not just "browsing off"
 
     solo, (alone,) = await seed_more(db, 1, browse_enabled=False)
     assert (await scheduler.plan_action(db, solo, member_of(solo, alone), NOW, Fixed(0.5))).reason == "SINGLE_ACCOUNT"
@@ -423,3 +424,69 @@ async def test_owner_limits_from_the_admin_area_apply_at_once(db) -> None:
     assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "start"
     await set_setting(db, ACCOUNT_LIMITS, {"interaction_max_new_dialogs_per_day": 0}, None)
     assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.1))).action == "browse"
+
+
+# ---- why a member does not write: the group page shows how its last step ended ----
+
+
+async def test_the_plan_names_what_stops_a_new_dialog(db, monkeypatch) -> None:
+    g, (a, b, c) = await seed(db, browse_enabled=False)
+    settings = scheduler.get_settings()
+    monkeypatch.setattr(settings, "interaction_max_messages_per_hour", 1)
+    done = await add_pair(db, g, c, b, last_sender=c, status=InteractionPairStatus.CLOSED)
+    db.add(InteractionMessage(group_id=g.id, pair_id=done.id, sender_account_id=c.id, receiver_account_id=b.id,
+                              text="x", created_at=NOW - timedelta(minutes=10)))  # fmt: skip
+    await db.flush()
+    assert (await scheduler.plan_action(db, g, member_of(g, c), NOW, Fixed(0.5))).reason == "LIMIT_HOUR"
+    monkeypatch.setattr(settings, "interaction_max_active_dialogs", 1)
+    await add_pair(db, g, a, b, last_sender=a)  # A waits for B: its one dialog is open
+    assert (await scheduler.plan_action(db, g, member_of(g, a), NOW, Fixed(0.5))).reason == "ACTIVE_DIALOGS"
+    monkeypatch.setattr(settings, "interaction_max_messages_per_hour", 8)
+    plan = await scheduler.plan_action(db, g, member_of(g, c), NOW, Fixed(0.5))
+    assert (plan.action, plan.reason) == ("idle", "NO_FREE_PARTNER")  # A and B have their one dialog each
+
+
+class NoConnectionPool(FakePool):
+    @contextlib.asynccontextmanager
+    async def client(self, account, keep_alive=False):
+        from app.services.telegram.pool import AccountUnreachable
+
+        raise AccountUnreachable(ConnectionError("proxy down"))
+        yield  # pragma: no cover
+
+
+async def test_every_step_leaves_how_it_ended(db, monkeypatch) -> None:
+    """The time came and nothing was written: the page tells why instead of only moving the time on."""
+    g, (a, b, _) = await seed(db, status=InteractionGroupStatus.ACTIVE)
+    await add_pair(db, g, a, b, last_sender=b, now=datetime.now(UTC))
+    await db.commit()
+    results = iter([StepResult("no_peer", code="PEER_NOT_FOUND"), StepResult("sent", text="hola")])
+
+    async def dialog(db_, group_id, sender, receiver, client, **kw):
+        return next(results)
+
+    monkeypatch.setattr(service, "dialog_step", dialog)
+    member = member_of(g, a)
+
+    async def step(pool=None) -> tuple[str | None, str | None]:
+        await scheduler.run_step(db, member.id, pool or FakePool(), activity_runner=None, limiter=None,
+                                 rng=Fixed(0.5))  # fmt: skip
+        await db.refresh(member)
+        assert member.last_step_at is not None
+        return member.last_step, member.last_step_note
+
+    assert await step() == ("no_peer", "A1")  # could not find B in Telegram
+    assert await step() == ("sent", "A1")
+    assert await step(NoConnectionPool()) == ("no_connection", None)
+    a.status = AccountStatus.PAUSED
+    await db.commit()
+    assert await step() == ("idle", "ACCOUNT_NOT_AVAILABLE")
+
+
+async def test_a_telegram_refusal_is_the_last_step_too(db, monkeypatch) -> None:
+    from telethon import errors as tg_errors
+
+    _, g, a, _, _ = await run_with_error(db, monkeypatch, tg_errors.FloodWaitError(None, capture=30))
+    member = member_of(g, a)
+    await db.refresh(member)
+    assert (member.last_step, member.last_step_note) == ("flood_wait", "30")

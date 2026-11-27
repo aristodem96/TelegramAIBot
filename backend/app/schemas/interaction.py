@@ -59,6 +59,12 @@ class MemberOut(BaseModel):
     left_reason: str | None
     paused_until: datetime | None
     next_action_at: datetime | None
+    # How its last step ended: sent / ended / reacted / nothing / browsed / idle / no_peer / ai_error / not_ready /
+    # flood_wait / restricted / spam_suspected / dead / error / no_connection; the note is the reason code (idle,
+    # browsed, reacted), the partner (sent, ended, no_peer) or the error.
+    last_step_at: datetime | None
+    last_step: str | None
+    last_step_note: str | None
     sent_24h: int  # lines the account wrote in 24 hours, in any group (the per-account limit)
     dialogs_started_24h: int  # dialogs the account started in 24 hours, in any group (the per-account limit)
     active_dialogs: int
