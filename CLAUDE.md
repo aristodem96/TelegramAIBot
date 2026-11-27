@@ -15,6 +15,7 @@
 | `docs/01-architecture.md` | Компоненти, потоки даних, структура коду |
 | `docs/02-decisions.md` | Архітектурні рішення (ADR) — джерело правди для стеку |
 | `docs/03-roadmap.md` | Фази, задачі, статуси |
+| `docs/03-roadmap-phase9.md` | Фаза 9: повні описи пунктів (у роадмапі — по рядку на пункт) |
 | `docs/04-security.md` | Зберігання сесій, секрети |
 | `docs/05-telegram-limits.md` | Ліміти Telegram, помилки, FloodWait |
 | `docs/modules/*.md` | Специфікації модулів (вступ, пошук груп за темою — `discovery.md`, SEO публічних сторінок — `seo.md`, рейтинг життєздатності акаунтів — `account-health.md`, …) |

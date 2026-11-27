@@ -23,7 +23,8 @@
   (`Path=/api/v1/auth`, `SameSite=Lax`, `Secure` у проді). У БД лише SHA-256 refresh-токена; кожне оновлення видає новий токен
   (ротація), повторне використання старого поза вікном 10 с відкликає весь логін; зміна пароля завершає всі сесії.
 - Rate limit на логін (10 невдалих спроб на e-mail і 30 на IP за 15 хв, Redis) і на реєстрацію (10 на IP за годину);
-  логін не розкриває, чи існує e-mail (однакова відповідь і час). За reverse proxy IP береться з заголовків проксі — Фаза 8.
+  логін не розкриває, чи існує e-mail (однакова відповідь і час). IP клієнта API бере з `X-Forwarded-For`, який nginx перезаписує
+  адресою з'єднання (`deploy/nginx/proxy_api.conf`): підставити чужу адресу заголовком не можна.
 - Rate limit на логін-флоу Telegram — окремо.
 - Вхід через Telegram (ADR-030): підпис віджета (HMAC-SHA256 з ключем SHA-256(токен бота)) і свіжість `auth_date` перевіряє сервер; невдалі спроби рахуються в ліміті входу за адресою.
 - Ізоляція даних: кожен запит фільтрується за `user_id`.
@@ -48,7 +49,7 @@ CSP веб-сервера дозволяє `connect-src` лише до `tgpb.sma
 
 ## Секрети
 `.env` (не в git): `DATABASE_URL`, `REDIS_URL`, `SESSION_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, `CRYPTOBOT_TOKEN`, `PAYOU_MERCHANT_ID` / `PAYOU_PASSWORD` / `PAYOU_SECRET`,
-`TG_DEFAULT_API_ID`, `TG_DEFAULT_API_HASH`, `JWT_SECRET`. Шаблон — `deploy/.env.example`.
+`TG_DEFAULT_API_ID`, `TG_DEFAULT_API_HASH`, `JWT_SECRET`. Шаблони — `.env.example` (локальна розробка) і `deploy/.env.prod.example` (прод).
 
 ## Аудит
 Лог дій: підключення/відключення акаунта, запуск кампанії, оплати.
