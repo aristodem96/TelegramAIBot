@@ -171,8 +171,8 @@ def preflight(
     if chat.type == ChatType.CHANNEL:
         if not chat.linked_chat_id or not rights.get("comments_enabled"):
             result.error("COMMENTS_DISABLED", "Comments are disabled in this channel")
-        if rights.get("join_required"):
-            result.error("JOIN_REQUIRED", "Account must join the discussion group to comment")
+        if rights.get("join_required"):  # the publisher joins the discussion group before the comment
+            result.warning("JOIN_REQUIRED", "The account will join the discussion group before commenting")
     if media:
         for type_ in {m.get("type") for m in media}:
             right = _MEDIA_RIGHT.get(type_ or "")

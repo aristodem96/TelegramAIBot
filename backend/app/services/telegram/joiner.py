@@ -239,20 +239,37 @@ async def _own_folder_title(client: TelegramClient, filter_id: int) -> str:
     return ""
 
 
+class NoDiscussion(Exception):
+    """The channel has no discussion group (comments are off)."""
+
+
+async def enter_discussion(client: TelegramClient, channel: Any) -> bool:
+    """Join the discussion group of a channel (comments under its posts). True when it joined now, False when the
+    account is already in it. Telegram errors propagate: InviteRequestSentError when the group admits by request."""
+    full = await client(GetFullChannelRequest(channel))
+    linked_id = getattr(full.full_chat, "linked_chat_id", None)
+    group = next((c for c in full.chats if getattr(c, "id", None) == linked_id), None) if linked_id else None
+    if group is None:
+        raise NoDiscussion()
+    if not getattr(group, "left", True):
+        return False
+    try:
+        await client(JoinChannelRequest(group))
+    except tg_errors.UserAlreadyParticipantError:
+        return False
+    return True
+
+
 async def join_discussion(client: TelegramClient, channel: Any) -> bool:
     """Join the discussion group of a channel, so the account can comment under its posts (ADR-062). True when it
     joined now. Never fails the join of the channel itself: a refusal is only logged (FloodWait propagates)."""
     try:
-        full = await client(GetFullChannelRequest(channel))
-        linked_id = getattr(full.full_chat, "linked_chat_id", None)
-        group = next((c for c in full.chats if getattr(c, "id", None) == linked_id), None) if linked_id else None
-        if group is None or not getattr(group, "left", True):
-            return False
-        await client(JoinChannelRequest(group))
-        return True
+        return await enter_discussion(client, channel)
+    except NoDiscussion:
+        return False
     except tg_errors.FloodWaitError:
         raise
-    except (tg_errors.InviteRequestSentError, tg_errors.UserAlreadyParticipantError):
+    except tg_errors.InviteRequestSentError:
         return False
     except tg_errors.RPCError as exc:
         log.info("Discussion group of channel %s not joined: %s", getattr(channel, "id", "?"), exc)

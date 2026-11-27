@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient, utils
+from telethon import errors as tg_errors
 from telethon.tl.types import InputPeerChannel, InputPeerChat, PeerChannel, PeerChat, TypeInputPeer
 
 from app.core.config import get_settings
@@ -26,6 +27,7 @@ from app.services.telegram import spam
 from app.services.telegram.client import client_for_account
 from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
+from app.services.telegram.joiner import NoDiscussion, classify_join_error, enter_discussion
 from app.services.telegram.leave import is_write_forbidden
 from app.services.telegram.media_sender import MediaMissing, MediaSender
 from app.services.telegram.sent_check import IN_FLIGHT, find_sent, refused
@@ -37,6 +39,24 @@ PEER_FLOOD_PAUSE = timedelta(hours=24)
 FLOOD_WAIT_MARGIN = 5  # extra seconds on top of what Telegram asks
 NETWORK_RETRY_DELAY = 60
 SPAM_CODES = {"PEER_FLOOD", "ACCOUNT_RESTRICTED"}
+# Refusals of the discussion group itself (the account's trouble with that group, not with the channel or Telegram):
+# the comment fails for this account and another account of the campaign takes it.
+DISCUSSION_REFUSALS = (
+    tg_errors.ChannelPrivateError,
+    tg_errors.UserBannedInChannelError,
+    tg_errors.ChannelsTooMuchError,
+    tg_errors.UserChannelsTooMuchError,
+    tg_errors.ChannelInvalidError,
+    tg_errors.UsersTooMuchError,
+)
+
+
+class DiscussionRefused(Exception):
+    """The account could not join the channel's discussion group, so it cannot comment."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -267,6 +287,23 @@ class Publisher:
         )
         return existing is not None
 
+    async def _join_discussion(self, client: TelegramClient, peer: TypeInputPeer, link: AccountChat) -> None:
+        """The channel lets only members of its discussion group comment: the account joins it now. A refusal of the
+        group raises DiscussionRefused; FloodWait, a dead / frozen session and the network go to the usual handling."""
+        try:
+            joined = await enter_discussion(client, peer)
+        except NoDiscussion as exc:
+            raise DiscussionRefused("COMMENTS_DISABLED", "The channel has no comments") from exc
+        except tg_errors.InviteRequestSentError as exc:
+            message = "The discussion group admits by request: a request was sent, comments wait for the admins"
+            raise DiscussionRefused("JOIN_REQUIRED", message) from exc
+        except DISCUSSION_REFUSALS as exc:
+            info = classify_join_error(exc)
+            raise DiscussionRefused("JOIN_REQUIRED", f"Could not join the discussion group: {info.message}") from exc
+        if joined:
+            log.info("Account %s joined the discussion group of chat %s to comment", link.account_id, link.chat_id)
+        link.rights = {**(link.rights or {}), "join_required": False}
+
     # ---- main ----
 
     async def publish(self, publication_id: int, client: TelegramClient | None = None) -> PublishOutcome:
@@ -310,6 +347,8 @@ class Publisher:
             outcome.fallback = outcome.status == PublicationStatus.FAILED and outcome.code in PREFLIGHT_FALLBACK_CODES
             self._count_rights_refusal(check, bool(post.media), link, outcome)
             return await self._finish(pub, outcome)
+        # Comments need the discussion group and the account is not in it (last sync): it joins before the comment.
+        join_first = is_comment and any(w.code == "JOIN_REQUIRED" for w in check.warnings)
         gate = await send_gate(self.db, pub.user_id, _now())  # plan: subscription over / sends per day (ADR-026)
         if gate is not None and gate.retry_at is None:
             return await self._finish(
@@ -355,15 +394,16 @@ class Publisher:
                     await self._delete_previous(client, peer, pub)
                 silent = bool(campaign and campaign.silent)
                 tl_entities = entities_to_tl(content.entities)
-                await self._mark_sending(pub, reply_to)
-                sending = True
-                if post.media:
-                    sender = MediaSender(self.db, client, account.id)
-                    message = await sender.send(
-                        peer, post.media, post.text, tl_entities, silent=silent, comment_to=reply_to
-                    )
-                else:
-                    message = await client.send_message(
+                if join_first:
+                    await self._join_discussion(client, peer, link)
+
+                async def send() -> Any:
+                    if post.media:
+                        sender = MediaSender(self.db, client, account.id)
+                        return await sender.send(
+                            peer, post.media, post.text, tl_entities, silent=silent, comment_to=reply_to
+                        )
+                    return await client.send_message(
                         peer,
                         post.text,
                         formatting_entities=tl_entities,
@@ -371,10 +411,26 @@ class Publisher:
                         silent=silent,
                         comment_to=reply_to,
                     )
+
+                await self._mark_sending(pub, reply_to)
+                sending = True
+                try:
+                    message = await send()
+                except tg_errors.ChatGuestSendForbiddenError:
+                    if not is_comment or join_first:
+                        raise
+                    # The group started to admit only members after the last sync: join it and send once more.
+                    await self._join_discussion(client, peer, link)
+                    message = await send()
             if not is_comment and campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
                 await self._pin(client, peer, message.id)
         except LookupError as exc:
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "NO_ACCESS_HASH", str(exc)))
+        except DiscussionRefused as exc:
+            pub.send_started_at = None  # refused before the comment went out
+            return await self._finish(
+                pub, PublishOutcome(PublicationStatus.FAILED, exc.code, str(exc), fallback=exc.code == "JOIN_REQUIRED")
+            )
         except MediaMissing as exc:
             pub.send_started_at = None  # found missing before anything was asked of Telegram
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_MISSING", str(exc)))
