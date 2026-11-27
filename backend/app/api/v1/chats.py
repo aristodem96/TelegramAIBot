@@ -325,7 +325,7 @@ async def start_activity_check(
     store = chat_activity.CheckStore(redis)
     await store.save(state)
     if state.pairs:
-        await queue.enqueue("chat_activity_check", state.id, job_id=f"chat_activity:{state.id}")
+        await queue.enqueue("chat_activity_check", state.id, account=None, job_id=f"chat_activity:{state.id}")
     return _check_out(state)
 
 
@@ -445,6 +445,7 @@ async def leave_folders(
                     account.id,
                     chat_id,
                     "folder",
+                    account=account.id,
                     job_id=f"leave:{account.id}:{chat_id}:folder:{minute}",
                     defer_by=waited[account.id] or None,
                 )
@@ -457,6 +458,7 @@ async def leave_folders(
             account.id,
             folder.id,
             body.leave_chats and not (one_by_one and folder.is_chatlist),  # the groups are gone already
+            account=account.id,
             job_id=f"leave_folder:{folder.id}:{minute}",
             defer_by=delay or None,
         )
@@ -485,7 +487,7 @@ async def create_folder_link(
     if account.status in (AccountStatus.DEAD, AccountStatus.DISCONNECTED):
         raise ApiError(409, "ACCOUNT_NOT_ACTIVE", "The account is not connected")
     job_id = await queue.enqueue(
-        "folder_link", account.id, folder.id, job_id=f"folder_link:{folder.id}:{int(time.time())}"
+        "folder_link", account.id, folder.id, account=account.id, job_id=f"folder_link:{folder.id}:{int(time.time())}"
     )
     await queue.track(user.id, job_id)
     return JobRef(id=folder.id, job_id=job_id or "")
@@ -532,7 +534,9 @@ async def update_shared_folder(
     )
     stamp = int(time.time())
     result = FolderShareResult(accounts=len(others))
-    job_id = await queue.enqueue("folder_share_owner", owner.id, folder.id, job_id=f"folder_share:{folder.id}:{stamp}")
+    job_id = await queue.enqueue(
+        "folder_share_owner", owner.id, folder.id, account=owner.id, job_id=f"folder_share:{folder.id}:{stamp}"
+    )
     await queue.track(user.id, job_id)
     result.jobs.append(JobRef(id=folder.id, job_id=job_id or ""))
     for i, (other,) in enumerate(others):
@@ -540,6 +544,7 @@ async def update_shared_folder(
             "folder_share_pull",
             other.account_id,
             other.id,
+            account=other.account_id,
             job_id=f"folder_pull:{other.id}:{stamp}",
             defer_by=SHARE_PULL_FIRST + i * SHARE_PULL_GAP,
         )
@@ -589,6 +594,7 @@ async def run_chat_action(
                 account_id,
                 chat_id,
                 "manual",
+                account=account_id,
                 job_id=f"leave:{account_id}:{chat_id}:manual:{minute}",
                 defer_by=waited[account_id] or None,
             )

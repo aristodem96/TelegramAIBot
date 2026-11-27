@@ -21,6 +21,7 @@ from app.services.billing.subscription import get_entitlement
 from app.services.telegram.accounts import DEAD_SESSION_ERRORS
 from app.services.telegram.join_links import LinkError, LinkKind, parse_link
 from app.services.telegram.joiner import LinkPreview, classify_join_error, create_join_task, preview_link
+from app.workers import queues
 
 log = logging.getLogger(__name__)
 
@@ -181,12 +182,14 @@ def apply_check(entry: CatalogEntry, preview: LinkPreview | None, error: str | N
 
 
 async def pick_checkers(db: AsyncSession, count: int, now: datetime | None = None) -> list[TgAccount]:
-    """Active accounts of the service, at random, to check links (username lookups are limited per account)."""
+    """Active accounts of the service, at random, to check links (username lookups are limited per account). Only the
+    accounts of this worker process: it may connect no other (ADR-068)."""
     now = now or _now()
     accounts = [
         a
         for a in await db.scalars(select(TgAccount).where(TgAccount.status == AccountStatus.ACTIVE))
-        if not (a.paused_until and a.paused_until > now)
+        if queues.owned_here(a.id)
+        and not (a.paused_until and a.paused_until > now)
         and a.spam_status != SpamStatus.BLOCKED
         and not (a.spam_status == SpamStatus.LIMITED and (a.spam_until is None or a.spam_until > now))
     ]

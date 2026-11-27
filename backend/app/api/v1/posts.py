@@ -259,5 +259,5 @@ async def send_post(
     )
     db.add(pub)
     await db.commit()
-    await queue.enqueue("publish", pub.id, job_id=publication_job_id(pub))
+    await queue.enqueue("publish", pub.id, account=pub.account_id, job_id=publication_job_id(pub))
     return PublicationOut.model_validate(pub)

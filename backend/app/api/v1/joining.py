@@ -76,7 +76,7 @@ async def start_preview(
     state = new_preview(user.id, account.id, body.links)
     await store.save(state)
     if not state.finished:
-        await queue.enqueue("join_preview", state.id, job_id=f"join_preview:{state.id}")
+        await queue.enqueue("join_preview", state.id, account=account.id, job_id=f"join_preview:{state.id}")
     return _preview_out(state)
 
 

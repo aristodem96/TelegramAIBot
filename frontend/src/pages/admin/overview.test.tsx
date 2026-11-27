@@ -11,7 +11,7 @@ const period = { start: '2026-10-09T10:00:00Z', end: '2026-11-08T10:00:00Z', day
 const days = ['2026-11-06', '2026-11-07', '2026-11-08']
 
 const routes = (over: Record<string, () => Response | Promise<Response>> = {}) => ({
-  'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: true, queue_length: 3, connected_clients: 2, overdue_sends: 0, service_errors_24h: 0, open_problems: [{ type: 'account_dead', count: 2 }], maintenance: false }),
+  'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: true, worker_processes: 1, worker_processes_alive: 1, queue_length: 3, connected_clients: 2, overdue_sends: 0, service_errors_24h: 0, open_problems: [{ type: 'account_dead', count: 2 }], maintenance: false }),
   'GET /api/v1/admin/stats/users': () => json(200, { period, total: 120, new: 14, blocked: 3, active_24h: 40, active_7d: 70, subscriptions: [{ state: 'active', users: 30 }, { state: 'trial', users: 10 }], registrations: days.map((day, i) => ({ day, count: i })) }),
   'GET /api/v1/admin/stats/finance': () => json(200, { period, currency: 'USDT', paid_count: 5, paid_total: 145, mrr: 399.5, new_payers: 3, renewals: 2, churned: 1, by_plan: [{ code: 'pro', name: 'Pro', subscribers: 12, revenue: 145 }], revenue: days.map((day) => ({ day, amount: 10 })), recent: [{ id: 1, user_id: 7, user_email: 'bob@x.io', plan_code: 'pro', amount: 29, currency: 'USDT', status: 'paid', created_at: '2026-11-07T10:00:00Z', paid_at: '2026-11-07T10:05:00Z' }] }),
   'GET /api/v1/admin/stats/telegram': () => json(200, { period, accounts: 50, by_status: [{ status: 'active', count: 45 }, { status: 'dead', count: 5 }], premium: 8, spam_limited: 2, chats_in_pool: 300, active_campaigns: 9, sends: [], success_rate: 92.5, per_day: 410.2, series: days.map((day) => ({ day, sent: 5, failed: 1 })) }),
@@ -55,14 +55,14 @@ describe('admin overview', () => {
   })
 
   it('opens what is behind the queue and the connected accounts', async () => {
-    const job = { id: 'publish:5:0:1', function: 'publish', args: ['5'], state: 'waiting', run_at: '2026-11-08T10:00:00Z', enqueued_at: '2026-11-08T09:59:00Z', tries: 2, account_id: 4, account_name: 'Annie', user_id: 7, owner: 'bob@x.io' }
+    const job = { id: 'publish:5:0:1', function: 'publish', args: ['5'], state: 'waiting', run_at: '2026-11-08T10:00:00Z', enqueued_at: '2026-11-08T09:59:00Z', tries: 2, account_id: 4, account_name: 'Annie', user_id: 7, owner: 'bob@x.io', process: 0 }
     const tick = { ...job, id: 'cron:tick:1', function: 'tick', args: [], state: 'running', tries: 1, account_id: null, account_name: null, user_id: null, owner: null }
     const calls = mockApi(
       routes({
         'GET /api/v1/admin/stats/system/queue': () => json(200, { total: 2, jobs: [tick, job] }),
         'GET /api/v1/admin/stats/system/clients': () => json(200, { total: 2, accounts: [
-          { account_id: 4, name: 'Annie', phone: '+380501112233', username: 'annie', status: 'active', is_premium: true, user_id: 7, owner: 'bob@x.io', worker: 'w-1', lock_expires_in: 50, jobs: ['publish'] },
-          { account_id: 9, name: null, phone: null, username: null, status: null, is_premium: false, user_id: null, owner: null, worker: 'w-1', lock_expires_in: 20, jobs: [] },
+          { account_id: 4, name: 'Annie', phone: '+380501112233', username: 'annie', status: 'active', is_premium: true, user_id: 7, owner: 'bob@x.io', worker: 'w-1', process: 0, lock_expires_in: 50, jobs: ['publish'] },
+          { account_id: 9, name: null, phone: null, username: null, status: null, is_premium: false, user_id: null, owner: null, worker: 'w-1', process: 0, lock_expires_in: 20, jobs: [] },
         ] }),
       }),
     )
@@ -85,6 +85,34 @@ describe('admin overview', () => {
     expect(within(clients).getByText('Sending a message')).toBeTruthy() // its job in the queue
     expect(within(clients).getByText('Account #9 (deleted)')).toBeTruthy()
     expect(within(clients).getByText('No jobs — the connection waits for the next one')).toBeTruthy()
+    expect(within(clients).queryByText(/^process/)).toBeNull() // one worker process: nothing about processes
+  })
+
+  it('shows the worker processes when the accounts are spread over several (ADR-068)', async () => {
+    const job = { id: 'sync:1', function: 'sync_chats', args: ['7'], state: 'waiting', run_at: '2026-11-08T10:00:00Z', enqueued_at: '2026-11-08T09:59:00Z', tries: 1, account_id: 7, account_name: 'Annie', user_id: 7, owner: 'bob@x.io', process: 1 }
+    const tick = { ...job, id: 'cron:tick:1', function: 'tick', args: [], state: 'running', account_id: null, account_name: null, user_id: null, owner: null, process: 0 }
+    mockApi(
+      routes({
+        'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: false, worker_processes: 2, worker_processes_alive: 1, queue_length: 2, connected_clients: 1, overdue_sends: 0, service_errors_24h: 0, open_problems: [], maintenance: false }),
+        'GET /api/v1/admin/stats/system/queue': () => json(200, { total: 2, jobs: [tick, job] }),
+        'GET /api/v1/admin/stats/system/clients': () => json(200, { total: 1, accounts: [
+          { account_id: 7, name: 'Annie', phone: null, username: 'annie', status: 'active', is_premium: false, user_id: 7, owner: 'bob@x.io', worker: 'host:1:w1', process: 1, lock_expires_in: 50, jobs: ['sync_chats'] },
+        ] }),
+      }),
+    )
+    renderApp(<OverviewPage />)
+    expect(await screen.findByText('1 of 2 answer')).toBeTruthy() // one process is silent
+    expect(screen.getByText('processes: 2')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: /Task queue/ }))
+    const queue = await screen.findByRole('dialog')
+    expect(await within(queue).findByText('process 1')).toBeTruthy() // the scheduler runs in the first one
+    expect(within(queue).getByText('process 2')).toBeTruthy() // the account's job in its own process
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(screen.getByRole('button', { name: /Connected accounts/ }))
+    const clients = await screen.findByRole('dialog')
+    expect(await within(clients).findByText('process 2')).toBeTruthy()
   })
 
   it('asks for the chosen period', async () => {
@@ -105,7 +133,7 @@ describe('admin overview', () => {
     mockApi(
       routes({
         'GET /api/v1/admin/stats/finance': () => failure(500, 'INTERNAL_ERROR'),
-        'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: false, queue_length: null, connected_clients: null, overdue_sends: 4, service_errors_24h: 1, open_problems: [], maintenance: true }),
+        'GET /api/v1/admin/stats/system': () => json(200, { worker_alive: false, worker_processes: 1, worker_processes_alive: 0, queue_length: null, connected_clients: null, overdue_sends: 4, service_errors_24h: 1, open_problems: [], maintenance: true }),
       }),
     )
     renderApp(<OverviewPage />)

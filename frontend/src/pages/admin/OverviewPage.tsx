@@ -108,6 +108,8 @@ function SystemSection() {
   const unknown = "—";
   const [opened, setOpened] = useState<"queue" | "clients" | null>(null);
   const close = (open: boolean) => !open && setOpened(null);
+  // The accounts may be spread over several worker processes (ADR-068): the tile says how many answer.
+  const processes = s?.worker_processes ?? 1;
   return (
     <Section
       title={t("admin.overview.system")}
@@ -124,8 +126,11 @@ function SystemSection() {
                   ? unknown
                   : s.worker_alive
                     ? t("admin.overview.running")
-                    : t("admin.overview.stopped")
+                    : processes > 1 && (s.worker_processes_alive ?? 0) > 0
+                      ? t("admin.overview.workerPartial", { alive: s.worker_processes_alive, total: processes })
+                      : t("admin.overview.stopped")
               }
+              hint={processes > 1 ? t("admin.overview.workerProcesses", { count: processes }) : undefined}
               tone={s.worker_alive === false ? "danger" : undefined}
             />
             <StatTile
@@ -172,8 +177,8 @@ function SystemSection() {
           </div>
         </>
       )}
-      <QueueDialog open={opened === "queue"} onOpenChange={close} />
-      <ClientsDialog open={opened === "clients"} onOpenChange={close} />
+      <QueueDialog open={opened === "queue"} onOpenChange={close} processes={processes} />
+      <ClientsDialog open={opened === "clients"} onOpenChange={close} processes={processes} />
     </Section>
   );
 }

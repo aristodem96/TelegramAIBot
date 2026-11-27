@@ -36,7 +36,7 @@ STATES = {}  # job id -> (arq status, result info)
 
 
 class FakeJob:
-    def __init__(self, job_id, redis):
+    def __init__(self, job_id, redis, _queue_name=None):
         self.job_id = job_id
 
     async def status(self):

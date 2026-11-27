@@ -197,6 +197,16 @@ async def due_members(db: AsyncSession, now: datetime | None = None, limit: int 
     return due
 
 
+async def member_accounts(db: AsyncSession, member_ids: list[int]) -> dict[int, int]:
+    """member -> its account: a member's step runs in the worker process of its account (ADR-068)."""
+    if not member_ids:
+        return {}
+    rows = await db.execute(
+        select(InteractionMember.id, InteractionMember.account_id).where(InteractionMember.id.in_(member_ids))
+    )
+    return {member_id: account_id for member_id, account_id in rows.all()}
+
+
 # ---- one member: what to do ----
 
 

@@ -7,11 +7,11 @@ the id of the last message before "24 hours ago" (two light requests; deleted me
 estimate). Basic groups share ids with the whole account, so their messages are listed (up to MAX_LISTED)."""
 
 import asyncio
-import contextlib
 import json
 import logging
 import random
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -110,6 +110,16 @@ class CheckStore:
         data["pairs"] = [tuple(p) for p in data["pairs"]]
         return CheckState(**data)
 
+    async def update(self, check_id: str, change: Callable[[CheckState], None]) -> CheckState | None:
+        """Read, change and save the progress as one step: the accounts of a check run side by side, each in the worker
+        process of its account (ADR-068), and must not overwrite each other's counts."""
+        async with self.redis.lock(f"{self._key(check_id)}:lock", timeout=10, blocking_timeout=10):
+            state = await self.get(check_id)
+            if state is not None:
+                change(state)
+                await self.save(state)
+            return state
+
 
 async def plan_check(db: AsyncSession, user_id: int, chat_ids: list[int]) -> CheckState:
     """Pick for each chat a working account of the user that is in it (the least loaded one, so the requests spread)."""
@@ -154,7 +164,6 @@ async def run_account(
     *,
     sleep: Any = asyncio.sleep,
     rng: random.Random | None = None,
-    lock: asyncio.Lock | None = None,
 ) -> None:
     """Measure the chats of one account and record the numbers on the chats. FloodWait / a dead session end the
     account's part (its remaining chats count as failed); another error fails one chat."""
@@ -185,16 +194,16 @@ async def run_account(
         except tg_errors.RPCError as exc:
             code = type(exc).__name__.removesuffix("Error").upper()[:40]
             log.info("Activity check of chat %s by account %s: %s", chat_id, account_id, exc)
-        async with lock or contextlib.nullcontext():  # accounts of one check run side by side
-            state = await store.get(check_id)
-            if state is not None:
-                failed = len(chat_ids) - index if stop else int(code is not None)
-                state.done += 0 if code else 1
-                state.failed += failed
-                if code:
-                    state.errors[code] = state.errors.get(code, 0) + failed
-                state.finished = state.done + state.failed >= state.total
-                await store.save(state)
+        failed = len(chat_ids) - index if stop else int(code is not None)
+
+        def record(state: CheckState, code: str | None = code, failed: int = failed) -> None:
+            state.done += 0 if code else 1
+            state.failed += failed
+            if code:
+                state.errors[code] = state.errors.get(code, 0) + failed
+            state.finished = state.done + state.failed >= state.total
+
+        await store.update(check_id, record)
         if stop:
             return
         if index < len(chat_ids) - 1:

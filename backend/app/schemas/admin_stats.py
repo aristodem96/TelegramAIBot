@@ -185,8 +185,10 @@ class OpenProblems(BaseModel):
 
 
 class SystemStats(ApiModel):
-    worker_alive: bool | None  # null: Redis did not answer
-    queue_length: int | None
+    worker_alive: bool | None  # every worker process answers; null: Redis did not answer
+    worker_processes: int  # how many worker processes the accounts are spread over (WORKER_SHARDS, ADR-068)
+    worker_processes_alive: int | None  # how many of them answer
+    queue_length: int | None  # the jobs of all processes
     connected_clients: int | None  # accounts a worker holds a Telegram connection for
     overdue_sends: int  # planned more than 5 minutes ago and still waiting
     service_errors_24h: int  # sends that failed with an error the service does not know (TG_*)
@@ -208,6 +210,7 @@ class QueueJob(ApiModel):
     account_name: str | None
     user_id: int | None  # the account's owner
     owner: str | None  # e-mail, else @username, else #id
+    process: int  # the worker process whose queue holds it (0 ... WORKER_SHARDS - 1)
 
 
 class QueueJobs(ApiModel):
@@ -227,6 +230,7 @@ class ConnectedAccount(ApiModel):
     user_id: int | None
     owner: str | None
     worker: str | None  # the worker process that holds it
+    process: int  # the worker process the account belongs to (0 ... WORKER_SHARDS - 1)
     lock_expires_in: int | None  # seconds; the worker renews it while the connection is open
     jobs: list[str]  # the account's jobs in the queue now (function names)
 

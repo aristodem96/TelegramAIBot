@@ -7658,6 +7658,8 @@ export interface components {
             owner: string | null;
             /** Worker */
             worker: string | null;
+            /** Process */
+            process: number;
             /** Lock Expires In */
             lock_expires_in: number | null;
             /** Jobs */
@@ -10768,6 +10770,8 @@ export interface components {
             user_id: number | null;
             /** Owner */
             owner: string | null;
+            /** Process */
+            process: number;
         };
         /** QueueJobs */
         QueueJobs: {
@@ -11732,6 +11736,10 @@ export interface components {
         SystemStats: {
             /** Worker Alive */
             worker_alive: boolean | null;
+            /** Worker Processes */
+            worker_processes: number;
+            /** Worker Processes Alive */
+            worker_processes_alive: number | null;
             /** Queue Length */
             queue_length: number | null;
             /** Connected Clients */

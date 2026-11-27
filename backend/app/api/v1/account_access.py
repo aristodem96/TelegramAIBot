@@ -61,7 +61,7 @@ async def _start(kind: str, account: TgAccount, actor: User, queue: Queue, store
     await throttle.check(key, REQUESTS_PER_HOUR)
     await throttle.hit(key, 3600)
     result_id = await store.create(kind, actor.id, account_id=account.id, **fields)
-    await queue.enqueue("account_access", kind, result_id, job_id=f"{kind}:{result_id}")
+    await queue.enqueue("account_access", kind, result_id, account=account.id, job_id=f"{kind}:{result_id}")
     return result_id
 
 

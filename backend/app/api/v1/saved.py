@@ -81,7 +81,7 @@ async def start_saved_list(
     await throttle.check(key, REQUESTS_PER_HOUR)
     await throttle.hit(key, 3600)
     result_id = await store.create(LIST_KIND, user.id, account_id=account.id)
-    await queue.enqueue("saved_list", result_id, job_id=f"saved_list:{result_id}")
+    await queue.enqueue("saved_list", result_id, account=account.id, job_id=f"saved_list:{result_id}")
     return _list_out(result_id, {"status": "pending"})
 
 
@@ -110,7 +110,7 @@ async def start_saved_import(
     result_id = await store.create(
         IMPORT_KIND, user.id, account_id=account.id, message_id=body.message_id, title=body.title
     )
-    await queue.enqueue("saved_import", result_id, job_id=f"saved_import:{result_id}")
+    await queue.enqueue("saved_import", result_id, account=account.id, job_id=f"saved_import:{result_id}")
     return _import_out(result_id, {"status": "pending"})
 
 

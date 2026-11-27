@@ -34814,6 +34814,10 @@
             ],
             "title": "Worker"
           },
+          "process": {
+            "type": "integer",
+            "title": "Process"
+          },
           "lock_expires_in": {
             "anyOf": [
               {
@@ -34844,6 +34848,7 @@
           "user_id",
           "owner",
           "worker",
+          "process",
           "lock_expires_in",
           "jobs"
         ],
@@ -44118,6 +44123,10 @@
               }
             ],
             "title": "Owner"
+          },
+          "process": {
+            "type": "integer",
+            "title": "Process"
           }
         },
         "type": "object",
@@ -44132,7 +44141,8 @@
           "account_id",
           "account_name",
           "user_id",
-          "owner"
+          "owner",
+          "process"
         ],
         "title": "QueueJob",
         "description": "One job in the worker's queue (arq), as the admin overview lists it."
@@ -46864,6 +46874,21 @@
             ],
             "title": "Worker Alive"
           },
+          "worker_processes": {
+            "type": "integer",
+            "title": "Worker Processes"
+          },
+          "worker_processes_alive": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Processes Alive"
+          },
           "queue_length": {
             "anyOf": [
               {
@@ -46909,6 +46934,8 @@
         "type": "object",
         "required": [
           "worker_alive",
+          "worker_processes",
+          "worker_processes_alive",
           "queue_length",
           "connected_clients",
           "overdue_sends",

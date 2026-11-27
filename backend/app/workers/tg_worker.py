@@ -154,6 +154,7 @@ from app.services.telegram.spam import (
     should_ask,
 )
 from app.services.telegram.spam_ai import classify_spambot_reply
+from app.workers import queues
 
 log = logging.getLogger(__name__)
 
@@ -175,8 +176,8 @@ SPAM_CHECK_DEDUP = 600  # seconds: at most one @SpamBot check of an account per 
 async def enqueue_spam_check(redis: Any, account_id: int, trigger: str, delay: int = 0) -> None:
     """One @SpamBot check per account per window; `delay` postpones it (until a FloodWait is over)."""
     window = int((time.time() + delay) // SPAM_CHECK_DEDUP)
-    await redis.enqueue_job("spam_check", account_id, trigger, _job_id=f"spam_check:{account_id}:{window}",
-                            _defer_by=delay or None)  # fmt: skip
+    await queues.enqueue(redis, "spam_check", account_id, trigger, account=account_id,
+                         _job_id=f"spam_check:{account_id}:{window}", _defer_by=delay or None)  # fmt: skip
 
 
 async def publish(ctx: dict[str, Any], publication_id: int) -> str:
@@ -214,8 +215,8 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
         if outcome.account_frozen:
             await mark_frozen(account.id, outcome.code or freeze.FROZEN, "publish", ctx["redis"])
         if outcome.leave_candidate:  # the job checks the owner's auto-leave setting
-            await ctx["redis"].enqueue_job("leave_chat", account.id, pub.chat_id, outcome.leave_reason,
-                                           _job_id=f"leave:{account.id}:{pub.chat_id}")  # fmt: skip
+            await queues.enqueue(ctx["redis"], "leave_chat", account.id, pub.chat_id, outcome.leave_reason,
+                                 account=account.id, _job_id=f"leave:{account.id}:{pub.chat_id}")  # fmt: skip
         if outcome.spam_check:
             trigger = "publish" + (FLOOD_SUFFIX if outcome.spam_flood else "")
             await enqueue_spam_check(ctx["redis"], account.id, trigger)
@@ -225,7 +226,8 @@ async def publish(ctx: dict[str, Any], publication_id: int) -> str:
                 replacement = await fallback_publication(db, pub)
                 await db.commit()
                 if replacement is not None:
-                    await ctx["redis"].enqueue_job("publish", replacement.id, _job_id=publication_job_id(replacement))
+                    await queues.enqueue(ctx["redis"], "publish", replacement.id, account=replacement.account_id,
+                                         _job_id=publication_job_id(replacement))  # fmt: skip
         return f"{outcome.status.value} {outcome.code or ''}".strip()
 
 
@@ -403,9 +405,8 @@ async def premium_pay(ctx: dict[str, Any], order_id: int) -> str:
             order.status, order.attempts = PremiumOrderStatus.CHECKING, 0
         await db.commit()
         if order.status == PremiumOrderStatus.CHECKING:
-            await ctx["redis"].enqueue_job(
-                "premium_check", order_id, _defer_by=5, _job_id=f"premium_check:{order_id}:0:{int(time.time())}"
-            )
+            await queues.enqueue(ctx["redis"], "premium_check", order_id, account=order.account_id, _defer_by=5,
+                                 _job_id=f"premium_check:{order_id}:0:{int(time.time())}")  # fmt: skip
         return order.status.value
 
 
@@ -433,7 +434,8 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
                 order.renewal = "stopping"
                 await db.commit()
                 job_id = f"premium_stop:{order_id}:{int(time.time())}"
-                await ctx["redis"].enqueue_job("premium_stop_renewal", order_id, _defer_by=10, _job_id=job_id)
+                await queues.enqueue(ctx["redis"], "premium_stop_renewal", order_id, account=order.account_id,
+                                     _defer_by=10, _job_id=job_id)  # fmt: skip
         else:
             order.attempts += 1
             if order.attempts < premium_service.CHECK_ATTEMPTS:
@@ -441,9 +443,8 @@ async def premium_check(ctx: dict[str, Any], order_id: int) -> str:
                 # Unique per round: a finished job id is kept by the queue for an hour, and a second "check" press
                 # reusing it would never run (the order then stayed "checking" for good).
                 job_id = f"premium_check:{order_id}:{order.attempts}:{int(time.time())}"
-                await ctx["redis"].enqueue_job(
-                    "premium_check", order_id, _defer_by=premium_service.CHECK_EVERY, _job_id=job_id
-                )
+                await queues.enqueue(ctx["redis"], "premium_check", order_id, account=order.account_id,
+                                     _defer_by=premium_service.CHECK_EVERY, _job_id=job_id)  # fmt: skip
                 return "waiting"
             if order.verification_url:  # not confirmed in the bank yet: the user may confirm and check again
                 page = premium_service.on_provider_page(order)
@@ -510,7 +511,8 @@ async def join(ctx: dict[str, Any], item_id: int) -> str:
             trigger = "join" + (FLOOD_SUFFIX if run.spam_flood else "")
             await enqueue_spam_check(ctx["redis"], account.id, trigger)
         if run.sync_account:
-            await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=f"sync_chats:{account.id}:{item.task_id}")
+            await queues.enqueue(ctx["redis"], "sync_chats", account.id, account=account.id,
+                                 _job_id=f"sync_chats:{account.id}:{item.task_id}")  # fmt: skip
         return f"{run.result} {item.error_code or ''}".strip()
 
 
@@ -653,52 +655,57 @@ async def _auto_reply_tick(ctx: dict[str, Any], db: Any, now: datetime) -> int:
         if not await ctx["redis"].set(auto_reply_key(account_id), 1, ex=pause, nx=True):
             continue
         job_id = f"auto_reply:{account_id}:{int(now.timestamp())}"
-        queued += await ctx["redis"].enqueue_job("auto_reply_scan", account_id, _job_id=job_id) is not None
+        job = await queues.enqueue(ctx["redis"], "auto_reply_scan", account_id, account=account_id, _job_id=job_id)
+        queued += job is not None
     return queued
 
 
 async def chat_activity_check(ctx: dict[str, Any], check_id: str) -> str:
-    """Measure the chats of an activity check (ADR-039): each account goes through its chats, accounts side by side."""
+    """Measure the chats of an activity check (ADR-039): every account takes its own chats, side by side, each in the
+    worker process of the account (ADR-068)."""
+    state = await chat_activity.CheckStore(ctx["redis"]).get(check_id)
+    if state is None:
+        return "expired"
+    accounts = list(dict.fromkeys(account_id for account_id, _ in state.pairs))
+    for account_id in accounts:
+        await queues.enqueue(ctx["redis"], "chat_activity_account", check_id, account_id, account=account_id,
+                             _job_id=f"chat_activity:{check_id}:{account_id}")  # fmt: skip
+    return f"accounts={len(accounts)}"
+
+
+async def chat_activity_account(ctx: dict[str, Any], check_id: str, account_id: int) -> str:
+    """One account's part of an activity check. A failure fails the account's chats only; the others go on."""
     pool: ClientPool = ctx["pool"]
     store = chat_activity.CheckStore(ctx["redis"])
     state = await store.get(check_id)
     if state is None:
         return "expired"
-    by_account: dict[int, list[int]] = {}
-    for account_id, chat_id in state.pairs:
-        by_account.setdefault(account_id, []).append(chat_id)
-    lock = asyncio.Lock()
+    chat_ids = [chat_id for owner, chat_id in state.pairs if owner == account_id]
+    async with SessionFactory() as db:
+        account = await db.get(TgAccount, account_id)
+        try:
+            if account is None:
+                code = "NOT_FOUND"
+            else:
+                async with pool.client(account) as client:
+                    await chat_activity.run_account(db, store, check_id, client, account_id, chat_ids)
+                return "done"
+        except AccountBusy:
+            code = "ACCOUNT_BUSY"
+        except DEAD_SESSION_ERRORS:
+            code = "ACCOUNT_DEAD"
+        except Exception:  # noqa: BLE001 - network trouble: this account's chats fail, the others go on
+            log.exception("Activity check %s, account %s", check_id, account_id)
+            code = "NETWORK"
 
-    async def one(account_id: int, chat_ids: list[int]) -> None:
-        async with SessionFactory() as db:
-            account = await db.get(TgAccount, account_id)
-            code = None
-            try:
-                if account is None:
-                    code = "NOT_FOUND"
-                else:
-                    async with pool.client(account) as client:
-                        await chat_activity.run_account(db, store, check_id, client, account_id, chat_ids, lock=lock)
-                    return
-            except AccountBusy:
-                code = "ACCOUNT_BUSY"
-            except DEAD_SESSION_ERRORS:
-                code = "ACCOUNT_DEAD"
-            except Exception:  # noqa: BLE001 - network trouble: this account's chats fail, the others go on
-                log.exception("Activity check %s, account %s", check_id, account_id)
-                code = "NETWORK"
-            async with lock:
-                current = await store.get(check_id)
-                if current is not None:
-                    left = current.total - current.done - current.failed
-                    current.failed += min(len(chat_ids), left)
-                    current.errors[code] = current.errors.get(code, 0) + min(len(chat_ids), left)
-                    current.finished = current.done + current.failed >= current.total
-                    await store.save(current)
+    def fail(current: chat_activity.CheckState) -> None:
+        failed = min(len(chat_ids), current.total - current.done - current.failed)
+        current.failed += failed
+        current.errors[code] = current.errors.get(code, 0) + failed
+        current.finished = current.done + current.failed >= current.total
 
-    await asyncio.gather(*(one(a, c) for a, c in by_account.items()))
-    final = await store.get(check_id)
-    return f"done={final.done if final else '?'} failed={final.failed if final else '?'}"
+    await store.update(check_id, fail)
+    return f"failed {code}"
 
 
 async def account_access(ctx: dict[str, Any], kind: str, result_id: str) -> str:
@@ -815,7 +822,8 @@ async def mark_frozen(account_id: int, code: str, during: str, redis: Any) -> bo
         await db.commit()
     if new:
         window = int(_now().timestamp() // 600)
-        await redis.enqueue_job("freeze_check", account_id, _job_id=f"freeze_check:{account_id}:{window}", _defer_by=5)
+        await queues.enqueue(redis, "freeze_check", account_id, account=account_id,
+                             _job_id=f"freeze_check:{account_id}:{window}", _defer_by=5)  # fmt: skip
     return new
 
 
@@ -1005,9 +1013,8 @@ async def folder_share_pull(ctx: dict[str, Any], account_id: int, folder_id: int
         except tg_errors.RPCError as exc:
             return f"failed {getattr(exc, 'message', None) or type(exc).__name__}"
         if joined:
-            await ctx["redis"].enqueue_job(
-                "sync_chats", account.id, _job_id=f"sync_chats:{account.id}:folder:{folder.id}"
-            )
+            await queues.enqueue(ctx["redis"], "sync_chats", account.id, account=account.id,
+                                 _job_id=f"sync_chats:{account.id}:folder:{folder.id}")  # fmt: skip
         return f"joined {joined}"
 
 
@@ -1127,9 +1134,8 @@ async def collection_step(ctx: dict[str, Any], collection_id: int) -> str:
             return await fail("UNEXPECTED", f"{type(exc).__name__}: {exc}")
         # The folder list in the service is refreshed by the chats sync: without it the folder just made (or filled)
         # is missing from "Add to an existing folder" until the periodic sync, 12-24 h later.
-        await ctx["redis"].enqueue_job(
-            "sync_chats", account.id, _job_id=f"sync_chats:{account.id}:collection:{collection_id}", _defer_by=5
-        )
+        await queues.enqueue(ctx["redis"], "sync_chats", account.id, account=account.id, _defer_by=5,
+                             _job_id=f"sync_chats:{account.id}:collection:{collection_id}")  # fmt: skip
         others = collection.account_ids[1:]
         if built.note:
             collection.error_code = built.note  # a note, not a failure: some folders / links are missing
@@ -1428,7 +1434,7 @@ async def owner_task_item(ctx: dict[str, Any], item_id: int) -> str:
             await enqueue_spam_check(ctx["redis"], account.id, "publish" + (FLOOD_SUFFIX if outcome.spam_flood else ""))
         if item.joined:  # the account joined the target: its chat list follows
             job_id = f"sync_chats:{account.id}:owner:{item.run_id}"
-            await ctx["redis"].enqueue_job("sync_chats", account.id, _job_id=job_id)
+            await queues.enqueue(ctx["redis"], "sync_chats", account.id, account=account.id, _job_id=job_id)
         return f"{outcome.status.value} {outcome.code or ''}".strip()
 
 
@@ -1531,80 +1537,92 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
             .limit(ENQUEUE_BATCH)
         )
         for pub in due:
-            job = await ctx["redis"].enqueue_job("publish", pub.id, _job_id=publication_job_id(pub))
+            job = await queues.enqueue(ctx["redis"], "publish", pub.id, account=pub.account_id,
+                                       _job_id=publication_job_id(pub))  # fmt: skip
             if job is None and pub.updated_at < now - REENQUEUE_AFTER:
                 # previous job for this attempt finished without changing the row (e.g. crash): force a new attempt id
                 pub.scheduled_at = now
-                job = await ctx["redis"].enqueue_job("publish", pub.id, _job_id=publication_job_id(pub))
+                job = await queues.enqueue(ctx["redis"], "publish", pub.id, account=pub.account_id,
+                                           _job_id=publication_job_id(pub))  # fmt: skip
             enqueued += job is not None
         await db.commit()
 
         # Auto-leave (ADR-021) for chats whose strikes came earlier: the same job id as the one queued by a failed send,
         # so a chat is never left twice; the job checks the setting and Telegram's rights again.
         for account_id, chat_id in await due_auto_leaves(db):
-            await ctx["redis"].enqueue_job("leave_chat", account_id, chat_id, "auto_rights",
-                                           _job_id=f"leave:{account_id}:{chat_id}")  # fmt: skip
+            await queues.enqueue(ctx["redis"], "leave_chat", account_id, chat_id, "auto_rights", account=account_id,
+                                 _job_id=f"leave:{account_id}:{chat_id}")  # fmt: skip
 
         await direct_planner.plan_direct(db, now)  # private messages: the next people to the free accounts (ADR-044)
         await db.commit()
         for rec in await direct_planner.due_recipients(db, now, ENQUEUE_AHEAD):
             job_id = f"direct:{rec.id}:{rec.attempts}"
-            await ctx["redis"].enqueue_job("direct_send", rec.id, _job_id=job_id)
+            await queues.enqueue(ctx["redis"], "direct_send", rec.id, account=rec.account_id, _job_id=job_id)
 
         for item in await due_join_items(db, now, ENQUEUE_BATCH):
-            job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
+            job = await queues.enqueue(ctx["redis"], "join", item.id, account=item.account_id,
+                                       _job_id=join_job_id(item))  # fmt: skip
             if job is None and item.updated_at < now - REENQUEUE_AFTER:
                 item.scheduled_at = now
-                job = await ctx["redis"].enqueue_job("join", item.id, _job_id=join_job_id(item))
+                job = await queues.enqueue(ctx["redis"], "join", item.id, account=item.account_id,
+                                           _job_id=join_job_id(item))  # fmt: skip
             joins += job is not None
         await db.commit()
 
         for item in await profiles.due_items(db, now, ENQUEUE_BATCH):  # bulk profile changes, paced per account
-            await ctx["redis"].enqueue_job(
+            await queues.enqueue(
+                ctx["redis"],
                 "profile_apply",
                 item.id,
+                account=item.account_id,
                 _job_id=f"profile:{item.id}:{item.attempts}:{int(item.scheduled_at.timestamp())}",
             )
 
         window = int(now.timestamp() // 600)  # at most one AI generation per campaign per 10 minutes
         for campaign_id in await ai_campaign.campaigns_to_fill(db):
-            await ctx["redis"].enqueue_job(
-                "campaign_ai_posts", campaign_id, _job_id=f"campaign_ai:{campaign_id}:{window}"
-            )
+            job_id = f"campaign_ai:{campaign_id}:{window}"
+            await queues.enqueue(ctx["redis"], "campaign_ai_posts", campaign_id, account=None, _job_id=job_id)
 
         for item_id in await account_imports.stale_pending_ids(db, now):  # imports the API could not queue
-            await ctx["redis"].enqueue_job("account_import", item_id, _job_id=f"account_import:{item_id}")
+            job_id = f"account_import:{item_id}"
+            await queues.enqueue(ctx["redis"], "account_import", item_id, account=None, _job_id=job_id)
 
         for account_id in await due_chat_syncs(db, now):  # periodic re-sync of chats and folders (12-24 h)
-            await ctx["redis"].enqueue_job("sync_chats", account_id, _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")
+            await queues.enqueue(ctx["redis"], "sync_chats", account_id, account=account_id,
+                                 _job_id=f"sync_chats:{account_id}:{now:%Y%m%d%H}")  # fmt: skip
 
         for collection in await discovery_service.collections_due(db, now):  # joined -> folders -> shared (ADR-042)
             window = int(now.timestamp() // 600)
-            await ctx["redis"].enqueue_job(
+            await queues.enqueue(
+                ctx["redis"],
                 "collection_step",
                 collection.id,
+                account=collection.lead_account_id,
                 _job_id=f"collection:{collection.id}:{collection.status.value}:{window}",
             )
 
         for account_id in await backup.due_failovers(db):  # a dead main session, a backup ready (ADR-043)
             job_id = f"failover:{account_id}:{int(now.timestamp() // 600)}"
-            await ctx["redis"].enqueue_job("session_failover", account_id, _job_id=job_id)
+            await queues.enqueue(ctx["redis"], "session_failover", account_id, account=account_id, _job_id=job_id)
         for account_id in await backup.due_checks(db, now):  # a backup nobody looked at for a day
             job_id = f"backup_check:{account_id}:{now:%Y%m%d}"
-            await ctx["redis"].enqueue_job("backup_session_check", account_id, _job_id=job_id)
+            await queues.enqueue(ctx["redis"], "backup_session_check", account_id, account=account_id, _job_id=job_id)
         for account_id in await backup.due_creations(db, now):  # every account keeps a backup (ADR-055)
             job_id = f"backup_create:{account_id}:{now:%Y%m%d%H}"
-            await ctx["redis"].enqueue_job("backup_session_create", account_id, _job_id=job_id)
+            await queues.enqueue(ctx["redis"], "backup_session_create", account_id, account=account_id, _job_id=job_id)
 
         await _owner_tasks_tick(ctx, db, now)
 
         if not paused:  # maintenance stops answering too (ADR-027)
             await _auto_reply_tick(ctx, db, now)
         due_members = [] if paused else await interaction_scheduler.due_members(db, now)
+        member_accounts = await interaction_scheduler.member_accounts(db, due_members)
         await db.commit()  # leases are saved before the jobs can start
         for member_id in due_members:
             job_id = f"interaction:{member_id}:{int(now.timestamp())}"
-            interactions += await ctx["redis"].enqueue_job("interaction_step", member_id, _job_id=job_id) is not None
+            job = await queues.enqueue(ctx["redis"], "interaction_step", member_id,
+                                       account=member_accounts.get(member_id), _job_id=job_id)  # fmt: skip
+            interactions += job is not None
     return {"planned": planned, "enqueued": enqueued, "joins": joins, "interactions": interactions}
 
 
@@ -1616,7 +1634,8 @@ async def _owner_tasks_tick(ctx: dict[str, Any], db: Any, now: datetime) -> None
     await db.commit()
     window = int(now.timestamp() // 600)  # a lost preparation job is queued again after 10 minutes
     for run_id in await owner_tasks.preparing_runs(db):
-        await ctx["redis"].enqueue_job("owner_task_prepare", run_id, _job_id=f"owner_prepare:{run_id}:{window}")
+        await queues.enqueue(ctx["redis"], "owner_task_prepare", run_id, account=None,
+                             _job_id=f"owner_prepare:{run_id}:{window}")  # fmt: skip
     await _enqueue_owner_items(ctx, db, await owner_tasks.due_items(db, now, ENQUEUE_AHEAD, ENQUEUE_BATCH), now)
     await db.commit()
 
@@ -1626,11 +1645,12 @@ async def _enqueue_owner_items(ctx: dict[str, Any], db: Any, items: list[OwnerTa
     owner_tasks.keep_gaps(items, now)
     for item in items:
         when = max(item.scheduled_at or now, now)
-        job = await ctx["redis"].enqueue_job("owner_task_item", item.id, _job_id=owner_tasks.item_job_id(item),
-                                             _defer_until=when)  # fmt: skip
+        job = await queues.enqueue(ctx["redis"], "owner_task_item", item.id, account=item.account_id,
+                                   _job_id=owner_tasks.item_job_id(item), _defer_until=when)  # fmt: skip
         if job is None and item.updated_at < now - REENQUEUE_AFTER:  # the job ended without changing the row
             item.scheduled_at = now
-            await ctx["redis"].enqueue_job("owner_task_item", item.id, _job_id=owner_tasks.item_job_id(item))
+            await queues.enqueue(ctx["redis"], "owner_task_item", item.id, account=item.account_id,
+                                 _job_id=owner_tasks.item_job_id(item))  # fmt: skip
 
 
 async def mark_dead(account_id: int, exc: BaseException) -> None:
@@ -1669,6 +1689,8 @@ async def mark_unreachable(account_id: int, exc: BaseException | None) -> None:
 async def startup(ctx: dict[str, Any]) -> None:
     logging.basicConfig(level=get_settings().log_level)
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
+    if queues.shards() > 1:  # the admin area shows which process holds an account (ADR-068)
+        worker_id += f":w{queues.this_shard()}"
     # Idle activity runs only for sends with activity options (campaigns with idle_activity, ADR-018).
     redis = ctx["redis"]
 
@@ -1693,11 +1715,12 @@ async def startup(ctx: dict[str, Any]) -> None:
         frozen_hook=report_frozen,
     )
     ctx["pool"].start()
-    log.info("Telegram worker %s started", worker_id)
+    log.info("Telegram worker %s started (process %s of %s)", worker_id, queues.this_shard() + 1, queues.shards())
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
-    await ctx["pool"].close()
+    if "pool" in ctx:  # a stop during the start comes before the pool exists
+        await ctx["pool"].close()
 
 
 class WorkerSettings:
@@ -1745,8 +1768,10 @@ class WorkerSettings:
         func(catalog_check, timeout=1800),
         owner_task_item,
         auto_reply_scan,
-        func(chat_activity_check, timeout=1800),
+        chat_activity_check,
+        func(chat_activity_account, timeout=1800),
     ]
+    # Process 0 runs the schedule and the jobs of no account; the others only the jobs of their accounts (ADR-068).
     cron_jobs = [
         cron(tick, second=set(range(0, 60, TICK_SECONDS)), unique=True, run_at_startup=True),
         cron(problems_scan, minute=set(range(0, 60, 5)), second=0, unique=True, run_at_startup=True),
@@ -1757,7 +1782,8 @@ class WorkerSettings:
         cron(billing_sync, second=15, unique=True),
         cron(ai_chats_cleanup, hour=3, minute=20, second=0, unique=True),
         cron(billing_expiry, minute=set(range(0, 60, 5)), second=30, unique=True, run_at_startup=True),
-    ]
+    ] if queues.this_shard() == 0 else []  # fmt: skip
+    queue_name = queues.queue_name(queues.this_shard())
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

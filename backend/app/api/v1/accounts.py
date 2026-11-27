@@ -283,7 +283,7 @@ async def start_import(
     )
     await db.commit()
     for item_id in import_service.pending_ids(batch):
-        await queue.enqueue("account_import", item_id, job_id=f"account_import:{item_id}")
+        await queue.enqueue("account_import", item_id, account=None, job_id=f"account_import:{item_id}")
     return _batch_out(batch)
 
 
@@ -457,6 +457,7 @@ async def _profile_step(db: Db, user: Any, ids: list[int], queue: Queue, job: st
                 job,
                 account_id,
                 *args,
+                account=account_id,
                 job_id=f"{job}:{account_id}:{stamp}",
                 defer_by=len(result.done) * PROFILE_STEP_STAGGER_SECONDS or None,
             )
@@ -480,7 +481,7 @@ async def run_action(
 
     async def enq(account_id: int, function: str, *args: Any, **kwargs: Any) -> None:
         """Queue a job and hand its id to the panel, which follows it instead of making the user reload."""
-        job_id = await queue.enqueue(function, *args, **kwargs)
+        job_id = await queue.enqueue(function, *args, account=account_id, **kwargs)
         await queue.track(user.id, job_id)
         result.jobs.append(JobRef(id=account_id, job_id=job_id or ""))
 

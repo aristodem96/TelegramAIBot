@@ -75,7 +75,7 @@ async def start_search(
         db, redis, user.id, account, body.topic, body.min_members, body.fresh, body.mode, kind=body.kind
     )
     await db.commit()
-    await queue.enqueue("discovery_search", search.id, job_id=f"discovery:{search.id}")
+    await queue.enqueue("discovery_search", search.id, account=account.id, job_id=f"discovery:{search.id}")
     return await _search_out(db, user.id, search, with_candidates=False)
 
 

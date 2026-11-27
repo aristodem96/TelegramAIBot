@@ -18,10 +18,10 @@ from app.db.session import SessionFactory
 from app.models import Publication
 from app.models.enums import PublicationStatus
 from app.services import server_stats
+from app.workers import queues
 
 log = logging.getLogger("monitor")
 
-ARQ_QUEUE = "arq:queue"
 STATE_KEY = "monitor:alerts"  # Redis hash: check name -> JSON {"since": ts, "told": ts}
 OVERDUE_AFTER = timedelta(minutes=10)
 
@@ -47,18 +47,26 @@ async def check_api(http: httpx.AsyncClient) -> Result:
 
 
 async def check_worker(redis: Any) -> list[Result]:
-    """Redis itself and, when it answers, the worker's heartbeat (a Redis outage must not look like a dead worker)."""
+    """Redis itself and, when it answers, the heartbeat of every worker process (a Redis outage must not look like a
+    dead worker). With several processes (ADR-068) the alert names the silent ones."""
+    names = queues.all_queues()
     try:
-        alive = bool(await redis.exists(f"{ARQ_QUEUE}:health-check"))
+        silent = [n for n, name in enumerate(names, start=1) if not await redis.exists(f"{name}:health-check")]
     except Exception as exc:  # noqa: BLE001
         return [Result("redis", False, f"Redis does not answer: {type(exc).__name__}")]
-    return [Result("redis", True), Result("worker", alive, "" if alive else "the worker has not reported for a while")]
+    if not silent:
+        return [Result("redis", True), Result("worker", True)]
+    if len(names) == 1:
+        detail = "the worker has not reported for a while"
+    else:
+        detail = f"worker process {', '.join(map(str, silent))} of {len(names)} has not reported for a while"
+    return [Result("redis", True), Result("worker", False, detail)]
 
 
 async def check_queue(redis: Any) -> Result:
     limit = get_settings().monitor_queue_max
     try:
-        length = int(await redis.zcard(ARQ_QUEUE))
+        length = sum([int(await redis.zcard(name)) for name in queues.all_queues()])
     except Exception:  # noqa: BLE001 - Redis trouble is reported by the worker check
         return Result("queue", True)
     return Result(

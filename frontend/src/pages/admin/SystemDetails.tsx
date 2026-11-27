@@ -34,7 +34,14 @@ function Status({ pending, error, empty, emptyText }: { pending: boolean; error:
   return empty ? <p className="text-sm text-muted-foreground">{emptyText}</p> : null
 }
 
-function JobRow({ job }: { job: QueueJob }) {
+/** The worker process of a job / an account, when the accounts are spread over several (ADR-068). */
+function ProcessBadge({ process, processes }: { process: number; processes: number }) {
+  const { t } = useTranslation()
+  if (processes < 2) return null
+  return <Badge variant="muted">{t('admin.system.process', { n: process + 1 })}</Badge>
+}
+
+function JobRow({ job, processes }: { job: QueueJob; processes: number }) {
   const { t } = useTranslation()
   const jobName = useJobName()
   const when =
@@ -46,6 +53,7 @@ function JobRow({ job }: { job: QueueJob }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{jobName(job.function)}</span>
         <Badge variant={STATE_BADGE[job.state]}>{t(`admin.system.state.${job.state}`)}</Badge>
+        <ProcessBadge process={job.process} processes={processes} />
         {job.tries != null && job.tries > 1 && (
           <span className="text-xs text-muted-foreground">{t('admin.system.try', { n: job.tries })}</span>
         )}
@@ -66,7 +74,9 @@ function JobRow({ job }: { job: QueueJob }) {
   )
 }
 
-export function QueueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void; processes?: number }
+
+export function QueueDialog({ open, onOpenChange, processes = 1 }: DialogProps) {
   const { t } = useTranslation()
   const q = useQueueJobs(open)
   const data = q.data
@@ -87,7 +97,7 @@ export function QueueDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           <>
             <ul className="flex flex-col divide-y">
               {data.jobs.map((job) => (
-                <JobRow key={job.id} job={job} />
+                <JobRow key={job.id} job={job} processes={processes} />
               ))}
             </ul>
             {data.total != null && data.total > data.jobs.length && (
@@ -102,7 +112,7 @@ export function QueueDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   )
 }
 
-export function ClientsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ClientsDialog({ open, onOpenChange, processes = 1 }: DialogProps) {
   const { t } = useTranslation()
   const jobName = useJobName()
   const q = useConnectedAccounts(open)
@@ -133,6 +143,7 @@ export function ClientsDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                     <span className="font-medium">{t('admin.system.accountGone', { id: a.account_id })}</span>
                   )}
                   {a.is_premium && <Badge>Premium</Badge>}
+                  <ProcessBadge process={a.process} processes={processes} />
                   {a.status && a.status !== 'active' && (
                     <Badge variant="warning">{t(`status.${a.status}`, { defaultValue: a.status })}</Badge>
                   )}

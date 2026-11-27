@@ -71,7 +71,7 @@ async def create_orders(
         order.stop_renewal = body.stop_renewal
     await db.commit()
     for order in orders:
-        await queue.enqueue("premium_quote", order.id, job_id=f"premium_quote:{order.id}")
+        await queue.enqueue("premium_quote", order.id, account=order.account_id, job_id=f"premium_quote:{order.id}")
     for order in orders:
         await db.refresh(order)  # the columns the database fills in (`updated_at`) are read after the commit
     names = await _names(db, user.id)
@@ -96,7 +96,12 @@ async def pay_order(
     await service.start_payment(db, redis, order, body.token)
     await db.commit()
     await db.refresh(order)
-    await queue.enqueue("premium_pay", order.id, job_id=f"premium_pay:{order.id}:{int(datetime.now(UTC).timestamp())}")
+    await queue.enqueue(
+        "premium_pay",
+        order.id,
+        account=order.account_id,
+        job_id=f"premium_pay:{order.id}:{int(datetime.now(UTC).timestamp())}",
+    )
     return _out(order, await _names(db, user.id))
 
 
@@ -110,7 +115,10 @@ async def check_order(
     await db.commit()
     await db.refresh(order)
     await queue.enqueue(
-        "premium_check", order.id, job_id=f"premium_check:{order.id}:{int(datetime.now(UTC).timestamp())}"
+        "premium_check",
+        order.id,
+        account=order.account_id,
+        job_id=f"premium_check:{order.id}:{int(datetime.now(UTC).timestamp())}",
     )
     return _out(order, await _names(db, user.id))
 
@@ -125,7 +133,10 @@ async def premium_order_stop_renewal(
     await db.commit()
     await db.refresh(order)
     await queue.enqueue(
-        "premium_stop_renewal", order.id, job_id=f"premium_stop:{order.id}:{int(datetime.now(UTC).timestamp())}"
+        "premium_stop_renewal",
+        order.id,
+        account=order.account_id,
+        job_id=f"premium_stop:{order.id}:{int(datetime.now(UTC).timestamp())}",
     )
     return _out(order, await _names(db, user.id))
 

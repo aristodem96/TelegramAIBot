@@ -121,6 +121,8 @@ API: `GET /admin/links/sources?days=7|30|90|0`, `PUT /admin/links/rate`, пол�
   стан: виконується (`arq:in-progress:*`) / чекає / заплановано (бал у `arq:queue` пізніше), спроба, акаунт і власник — для `publish`, `join`, `owner_task_item`,
   `interaction_step` через їхні рядки, для `sync_chats`, `account_refresh`, `spam_check`, `leave_chat` — з аргументу); `GET /admin/stats/system/clients` — акаунти з
   `tg:account_owner:*` (назва, телефон, власник, воркер, задачі акаунта в черзі; видалений акаунт — «видалений»). Діалоги оновлюються кожні 10 с, лише поки відкриті.
+  Кілька процесів воркера (ADR-068): плитка «Воркер» — «працює» / «відповідає N з M» і «процесів: M»; черга — задачі всіх процесів (`arq:queue`, `arq:queue:1` …),
+  у задачі й підключеному акаунті — «процес N»; з одним процесом нічого з цього не показується.
 - **9.4** Глобальні задачі власника (ADR-036): `models/owner_tasks.py` (`OwnerTask`, `OwnerTaskRun`, `OwnerTaskItem`), `services/owner_tasks/` (`schedule.py` — наступний запуск,
   `targets.py` — розбір цілі (зокрема приватні `t.me/c/ID[/пост]` — за `AccountChat.access_hash` акаунта) й пошук її акаунтом, `service.py` — виконавці, проходи, зупинка, `texts.py` — AI-тексти, `sender.py` — відправка), `api/v1/admin/owner_tasks.py`
   (`/admin/owner-tasks`, лише `Owner`). Пріоритет — у `ClientPool` (`client(..., urgent=True)`): термінове використання обганяє чергу акаунта й перериває його паузу перед

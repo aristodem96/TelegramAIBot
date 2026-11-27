@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     db_pool_size: int = Field(default=10, ge=1)
     db_max_overflow: int = Field(default=20, ge=0)
     redis_url: str = "redis://localhost:6379/0"
+    # Worker processes (ADR-068): the accounts are spread over N processes (`account_id % N`), each with its own job
+    # queue; process 0 also runs the schedule and the jobs of no account. 1 = one process, as before. Every process has
+    # its own database pool (DB_POOL_SIZE + DB_MAX_OVERFLOW): with 2+ raise Postgres' max_connections (100 by default).
+    worker_shards: int = Field(default=1, ge=1, le=16)
+    worker_shard: int = Field(default=0, ge=0)  # this process's number, set by the launcher (app/workers/launcher.py)
 
     # Fernet key used to encrypt Telegram sessions, api_hash and proxy credentials at rest.
     session_encryption_key: SecretStr

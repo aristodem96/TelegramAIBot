@@ -35,7 +35,7 @@ async def _entry(db: Db, entry_id: int) -> CatalogEntry:
 
 async def _check(queue: Queue, entry_ids: list[int]) -> None:
     if entry_ids:
-        await queue.enqueue("catalog_check", entry_ids)
+        await queue.enqueue("catalog_check", entry_ids, account=None)  # the checkers are picked in process 0 (ADR-068)
 
 
 @router.get("")

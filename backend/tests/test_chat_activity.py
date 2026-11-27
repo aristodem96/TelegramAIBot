@@ -1,5 +1,6 @@
 """Chat activity check (ADR-039) and the list with one row per chat."""
 
+import asyncio
 import random
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -24,12 +25,16 @@ NOW = datetime.now(UTC).replace(microsecond=0)  # the job measures against the r
 class FakeRedis:
     def __init__(self) -> None:
         self.data: dict[str, str] = {}
+        self.locks: dict[str, asyncio.Lock] = {}
 
     async def set(self, key, value, ex=None):
         self.data[key] = value
 
     async def get(self, key):
         return self.data.get(key)
+
+    def lock(self, name, timeout=None, blocking_timeout=None):
+        return self.locks.setdefault(name, asyncio.Lock())
 
 
 def msg(id_, minutes_ago):

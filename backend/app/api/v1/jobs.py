@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, RedisDep
 from app.schemas.jobs import JobStateOut
+from app.workers import queues
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -14,8 +15,11 @@ MAX_IDS = 100
 
 
 async def _state(redis, job_id: str) -> JobStateOut:
-    job = Job(job_id, redis)
-    status = await job.status()
+    for name in queues.all_queues():  # a waiting job is found in its worker process's queue (ADR-068)
+        job = Job(job_id, redis, _queue_name=name)
+        status = await job.status()
+        if status != JobStatus.not_found:
+            break
     if status in (JobStatus.queued, JobStatus.deferred):
         return JobStateOut(job_id=job_id, state="queued")
     if status == JobStatus.in_progress:

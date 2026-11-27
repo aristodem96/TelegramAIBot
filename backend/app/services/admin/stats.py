@@ -16,6 +16,7 @@ from app.models import (
     AccountChat,
     AiUsage,
     Campaign,
+    CampaignRecipient,
     DiscoverySearch,
     GroupCollection,
     InteractionMember,
@@ -67,11 +68,11 @@ from app.schemas.admin_stats import (
 )
 from app.services.admin.users import state_filter
 from app.services.settings import maintenance_on
+from app.workers import queues
 
 S = PublicationStatus
 TOP = 10
 OVERDUE = timedelta(minutes=5)
-ARQ_QUEUE = "arq:queue"  # arq's default queue name; its worker also writes `<queue>:health-check`
 OWNER_LOCK_PATTERN = "tg:account_owner:*"  # one per account a worker holds a connection for
 
 
@@ -463,10 +464,12 @@ async def ai_stats(db: AsyncSession, period: StatsPeriod) -> AiStats:
 
 async def system_stats(db: AsyncSession, redis: Any, now: datetime | None = None) -> SystemStats:
     now = now or datetime.now(UTC)
-    alive = queue = clients = None
+    alive = processes_alive = queue = clients = None
     try:
-        alive = bool(await redis.exists(f"{ARQ_QUEUE}:health-check"))
-        queue = int(await redis.zcard(ARQ_QUEUE))
+        names = queues.all_queues()  # one per worker process (ADR-068)
+        processes_alive = sum([bool(await redis.exists(f"{name}:health-check")) for name in names])
+        alive = processes_alive == len(names)
+        queue = sum([int(await redis.zcard(name)) for name in names])
         clients = sum([1 async for _ in redis.scan_iter(match=OWNER_LOCK_PATTERN)])
     except Exception:  # noqa: BLE001 - Redis down: the page shows "unknown", the rest still works
         pass
@@ -493,6 +496,8 @@ async def system_stats(db: AsyncSession, redis: Any, now: datetime | None = None
     ).all()
     return SystemStats(
         worker_alive=alive,
+        worker_processes=queues.shards(),
+        worker_processes_alive=processes_alive,
         queue_length=queue,
         connected_clients=clients,
         overdue_sends=overdue,
@@ -516,9 +521,17 @@ _ACCOUNT_ARG = {  # the first argument is the account id
     "backup_session_check",
     "backup_session_drop",
     "session_failover",
+    "freeze_check",
+    "folder_link",
+    "folder_share_owner",
+    "folder_share_pull",
+    "account_photos_clear",
+    "account_privacy",
 }
+_ACCOUNT_SECOND = {"chat_activity_account"}  # (check id, account id)
 _ACCOUNT_OF: dict[str, tuple[type, str]] = {  # the first argument is a row; the column holds its account
     "publish": (Publication, "account_id"),
+    "direct_send": (CampaignRecipient, "account_id"),
     "join": (JoinItem, "account_id"),
     "owner_task_item": (OwnerTaskItem, "account_id"),
     "interaction_step": (InteractionMember, "account_id"),
@@ -568,6 +581,8 @@ async def _job_account_ids(db: AsyncSession, jobs: list[tuple[str, list[Any]]]) 
         first = args[0] if args and isinstance(args[0], int) else None
         if function in _ACCOUNT_ARG:
             result.append(first)
+        elif function in _ACCOUNT_SECOND:
+            result.append(args[1] if len(args) > 1 and isinstance(args[1], int) else None)
         elif function in _ACCOUNT_OF and first is not None:
             result.append(owners.get(_ACCOUNT_OF[function], {}).get(first))
         else:
@@ -576,12 +591,18 @@ async def _job_account_ids(db: AsyncSession, jobs: list[tuple[str, list[Any]]]) 
 
 
 async def queue_jobs(db: AsyncSession, redis: Any, now: datetime | None = None) -> QueueJobs:
-    """The jobs in the worker's queue now: what they do, for which account and whose, running or waiting."""
+    """The jobs in the worker queues now (one per worker process, ADR-068): what they do, for which account and whose,
+    running or waiting."""
     now = now or datetime.now(UTC)
     try:
-        total = int(await redis.zcard(ARQ_QUEUE))
-        entries = await redis.zrange(ARQ_QUEUE, 0, QUEUE_LIST_LIMIT - 1, withscores=True)
-        ids = [i.decode() if isinstance(i, bytes) else str(i) for i, _ in entries]
+        total = 0
+        entries: list[tuple[Any, float, int]] = []  # (job id, score, process)
+        for process, name in enumerate(queues.all_queues()):
+            total += int(await redis.zcard(name))
+            rows = await redis.zrange(name, 0, QUEUE_LIST_LIMIT - 1, withscores=True)
+            entries += [(job_id, score, process) for job_id, score in rows]
+        entries = sorted(entries, key=lambda e: e[1])[:QUEUE_LIST_LIMIT]
+        ids = [i.decode() if isinstance(i, bytes) else str(i) for i, _, _ in entries]
         raw = await redis.mget([job_key_prefix + i for i in ids]) if ids else []
         running = [bool(await redis.exists(in_progress_key_prefix + i)) for i in ids]
     except Exception:  # noqa: BLE001 - Redis down: the dialog says "unknown"
@@ -600,7 +621,7 @@ async def queue_jobs(db: AsyncSession, redis: Any, now: datetime | None = None) 
 
     jobs: list[QueueJob] = []
     now_ms = now.timestamp() * 1000
-    for (job_id, score), (function, args, definition), is_running, account_id in zip(
+    for (job_id, score, process), (function, args, definition), is_running, account_id in zip(
         entries, parsed, running, accounts, strict=True
     ):
         account, user = known.get(account_id, (None, None)) if account_id is not None else (None, None)
@@ -619,6 +640,7 @@ async def queue_jobs(db: AsyncSession, redis: Any, now: datetime | None = None) 
                 account_name=account_name(account) if account else None,
                 user_id=account.user_id if account else None,
                 owner=_owner_label(user),
+                process=process,
             )
         )
     order = {"running": 0, "waiting": 1, "scheduled": 2}
@@ -660,6 +682,7 @@ async def connected_accounts(db: AsyncSession, redis: Any) -> ConnectedAccounts:
                 user_id=account.user_id if account else None,
                 owner=_owner_label(user),
                 worker=holder.decode(errors="replace") if isinstance(holder, bytes) else holder,
+                process=queues.shard_of(account_id),
                 lock_expires_in=round(ttl / 1000) if ttl and ttl > 0 else None,
                 jobs=per_account.get(account_id, []),
             )
