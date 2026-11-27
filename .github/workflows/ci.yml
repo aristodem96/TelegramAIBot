@@ -1,11 +1,15 @@
-# Tests on every push and pull request; on main, after green tests, build the images, push them to GHCR and deploy
-# to the VPS over SSH (ADR-029). Secrets and variables to set in the repository are listed in deploy/README.md.
+# A push to main builds the images, pushes them to GHCR and deploys them to the VPS over SSH (ADR-029), WITHOUT the
+# tests: they cost most of the 2,000 Actions minutes a month (owner, 2026-11-27) and are run locally before a push.
+# The tests run on a pull request and by hand (Actions -> CI -> Run workflow). A push that changes only documentation
+# runs nothing. Secrets and variables to set in the repository are listed in deploy/README.md.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,6 +20,7 @@ permissions:
 
 jobs:
   backend:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     services:
       # The tests expect the local-development credentials (tests/conftest.py).
@@ -51,6 +56,7 @@ jobs:
           if grep -Eq "[0-9]+ skipped" pytest.log; then echo "::error::tests were skipped"; exit 1; fi
 
   frontend:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -69,7 +75,6 @@ jobs:
 
   images:
     name: Build and push images
-    needs: [backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
