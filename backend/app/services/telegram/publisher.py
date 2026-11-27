@@ -6,6 +6,7 @@ Phase 1: text posts, one client per call. Phase 2 adds the client pool, media an
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,7 @@ from app.services.telegram.comments import find_comment_post
 from app.services.telegram.errors import ErrorCategory, ErrorInfo, classify, wait_seconds
 from app.services.telegram.leave import is_write_forbidden
 from app.services.telegram.media_sender import MediaMissing, MediaSender
+from app.services.telegram.sent_check import IN_FLIGHT, find_sent, refused
 
 log = logging.getLogger(__name__)
 
@@ -227,6 +229,32 @@ class Publisher:
             return target.comment_post_offset
         return campaign.comment_post_offset or 1
 
+    # ---- an interrupted send (ADR-067) ----
+
+    async def _mark_sending(self, pub: Publication, reply_to: int | None) -> None:
+        """Saved before the request goes out: if the worker stops before the answer is recorded, the next attempt looks
+        for the post in the chat instead of sending it again. The attempt counts from here."""
+        pub.send_started_at = _now()
+        pub.reply_to_post_id = reply_to
+        await self.db.commit()
+
+    async def _sent_before(
+        self, client: TelegramClient, peer: TypeInputPeer, pub: Publication, post: Post, is_comment: bool
+    ) -> Any | None:
+        """The message of an earlier attempt that was cut off after its request went to Telegram, if it is there."""
+        if pub.send_started_at is None:
+            return None
+        reply_to = pub.reply_to_post_id if is_comment else None
+        found = None
+        if not is_comment or reply_to is not None:
+            found = await find_sent(client, peer, pub.send_started_at, post.text, bool(post.media), reply_to=reply_to)
+        if found is None:
+            pub.send_started_at = None  # it never went out: this attempt sends it
+        else:
+            log.info("Publication %s: an interrupted attempt delivered it (message %s), not sent again", pub.id,
+                     found.id)  # fmt: skip
+        return found
+
     async def _already_commented(self, pub: Publication, post_id: int) -> bool:
         existing = await self.db.scalar(
             select(Publication.id).where(
@@ -297,66 +325,80 @@ class Publisher:
 
         own_client = client is None
         client = client or client_for_account(account)
+        sending = False  # this attempt's request is on its way to Telegram
         try:
             if own_client:
                 await client.connect()
             peer = input_peer(chat, link)
-            reply_to: int | None = None
-            if is_comment:
-                reply_to = await find_comment_post(client, peer, await self._comment_offset(campaign, chat.id, pub))
-                if reply_to is None:
-                    return await self._finish(
-                        pub,
-                        PublishOutcome(
-                            PublicationStatus.FAILED, "NO_CHANNEL_POST", "No post with comments at the position"
-                        ),
+            message = await self._sent_before(client, peer, pub, post, is_comment)
+            if message is None:
+                reply_to: int | None = None
+                if is_comment:
+                    reply_to = await find_comment_post(client, peer, await self._comment_offset(campaign, chat.id, pub))
+                    if reply_to is None:
+                        return await self._finish(
+                            pub,
+                            PublishOutcome(
+                                PublicationStatus.FAILED, "NO_CHANNEL_POST", "No post with comments at the position"
+                            ),
+                        )
+                    if (campaign is None or campaign.skip_already_commented) and await self._already_commented(
+                        pub, reply_to
+                    ):
+                        return await self._finish(
+                            pub,
+                            PublishOutcome(
+                                PublicationStatus.SKIPPED, "ALREADY_COMMENTED", "Account already commented this post"
+                            ),
+                        )
+                elif campaign and campaign.delete_previous:
+                    await self._delete_previous(client, peer, pub)
+                silent = bool(campaign and campaign.silent)
+                tl_entities = entities_to_tl(content.entities)
+                await self._mark_sending(pub, reply_to)
+                sending = True
+                if post.media:
+                    sender = MediaSender(self.db, client, account.id)
+                    message = await sender.send(
+                        peer, post.media, post.text, tl_entities, silent=silent, comment_to=reply_to
                     )
-                if (campaign is None or campaign.skip_already_commented) and await self._already_commented(
-                    pub, reply_to
-                ):
-                    return await self._finish(
-                        pub,
-                        PublishOutcome(
-                            PublicationStatus.SKIPPED, "ALREADY_COMMENTED", "Account already commented this post"
-                        ),
+                else:
+                    message = await client.send_message(
+                        peer,
+                        post.text,
+                        formatting_entities=tl_entities,
+                        link_preview=True,
+                        silent=silent,
+                        comment_to=reply_to,
                     )
-            elif campaign and campaign.delete_previous:
-                await self._delete_previous(client, peer, pub)
-            silent = bool(campaign and campaign.silent)
-            tl_entities = entities_to_tl(content.entities)
-            if post.media:
-                sender = MediaSender(self.db, client, account.id)
-                message = await sender.send(
-                    peer, post.media, post.text, tl_entities, silent=silent, comment_to=reply_to
-                )
-            else:
-                message = await client.send_message(
-                    peer,
-                    post.text,
-                    formatting_entities=tl_entities,
-                    link_preview=True,
-                    silent=silent,
-                    comment_to=reply_to,
-                )
-            pub.reply_to_post_id = reply_to
             if not is_comment and campaign and campaign.pin and (link.rights or {}).get("pin_messages"):
                 await self._pin(client, peer, message.id)
         except LookupError as exc:
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "NO_ACCESS_HASH", str(exc)))
         except MediaMissing as exc:
+            pub.send_started_at = None  # found missing before anything was asked of Telegram
             return await self._finish(pub, PublishOutcome(PublicationStatus.FAILED, "MEDIA_MISSING", str(exc)))
         except Exception as exc:  # noqa: BLE001 - every Telegram/network error is classified and recorded
+            if sending and refused(exc):
+                pub.send_started_at = None  # Telegram refused it: nothing went out
+            # Otherwise (the network or Telegram's server failed mid-request) the mark stays: the retry looks first,
+            # and the scheduler takes it up only when the mark is no longer fresh.
             info = classify(exc)
-            return await self._finish(pub, self._apply_error(exc, info, pub, account, link))
+            outcome = self._apply_error(exc, info, pub, account, link)
+            if pub.send_started_at is not None and outcome.retry_at is not None:
+                outcome.retry_at = max(outcome.retry_at, pub.send_started_at + IN_FLIGHT)
+            return await self._finish(pub, outcome)
         finally:
             if own_client:
                 await client.disconnect()
 
         now = _now()
+        sent_at = now if sending else (getattr(message, "date", None) or now)  # found: when Telegram got it
         pub.tg_message_id = message.id
-        pub.sent_at = now
-        link.last_sent_at = now
-        link.last_success_at = now
+        pub.sent_at = sent_at
+        pub.send_started_at = None
+        link.last_sent_at = sent_at
+        link.last_success_at = sent_at
         link.consecutive_errors = 0
         link.write_forbidden_errors = 0
         spam.note_success(account)

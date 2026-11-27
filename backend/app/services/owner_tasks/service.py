@@ -24,6 +24,7 @@ from app.models.enums import (
 from app.services.owner_tasks.schedule import next_run_at
 from app.services.telegram.accounts import ADMIN_PAUSE
 from app.services.telegram.freeze import FROZEN
+from app.services.telegram.sent_check import not_in_flight
 
 # An item waits a Telegram pause of its account (FloodWait) at most this long from the start of its run.
 RUN_DEADLINE = timedelta(hours=24)
@@ -223,6 +224,7 @@ async def due_items(db: AsyncSession, now: datetime, ahead: timedelta, limit: in
                 OwnerTaskItem.status.in_((OwnerItemStatus.PENDING, OwnerItemStatus.RETRY)),
                 OwnerTaskItem.scheduled_at <= now + ahead,
                 OwnerTask.status == OwnerTaskStatus.ACTIVE,
+                not_in_flight(OwnerTaskItem.send_started_at, now),  # its job is alive (ADR-067)
             )
             .order_by(OwnerTaskItem.scheduled_at)
             .limit(limit)

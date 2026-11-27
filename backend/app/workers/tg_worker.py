@@ -142,6 +142,7 @@ from app.services.telegram.pool import AccountBusy, ClientPool
 from app.services.telegram.publisher import Publisher
 from app.services.telegram.reactions import ReactionLimiter
 from app.services.telegram.saved_import import ImportError_, import_saved_message, list_saved
+from app.services.telegram.sent_check import not_in_flight
 from app.services.telegram.spam import (
     FLOOD_CHECK_MARGIN,
     FLOOD_SUFFIX,
@@ -1524,6 +1525,7 @@ async def tick(ctx: dict[str, Any]) -> dict[str, int]:
                     Publication.status == PublicationStatus.PENDING,
                 ),
                 Publication.scheduled_at <= now + ENQUEUE_AHEAD,
+                not_in_flight(Publication.send_started_at, now),  # its job is alive (ADR-067)
             )
             .order_by(Publication.scheduled_at)
             .limit(ENQUEUE_BATCH)
@@ -1762,3 +1764,7 @@ class WorkerSettings:
     max_jobs = 100  # concurrent jobs per process; per-account serialisation is done by the pool
     job_timeout = 300
     max_tries = 5
+    # On a stop (a deploy) the jobs in progress get this long to finish, so a send in flight gets its answer recorded;
+    # what is left is cancelled and runs again after the restart (a cut-off send looks in the chat first, ADR-067).
+    # The container's stop_grace_period (deploy/docker-compose.prod.yml) must be longer.
+    job_completion_wait = 20

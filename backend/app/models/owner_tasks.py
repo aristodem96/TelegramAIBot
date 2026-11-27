@@ -89,6 +89,8 @@ class OwnerTaskItem(TimestampMixin, Base):
     text: Mapped[str | None] = mapped_column(Text)
     entities: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     joined: Mapped[bool] = mapped_column(Boolean, default=False)
+    send_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # an interrupted send (ADR-067)
+    reply_to_post_id: Mapped[int | None] = mapped_column(BigInteger)  # the channel post a comment went under
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     message_link: Mapped[str | None] = mapped_column(String(255))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

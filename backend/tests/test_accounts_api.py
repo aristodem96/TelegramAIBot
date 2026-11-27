@@ -180,21 +180,39 @@ async def test_set_and_clear_own_api(world):
 async def test_proxy_keeps_secrets_that_were_not_sent(world):
     w = world
     url = f"/api/v1/accounts/{w.a1.id}"
-    proxy = {"type": "socks5", "host": "h.example", "port": 1080, "username": "u", "password": "pw1"}
+    proxy = {"type": "socks5", "host": "1.2.3.4", "port": 1080, "username": "u", "password": "pw1"}
     assert (await w.c.patch(url, json={"proxy": proxy}, headers=auth(w.a))).json()["proxy"]["has_auth"] is True
     # the form sends no password: the stored one stays; other fields change
-    edited = {"type": "socks5", "host": "h.example", "port": 1081, "username": "u"}
+    edited = {"type": "socks5", "host": "1.2.3.4", "port": 1081, "username": "u"}
     r = await w.c.patch(url, json={"proxy": edited}, headers=auth(w.a))
     stored = decrypt_proxy(w.a1.proxy_enc)
     assert r.json()["proxy"]["port"] == 1081 and stored.password == "pw1" and stored.port == 1081
     # a different user name does not inherit the old password
-    other = {"type": "socks5", "host": "h.example", "port": 1081, "username": "someone-else"}
+    other = {"type": "socks5", "host": "1.2.3.4", "port": 1081, "username": "someone-else"}
     await w.c.patch(url, json={"proxy": other}, headers=auth(w.a))
     assert decrypt_proxy(w.a1.proxy_enc).password is None
     # the other fields of the account stay untouched when only the proxy is sent
     assert w.a1.username == "alice"
     cleared = await w.c.patch(url, json={"proxy": None}, headers=auth(w.a))
     assert cleared.json()["proxy"] is None and w.a1.proxy_enc is None
+
+
+async def test_a_proxy_on_the_servers_own_network_is_never_saved(world, tmp_path):
+    """Only the check button refused such an address before: saved, the worker itself would knock there."""
+    w = world
+    saved = {"type": "socks5", "host": "1.2.3.4", "port": 1080}
+    assert (await w.c.patch(f"/api/v1/accounts/{w.a1.id}", json={"proxy": saved}, headers=auth(w.a))).status_code == 200
+    for host in ("127.0.0.1", "10.0.0.5", "169.254.169.254", "localhost"):
+        bad = {"type": "socks5", "host": host, "port": 6379}
+        edit = await w.c.patch(f"/api/v1/accounts/{w.a1.id}", json={"proxy": bad}, headers=auth(w.a))
+        login = await w.c.post(
+            "/api/v1/accounts/login/start", json={"phone": "+380501112233", "proxy": bad}, headers=auth(w.a)
+        )
+        imported = await post_import(w, [("x.session", make_session(tmp_path, "x"))], {"proxy": bad})
+        for r in (edit, login, imported):
+            assert (r.status_code, r.json()["code"]) == (422, "PROXY_HOST_INVALID"), (host, r.text)
+    assert decrypt_proxy(w.a1.proxy_enc).host == "1.2.3.4"  # the account keeps its proxy
+    assert await w.db.scalar(select(AccountImportItem.id)) is None and w.counter.data == {}  # nothing queued or counted
 
 
 async def test_mtproto_proxy_needs_a_secret(world):
@@ -528,7 +546,7 @@ async def test_import_creates_items_and_queues_the_good_ones(world, tmp_path):
             ("lonely.json", b"{}"),
             ("notes.txt", b"x"),
         ],
-        {"api_id": 111, "api_hash": "0123456789abcdef", "proxy": {"type": "socks5", "host": "h", "port": 1}},
+        {"api_id": 111, "api_hash": "0123456789abcdef", "proxy": {"type": "socks5", "host": "1.2.3.4", "port": 1}},
     )
     assert r.status_code == 201
     body = r.json()
@@ -642,7 +660,7 @@ async def test_worker_passes_batch_options_and_json(world, tmp_path, monkeypatch
         await post_import(
             w,
             [("a.session", make_session(tmp_path)), ("a.json", meta)],
-            {"api_id": 42, "api_hash": "0123456789abcdef", "proxy": {"type": "http", "host": "p", "port": 8080}},
+            {"api_id": 42, "api_hash": "0123456789abcdef", "proxy": {"type": "http", "host": "5.6.7.8", "port": 8080}},
         )
     ).json()
     got = {}
@@ -654,7 +672,7 @@ async def test_worker_passes_batch_options_and_json(world, tmp_path, monkeypatch
     monkeypatch.setattr(acc, "connect_string_session", fake_connect)
     await import_service.run_item(w.db, body["items"][0]["id"])
     assert got["user_id"] == w.a.id and got["api_id"] == 42 and got["api_hash"] == "0123456789abcdef"
-    assert got["proxy"].host == "p" and got["json"] == meta
+    assert got["proxy"].host == "5.6.7.8" and got["json"] == meta
 
 
 async def test_stale_pending_items_are_found(world, tmp_path):

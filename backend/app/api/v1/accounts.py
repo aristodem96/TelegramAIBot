@@ -177,6 +177,16 @@ def _proxy_config(new: ProxyIn, existing: ProxyConfig | None = None) -> ProxyCon
     )
 
 
+async def _public_proxy(new: ProxyIn, existing: ProxyConfig | None = None) -> ProxyConfig:
+    """`_proxy_config` for a proxy the service will connect through (connect, import, edit, check): its address must be
+    on the public internet, never the server's own network (localhost, the database, other containers, the cloud's
+    metadata address). 422 `PROXY_HOST_INVALID`."""
+    config = _proxy_config(new, existing)
+    if not await asyncio.to_thread(proxy_check_service.public_host, config.host):
+        raise ApiError(422, "PROXY_HOST_INVALID", "The proxy address is not on the public internet")
+    return config
+
+
 def _check_own_api(api_id: int | None, api_hash: str | None) -> None:
     if (api_id is None) != (api_hash is None):
         raise ApiError(422, "API_CREDENTIALS_INCOMPLETE", "Give both api_id and api_hash, or neither")
@@ -261,6 +271,7 @@ async def start_import(
     except (ValueError, ValidationError) as exc:
         raise ApiError(422, "INVALID_IMPORT_OPTIONS", "The import options are invalid") from exc
     _check_own_api(opts.api_id, opts.api_hash)
+    proxy = await _public_proxy(opts.proxy) if opts.proxy else None
     uploads = [Upload(f.filename or "", await f.read()) for f in files]
     batch = await import_service.create_batch(
         db,
@@ -268,7 +279,7 @@ async def start_import(
         uploads,
         api_id=opts.api_id,
         api_hash=opts.api_hash,
-        proxy=_proxy_config(opts.proxy) if opts.proxy else None,
+        proxy=proxy,
     )
     await db.commit()
     for item_id in import_service.pending_ids(batch):
@@ -317,6 +328,7 @@ async def start_login(
     phone = re.sub(r"[\s\-()]", "", body.phone)
     if not _PHONE.match(phone):
         raise ApiError(422, "INVALID_PHONE", "Invalid phone number")
+    proxy = await _public_proxy(body.proxy) if body.proxy else None
     key = f"throttle:tg-login:{user.id}"
     await throttle.check(key, LOGIN_STARTS_PER_HOUR)
     await throttle.hit(key, 3600)
@@ -327,7 +339,7 @@ async def start_login(
             phone if phone.startswith("+") else f"+{phone}",
             body.api_id,
             body.api_hash,
-            _proxy_config(body.proxy) if body.proxy else None,
+            proxy,
         )
     except TelegramConfigError as exc:
         raise ApiError(422, "NO_API_CREDENTIALS", str(exc)) from exc
@@ -402,9 +414,7 @@ async def proxy_check(
     if body.account_id is not None:
         account = await get_owned_or_404(db, TgAccount, body.account_id, user.id)
         existing = decrypt_proxy(account.proxy_enc)
-    config = _proxy_config(body.proxy, existing)
-    if not await asyncio.to_thread(proxy_check_service.public_host, config.host):
-        raise ApiError(422, "PROXY_HOST_INVALID", "The proxy address is not on the public internet")
+    config = await _public_proxy(body.proxy, existing)
     result = await proxy_check_service.check(config)
     return ProxyCheckOut(
         ok=result.ok,
@@ -615,7 +625,7 @@ async def update_account(account_id: int, body: AccountUpdate, user: CurrentUser
         account.note = (body.note or "").strip() or None
     if "proxy" in fields:
         account.proxy_enc = encrypt_proxy(
-            _proxy_config(body.proxy, decrypt_proxy(account.proxy_enc)) if body.proxy else None
+            await _public_proxy(body.proxy, decrypt_proxy(account.proxy_enc)) if body.proxy else None
         )
     await db.commit()
     count = await db.scalar(

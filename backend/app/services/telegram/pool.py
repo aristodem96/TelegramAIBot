@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from python_socks import ProxyError
 from redis.asyncio import Redis
 from redis.asyncio.lock import Lock
-from redis.exceptions import LockError
+from redis.exceptions import LockError, RedisError
 from telethon import TelegramClient
 
 from app.core.config import get_settings
@@ -167,9 +167,16 @@ class ClientPool:
             await self._drop(account_id)
 
     async def _heartbeat_loop(self) -> None:
+        """Never stops: idle connections are closed and ownership is renewed only here. A beat that fails (Redis
+        restarting or out of reach) is simply tried again at the next one."""
         while True:
             await asyncio.sleep(OWNER_TTL / 3)
-            await self.renew_and_reap()
+            try:
+                await self.renew_and_reap()
+            except RedisError as exc:
+                log.warning("Pool heartbeat skipped, Redis did not answer: %s: %s", type(exc).__name__, exc)
+            except Exception:
+                log.exception("Pool heartbeat failed")
 
     async def renew_and_reap(self) -> None:
         now = time.monotonic()
@@ -252,7 +259,7 @@ class ClientPool:
         async def renew() -> None:
             while True:
                 await asyncio.sleep(OWNER_TTL / 3)
-                with contextlib.suppress(LockError):
+                with contextlib.suppress(LockError, RedisError):  # a Redis hiccup must not fail the connect
                     await owner.reacquire()
 
         task = asyncio.create_task(renew())
@@ -317,7 +324,7 @@ class ClientPool:
         with contextlib.suppress(Exception):
             await entry.client.disconnect()
         if release:
-            with contextlib.suppress(LockError):
+            with contextlib.suppress(LockError, RedisError):  # without Redis the lock just runs out (OWNER_TTL)
                 await entry.owner_lock.release()
 
     async def forget(self, account_id: int) -> None:

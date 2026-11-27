@@ -495,3 +495,35 @@ async def test_a_freeze_is_reported_once_in_the_background(redis: Redis) -> None
     release.set()
     await pool.close()  # a report under way is finished, not lost
     assert reported == [(60, "SendMessageRequest")]
+
+
+# ---- a Redis failure ----
+
+
+async def test_the_heartbeat_survives_a_redis_failure(redis: Redis, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One failed beat (Redis restarting) used to end the beat for good: idle connections stayed open, ownership was
+    never renewed again."""
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    monkeypatch.setattr(pool_mod, "OWNER_TTL", 0.3)  # a beat every 0.1 s
+    pool, created = make_pool(redis, "w1")
+    pool.start()
+    async with pool.client(TgAccount(id=61)):
+        pass
+    lock = pool._entries[61].owner_lock
+    real, calls = lock.reacquire, []
+
+    async def flaky() -> bool:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RedisConnectionError("Redis is restarting")
+        return await real()
+
+    monkeypatch.setattr(lock, "reacquire", flaky)
+    await asyncio.sleep(0.35)
+    assert len(calls) >= 2 and pool._heartbeat is not None and not pool._heartbeat.done()  # it goes on
+    assert await redis.exists("tg:account_owner:61")  # and keeps the ownership
+    age(pool, 61, 601)
+    await asyncio.sleep(0.25)
+    assert pool.connected_accounts == [] and not created[0].connected  # idle connections are still closed
+    await pool.close()

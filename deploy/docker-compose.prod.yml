@@ -72,6 +72,9 @@ services:
   worker:
     <<: *backend
     command: ["arq", "app.workers.tg_worker.WorkerSettings"]
+    # On a deploy the worker lets the jobs in progress finish for 20 s (job_completion_wait, ADR-067); Docker must not
+    # kill it before that (its default is 10 s).
+    stop_grace_period: 30s
     # One worker: it keeps a connection per account, and an account must have exactly one owner (a Redis lock, services/telegram/pool.py).
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -181,6 +181,7 @@ class CampaignRecipient(Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    send_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # an interrupted send (ADR-067)
     tg_user_id: Mapped[int | None] = mapped_column(BigInteger)
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     error_code: Mapped[str | None] = mapped_column(String(64))

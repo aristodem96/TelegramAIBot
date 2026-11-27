@@ -7,6 +7,7 @@ are applied to the account as for any other send; the user's analytics and accou
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
@@ -36,6 +37,7 @@ from app.services.telegram.errors import ErrorCategory, classify, wait_seconds
 from app.services.telegram.joiner import classify_join_error
 from app.services.telegram.media_sender import MediaMissing, MediaSender
 from app.services.telegram.publisher import FLOOD_WAIT_MARGIN, PEER_FLOOD_PAUSE, SPAM_CODES
+from app.services.telegram.sent_check import IN_FLIGHT, find_sent, refused
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +93,23 @@ async def _send(client: TelegramClient, db: AsyncSession, account: TgAccount, pe
     )
 
 
+async def _sent_before(client: TelegramClient, item: OwnerTaskItem, peer: object, text: str, media: list,
+                       is_comment: bool) -> Any | None:  # fmt: skip
+    """The message of an earlier attempt that was cut off after its request went to Telegram (ADR-067)."""
+    if item.send_started_at is None:
+        return None
+    reply_to = item.reply_to_post_id if is_comment else None
+    found = None
+    if not is_comment or reply_to is not None:
+        found = await find_sent(client, peer, item.send_started_at, text, bool(media), reply_to=reply_to)
+    if found is None:
+        item.send_started_at = None  # it never went out: this attempt sends it
+    else:
+        log.info("Owner task item %s: an interrupted attempt delivered it (message %s), not sent again", item.id,
+                 found.id)  # fmt: skip
+    return found
+
+
 async def deliver(db: AsyncSession, item: OwnerTaskItem, task: OwnerTask, account: TgAccount,
                   client: TelegramClient, now: datetime | None = None) -> ItemOutcome:  # fmt: skip
     """Find the target with the account (join it when allowed), send, record the item. Commits."""
@@ -98,6 +117,7 @@ async def deliver(db: AsyncSession, item: OwnerTaskItem, task: OwnerTask, accoun
     item.attempts += 1
     post = await db.get(Post, task.post_id) if task.post_id else None
     outcome = ItemOutcome(OwnerItemStatus.SENT)
+    sending = False  # this attempt's request is on its way to Telegram
     try:
         text, entities, media = _content(item, task, post)
         check = validate_post(text, entities, media, is_premium=account.is_premium, premium_fallback=True)
@@ -126,28 +146,46 @@ async def deliver(db: AsyncSession, item: OwnerTaskItem, task: OwnerTask, accoun
             comment_to = target.post_id or await find_comment_post(client, peer, 1)  # type: ignore[arg-type]
             if comment_to is None:
                 raise TargetError("NO_CHANNEL_POST", "The channel has no post with comments")
-        try:
-            message = await _send(client, db, account, peer, text, check.entities, media, comment_to)
-        except tg_errors.ChatGuestSendForbiddenError:
-            if not task.auto_join or comment_to is None:
-                raise NotMember() from None
-            item.joined = await _joining(join_discussion(client, peer)) or item.joined
-            message = await _send(client, db, account, peer, text, check.entities, media, comment_to)
+        message = await _sent_before(client, item, peer, text, media, comment_to is not None)
+        if message is None:
+            # Saved before the request goes out: a worker stopped before the answer is recorded leaves it set, and the
+            # next attempt looks in the chat instead of writing twice (ADR-067).
+            item.send_started_at, item.reply_to_post_id = _now(), comment_to
+            await db.commit()
+            sending = True
+            try:
+                message = await _send(client, db, account, peer, text, check.entities, media, comment_to)
+            except tg_errors.ChatGuestSendForbiddenError:
+                if not task.auto_join or comment_to is None:
+                    raise NotMember() from None
+                item.joined = await _joining(join_discussion(client, peer)) or item.joined
+                message = await _send(client, db, account, peer, text, check.entities, media, comment_to)
     except TargetError as exc:
+        if sending:  # refused while joining the discussion: nothing went out
+            item.send_started_at = None
         _finish(item, OwnerItemStatus.FAILED, exc.code, str(exc))
         outcome = ItemOutcome(OwnerItemStatus.FAILED, exc.code)
     except NotMember as exc:
+        if sending:
+            item.send_started_at = None
         _finish(item, OwnerItemStatus.SKIPPED, exc.code, "The account is not in the chat")
         outcome = ItemOutcome(OwnerItemStatus.SKIPPED, exc.code)
     except MediaMissing as exc:
+        if sending:
+            item.send_started_at = None
         _finish(item, OwnerItemStatus.FAILED, "MEDIA_MISSING", str(exc))
         outcome = ItemOutcome(OwnerItemStatus.FAILED, "MEDIA_MISSING")
     except Exception as exc:  # noqa: BLE001 - every Telegram / network error is classified and recorded
+        if sending and refused(exc):
+            item.send_started_at = None  # Telegram refused it: nothing went out (otherwise the retry looks first)
         outcome = _apply_error(db, item, account, exc, now)
+        if item.send_started_at is not None and item.status == OwnerItemStatus.RETRY and item.scheduled_at:
+            item.scheduled_at = max(item.scheduled_at, item.send_started_at + IN_FLIGHT)  # when the scheduler takes it
     else:
         item.tg_message_id = message.id
-        item.message_link = message_link(peer, message.id, post_id=comment_to)
-        item.sent_at = now
+        item.message_link = message_link(peer, message.id, post_id=item.reply_to_post_id)
+        item.sent_at = now if sending else (getattr(message, "date", None) or now)  # found: when Telegram got it
+        item.send_started_at = None
         _finish(item, OwnerItemStatus.SENT)
         spam.note_success(account)
         if account.status == AccountStatus.PAUSED and account.paused_until and account.paused_until <= now:

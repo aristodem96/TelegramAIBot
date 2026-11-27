@@ -58,6 +58,9 @@ class Publication(TimestampMixin, Base):
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # Set right before the request goes to Telegram, cleared once the answer is known: still set on the next attempt =
+    # that attempt was cut off and the post may be in the chat already (ADR-067).
+    send_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     error_code: Mapped[str | None] = mapped_column(String(64), index=True)
     error_text: Mapped[str | None] = mapped_column(Text)

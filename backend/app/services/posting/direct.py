@@ -25,6 +25,7 @@ from app.services.posting import limits as account_limits_service
 from app.services.posting.limits import DAY, DIRECT, HOUR, Limits, Used, limits_for, next_slot, within
 from app.services.posting.planner import pick_post
 from app.services.settings import account_limits
+from app.services.telegram.sent_check import not_in_flight
 
 MAX_RECIPIENTS = 5000  # in one campaign
 DEFAULT_PAUSE = (60, 120)  # seconds between two private messages of one account, when the campaign gives none
@@ -343,7 +344,11 @@ async def due_recipients(
     return list(
         await db.scalars(
             select(CampaignRecipient)
-            .where(CampaignRecipient.status == RecipientStatus.QUEUED, CampaignRecipient.scheduled_at <= now + ahead)
+            .where(
+                CampaignRecipient.status == RecipientStatus.QUEUED,
+                CampaignRecipient.scheduled_at <= now + ahead,
+                not_in_flight(CampaignRecipient.send_started_at, now),  # its job is alive (ADR-067)
+            )
             .order_by(CampaignRecipient.scheduled_at)
             .limit(limit)
         )

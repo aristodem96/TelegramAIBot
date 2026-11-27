@@ -11,6 +11,7 @@ import logging
 import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from telethon import TelegramClient
@@ -33,6 +34,7 @@ from app.services.telegram import spam
 from app.services.telegram.client import client_for_account
 from app.services.telegram.errors import ErrorCategory, classify, wait_seconds
 from app.services.telegram.media_sender import MediaMissing, MediaSender
+from app.services.telegram.sent_check import IN_FLIGHT, find_sent, refused
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +65,7 @@ class DirectOutcome:
     code: str | None = None
     message: str | None = None
     release: bool = False  # back to the pool: another account (or the same one later) writes to this person
+    retry_at: datetime | None = None  # the same account tries again then (the person stays queued for it)
     account_dead: bool = False
     account_frozen: bool = False  # Telegram froze the account (ADR-065): the worker marks it
     spam_check: bool = False  # PeerFlood / restricted: the worker asks @SpamBot about the account
@@ -109,9 +112,23 @@ class DirectSender:
             rec.status, rec.account_id, rec.scheduled_at = RecipientStatus.PENDING, None, None
         else:
             rec.status = outcome.status
+            if outcome.retry_at is not None:
+                rec.scheduled_at = outcome.retry_at
         rec.error_code, rec.error_text = outcome.code, outcome.message
         await self.db.commit()
         return outcome
+
+    async def _sent_before(self, client: TelegramClient, peer: InputPeerUser, rec: CampaignRecipient,
+                           post: Post) -> Any | None:  # fmt: skip
+        """The message of an earlier attempt that was cut off after its request went to Telegram (ADR-067)."""
+        if rec.send_started_at is None:
+            return None
+        found = await find_sent(client, peer, rec.send_started_at, post.text, bool(post.media))
+        if found is None:
+            rec.send_started_at = None  # it never went out: this attempt sends it
+        else:
+            log.info("Recipient %s: an interrupted attempt delivered it (message %s), not sent again", rec.id, found.id)
+        return found
 
     async def _account_trouble(
         self, exc: BaseException, account: TgAccount, rec: CampaignRecipient
@@ -138,6 +155,9 @@ class DirectSender:
             account.status, account.last_error = AccountStatus.DEAD, info.code
             return DirectOutcome(RecipientStatus.PENDING, info.code, info.message, release=True, account_dead=True)
         if info.category == ErrorCategory.RETRY and rec.attempts < MAX_ATTEMPTS:
+            if rec.send_started_at is not None:  # failed mid-send: only this account can tell whether it went out
+                retry_at = max(now + timedelta(seconds=NETWORK_RETRY_DELAY), rec.send_started_at + IN_FLIGHT)
+                return DirectOutcome(RecipientStatus.QUEUED, info.code, info.message, retry_at=retry_at)
             return DirectOutcome(RecipientStatus.PENDING, info.code, info.message, release=True)
         return None
 
@@ -186,6 +206,7 @@ class DirectSender:
         own_client = client is None
         client = client or client_for_account(account)
         added_contact: InputPeerUser | None = None
+        sending = False  # this attempt's request is on its way to Telegram
         try:
             if own_client:
                 await client.connect()
@@ -193,22 +214,34 @@ class DirectSender:
             if added:
                 added_contact = peer
             rec.tg_user_id = peer.user_id
-            tl_entities = entities_to_tl(content.entities)
-            silent = bool(campaign.silent)
-            if post.media:
-                sender = MediaSender(self.db, client, account.id)
-                message = await sender.send(peer, post.media, post.text, tl_entities, silent=silent, comment_to=None)
-            else:
-                message = await client.send_message(
-                    peer, post.text, formatting_entities=tl_entities, link_preview=True, silent=silent
-                )
+            message = await self._sent_before(client, peer, rec, post)
+            if message is None:
+                tl_entities = entities_to_tl(content.entities)
+                silent = bool(campaign.silent)
+                # Saved before the request goes out: a worker stopped before the answer is recorded leaves it set, and
+                # the next attempt looks in the chat instead of writing twice (ADR-067). The attempt counts from here.
+                rec.send_started_at = _now()
+                await self.db.commit()
+                sending = True
+                if post.media:
+                    sender = MediaSender(self.db, client, account.id)
+                    message = await sender.send(
+                        peer, post.media, post.text, tl_entities, silent=silent, comment_to=None
+                    )
+                else:
+                    message = await client.send_message(
+                        peer, post.text, formatting_entities=tl_entities, link_preview=True, silent=silent
+                    )
         except NotAUser:
             return await self._finish(
                 rec, DirectOutcome(RecipientStatus.FAILED, "NOT_A_USER", "It is a group or a channel")
             )
         except MediaMissing as exc:
+            rec.send_started_at = None  # found missing before anything was asked of Telegram
             return await self._finish(rec, DirectOutcome(RecipientStatus.FAILED, "MEDIA_MISSING", str(exc)))
         except Exception as exc:  # noqa: BLE001 - every Telegram / network error is classified and recorded
+            if sending and refused(exc):
+                rec.send_started_at = None  # Telegram refused it: nothing went out
             person = _PERSON_ERRORS.get(type(exc).__name__)
             if person is not None:
                 return await self._finish(rec, DirectOutcome(RecipientStatus.FAILED, person, type(exc).__name__))
@@ -227,7 +260,8 @@ class DirectSender:
                 await client.disconnect()
 
         now = _now()
-        rec.tg_message_id, rec.sent_at = message.id, now
+        sent_at = now if sending else (getattr(message, "date", None) or now)  # found: when Telegram got it
+        rec.tg_message_id, rec.sent_at, rec.send_started_at = message.id, sent_at, None
         spam.note_success(account)
         if account.status == AccountStatus.PAUSED and (account.paused_until is None or account.paused_until <= now):
             account.status, account.paused_until = AccountStatus.ACTIVE, None
